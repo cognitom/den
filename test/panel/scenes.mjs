@@ -2036,6 +2036,24 @@ const guideBodies = {
     [false, "割引が合計を超えるときは 0 円にする"],
   ], "10% のクーポンで、カートと確認の画面の合計が同じになること。"),
 };
+// サポートの場面だけに足す、連絡係から届いたお知らせ（マージ権を OFF にしたこと）。要約は連絡係のさえずり（src/liaison.ts の LIAISON_CHIRPS）。
+// 番号も時刻も記録のどれより新しくし、ログと詳細の一番下に出す
+const GUIDE_LIAISON = (() => {
+  const seq = recordRows.length + 1;
+  const at = NOW - 7 * MIN;
+  const name = "🦜 連絡係";
+  const body = "den から、マージ権が変わったお知らせです。\n- マージ権を OFF #57（issue が閉じた）";
+  return {
+    seq,
+    event: { seq, at, kind: "talk", text: `${name} からメッセージ`, tags: ["talk"], direction: "received", peer: null, peer_name: name, msg_hash: `g${seq}`, body, branch: "fix/57" },
+    message: {
+      id: seq, msg_hash: `g${seq}`, sent_seq: null, received_seq: seq, from_persona: null, to_persona: GUIDE, at, status: "delivered", digest: "ピッ♪", flagged_at: null, flaggable: false, rev: seq,
+      direction: "received", peer: null, peer_name: name, summary: null,
+    },
+  };
+})();
+// サポートの場面で「解説」を囲む記録（PR #97 のマージ）の番号
+const GUIDE_EXPLAIN = recordRows.findIndex((r) => r.text === "PR #97 をマージ") + 1;
 const guideRich = { daemon: { ...daemon, findings_rev: { [GUIDE]: 1 }, questions_rev: { [GUIDE]: 1 } }, personas: guideTeam, work: guideWork, messages: recordMessages, questions: guideQuestions, findings: { 53: guideFindings53, 55: [] }, bodies: guideBodies };
 export const guideScenes = [
   { name: "guide-issues", page: "issues", scope: GUIDE, payloads: guideRich },
@@ -2045,12 +2063,19 @@ export const guideScenes = [
   // issue の流れのレビューの結果。人格の画面と同じ形で、右端の指摘を囲む
   { name: "guide-review", page: "review", scope: GUIDE, payloads: guideRich },
   { name: "guide-memory", page: "memory", scope: GUIDE, memory: guideMemory, payloads: guideRich },
+  // サポートと連絡係。一覧の 2 行、ログの連絡係から届いた行（要約は「ピッ♪」）、詳細の PR #97 のマージの「解説」を囲む（shots-guide.mjs）
   {
     name: "guide-support",
     page: "support",
     scope: GUIDE,
     client: { commit: "41c65f0", built_at: BUILT_AT },
-    payloads: { ...guideRich, daemon: { ...guideRich.daemon, liaison: "running", build: { commit: "9c067a9", built_at: BUILT_AT - 50 * MIN } }, personas: [...guideTeam.slice(0, 4), support, ...guideTeam.slice(4)] },
+    support: { liaison: GUIDE_LIAISON.seq, explain: GUIDE_EXPLAIN },
+    payloads: {
+      ...guideRich,
+      daemon: { ...guideRich.daemon, liaison: "running", build: { commit: "9c067a9", built_at: BUILT_AT - 50 * MIN } },
+      personas: [{ ...guideTeam[0], events: [GUIDE_LIAISON.event, ...recordEvents] }, ...guideTeam.slice(1, 4), support, ...guideTeam.slice(4)],
+      messages: [...recordMessages, GUIDE_LIAISON.message],
+    },
   },
   { name: "guide-records", page: "records", scope: GUIDE, payloads: guideRich },
 ];

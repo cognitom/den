@@ -1,5 +1,5 @@
 // ガイド（docs/guide/）の画像を撮る（#677・#689）。shots.mjs から呼ぶ。場面は scenes.mjs の guideScenes。
-// PC の幅（1440×960）の明るい画面で撮り、guide-<ページ>.png に書く。説明する所は、青い太い枠と白い縁の囲み 1 つで示す。撮った画像は docs/guide/images/ に同じ名前でコピーして commit する。
+// PC の幅（1440×960）の明るい画面で撮り、guide-<ページ>.png に書く。説明する所は、青い太い枠と白い縁の囲みで示す（見どころが離れていれば、見どころごとに囲む）。撮った画像は docs/guide/images/ に同じ名前でコピーして commit する。
 // memory は、会議の画面（shots-meeting.mjs の代用品）を毎週の会議と場面の共有のメモリ（scene.memory）で開く。
 // home は、コンソールのホーム（shots-home.mjs の場面）を例のチーム（🛒 shop がメイン、📝 blog・🔌 api）に替えて、タイムラインを撮る（guide-home.png。#675 のひと巡り）。
 import { MEETINGS, fakeMeeting } from "./shots-meeting.mjs";
@@ -216,8 +216,23 @@ export async function guideShot({ browser, scene, pageOf, addStub, out }) {
       await page.waitForTimeout(250);
     }
     if (scene.page === "support") {
+      // 見どころごとに囲む。一覧のサポートと連絡係の行、ログの連絡係から届いた行（段の名前と「ピッ♪」の吹き出し）、詳細の「解説」
+      const { liaison, explain } = scene.support;
       await page.waitForSelector("#drawer .dtail");
       await highlight(page, "#drawer .dtail");
+      const bubble = `.bub[data-msg="${liaison}"]`;
+      await page.waitForSelector(bubble);
+      await page.$eval(bubble, (el) => {
+        const li = el.closest("li");
+        li.dataset.guideMark = "liaison";
+        const sep = li.previousElementSibling;
+        if (sep?.matches(".sep.who")) sep.dataset.guideMark = "liaison";
+      });
+      if ((await page.textContent(bubble)).trim() !== "ピッ♪") wrong.push(`連絡係の行の要約が「ピッ♪」でない: ${await page.textContent(bubble)}`);
+      await highlight(page, '[data-guide-mark="liaison"]');
+      const button = `.zexplain[data-explain="${explain}"]`;
+      await page.waitForSelector(button);
+      await highlight(page, button);
     }
     const names = await page.evaluate(() => document.body.innerText);
     for (const n of ["polar", "lunch", "tatami", "windmill", "cognitom", "🦊"]) if (names.includes(n)) wrong.push(`例の名前でない名前が残っている: ${n}`);
