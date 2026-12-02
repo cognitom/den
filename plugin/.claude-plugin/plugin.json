@@ -1,0 +1,7 @@
+{
+  "name": "den",
+  "description": "人格のコンソールのリンクを返す /den:den、人格をひと眠りさせる /den:oyasumi、担当を増やすときに引き継ぎ元が日記を書く hikitsugi、ひと眠りの持ちかけ方 nap、サポートの今できることと進め方 support、den のツールの MCP サーバー den",
+  "author": {
+    "name": "cognitom"
+  }
+}

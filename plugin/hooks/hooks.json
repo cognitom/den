@@ -1,0 +1,29 @@
+{
+  "description": "gh pr merge を den の人格のマージ権で判定し、gh や git push の後に den に issue と PR を問い合わせ直させる",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/merge-check.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/work-refresh.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

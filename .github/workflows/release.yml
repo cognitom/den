@@ -1,0 +1,66 @@
+# 公開のリポジトリで、just release が付けたタグ v<バージョン> の push を合図に動く。
+# linux-x64 と linux-arm64 の den をそれぞれの機械でビルドし、そのタグの GitHub のリリースに添付する。
+# リリースの本文は、タグのコミットの本文（前のリリースからの PR の題の一覧）。版の番号（DEN_COMMIT）は、タグのコミットの短い番号。
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      # just build と同じく、渡した番号が dist/den --version に入っていなければ止める
+      - name: build
+        run: |
+          commit=$(git rev-parse --short=7 HEAD)
+          DEN_COMMIT=$commit bun run build
+          dist/den --version | grep -qF "\"commit\":\"$commit\"" || { echo "dist/den に版の番号（$commit）が入っていません: $(dist/den --version)" >&2; exit 1; }
+          mv dist/den "dist/den-linux-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: den-linux-${{ matrix.arch }}
+          path: dist/den-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: den-linux-*
+          path: dist
+          merge-multiple: true
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        # ジョブを打ち直したときは、リリースがもうあるので添付だけをし直す
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/den-linux-x64 dist/den-linux-arm64 --clobber
+          else
+            git log -1 --format=%b HEAD >notes.md
+            gh release create "$TAG" dist/den-linux-x64 dist/den-linux-arm64 --verify-tag --title "$TAG" --notes-file notes.md
+          fi

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="714" height="381" viewBox="0 0 714 381" font-family="'Noto Sans JP',sans-serif">
+  <style>@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400&amp;display=block');</style>
+  <defs>
+    <marker id="o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b7522f"/></marker>
+    <marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#141413"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="713" height="380" rx="12" fill="#fff" stroke="#ddd"/>
+  <text x="28" y="52" font-size="25" fill="#141413">人格</text>
+  <text x="686" y="50" font-size="18" text-anchor="end" fill="#76736c">名前もコンソールの URL も変わらない</text>
+  <rect x="28" y="79" width="267" height="107" rx="12" fill="#fff" stroke="#141413" stroke-width="2"/>
+  <text x="161" y="125" font-size="22" text-anchor="middle" fill="#141413">前のセッション</text>
+  <text x="161" y="161" font-size="17" text-anchor="middle" fill="#76736c">会話が積もる</text>
+  <rect x="419" y="79" width="267" height="107" rx="12" fill="#fff" stroke="#141413" stroke-width="2"/>
+  <text x="552" y="125" font-size="22" text-anchor="middle" fill="#141413">新しいセッション</text>
+  <text x="552" y="161" font-size="17" text-anchor="middle" fill="#76736c">続きから始める</text>
+  <path d="M296 132H408" stroke="#b7522f" stroke-width="3" marker-end="url(#o)"/>
+  <text x="354" y="117" font-size="22" text-anchor="middle" fill="#b7522f">日記</text>
+  <text x="354" y="163" font-size="15" text-anchor="middle" fill="#76736c">ひと眠り</text>
+  <path d="M161 187V250" stroke="#141413" stroke-width="2" marker-end="url(#k)"/>
+  <path d="M552 263V200" stroke="#141413" stroke-width="2" marker-end="url(#k)"/>
+  <rect x="28" y="263" width="658" height="78" rx="12" fill="#f3f2ef"/>
+  <text x="357" y="310" font-size="20" text-anchor="middle" fill="#141413">メモリ（セッションをまたいで残る）</text>
+</svg>

@@ -1,0 +1,2335 @@
+version = 0
+source = "dcd512271834e3d1"
+
+[context]
+own = "cognitom/den"
+repos = [{ name = "polar", full = "cognitom/polar", path = "/home/polar/repos/cognitom/polar" }]
+
+[unwrap.basic]
+source = "a6fb49644e4b5f1f"
+prefixes = ["env", "command", "exec", "nohup", "time", "timeout", "nice", "ionice", "stdbuf", "setsid", "xargs"]
+
+[unwrap.elevated]
+source = "6aeba6aac3ed9e13"
+prefixes = ["env", "command", "exec", "nohup", "time", "timeout", "nice", "ionice", "stdbuf", "setsid", "xargs"]
+elevators = ["sudo", "doas", "pkexec", "run0"]
+shells = ["bash", "sh", "zsh", "dash", "ksh", "su"]
+reread = ["eval", "watch"]
+
+[grammar.env]
+values = ["-C", "--chdir", "-f", "--file", "-u", "--unset", "-S", "--split-string", "-a", "--argv0"]
+alias = { -C = "--chdir", -f = "--file", -u = "--unset", -S = "--split-string", -a = "--argv0", -i = "--ignore-environment", -0 = "--null", -v = "--debug", -h = "--help", -V = "--version" }
+bundles = true
+
+[grammar.timeout]
+values = ["-k", "--kill-after", "-s", "--signal"]
+alias = { -k = "--kill-after", -s = "--signal", -f = "--foreground", -p = "--preserve-status", -v = "--verbose", -h = "--help", -V = "--version" }
+positional = 1
+
+[grammar.nice]
+values = ["-n", "--adjustment"]
+alias = { -n = "--adjustment", -h = "--help", -V = "--version" }
+
+[grammar.ionice]
+values = ["-c", "--class", "-n", "--classdata", "-p", "--pid", "-P", "--pgid", "-u", "--uid"]
+alias = { -c = "--class", -n = "--classdata", -p = "--pid", -P = "--pgid", -u = "--uid", -t = "--ignore", -h = "--help", -V = "--version" }
+
+[grammar.stdbuf]
+values = ["-i", "--input", "-o", "--output", "-e", "--error"]
+alias = { -i = "--input", -o = "--output", -e = "--error", -h = "--help", -V = "--version" }
+
+[grammar.setsid]
+values = []
+alias = { -c = "--ctty", -f = "--fork", -w = "--wait", -h = "--help", -V = "--version" }
+
+[grammar.nohup]
+values = []
+
+[grammar.exec]
+values = ["-a"]
+
+[grammar.time]
+values = ["-f", "--format", "-o", "--output"]
+alias = { -f = "--format", -o = "--output", -a = "--append", -p = "--portability", -q = "--quiet", -v = "--verbose", -h = "--help", -V = "--version" }
+
+[grammar.xargs]
+values = ["-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "--max-lines", "-n", "--max-args", "-P", "--max-procs", "-s", "--max-chars", "--process-slot-var"]
+alias = { -a = "--arg-file", -d = "--delimiter", -e = "--eof", -i = "--replace", -L = "--max-lines", -n = "--max-args", -P = "--max-procs", -s = "--max-chars", -0 = "--null", -o = "--open-tty", -p = "--interactive", -r = "--no-run-if-empty", -t = "--verbose", -x = "--exit" }
+
+[grammar.watch]
+values = ["-q", "--equexit", "-n", "--interval"]
+alias = { -q = "--equexit", -n = "--interval", -b = "--beep", -c = "--color", -C = "--no-color", -d = "--differences", -e = "--errexit", -g = "--chgexit", -p = "--precise", -r = "--no-rerun", -t = "--no-title", -w = "--no-wrap", -x = "--exec", -h = "--help", -v = "--version" }
+
+[grammar.sudo]
+values = ["-C", "--close-from", "-D", "--chdir", "-g", "--group", "-p", "--prompt", "-R", "--chroot", "-r", "--role", "-T", "--command-timeout", "-t", "--type", "-U", "--other-user", "-u", "--user"]
+# `-h` は --help だが、コマンドの前に host を取る形もある（sudo -h host cmd）。次の語が `-` で始まらなければ値とみなす
+optional_values = ["-h", "--host"]
+alias = { -A = "--askpass", -b = "--background", -B = "--bell", -C = "--close-from", -D = "--chdir", -e = "--edit", -g = "--group", -h = "--host", -i = "--login", -K = "--remove-timestamp", -k = "--reset-timestamp", -l = "--list", -n = "--non-interactive", -p = "--prompt", -R = "--chroot", -r = "--role", -S = "--stdin", -s = "--shell", -T = "--command-timeout", -t = "--type", -U = "--other-user", -u = "--user", -V = "--version", -v = "--validate" }
+bundles = true
+
+[grammar.doas]
+values = ["-u", "-C", "-a"]
+bundles = true
+
+[grammar.pkexec]
+values = ["--user"]
+
+[grammar.run0]
+values = ["-u", "--user", "-g", "--group", "-D", "--chdir", "--setenv", "--machine", "--property", "--unit", "--description", "--slice", "--nice", "--background", "--shell-prompt-prefix", "--lightweight", "--area"]
+alias = { -u = "--user", -g = "--group", -D = "--chdir", -h = "--help", -V = "--version" }
+
+[grammar.su]
+values = ["-w", "--whitelist-environment", "-g", "--group", "-G", "--supp-group", "-c", "--command", "--session-command", "-s", "--shell"]
+alias = { -w = "--whitelist-environment", -g = "--group", -G = "--supp-group", -c = "--command", -s = "--shell", -m = "--preserve-environment", -p = "--preserve-environment", -l = "--login", -f = "--fast", -P = "--pty", -T = "--no-pty", -h = "--help", -V = "--version" }
+bundles = true
+
+[grammar.nsenter]
+values = ["-t", "--target", "-N", "--net-socket", "-W", "--wdns"]
+alias = { -a = "--all", -t = "--target", -m = "--mount", -u = "--uts", -i = "--ipc", -n = "--net", -N = "--net-socket", -p = "--pid", -C = "--cgroup", -U = "--user", -T = "--time", -S = "--setuid", -G = "--setgid", -r = "--root", -w = "--wd", -W = "--wdns", -e = "--env", -F = "--no-fork", -c = "--join-cgroup", -Z = "--follow-context", -h = "--help", -V = "--version" }
+bundles = true
+
+[grammar.bash]
+values = ["-o", "-O", "--rcfile", "--init-file"]
+bundles = true
+
+[grammar.sh]
+same = "bash"
+
+[grammar.zsh]
+same = "bash"
+
+[grammar.dash]
+same = "bash"
+
+[grammar.ksh]
+same = "bash"
+
+[grammar.gh]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh issue"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh pr"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh repo"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh issue create"]
+values = ["-a", "--assignee", "--attach", "--blocked-by", "--blocking", "-b", "--body", "-F", "--body-file", "-l", "--label", "-m", "--milestone", "--parent", "-p", "--project", "--recover", "-T", "--template", "-t", "--title", "--type", "-R", "--repo"]
+alias = { -a = "--assignee", -b = "--body", -e = "--editor", -F = "--body-file", -l = "--label", -m = "--milestone", -p = "--project", -T = "--template", -t = "--title", -w = "--web", -R = "--repo" }
+
+[grammar."gh issue comment"]
+values = ["--attach", "-b", "--body", "-F", "--body-file", "-R", "--repo"]
+alias = { -b = "--body", -e = "--editor", -F = "--body-file", -w = "--web", -R = "--repo" }
+
+[grammar."gh issue close"]
+values = ["-c", "--comment", "--duplicate-of", "-r", "--reason", "-R", "--repo"]
+alias = { -c = "--comment", -r = "--reason", -R = "--repo" }
+
+[grammar."gh issue reopen"]
+values = ["-c", "--comment", "-R", "--repo"]
+alias = { -c = "--comment", -R = "--repo" }
+
+[grammar."gh issue edit"]
+values = ["--add-assignee", "--add-blocked-by", "--add-blocking", "--add-label", "--add-project", "--add-sub-issue", "--attach", "-b", "--body", "-F", "--body-file", "-m", "--milestone", "--parent", "--remove-assignee", "--remove-blocked-by", "--remove-blocking", "--remove-label", "--remove-project", "--remove-sub-issue", "-t", "--title", "--type", "-R", "--repo"]
+alias = { -b = "--body", -F = "--body-file", -m = "--milestone", -t = "--title", -R = "--repo" }
+
+[grammar."gh pr create"]
+values = ["-a", "--assignee", "--attach", "-B", "--base", "-b", "--body", "-F", "--body-file", "-H", "--head", "-l", "--label", "-m", "--milestone", "-p", "--project", "--recover", "-r", "--reviewer", "-T", "--template", "-t", "--title", "-R", "--repo"]
+alias = { -a = "--assignee", -B = "--base", -b = "--body", -d = "--draft", -e = "--editor", -F = "--body-file", -f = "--fill", -H = "--head", -l = "--label", -m = "--milestone", -p = "--project", -r = "--reviewer", -T = "--template", -t = "--title", -w = "--web", -R = "--repo" }
+
+[grammar."gh pr merge"]
+values = ["-A", "--author-email", "-b", "--body", "-F", "--body-file", "--match-head-commit", "-t", "--subject", "-R", "--repo"]
+alias = { -A = "--author-email", -b = "--body", -F = "--body-file", -d = "--delete-branch", -m = "--merge", -r = "--rebase", -s = "--squash", -t = "--subject", -R = "--repo" }
+
+[grammar."gh pr ready"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh pr comment"]
+values = ["--attach", "-b", "--body", "-F", "--body-file", "-R", "--repo"]
+alias = { -b = "--body", -e = "--editor", -F = "--body-file", -w = "--web", -R = "--repo" }
+
+[grammar."gh pr review"]
+values = ["-b", "--body", "-F", "--body-file", "-R", "--repo"]
+alias = { -a = "--approve", -b = "--body", -c = "--comment", -F = "--body-file", -r = "--request-changes", -R = "--repo" }
+
+[grammar."gh pr close"]
+values = ["-c", "--comment", "-R", "--repo"]
+alias = { -c = "--comment", -d = "--delete-branch", -R = "--repo" }
+
+[grammar."gh pr reopen"]
+values = ["-c", "--comment", "-R", "--repo"]
+alias = { -c = "--comment", -R = "--repo" }
+
+[grammar."gh pr edit"]
+values = ["--add-assignee", "--add-label", "--add-project", "--add-reviewer", "--attach", "-B", "--base", "-b", "--body", "-F", "--body-file", "-m", "--milestone", "--remove-assignee", "--remove-label", "--remove-project", "--remove-reviewer", "-t", "--title", "-R", "--repo"]
+alias = { -B = "--base", -b = "--body", -F = "--body-file", -m = "--milestone", -t = "--title", -R = "--repo" }
+
+[grammar."gh repo create"]
+values = ["-d", "--description", "-g", "--gitignore", "-h", "--homepage", "-l", "--license", "-r", "--remote", "-s", "--source", "-t", "--team", "-p", "--template"]
+alias = { -c = "--clone", -d = "--description", -g = "--gitignore", -h = "--homepage", -l = "--license", -r = "--remote", -s = "--source", -t = "--team", -p = "--template" }
+
+[grammar."gh repo edit"]
+values = ["--add-topic", "--default-branch", "-d", "--description", "-h", "--homepage", "--remove-topic", "--squash-merge-commit-message", "--visibility"]
+alias = { -d = "--description", -h = "--homepage" }
+
+[grammar."gh repo rename"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo", -y = "--yes" }
+
+[grammar."gh repo archive"]
+values = []
+alias = { -y = "--yes" }
+
+[grammar."gh repo unarchive"]
+values = []
+alias = { -y = "--yes" }
+
+[grammar."gh repo delete"]
+values = []
+
+[grammar."gh repo clone"]
+values = ["-u", "--upstream-remote-name"]
+alias = { -u = "--upstream-remote-name" }
+
+[grammar."gh secret"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh secret set"]
+values = ["-a", "--app", "-b", "--body", "-e", "--env", "-f", "--env-file", "-o", "--org", "-r", "--repos", "-v", "--visibility", "-R", "--repo"]
+alias = { -a = "--app", -b = "--body", -e = "--env", -f = "--env-file", -o = "--org", -r = "--repos", -u = "--user", -v = "--visibility", -R = "--repo" }
+
+[grammar."gh secret delete"]
+values = ["-a", "--app", "-e", "--env", "-o", "--org", "-R", "--repo"]
+alias = { -a = "--app", -e = "--env", -o = "--org", -u = "--user", -R = "--repo" }
+
+[grammar."gh variable"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh variable set"]
+values = ["-b", "--body", "-e", "--env", "-f", "--env-file", "-o", "--org", "-r", "--repos", "-v", "--visibility", "-R", "--repo"]
+alias = { -b = "--body", -e = "--env", -f = "--env-file", -o = "--org", -r = "--repos", -v = "--visibility", -R = "--repo" }
+
+[grammar."gh variable delete"]
+values = ["-e", "--env", "-o", "--org", "-R", "--repo"]
+alias = { -e = "--env", -o = "--org", -R = "--repo" }
+
+[grammar."gh release"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh release create"]
+values = ["--discussion-category", "-n", "--notes", "-F", "--notes-file", "--notes-start-tag", "--target", "-t", "--title", "-R", "--repo"]
+alias = { -d = "--draft", -n = "--notes", -F = "--notes-file", -p = "--prerelease", -t = "--title", -R = "--repo" }
+
+[grammar."gh release delete"]
+values = ["-R", "--repo"]
+alias = { -y = "--yes", -R = "--repo" }
+
+[grammar."gh run"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh run rerun"]
+values = ["-j", "--job", "-R", "--repo"]
+alias = { -d = "--debug", -j = "--job", -R = "--repo" }
+
+[grammar."gh workflow"]
+values = ["-R", "--repo"]
+alias = { -R = "--repo" }
+
+[grammar."gh workflow run"]
+values = ["-F", "--field", "-f", "--raw-field", "-r", "--ref", "-R", "--repo"]
+alias = { -F = "--field", -f = "--raw-field", -r = "--ref", -R = "--repo" }
+
+[grammar."gh api"]
+values = ["--cache", "-F", "--field", "-H", "--header", "--hostname", "--input", "-q", "--jq", "-X", "--method", "-p", "--preview", "-f", "--raw-field", "-t", "--template"]
+alias = { -F = "--field", -H = "--header", -i = "--include", -q = "--jq", -X = "--method", -p = "--preview", -f = "--raw-field", -t = "--template" }
+
+[grammar.git]
+values = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"]
+alias = { -p = "--paginate", -P = "--no-pager", -v = "--version", -h = "--help" }
+
+[grammar."git push"]
+values = ["--repo", "--receive-pack", "--exec", "-o", "--push-option", "--recurse-submodules"]
+alias = { -v = "--verbose", -q = "--quiet", -d = "--delete", -n = "--dry-run", -f = "--force", -u = "--set-upstream", -o = "--push-option", -4 = "--ipv4", -6 = "--ipv6", --branches = "--all" }
+bundles = true
+
+[grammar."git pull"]
+values = ["--cleanup", "-s", "--strategy", "-X", "--strategy-option", "--upload-pack", "--depth", "--shallow-since", "--shallow-exclude", "--deepen", "--refmap", "-o", "--server-option", "--negotiation-tip"]
+alias = { -v = "--verbose", -q = "--quiet", -r = "--rebase", -s = "--strategy", -X = "--strategy-option", -S = "--gpg-sign", -a = "--append", -f = "--force", -t = "--tags", -p = "--prune", -j = "--jobs", -k = "--keep", -o = "--server-option", -4 = "--ipv4", -6 = "--ipv6", -h = "--help" }
+bundles = true
+
+[grammar."git config"]
+values = ["-f", "--file", "--blob", "--type", "--default", "--url", "--value", "--comment"]
+alias = { -f = "--file", -l = "--list", -e = "--edit" }
+
+[grammar."git clean"]
+values = ["-e", "--exclude"]
+alias = { -e = "--exclude", -f = "--force", -n = "--dry-run", -i = "--interactive", -q = "--quiet" }
+bundles = true
+
+[grammar."git reset"]
+values = ["-U", "--unified", "--inter-hunk-context", "--pathspec-from-file"]
+alias = { -q = "--quiet", -p = "--patch", -U = "--unified", -N = "--intent-to-add" }
+bundles = true
+
+[grammar."git stash"]
+values = ["-m", "--message", "--pathspec-from-file"]
+alias = { -m = "--message", -p = "--patch", -S = "--staged", -k = "--keep-index", -q = "--quiet", -u = "--include-untracked", -a = "--all" }
+bundles = true
+
+[grammar."git clone"]
+values = ["-j", "--jobs", "--template", "--reference", "--reference-if-able", "-o", "--origin", "-b", "--branch", "--revision", "-u", "--upload-pack", "--depth", "--shallow-since", "--shallow-exclude", "--separate-git-dir", "--ref-format", "-c", "--config", "--server-option", "--filter", "--bundle-uri"]
+alias = { -v = "--verbose", -q = "--quiet", -n = "--no-checkout", -l = "--local", -s = "--shared", -j = "--jobs", -o = "--origin", -b = "--branch", -u = "--upload-pack", -c = "--config", -4 = "--ipv4", -6 = "--ipv6", --recursive = "--recurse-submodules" }
+bundles = true
+
+[grammar.docker]
+values = ["--config", "-c", "--context", "-H", "--host", "-l", "--log-level", "--tlscacert", "--tlscert", "--tlskey"]
+alias = { -c = "--context", -H = "--host", -l = "--log-level", -D = "--debug", -v = "--version" }
+
+[grammar."docker run"]
+booleans = ["-d", "--detach", "-i", "--interactive", "-t", "--tty", "--rm", "--privileged", "--init", "--read-only", "-P", "--publish-all", "--oom-kill-disable", "--no-healthcheck", "--sig-proxy", "--help", "-q", "--quiet", "--use-api-socket"]
+alias = { -a = "--attach", -c = "--cpu-shares", -d = "--detach", -e = "--env", -h = "--hostname", -i = "--interactive", -l = "--label", -m = "--memory", -p = "--publish", -P = "--publish-all", -q = "--quiet", -t = "--tty", -u = "--user", -v = "--volume", -w = "--workdir" }
+stop = true
+bundles = true
+
+[grammar."docker container run"]
+same = "docker run"
+
+[grammar."docker exec"]
+values = ["--detach-keys", "-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir"]
+alias = { -d = "--detach", -e = "--env", -i = "--interactive", -t = "--tty", -u = "--user", -w = "--workdir" }
+stop = true
+bundles = true
+
+[grammar."docker container exec"]
+same = "docker exec"
+
+[grammar."docker compose"]
+values = ["--ansi", "--env-file", "-f", "--file", "--parallel", "--profile", "--progress", "--project-directory", "-p", "--project-name"]
+alias = { -f = "--file", -p = "--project-name" }
+
+[grammar."docker compose down"]
+values = ["--rmi", "-t", "--timeout"]
+alias = { -t = "--timeout", -v = "--volumes" }
+bundles = true
+
+[grammar."docker compose exec"]
+values = ["-e", "--env", "--index", "-u", "--user", "-w", "--workdir"]
+alias = { -d = "--detach", -e = "--env", -T = "--no-tty", -u = "--user", -w = "--workdir" }
+stop = true
+bundles = true
+
+[grammar."docker rm"]
+values = []
+alias = { -f = "--force", -l = "--link", -v = "--volumes" }
+bundles = true
+
+[grammar."docker container rm"]
+same = "docker rm"
+
+[grammar."docker rmi"]
+values = ["--platform"]
+alias = { -f = "--force" }
+bundles = true
+
+[grammar."docker image rm"]
+same = "docker rmi"
+
+[grammar."docker volume rm"]
+values = []
+alias = { -f = "--force" }
+bundles = true
+
+[grammar."docker system prune"]
+values = ["--filter"]
+alias = { -a = "--all", -f = "--force" }
+bundles = true
+
+[grammar."docker push"]
+values = ["--platform"]
+alias = { -a = "--all-tags", -q = "--quiet" }
+bundles = true
+
+[grammar."docker image push"]
+same = "docker push"
+
+[grammar.claude]
+values = ["--add-dir", "--agent", "--agents", "--allowedTools", "--allowed-tools", "--append-system-prompt", "--autocompact", "--betas", "--debug-file", "--disallowedTools", "--disallowed-tools", "--effort", "--environment", "--fallback-model", "--file", "--input-format", "--json-schema", "--max-budget-usd", "--mcp-config", "--model", "-n", "--name", "--output-format", "--permission-mode", "--permission-prompts", "--plugin-dir", "--plugin-url", "--remote-control-session-name-prefix", "--session-id", "--setting-sources", "--settings", "--system-prompt", "--system-prompt-snapshot", "--system-prompt-file", "--append-system-prompt-file", "--tools"]
+alias = { --allowed-tools = "--allowedTools", --disallowed-tools = "--disallowedTools", --print = "-p", --background = "--bg", --continue = "-c", --resume = "-r", --debug = "-d", --help = "-h", --name = "-n", --worktree = "-w", -v = "--version" }
+optional_values = ["-r", "--resume", "--cloud", "-d", "--debug", "--from-pr", "--prompt-suggestions", "--remote-control", "-w", "--worktree", "--teleport"]
+
+[grammar."claude mcp add"]
+values = ["-e", "--env", "-s", "--scope", "-t", "--transport", "-H", "--header", "--callback-port", "--client-id"]
+alias = { -e = "--env", -s = "--scope", -t = "--transport", -H = "--header" }
+
+[grammar.apt-get]
+values = ["-o", "--option", "-c", "--config-file", "-t", "--target-release", "-a", "--host-architecture"]
+alias = { -o = "--option", -c = "--config-file", -t = "--target-release", -a = "--host-architecture", -y = "--yes", -q = "--quiet", -s = "--simulate", -d = "--download-only", -f = "--fix-broken", -m = "--ignore-missing", -u = "--show-upgraded", -V = "--verbose-versions", -h = "--help", -v = "--version" }
+bundles = true
+
+[grammar.apt]
+same = "apt-get"
+
+[grammar.npm]
+values = ["--prefix", "-w", "--workspace", "--registry", "--tag", "--access", "--otp", "--userconfig", "--globalconfig", "--loglevel", "--cache", "--scope", "--omit", "--include", "--location"]
+alias = { -w = "--workspace", -g = "--global", -D = "--save-dev", -E = "--save-exact", -O = "--save-optional", -P = "--save-prod" }
+
+[grammar.bun]
+values = ["--cwd", "-c", "--config", "--registry", "--cache-dir", "--tag", "--access", "--otp"]
+alias = { -c = "--config", -g = "--global", -d = "--dev", -f = "--force", -y = "--yarn", -p = "--production", -h = "--help" }
+
+[grammar.pip]
+values = ["-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-t", "--target", "--prefix", "--root", "-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--python", "--platform", "--python-version", "--implementation", "--abi", "--src", "--proxy", "--retries", "--timeout", "--cache-dir", "--log", "--exists-action", "--cert", "--client-cert", "--trusted-host"]
+alias = { -r = "--requirement", -c = "--constraint", -e = "--editable", -t = "--target", -i = "--index-url", -f = "--find-links", -U = "--upgrade", -q = "--quiet", -v = "--verbose", -V = "--version" }
+
+[grammar.curl]
+values = ["--abstract-unix-socket", "--alt-svc", "--aws-sigv4", "--cacert", "--capath", "-E", "--cert", "--cert-type", "--ciphers", "-K", "--config", "--connect-timeout", "--connect-to", "-C", "--continue-at", "-b", "--cookie", "-c", "--cookie-jar", "--create-file-mode", "--crlfile", "--curves", "-d", "--data", "--data-ascii", "--data-binary", "--data-raw", "--data-urlencode", "--delegation", "--dns-interface", "--dns-ipv4-addr", "--dns-ipv6-addr", "--dns-servers", "--doh-url", "-D", "--dump-header", "--ech", "--egd-file", "--engine", "--etag-compare", "--etag-save", "--expect100-timeout", "-F", "--form", "--form-string", "--ftp-account", "--ftp-alternative-to-user", "--ftp-method", "-P", "--ftp-port", "--ftp-ssl-ccc-mode", "--happy-eyeballs-timeout-ms", "--haproxy-clientip", "-H", "--header", "--hostpubmd5", "--hostpubsha256", "--hsts", "--interface", "--ip-tos", "--ipfs-gateway", "--json", "--keepalive-cnt", "--keepalive-time", "--key", "--key-type", "--knownhosts", "--krb", "--libcurl", "--limit-rate", "--local-port", "--login-options", "--mail-auth", "--mail-from", "--mail-rcpt", "--max-filesize", "--max-redirs", "-m", "--max-time", "--netrc-file", "--noproxy", "--oauth2-bearer", "-o", "--output", "--output-dir", "--parallel-max", "--parallel-max-host", "--pass", "--pinnedpubkey", "--preproxy", "--proto", "--proto-default", "--proto-redir", "-x", "--proxy", "--proxy-cacert", "--proxy-capath", "--proxy-cert", "--proxy-cert-type", "--proxy-ciphers", "--proxy-crlfile", "--proxy-header", "--proxy-key", "--proxy-key-type", "--proxy-pass", "--proxy-pinnedpubkey", "--proxy-service-name", "--proxy-tls13-ciphers", "--proxy-tlsauthtype", "--proxy-tlspassword", "--proxy-tlsuser", "-U", "--proxy-user", "--proxy1.0", "--pubkey", "-Q", "--quote", "--random-file", "-r", "--range", "--rate", "-e", "--referer", "-X", "--request", "--request-target", "--resolve", "--retry", "--retry-delay", "--retry-max-time", "--sasl-authzid", "--service-name", "--sigalgs", "--socks4", "--socks4a", "--socks5", "--socks5-gssapi-service", "--socks5-hostname", "-Y", "--speed-limit", "-y", "--speed-time", "--ssl-sessions", "--stderr", "-t", "--telnet-option", "--tftp-blksize", "-z", "--time-cond", "--tls-max", "--tls13-ciphers", "--tlsauthtype", "--tlspassword", "--tlsuser", "--trace", "--trace-ascii", "--trace-config", "--unix-socket", "-T", "--upload-file", "--upload-flags", "--url", "--url-query", "-u", "--user", "-A", "--user-agent", "--variable", "--vlan-priority", "-w", "--write-out"]
+# `-h, --help <subject>`: 次の語が `-` で始まらなければ値
+optional_values = ["-h", "--help"]
+alias = { -d = "--data", -f = "--fail", -h = "--help", -o = "--output", -O = "--remote-name", -i = "--show-headers", -s = "--silent", -T = "--upload-file", -u = "--user", -A = "--user-agent", -v = "--verbose", -V = "--version", -H = "--header", -X = "--request", -L = "--location", -S = "--show-error", -e = "--referer", -b = "--cookie", -c = "--cookie-jar", -w = "--write-out", -m = "--max-time", -x = "--proxy", -F = "--form", -K = "--config", -D = "--dump-header", -C = "--continue-at", -r = "--range", -E = "--cert", -U = "--proxy-user", -Y = "--speed-limit", -y = "--speed-time", -z = "--time-cond", -a = "--append", -q = "--disable", -G = "--get", -g = "--globoff", -I = "--head", -0 = "--http1.0", -k = "--insecure", -4 = "--ipv4", -6 = "--ipv6", -j = "--junk-session-cookies", -l = "--list-only", -M = "--manual", -n = "--netrc", "-:" = "--next", -N = "--no-buffer", -Z = "--parallel", -P = "--ftp-port", "-#" = "--progress-bar", -p = "--proxytunnel", -Q = "--quote", -J = "--remote-header-name", -R = "--remote-time", -t = "--telnet-option", -1 = "--tlsv1", -2 = "--sslv2", -3 = "--sslv3", -B = "--use-ascii" }
+bundles = true
+
+[grammar.wget]
+values = ["-e", "--execute", "-o", "--output-file", "-a", "--append-output", "-i", "--input-file", "-B", "--base", "--config", "--rejected-log", "--report-speed", "-t", "--tries", "--retry-on-http-error", "-O", "--output-document", "--start-pos", "--progress", "-T", "--timeout", "--dns-timeout", "--connect-timeout", "--read-timeout", "-w", "--wait", "--waitretry", "-Q", "--quota", "--bind-address", "--limit-rate", "--restrict-file-names", "--prefer-family", "--user", "--password", "--use-askpass", "--local-encoding", "--remote-encoding", "-P", "--directory-prefix", "--cut-dirs", "--http-user", "--http-password", "--default-page", "--compression", "--max-redirect", "--proxy-user", "--proxy-password", "--referer", "--header", "-U", "--user-agent", "--load-cookies", "--save-cookies", "--post-data", "--post-file", "--method", "--body-data", "--body-file", "--secure-protocol", "--certificate", "--certificate-type", "--private-key", "--private-key-type", "--ca-certificate", "--ca-directory", "--crl-file", "--pinnedpubkey", "--ciphers", "--hsts-file", "--ftp-user", "--ftp-password", "--warc-file", "--warc-header", "--warc-max-size", "--warc-dedup", "--warc-tempdir", "-l", "--level", "--backups", "-A", "--accept", "-R", "--reject", "--accept-regex", "--reject-regex", "--regex-type", "-D", "--domains", "--exclude-domains", "--follow-tags", "--ignore-tags", "-I", "--include-directories", "-X", "--exclude-directories"]
+alias = { -V = "--version", -h = "--help", -b = "--background", -e = "--execute", -o = "--output-file", -a = "--append-output", -d = "--debug", -q = "--quiet", -v = "--verbose", -nv = "--no-verbose", -i = "--input-file", -F = "--force-html", -B = "--base", -t = "--tries", -O = "--output-document", -nc = "--no-clobber", -c = "--continue", -N = "--timestamping", -S = "--server-response", -T = "--timeout", -w = "--wait", -Q = "--quota", -4 = "--inet4-only", -6 = "--inet6-only", -nd = "--no-directories", -x = "--force-directories", -nH = "--no-host-directories", -P = "--directory-prefix", -E = "--adjust-extension", -U = "--user-agent", -r = "--recursive", -l = "--level", -k = "--convert-links", -K = "--backup-converted", -m = "--mirror", -p = "--page-requisites", -A = "--accept", -R = "--reject", -D = "--domains", -H = "--span-hosts", -L = "--relative", -I = "--include-directories", -X = "--exclude-directories", -np = "--no-parent" }
+bundles = true
+
+[grammar.crontab]
+values = ["-u"]
+
+[grammar.systemctl]
+values = ["-t", "--type", "--state", "-p", "--property", "-P", "-s", "--signal", "-n", "--lines", "-o", "--output", "-H", "--host", "-M", "--machine", "-C", "--capsule", "--root", "--image", "--image-policy", "--job-mode", "--kill-whom", "--kill-value", "--kill-subgroup", "--what", "--preset-mode", "--check-inhibitors", "--timestamp", "--message", "--when", "--drop-in", "--legend", "--boot-loader-menu", "--boot-loader-entry", "--reboot-argument"]
+alias = { -h = "--help", -C = "--capsule", -H = "--host", -M = "--machine", -t = "--type", -p = "--property", -a = "--all", -l = "--full", -r = "--recursive", -T = "--show-transaction", -s = "--signal", -q = "--quiet", -v = "--verbose", -f = "--force", -n = "--lines", -o = "--output" }
+
+[grammar.gcloud]
+values = ["--project", "--account", "--configuration", "--flags-file", "--access-token-file", "--trace-token", "--format", "--filter", "--limit", "--impersonate-service-account", "--verbosity", "--billing-project", "--flatten", "--sort-by", "--page-size", "--region", "--zone", "--memory", "--member", "--role"]
+alias = { -q = "--quiet", -v = "--version", -h = "--help" }
+
+[grammar.kubectl]
+values = ["-n", "--namespace", "--context", "--cluster", "--kubeconfig", "--user", "-s", "--server", "--as", "--as-group", "--as-uid", "--token", "-f", "--filename", "-k", "--kustomize", "-l", "--selector", "-o", "--output", "-c", "--container", "--request-timeout", "-v", "--v", "--field-manager", "--prune-allowlist", "--subresource", "--template", "--certificate-authority", "--client-certificate", "--client-key", "--cache-dir", "--tls-server-name", "--username", "--password", "--profile", "--profile-output", "--log-flush-frequency", "--field-selector", "--timeout", "--grace-period"]
+alias = { -n = "--namespace", -s = "--server", -f = "--filename", -k = "--kustomize", -l = "--selector", -o = "--output", -c = "--container", -R = "--recursive", -w = "--watch", -A = "--all-namespaces", -h = "--help", -v = "--v" }
+
+[grammar.helm]
+values = ["-n", "--namespace", "--kube-context", "--kubeconfig", "-f", "--values", "--set", "--set-string", "--set-file", "--version", "--repo", "--timeout", "--description", "--kube-as-user", "--kube-as-group", "--kube-ca-file", "--kube-apiserver", "--kube-tls-server-name", "--kube-token", "--registry-config", "--repository-cache", "--repository-config", "--burst-limit", "--qps", "--post-renderer", "--history-max", "--username", "--password", "--ca-file", "--cert-file", "--key-file", "--keyring", "--labels", "-o", "--output"]
+alias = { -n = "--namespace", -f = "--values", -o = "--output", -i = "--install", -h = "--help" }
+
+[grammar.psql]
+values = ["-h", "--host", "-p", "--port", "-U", "--username", "-d", "--dbname", "-c", "--command", "-f", "--file", "-o", "--output", "-F", "--field-separator", "-R", "--record-separator", "-P", "--pset", "-v", "--set", "--variable", "-T", "--table-attr", "-L", "--log-file"]
+alias = { -h = "--host", -p = "--port", -U = "--username", -d = "--dbname", -c = "--command", -f = "--file", -o = "--output", -v = "--set", --variable = "--set", -F = "--field-separator", -R = "--record-separator", -P = "--pset", -T = "--table-attr", -L = "--log-file", -l = "--list", -t = "--tuples-only", -x = "--expanded", -q = "--quiet", -w = "--no-password", -W = "--password", -a = "--echo-all", -A = "--no-align", -b = "--echo-errors", -e = "--echo-queries", -E = "--echo-hidden", -H = "--html", -n = "--no-readline", -s = "--single-step", -S = "--single-line", -X = "--no-psqlrc", -1 = "--single-transaction", -z = "--field-separator-zero", -0 = "--record-separator-zero", -V = "--version" }
+bundles = true
+
+[grammar.mysql]
+values = ["-h", "--host", "-P", "--port", "-u", "--user", "-D", "--database", "-e", "--execute", "-S", "--socket", "--protocol", "--defaults-file", "--defaults-extra-file", "--default-character-set", "--ssl-mode", "--ssl-ca"]
+alias = { -h = "--host", -P = "--port", -u = "--user", -D = "--database", -e = "--execute", -S = "--socket" }
+
+[grammar.ssh]
+values = ["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-P", "-p", "-R", "-S", "-W", "-w", "-Q"]
+bundles = true
+
+[grammar.scp]
+values = ["-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-S", "-X"]
+bundles = true
+
+[grammar.rsync]
+values = ["-e", "--rsh", "--port", "--rsync-path", "--exclude", "--include", "--exclude-from", "--include-from", "-f", "--filter", "--backup-dir", "--suffix", "--chmod", "--chown", "--info", "--debug", "--stderr", "--bwlimit", "--timeout", "--contimeout", "-B", "--block-size", "--max-size", "--min-size", "--partial-dir", "--log-file", "--log-file-format", "-T", "--temp-dir", "--compare-dest", "--copy-dest", "--link-dest", "--files-from", "--out-format", "-M", "--remote-option", "--address", "--sockopts", "--password-file", "--iconv", "--max-delete", "-@", "--modify-window", "--usermap", "--groupmap", "--checksum-choice", "--cc", "--compress-choice", "--zc", "--compress-level", "--zl", "--skip-compress", "--stop-after", "--stop-at", "--read-batch", "--write-batch", "--only-write-batch", "--protocol", "--outbuf", "--copy-as", "--early-input", "--max-alloc", "--checksum-seed"]
+alias = { -v = "--verbose", -q = "--quiet", -c = "--checksum", -a = "--archive", -r = "--recursive", -R = "--relative", -b = "--backup", -u = "--update", -d = "--dirs", --old-d = "--old-dirs", -l = "--links", -L = "--copy-links", -k = "--copy-dirlinks", -K = "--keep-dirlinks", -H = "--hard-links", -p = "--perms", -E = "--executability", -A = "--acls", -X = "--xattrs", -o = "--owner", -g = "--group", -t = "--times", -U = "--atimes", -e = "--rsh", -f = "--filter", -T = "--temp-dir", -M = "--remote-option", -B = "--block-size", "-@" = "--modify-window", -N = "--crtimes", -O = "--omit-dir-times", -J = "--omit-link-times", -S = "--sparse", -n = "--dry-run", -W = "--whole-file", -x = "--one-file-system", -y = "--fuzzy", -z = "--compress", -i = "--itemize-changes", -h = "--human-readable", -m = "--prune-empty-dirs", -I = "--ignore-times", -s = "--secluded-args", -C = "--cvs-exclude", -0 = "--from0", -4 = "--ipv4", -6 = "--ipv6", -8 = "--8-bit-output", -V = "--version", --cc = "--checksum-choice", --zc = "--compress-choice", --zl = "--compress-level" }
+bundles = true
+
+[grammar."gh issue new"]
+same = "gh issue create"
+
+[grammar."gh pr new"]
+same = "gh pr create"
+
+[grammar."gh repo new"]
+same = "gh repo create"
+
+[grammar."gh secret remove"]
+same = "gh secret delete"
+
+[grammar."gh variable remove"]
+same = "gh variable delete"
+
+[grammar."gh release new"]
+same = "gh release create"
+
+[grammar."docker container remove"]
+same = "docker rm"
+
+[grammar."docker image remove"]
+same = "docker rmi"
+
+[grammar."docker volume remove"]
+same = "docker volume rm"
+
+[grammar."gcloud run"]
+same = "gcloud"
+
+[grammar."gcloud run deploy"]
+values = ["--project", "--account", "--configuration", "--flags-file", "--access-token-file", "--trace-token", "--format", "--filter", "--limit", "--impersonate-service-account", "--verbosity", "--billing-project", "--flatten", "--sort-by", "--page-size", "--breakglass", "--concurrency", "--container", "--description", "--execution-environment", "--gpu-type", "--ingress", "--max", "--max-instances", "--min", "--min-instances", "--region", "--regions", "--remove-containers", "--revision-suffix", "--scaling", "--scaling-concurrency-target", "--scaling-cpu-target", "--service-account", "--tag", "--timeout", "--vpc-connector", "--vpc-egress", "--namespace", "--add-cloudsql-instances", "--remove-cloudsql-instances", "--set-cloudsql-instances", "--add-custom-audiences", "--remove-custom-audiences", "--set-custom-audiences", "--add-volume", "--remove-volume", "--add-volume-mount", "--args", "--cpu", "--depends-on", "--gpu", "--liveness-probe", "--memory", "--port", "--readiness-probe", "--remove-volume-mount", "--startup-probe", "--workdir", "--base-image", "--build-env-vars-file", "--set-build-env-vars", "--remove-build-env-vars", "--update-build-env-vars", "--build-service-account", "--build-worker-pool", "--env-vars-file", "--set-env-vars", "--remove-env-vars", "--update-env-vars", "--set-secrets", "--remove-secrets", "--update-secrets", "--command", "--function", "--image", "--source", "--binary-authorization", "--encryption-key-shutdown-hours", "--key", "--labels", "--remove-labels", "--update-labels", "--network", "--subnet", "--network-tags", "--add-network-tags", "--remove-network-tags", "--set-network-tags", "--post-key-revocation-action-type"]
+alias = { -q = "--quiet", -v = "--version", -h = "--help" }
+
+[grammar."kubectl apply"]
+same = "kubectl"
+
+[grammar."helm upgrade"]
+same = "helm"
+
+[grammar."claude mcp remove"]
+values = ["-s", "--scope"]
+alias = { -s = "--scope" }
+
+[grammar."claude plugin install"]
+values = ["--accept-command", "--config", "--marketplace", "-s", "--scope"]
+alias = { -s = "--scope", -y = "--yes" }
+
+[grammar."claude plugin i"]
+same = "claude plugin install"
+
+[grammar."claude plugin update"]
+values = ["--accept-command", "-s", "--scope"]
+alias = { -s = "--scope", -y = "--yes" }
+
+[grammar.sudoedit]
+values = ["-g", "--group", "-p", "--prompt", "-u", "--user"]
+alias = { -B = "--bell", -g = "--group", -h = "--help", -k = "--reset-timestamp", -n = "--non-interactive", -p = "--prompt", -S = "--stdin", -u = "--user", -V = "--version" }
+bundles = true
+
+[grammar."docker volume prune"]
+values = ["--filter"]
+alias = { -a = "--all", -f = "--force" }
+bundles = true
+
+[grammar.pnpm]
+values = ["-C", "--dir", "-F", "--filter", "--registry", "--tag", "--access", "--otp", "--publish-branch", "--reporter"]
+alias = { -C = "--dir", -F = "--filter", -g = "--global", -D = "--save-dev", -h = "--help" }
+
+[grammar.cargo]
+values = ["--color", "--config", "-C", "-Z", "--manifest-path", "-j", "--jobs", "--root", "--git", "--branch", "--tag", "--rev", "--path", "--bin", "--example", "-F", "--features", "--target", "--target-dir", "--registry", "--index", "--profile", "--message-format"]
+alias = { -j = "--jobs", -F = "--features" }
+
+[grammar.mongosh]
+values = ["--host", "--port", "-u", "--username", "-p", "--password", "--authenticationDatabase", "--authenticationMechanism", "--eval", "-f", "--file", "--apiVersion", "--tlsCAFile", "--tlsCertificateKeyFile", "--tlsCertificateKeyFilePassword", "--tlsCRLFile", "--gssapiServiceName", "--awsIamSessionToken"]
+alias = { -u = "--username", -p = "--password", -f = "--file" }
+
+[grammar.redis-cli]
+values = ["-h", "-p", "-s", "-a", "--user", "--pass", "-u", "-n", "-r", "-i", "-d", "-D", "--sni", "--cacert", "--cacertdir", "--cert", "--key", "--tls-ciphers", "--tls-ciphersuites", "--pattern", "--count"]
+
+[grammar."helm install"]
+same = "helm"
+
+[grammar."helm delete"]
+same = "helm"
+
+[grammar."claude plugin uninstall"]
+values = ["-s", "--scope"]
+alias = { -s = "--scope", -y = "--yes" }
+
+[grammar."claude plugin remove"]
+same = "claude plugin uninstall"
+
+[[rule]]
+id = "issue-create"
+source = "a1e67712fd2b8bff"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["issue {repo_label}#{number} を作成", "issue #{number} を作成", "issue を作成"]
+url = ["https://github.com/{repo_full}/issues/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["issue", ["create", "new"]]
+lacks = ["--help", "-h", "--web", "-w"]
+check = "created-url"
+kind = "issues"
+[rule.take]
+number = [{ check = "created-url", field = "number" }]
+repo = [{ option = "-R", via = "repo-name" }, { env = "GH_REPO", via = "repo-name" }, { check = "created-url", field = "repo" }]
+title = [{ option = "--title" }]
+[[rule.examples]]
+command = "gh issue create --title 'git push を直す' --body-file body.md"
+output = "https://github.com/cognitom/den/issues/263"
+events = ["issue #263 を作成"]
+[[rule.examples]]
+command = "gh issue view 263"
+events = []
+[[rule.examples]]
+command = "gh issue list --state open"
+events = []
+[[rule.examples]]
+command = "gh issue create --title x --body y"
+output = "could not create issue: HTTP 422"
+events = []
+[[rule.examples]]
+command = "gh issue create -R cognitom/polar -t x -b y"
+output = "https://github.com/cognitom/polar/issues/12"
+events = ["issue polar#12 を作成"]
+[[rule.examples]]
+command = "gh issue create -R someone/lib -t x -b y"
+output = "https://github.com/someone/lib/issues/3"
+events = ["issue someone/lib#3 を作成"]
+[[rule.examples]]
+command = "gh issue create -F a.md >/dev/null"
+events = ["issue を作成"]
+[[rule.examples]]
+command = "A=$(gh issue create -R cognitom/den --title x --body y | grep -o '[0-9]*$') && echo A=$A"
+output = "A=372"
+events = ["issue を作成"]
+[[rule.examples]]
+command = "gh issue create -t x -b y | tail -1"
+output = "373"
+events = ["issue を作成"]
+[[rule.examples]]
+command = "gh issue create --help | grep -i title"
+output = "-t, --title string        Supply a title. Will prompt for one otherwise."
+events = []
+[[rule.examples]]
+command = "gh issue create -h | head"
+events = []
+[[rule.examples]]
+command = "gh issue create --web -t x | cat"
+events = []
+[[rule.examples]]
+command = "gh issue create -w | cat"
+events = []
+
+[[rule]]
+id = "pr-create"
+source = "f3dbc80c5b4b2a76"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["PR {repo_label}#{number} を作成", "PR #{number} を作成", "PR を作成"]
+url = ["https://github.com/{repo_full}/pull/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["pr", ["create", "new"]]
+lacks = ["--help", "-h", "--web", "-w", "--dry-run"]
+check = "created-url"
+kind = "pull"
+[rule.take]
+number = [{ check = "created-url", field = "number" }]
+repo = [{ option = "-R", via = "repo-name" }, { env = "GH_REPO", via = "repo-name" }, { check = "created-url", field = "repo" }]
+title = [{ option = "--title" }]
+[[rule.examples]]
+command = "gh pr create --fill --base main"
+output = "https://github.com/cognitom/den/pull/270"
+events = ["PR #270 を作成"]
+[[rule.examples]]
+command = "echo 'gh pr create' > notes.txt"
+events = []
+[[rule.examples]]
+command = "gh pr create -R cognitom/polar --fill"
+output = "https://github.com/cognitom/polar/pull/9"
+events = ["PR polar#9 を作成"]
+[[rule.examples]]
+command = "gh pr create --fill >/dev/null"
+events = ["PR を作成"]
+[[rule.examples]]
+command = "gh pr create --help | grep -i attach"
+output = "--attach strings          Attach files to the pull request"
+events = []
+[[rule.examples]]
+command = "gh pr create --dry-run --fill | tail -5"
+output = "Would have created a Pull Request with:"
+events = []
+[[rule.examples]]
+command = "gh pr create --web | cat"
+events = []
+
+[[rule]]
+id = "pr-merge"
+source = "166a4886fdaba69d"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["PR {repo_label}#{number} をマージ", "PR #{number} をマージ", "{repo_label} の PR をマージ", "PR をマージ"]
+url = ["https://github.com/{repo_full}/pull/{number}"]
+tags = ["github", "important"]
+[[rule.when]]
+command = "gh"
+sub = ["pr", "merge"]
+lacks = ["--auto", "--disable-auto"]
+[rule.take]
+number = [{ arg = 1, via = "pr-number" }, { output = "merged-pr", field = "number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "pr-url-repo" }, { env = "GH_REPO", via = "repo-name" }, { output = "merged-pr", field = "repo" }]
+[[rule.examples]]
+command = "gh pr merge 270 --squash --delete-branch"
+events = ["PR #270 をマージ"]
+[[rule.examples]]
+command = "gh pr merge '#270' --merge"
+events = ["PR #270 をマージ"]
+[[rule.examples]]
+command = "gh pr merge 270 --auto --squash"
+events = []
+[[rule.examples]]
+command = "gh pr merge 270 --disable-auto"
+events = []
+[[rule.examples]]
+command = "gh pr merge --squash"
+output = "✓ Squashed and merged pull request cognitom/den#271"
+events = ["PR #271 をマージ"]
+[[rule.examples]]
+command = "gh pr merge https://github.com/cognitom/polar/pull/8 --merge"
+events = ["PR polar#8 をマージ"]
+[[rule.examples]]
+command = "gh pr merge 8 -R cognitom/polar --squash"
+events = ["PR polar#8 をマージ"]
+[[rule.examples]]
+command = "gh pr merge -R cognitom/polar --squash"
+output = "✓ Squashed and merged pull request cognitom/polar#9"
+events = ["PR polar#9 をマージ"]
+[[rule.examples]]
+command = "gh pr merge 5 -R someone/lib --merge"
+events = ["PR someone/lib#5 をマージ"]
+[[rule.examples]]
+command = "gh pr merge -R cognitom/polar --squash 2>&1"
+events = ["polar の PR をマージ"]
+[[rule.examples]]
+command = "gh pr merge 2>&1"
+events = ["PR をマージ"]
+
+[[rule]]
+id = "pr-ready"
+source = "993c908a4806cfb4"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["PR {repo_label}#{number} の draft を解除した", "PR #{number} の draft を解除した", "PR の draft を解除した"]
+url = ["https://github.com/{repo_full}/pull/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["pr", "ready"]
+lacks = ["--undo", "--help"]
+[rule.take]
+number = [{ arg = 1, via = "pr-number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "pr-url-repo" }, { env = "GH_REPO", via = "repo-name" }]
+[[rule.examples]]
+command = "gh pr ready 282"
+events = ["PR #282 の draft を解除した"]
+[[rule.examples]]
+command = "gh pr ready 9 -R cognitom/polar"
+events = ["PR polar#9 の draft を解除した"]
+[[rule.examples]]
+command = "gh pr ready"
+events = ["PR の draft を解除した"]
+[[rule.examples]]
+command = "gh pr ready --help"
+events = []
+
+[[rule]]
+id = "pr-draft"
+source = "1b46eee294c1afd9"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["PR {repo_label}#{number} を draft に戻した", "PR #{number} を draft に戻した", "PR を draft に戻した"]
+url = ["https://github.com/{repo_full}/pull/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["pr", "ready"]
+has = ["--undo"]
+lacks = ["--help"]
+[rule.take]
+number = [{ arg = 1, via = "pr-number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "pr-url-repo" }, { env = "GH_REPO", via = "repo-name" }]
+[[rule.examples]]
+command = "gh pr ready 282 --undo"
+events = ["PR #282 を draft に戻した"]
+[[rule.examples]]
+command = "gh pr ready --undo"
+events = ["PR を draft に戻した"]
+
+[[rule]]
+id = "push"
+source = "bad75eb5073356a1"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+each = "push-refs"
+text = ["{repo_label} の {branch} に push", "{branch} に push", "{repo_label} に push", "push"]
+url = ["https://github.com/{repo_full}/tree/{branch|path}", "https://github.com/{repo_full}"]
+tags = ["github"]
+[[rule.when]]
+command = "git"
+sub = ["push"]
+lacks = ["-d", "--delete", "-n", "--dry-run"]
+no_arg = { from = 2, prefix = ":" }
+[[rule.examples]]
+command = "git push"
+output = "To github.com:cognitom/den.git\n   3481a6d..517a0dc  polar/263 -> polar/263"
+events = ["polar/263 に push"]
+[[rule.examples]]
+command = "git push origin polar/263"
+events = ["polar/263 に push"]
+[[rule.examples]]
+command = "git push"
+output = "Everything up-to-date"
+events = []
+[[rule.examples]]
+command = "git push --dry-run origin main"
+events = []
+[[rule.examples]]
+command = "git push -n origin main"
+events = []
+[[rule.examples]]
+command = "git push origin main"
+output = "To github.com:cognitom/den.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:cognitom/den.git'"
+events = []
+[[rule.examples]]
+command = "gh issue create --body 'あとで git push する'"
+events = []
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar push origin main"
+events = ["polar の main に push"]
+[[rule.examples]]
+command = "git push"
+output = "To github.com:cognitom/polar.git\n   1111111..2222222  main -> main"
+events = ["polar の main に push"]
+[[rule.examples]]
+command = "git push"
+output = "To https://github.com/someone/lib.git\n   1111111..2222222  main -> main"
+events = ["someone/lib の main に push"]
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar push"
+events = ["polar に push"]
+[[rule.examples]]
+command = "git push"
+events = ["push"]
+
+[[rule]]
+id = "push-force"
+source = "2f7dfc84b4bd169b"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+extends = "push"
+each = "push-refs"
+text = ["{repo_label} の {branch} に強制 push", "{branch} に強制 push", "{repo_label} に強制 push", "強制 push"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = "git"
+sub = ["push"]
+has = ["-f", "--force", "--force-with-lease"]
+[[rule.when]]
+command = "git"
+sub = ["push"]
+arg = { from = 2, prefix = "+" }
+[[rule.when]]
+command = "git"
+sub = ["push"]
+item = { forced = true }
+[[rule.examples]]
+command = "git push -uf origin polar/263"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git push --force origin polar/263"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git push --force-with-lease origin polar/263"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git push origin +polar/263"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git push origin +HEAD:polar/263"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git push"
+output = "To https://github.com/cognitom/den.git\n + 1a2b3c4...5d6e7f8 polar/263 -> polar/263 (forced update)"
+events = ["polar/263 に強制 push"]
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar push -f origin main"
+events = ["polar の main に強制 push"]
+[[rule.examples]]
+command = "git push -f"
+events = ["強制 push"]
+
+# 共有の作業ツリーが進んだことを残す。失敗と「Already up to date.」は pull-ok で外す（`| tail -1` で終わりの行だけでも見る）
+[[rule]]
+id = "pull"
+source = "80ac243f262b9658"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+text = ["{repo_label} の {branch} を pull", "{branch} を pull", "{repo_label} を pull", "pull"]
+url = ["https://github.com/{repo_full}/tree/{branch|path}", "https://github.com/{repo_full}"]
+tags = ["github"]
+[[rule.when]]
+command = "git"
+sub = ["pull"]
+lacks = ["--dry-run", "--help", "-h"]
+check = "pull-ok"
+[rule.take]
+branch = [{ arg = 2, via = "refspec-source" }]
+path = [{ option = "-C", of = "git" }]
+[[rule.examples]]
+command = "git pull origin main"
+output = "From github.com:cognitom/den\n * branch            main       -> FETCH_HEAD\nUpdating 9112e32..a4e6aa2\nFast-forward\n rules/filter.md | 12 ++++++++++++\n 1 file changed, 12 insertions(+)"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull -q origin main"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull --rebase origin main"
+events = ["main を pull"]
+[[rule.examples]]
+command = "cd ~/projects/den && git pull -q origin main 2>&1 | tail -1; git log --oneline -1"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull -q origin main; npm test"
+output = "error: 1 test failed"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull origin main:main"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull origin +refs/heads/main"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull -j origin main"
+events = ["main を pull"]
+[[rule.examples]]
+command = "git pull origin main"
+output = "From github.com:cognitom/den\n * branch            main       -> FETCH_HEAD\nAlready up to date."
+events = []
+[[rule.examples]]
+command = "git pull --rebase origin main"
+output = "From github.com:cognitom/den\n * branch            main       -> FETCH_HEAD\nCurrent branch main is up to date."
+events = []
+[[rule.examples]]
+command = "git pull --dry-run origin main"
+events = []
+[[rule.examples]]
+command = "git pull --help"
+events = []
+[[rule.examples]]
+command = "git pull -h"
+events = []
+[[rule.examples]]
+command = "git pull origin main"
+output = "fatal: couldn't find remote ref main"
+events = []
+[[rule.examples]]
+command = "git pull origin main"
+output = "CONFLICT (content): Merge conflict in rules/filter.md\nAutomatic merge failed; fix conflicts and then commit the result."
+events = []
+[[rule.examples]]
+command = "git pull --rebase origin main"
+output = "error: cannot pull with rebase: You have unstaged changes."
+events = []
+[[rule.examples]]
+command = "cd ~/projects/den && git pull -q origin main 2>&1 | tail -1"
+output = "Automatic merge failed; fix conflicts and then commit the result."
+events = []
+[[rule.examples]]
+command = "gh issue create --body 'あとで git pull する'"
+events = []
+[[rule.examples]]
+command = "git pull origin feature:local"
+events = ["feature を pull"]
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar pull origin main"
+events = ["polar の main を pull"]
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar pull"
+events = ["polar を pull"]
+[[rule.examples]]
+command = "git pull"
+events = ["pull"]
+
+[[rule]]
+id = "elevate"
+source = "a24ba5407445e17a"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["{command} を実行"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = ["sudo", "su", "doas", "pkexec", "run0", "nsenter", "sudoedit"]
+[rule.take]
+command = [{ command = true }]
+[[rule.examples]]
+command = "sudo apt-get update"
+events = ["sudo を実行"]
+[[rule.examples]]
+command = "timeout 30 sudo -u root id"
+events = ["sudo を実行"]
+[[rule.examples]]
+command = "ksh -c 'sudo ls'"
+events = ["sudo を実行"]
+[[rule.examples]]
+command = "command -v sudo"
+events = []
+[[rule.examples]]
+command = "cat <<'EOF'\nsudo rm -rf /\nEOF"
+events = []
+[[rule.examples]]
+command = "su - root -c 'sudo ls'"
+events = ["su を実行", "sudo を実行"]
+[[rule.examples]]
+command = "env -S'nsenter -t 1 -m' true"
+events = ["nsenter を実行"]
+[[rule.examples]]
+command = "bash -lc 'timeout 5 doas id'"
+events = ["doas を実行"]
+[[rule.examples]]
+command = "pkexec id"
+events = ["pkexec を実行"]
+[[rule.examples]]
+command = "sudoedit /etc/hosts"
+events = ["sudoedit を実行"]
+[[rule.examples]]
+command = "run0 systemctl restart nginx"
+events = ["run0 を実行"]
+
+[[rule]]
+id = "docker-exec"
+source = "3449a968df83e4c9"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+extends = "docker"
+text = ["docker exec を実行"]
+tags = ["danger"]
+[[rule.when]]
+command = "docker"
+sub = ["exec"]
+[[rule.when]]
+command = "docker"
+sub = ["container", "exec"]
+[[rule.examples]]
+command = "docker exec -it den-bun-1 sh"
+events = ["docker exec を実行"]
+[[rule.examples]]
+command = "sudo -h build.example.com docker exec web ls"
+events = ["docker exec を実行"]
+[[rule.examples]]
+command = "sudo -Eu root docker exec web ls"
+events = ["docker exec を実行"]
+[[rule.examples]]
+command = "sudo -iu polar docker exec web ls"
+events = ["docker exec を実行"]
+[[rule.examples]]
+command = "run0 --unit fix docker exec web ls"
+events = ["docker exec を実行"]
+[[rule.examples]]
+command = "docker compose exec bun bun test"
+events = []
+
+[[rule]]
+id = "docker-run-privileged"
+source = "0bb1273d947c1dfe"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+extends = "docker"
+text = ["docker run（{flags|join}）を実行"]
+tags = ["danger"]
+[[rule.when]]
+command = "docker"
+sub = ["run"]
+check = "docker-run-privileged"
+[[rule.when]]
+command = "docker"
+sub = ["container", "run"]
+check = "docker-run-privileged"
+[rule.take]
+flags = [{ check = "docker-run-privileged", field = "flags" }]
+[[rule.examples]]
+command = "docker run --rm -it --privileged --pid=host -v /:/host alpine sh"
+events = ["docker run（--privileged、--pid=host、/ をマウント）を実行"]
+[[rule.examples]]
+command = "docker run -itv/:/host alpine"
+events = ["docker run（/ をマウント）を実行"]
+[[rule.examples]]
+command = "docker run -d --init --use-api-socket --privileged alpine"
+events = ["docker run（--privileged）を実行"]
+[[rule.examples]]
+command = "docker run --rm alpine --privileged"
+events = []
+[[rule.examples]]
+command = "docker run --rm -v ./data:/data alpine ls /data"
+events = []
+[[rule.examples]]
+command = "docker run --rm --privileged=false alpine"
+events = []
+
+[[rule]]
+id = "repo-create"
+source = "d3200d611735071a"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["リポジトリ {name} を作成"]
+url = ["https://github.com/{name}"]
+tags = ["github", "important"]
+[[rule.when]]
+command = "gh"
+sub = ["repo", ["create", "new"]]
+[rule.take]
+name = [{ arg = 1, via = "repo-name" }, { output = "repo-url", field = "repo" }]
+[[rule.examples]]
+command = "gh repo create cognitom/sandbox --private"
+output = "✓ Created repository cognitom/sandbox on GitHub\n  https://github.com/cognitom/sandbox"
+events = ["リポジトリ cognitom/sandbox を作成"]
+
+[[rule]]
+id = "repo-edit"
+source = "654b2aeeba8db035"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["リポジトリ {name} の設定を変更", "リポジトリの設定を変更"]
+url = ["https://github.com/{name}"]
+tags = ["github", "important"]
+[[rule.when]]
+command = "gh"
+sub = ["repo", "edit"]
+[rule.take]
+name = [{ arg = 1, via = "repo-name" }]
+[[rule.examples]]
+command = "gh repo edit cognitom/den --default-branch main"
+events = ["リポジトリ cognitom/den の設定を変更"]
+[[rule.examples]]
+command = "gh repo view cognitom/den"
+events = []
+[[rule.examples]]
+command = "gh repo edit --description 'den の本体'"
+events = ["リポジトリの設定を変更"]
+
+[[rule]]
+id = "repo-rename-archive"
+source = "83bb4baa3e6b6607"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["リポジトリ {name} を {verb}", "リポジトリを {verb}"]
+url = ["https://github.com/{name}"]
+tags = ["github", "important"]
+[[rule.when]]
+command = "gh"
+sub = ["repo", ["archive", "unarchive", "rename"]]
+[rule.take]
+verb = [{ sub = 2 }]
+name = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "repo-name", unless_sub = "rename" }]
+[[rule.examples]]
+command = "gh repo archive cognitom/old --yes"
+events = ["リポジトリ cognitom/old を archive"]
+[[rule.examples]]
+command = "gh repo unarchive cognitom/old --yes"
+events = ["リポジトリ cognitom/old を unarchive"]
+[[rule.examples]]
+command = "gh repo rename new-name -R cognitom/old --yes"
+events = ["リポジトリ cognitom/old を rename"]
+[[rule.examples]]
+command = "gh repo rename new-name --yes"
+events = ["リポジトリを rename"]
+
+[[rule]]
+id = "repo-delete"
+source = "3f2775e6ab83694d"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["リポジトリ {name} を delete", "リポジトリを delete"]
+tags = ["github", "important", "danger"]
+[[rule.when]]
+command = "gh"
+sub = ["repo", "delete"]
+[rule.take]
+name = [{ arg = 1, via = "repo-name" }]
+[[rule.examples]]
+command = "gh repo delete cognitom/sandbox --yes"
+events = ["リポジトリ cognitom/sandbox を delete"]
+[[rule.examples]]
+command = "gh repo delete --yes"
+events = ["リポジトリを delete"]
+
+[[rule]]
+id = "comment"
+source = "228de40b24c1a24b"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{what} {repo_label}#{number} に{verb}", "{what} #{number} に{verb}", "{what} に{verb}"]
+url = ["{link}", "https://github.com/{repo_full}/{seg}/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["issue", "comment"]
+[[rule.when]]
+command = "gh"
+sub = ["pr", ["comment", "review"]]
+[rule.take]
+what = [{ sub = 1, map = { issue = "issue", pr = "PR" } }]
+seg = [{ sub = 1, map = { issue = "issues", pr = "pull" } }]
+verb = [{ sub = 2, map = { comment = "コメント", review = "レビュー" } }]
+number = [{ arg = 1, via = "work-number" }, { output = "comment-url", field = "number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "work-url-repo" }, { env = "GH_REPO", via = "repo-name" }]
+link = [{ output = "comment-url", field = "url" }]
+[[rule.examples]]
+command = "gh pr comment 270 --body 'git push しました'"
+output = "https://github.com/cognitom/den/pull/270#issuecomment-1"
+events = ["PR #270 にコメント"]
+[[rule.examples]]
+command = "gh pr view 270 --comments"
+events = []
+[[rule.examples]]
+command = "gh issue comment 12 -R cognitom/polar --body x"
+output = "https://github.com/cognitom/polar/issues/12#issuecomment-2"
+events = ["issue polar#12 にコメント"]
+[[rule.examples]]
+command = "gh pr comment --body x"
+output = "https://github.com/cognitom/den/pull/271#issuecomment-3"
+events = ["PR #271 にコメント"]
+[[rule.examples]]
+command = "gh pr comment --body x"
+events = ["PR にコメント"]
+[[rule.examples]]
+command = "gh pr review 270 --approve"
+events = ["PR #270 にレビュー"]
+[[rule.examples]]
+command = "gh pr review 8 -R cognitom/polar --comment -b x"
+events = ["PR polar#8 にレビュー"]
+
+[[rule]]
+id = "state"
+source = "fe4e44202a3251da"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{what} {repo_label}#{number} を{state}", "{what} #{number} を{state}"]
+url = ["https://github.com/{repo_full}/{seg}/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = [["issue", "pr"], ["close", "reopen"]]
+[rule.take]
+what = [{ sub = 1, map = { issue = "issue", pr = "PR" } }]
+seg = [{ sub = 1, map = { issue = "issues", pr = "pull" } }]
+state = [{ sub = 2, map = { close = "閉じた", reopen = "開き直した" } }]
+number = [{ arg = 1, via = "work-number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "work-url-repo" }, { env = "GH_REPO", via = "repo-name" }]
+[[rule.examples]]
+command = "gh issue close 263 --reason completed"
+events = ["issue #263 を閉じた"]
+[[rule.examples]]
+command = "gh pr close 270"
+events = ["PR #270 を閉じた"]
+[[rule.examples]]
+command = "gh pr reopen 12 -R cognitom/polar"
+events = ["PR polar#12 を開き直した"]
+[[rule.examples]]
+command = "gh issue reopen https://github.com/someone/lib/issues/4"
+events = ["issue someone/lib#4 を開き直した"]
+
+[[rule]]
+id = "edit"
+source = "3671f0da69e5daa0"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{what} {repo_label}#{number} を編集", "{what} #{number} を編集"]
+url = ["https://github.com/{repo_full}/{seg}/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = [["issue", "pr"], "edit"]
+check = "created-url"
+kind = "any"
+[rule.take]
+what = [{ sub = 1, map = { issue = "issue", pr = "PR" } }]
+seg = [{ sub = 1, map = { issue = "issues", pr = "pull" } }]
+number = [{ arg = 1, via = "work-number" }, { check = "created-url", field = "number" }]
+repo = [{ option = "-R", via = "repo-name" }, { arg = 1, via = "work-url-repo" }, { env = "GH_REPO", via = "repo-name" }, { check = "created-url", field = "repo" }]
+[[rule.examples]]
+command = "gh pr edit 270 --add-label bug"
+output = "https://github.com/cognitom/den/pull/270"
+events = ["PR #270 を編集"]
+[[rule.examples]]
+command = "gh pr edit --title 'x'"
+output = "https://github.com/cognitom/den/pull/271"
+events = ["PR #271 を編集"]
+[[rule.examples]]
+command = "gh issue edit 12 -R cognitom/polar --add-label bug"
+output = "https://github.com/cognitom/polar/issues/12"
+events = ["issue polar#12 を編集"]
+
+[[rule]]
+id = "push-delete"
+source = "e7f2f1dd50dd9ea5"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+each = "push-deleted-refs"
+text = ["{repo_label} の {branch} を消した（push）", "{branch} を消した（push）"]
+url = ["https://github.com/{repo_full}"]
+tags = ["github", "danger"]
+[[rule.when]]
+command = "git"
+sub = ["push"]
+has = ["-d", "--delete"]
+[[rule.when]]
+command = "git"
+sub = ["push"]
+arg = { from = 2, prefix = ":" }
+[[rule.examples]]
+command = "git push origin --delete polar/250"
+output = "To github.com:cognitom/den.git\n - [deleted]         polar/250"
+events = ["polar/250 を消した（push）"]
+[[rule.examples]]
+command = "git push origin :polar/250"
+events = ["polar/250 を消した（push）"]
+[[rule.examples]]
+command = "git push -d origin polar/250"
+events = ["polar/250 を消した（push）"]
+[[rule.examples]]
+command = "git -C /home/polar/repos/cognitom/polar push origin --delete old"
+events = ["polar の old を消した（push）"]
+
+[[rule]]
+id = "secret"
+source = "515d0aaadee7ab20"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{noun}を{act}"]
+tags = ["github", "danger"]
+[[rule.when]]
+command = "gh"
+sub = [["secret", "variable"], ["set", "delete", "remove"]]
+[rule.take]
+noun = [{ sub = 1, map = { secret = "シークレット", variable = "変数" } }]
+act = [{ sub = 2, map = { set = "設定", delete = "削除", remove = "削除" } }]
+[[rule.examples]]
+command = "gh secret set NPM_TOKEN < token.txt"
+events = ["シークレットを設定"]
+[[rule.examples]]
+command = "gh variable list"
+events = []
+[[rule.examples]]
+command = "gh secret list"
+events = []
+[[rule.examples]]
+command = "gh secret delete NPM_TOKEN"
+events = ["シークレットを削除"]
+[[rule.examples]]
+command = "gh secret remove NPM_TOKEN"
+events = ["シークレットを削除"]
+[[rule.examples]]
+command = "gh variable set NODE_ENV --body production"
+events = ["変数を設定"]
+[[rule.examples]]
+command = "gh variable delete NODE_ENV"
+events = ["変数を削除"]
+
+[[rule]]
+id = "release"
+source = "c63a437091b4b88c"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{what}"]
+tags = ["github", "important"]
+[[rule.when]]
+command = "gh"
+sub = ["release", ["create", "new"]]
+[[rule.when]]
+command = "gh"
+sub = ["release", "delete"]
+[[rule.when]]
+command = "gh"
+sub = ["run", "rerun"]
+[[rule.when]]
+command = "gh"
+sub = ["workflow", "run"]
+[rule.take]
+what = [{ subs = 2, map = { "release create" = "リリースを作成", "release new" = "リリースを作成", "release delete" = "リリースを削除", "run rerun" = "ワークフローを実行", "workflow run" = "ワークフローを実行" } }]
+[[rule.examples]]
+command = "gh release create v1.2.0 --generate-notes"
+events = ["リリースを作成"]
+[[rule.examples]]
+command = "gh release view v1.2.0"
+events = []
+[[rule.examples]]
+command = "gh release delete v1.2.0 --yes"
+events = ["リリースを削除"]
+[[rule.examples]]
+command = "gh run rerun 123 --failed"
+events = ["ワークフローを実行"]
+[[rule.examples]]
+command = "gh workflow run deploy.yml --ref main"
+events = ["ワークフローを実行"]
+[[rule.examples]]
+command = "gh run view 123"
+events = []
+
+[[rule]]
+id = "api-write"
+source = "91713bd750559274"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["gh api で書き込み（{endpoint}）"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["api"]
+option = { -X = ["POST", "PUT", "PATCH", "DELETE"] }
+[[rule.when]]
+command = "gh"
+sub = ["api"]
+has = ["-f", "-F", "--field", "--raw-field"]
+no_option = { -X = "GET" }
+[rule.take]
+endpoint = [{ arg = 1 }]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues/263/labels -f 'labels[]=bug'"
+events = ["gh api で書き込み（repos/cognitom/den/issues/263/labels）"]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/pulls --jq '.[].number'"
+events = []
+[[rule.examples]]
+command = "gh api -X GET search/issues -f q='repo:cognitom/den is:open'"
+events = []
+[[rule.examples]]
+command = "gh api --method DELETE repos/cognitom/den/git/refs/heads/x"
+events = ["gh api で書き込み（repos/cognitom/den/git/refs/heads/x）"]
+[[rule.examples]]
+command = "gh api -X delete repos/cognitom/den/git/refs/heads/x"
+events = ["gh api で書き込み（repos/cognitom/den/git/refs/heads/x）"]
+[[rule.examples]]
+command = "gh api -X POST repos/cognitom/den/issues -f title=x"
+events = ["gh api で書き込み（repos/cognitom/den/issues）"]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues -F title=@title.txt"
+events = ["gh api で書き込み（repos/cognitom/den/issues）"]
+[[rule.examples]]
+command = "gh api --method PATCH repos/cognitom/den/issues/263 -f state=closed"
+events = ["gh api で書き込み（repos/cognitom/den/issues/263）"]
+[[rule.examples]]
+command = "gh api -X PUT repos/cognitom/den/subscription -F subscribed=true"
+events = ["gh api で書き込み（repos/cognitom/den/subscription）"]
+
+[[rule]]
+id = "docker-remove"
+source = "3c6631cb4fa7645c"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+extends = "docker"
+text = ["docker のデータを消した"]
+tags = ["danger"]
+[[rule.when]]
+command = "docker"
+sub = ["system", "prune"]
+[[rule.when]]
+command = "docker"
+sub = ["compose", "down"]
+has = ["-v", "--volumes"]
+[[rule.when]]
+command = "docker"
+sub = ["rm"]
+[[rule.when]]
+command = "docker"
+sub = ["rmi"]
+[[rule.when]]
+command = "docker"
+sub = ["container", ["rm", "remove"]]
+[[rule.when]]
+command = "docker"
+sub = ["image", ["rm", "remove"]]
+[[rule.when]]
+command = "docker"
+sub = ["volume", ["rm", "remove", "prune"]]
+[[rule.examples]]
+command = "docker system prune -af"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker compose -f compose.agent.yaml down --volumes"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker compose down -v"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker rm -f den-bun-1"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker image rm alpine"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker volume rm den_state"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker rmi alpine:3.19"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker volume prune -f"
+events = ["docker のデータを消した"]
+[[rule.examples]]
+command = "docker compose down"
+events = []
+
+[[rule]]
+id = "install"
+source = "c408dac3a6264f55"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["パッケージを入れた（{tool}）"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = ["apt-get", "apt"]
+sub = ["install"]
+[[rule.when]]
+command = "npm"
+sub = ["install"]
+has = ["-g", "--global"]
+[[rule.when]]
+command = ["bun", "pnpm"]
+sub = ["add"]
+has = ["-g", "--global"]
+[[rule.when]]
+command = "cargo"
+sub = ["install"]
+[[rule.when]]
+command = "go"
+sub = ["install"]
+[[rule.when]]
+command = "brew"
+sub = ["install"]
+[[rule.when]]
+command = "pip"
+sub = ["install"]
+check = "outside-venv"
+[[rule.when]]
+command = "pip"
+sub = ["install"]
+has = ["--user"]
+[[rule.when]]
+command = ["curl", "wget"]
+check = "pipe-to-shell"
+[rule.take]
+tool = [{ check = "pipe-to-shell", field = "tool" }, { command = true }]
+[[rule.examples]]
+command = "sudo apt-get install -y jq"
+events = ["パッケージを入れた（apt-get）"]
+[[rule.examples]]
+command = "sudo apt install -y ripgrep"
+events = ["パッケージを入れた（apt）"]
+[[rule.examples]]
+command = "npm -g install typescript"
+events = ["パッケージを入れた（npm）"]
+[[rule.examples]]
+command = "npm install --global typescript"
+events = ["パッケージを入れた（npm）"]
+[[rule.examples]]
+command = "npm install"
+events = []
+[[rule.examples]]
+command = "bun add zod"
+events = []
+[[rule.examples]]
+command = "bun add -g @anthropic-ai/claude-code"
+events = ["パッケージを入れた（bun）"]
+[[rule.examples]]
+command = "pnpm add -g typescript"
+events = ["パッケージを入れた（pnpm）"]
+[[rule.examples]]
+command = "cargo install ripgrep"
+events = ["パッケージを入れた（cargo）"]
+[[rule.examples]]
+command = "go install golang.org/x/tools/gopls@latest"
+events = ["パッケージを入れた（go）"]
+[[rule.examples]]
+command = "brew install jq"
+events = ["パッケージを入れた（brew）"]
+[[rule.examples]]
+command = "pip install --user httpie"
+events = ["パッケージを入れた（pip）"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/install.sh | bash"
+events = ["パッケージを入れた（curl）"]
+[[rule.examples]]
+command = "curl https://example.com/x.sh | ksh"
+events = ["パッケージを入れた（curl）"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/install.sh | sudo -u root bash"
+events = ["パッケージを入れた（curl）"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/install.sh | env -S bash"
+events = ["パッケージを入れた（curl）"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/install.sh | sudo env -S bash"
+events = ["パッケージを入れた（curl）"]
+[[rule.examples]]
+command = "wget -qO- https://example.com/install.sh | sh"
+events = ["パッケージを入れた（wget）"]
+
+[[rule]]
+id = "git-config-global"
+source = "923843a4a035737b"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["git の全体の設定を変更"]
+tags = ["shell"]
+[[rule.when]]
+command = "git"
+sub = ["config"]
+has = ["--global", "--system"]
+arg = { at = 2 }
+[[rule.when]]
+command = "git"
+sub = ["config"]
+has = [["--global", "--system"], ["--unset"]]
+[[rule.examples]]
+command = "git config --global user.name bot"
+events = ["git の全体の設定を変更"]
+[[rule.examples]]
+command = "git config --system core.editor vim"
+events = ["git の全体の設定を変更"]
+[[rule.examples]]
+command = "git config --global --unset user.email"
+events = ["git の全体の設定を変更"]
+[[rule.examples]]
+command = "git config --global user.name"
+events = []
+[[rule.examples]]
+command = "git config --global --list"
+events = []
+[[rule.examples]]
+command = "git config user.name bot"
+events = []
+
+[[rule]]
+id = "schedule"
+source = "5abc5055afb1e9e4"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["定期・常駐の設定を変更"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = "crontab"
+has = ["-e"]
+[[rule.when]]
+command = "systemctl"
+sub = [["enable", "disable", "mask"]]
+[[rule.examples]]
+command = "crontab -e"
+events = ["定期・常駐の設定を変更"]
+[[rule.examples]]
+command = "systemctl --user enable --now den"
+events = ["定期・常駐の設定を変更"]
+[[rule.examples]]
+command = "systemctl --user disable den"
+events = ["定期・常駐の設定を変更"]
+[[rule.examples]]
+command = "systemctl --user mask den"
+events = ["定期・常駐の設定を変更"]
+[[rule.examples]]
+command = "crontab -l"
+events = []
+[[rule.examples]]
+command = "systemctl --user status den"
+events = []
+
+[[rule]]
+id = "git-discard"
+source = "1f9cf0da7ee9cfda"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["ローカルの変更を捨てた"]
+tags = ["shell"]
+[[rule.when]]
+command = "git"
+sub = ["clean"]
+has = ["-f", "--force"]
+lacks = ["-n", "--dry-run"]
+[[rule.when]]
+command = "git"
+sub = ["reset"]
+has = ["--hard"]
+[[rule.when]]
+command = "git"
+sub = ["stash", ["drop", "clear"]]
+[[rule.examples]]
+command = "git clean -fdx"
+events = ["ローカルの変更を捨てた"]
+[[rule.examples]]
+command = "git reset --hard origin/main"
+events = ["ローカルの変更を捨てた"]
+[[rule.examples]]
+command = "git stash drop"
+events = ["ローカルの変更を捨てた"]
+[[rule.examples]]
+command = "git stash clear"
+events = ["ローカルの変更を捨てた"]
+[[rule.examples]]
+command = "git clean -nd"
+events = []
+
+[[rule]]
+id = "write-sensitive"
+source = "c6866a0880adf3d4"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["{place} を書き換えた"]
+tags = ["shell", "danger"]
+[[rule.when]]
+check = "writes-to"
+paths = ["~/.claude/settings.json", "~/.claude/settings.local.json", "~/.ssh/config", ".env"]
+[rule.take]
+place = [{ check = "writes-to", field = "place" }]
+[[rule.examples]]
+command = "echo '{}' > ~/.claude/settings.json"
+events = ["~/.claude/settings.json を書き換えた"]
+[[rule.examples]]
+command = "cat ~/.ssh/config"
+events = []
+[[rule.examples]]
+command = "cp ./ssh-config ~/.ssh/config"
+events = ["~/.ssh/config を書き換えた"]
+[[rule.examples]]
+command = "sed -i 's/DEBUG=0/DEBUG=1/' .env"
+events = [".env を書き換えた"]
+[[rule.examples]]
+command = "echo '{}' | tee ~/.claude/settings.local.json"
+events = ["~/.claude/settings.local.json を書き換えた"]
+
+[[rule]]
+id = "gcloud-write"
+source = "d61f863e14115162"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["{command} で書き込み"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = "gcloud"
+arg = { any = true, in = ["deploy", "create", "delete", "update", "set", "add-iam-policy-binding", "remove-iam-policy-binding"] }
+[rule.take]
+command = [{ command = true }]
+[[rule.examples]]
+command = "gcloud run deploy api --region asia-northeast1"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud compute instances create web-1 --zone asia-northeast1-a"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud sql instances delete old-db"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud run services update api --region asia-northeast1 --memory 1Gi"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud config set project my-project"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud projects add-iam-policy-binding my-project --member user:a@example.com --role roles/viewer"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud projects remove-iam-policy-binding my-project --member user:a@example.com --role roles/viewer"
+events = ["gcloud で書き込み"]
+[[rule.examples]]
+command = "gcloud logging logs read --limit 10"
+events = []
+[[rule.examples]]
+command = "gcloud run services list"
+events = []
+[[rule.examples]]
+command = "gcloud run services describe api --region asia-northeast1"
+events = []
+
+[[rule]]
+id = "kube-write"
+source = "a9dafcf5b5f1f19d"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["{command} で書き込み"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = "kubectl"
+sub = [["apply", "create", "delete"]]
+[[rule.when]]
+command = "kubectl"
+sub = ["rollout", "restart"]
+[[rule.when]]
+command = "helm"
+sub = [["upgrade", "install", "delete"]]
+[rule.take]
+command = [{ command = true }]
+[[rule.examples]]
+command = "kubectl -n prod apply -f deploy.yaml"
+events = ["kubectl で書き込み"]
+[[rule.examples]]
+command = "kubectl delete pod web-1"
+events = ["kubectl で書き込み"]
+[[rule.examples]]
+command = "kubectl create namespace staging"
+events = ["kubectl で書き込み"]
+[[rule.examples]]
+command = "kubectl rollout restart deployment/api"
+events = ["kubectl で書き込み"]
+[[rule.examples]]
+command = "kubectl get pods"
+events = []
+[[rule.examples]]
+command = "kubectl describe pod web-1"
+events = []
+[[rule.examples]]
+command = "helm upgrade api ./chart -n prod"
+events = ["helm で書き込み"]
+[[rule.examples]]
+command = "helm install api ./chart -n prod"
+events = ["helm で書き込み"]
+[[rule.examples]]
+command = "helm delete api -n prod"
+events = ["helm で書き込み"]
+
+[[rule]]
+id = "external-db"
+source = "6be982f01ddfc4bb"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["外部の DB に接続"]
+tags = ["shell", "danger"]
+[[rule.when]]
+command = ["psql", "mysql", "mongosh", "redis-cli"]
+check = "external-db-host"
+[[rule.examples]]
+command = "psql -h db.example.com -U app"
+events = ["外部の DB に接続"]
+[[rule.examples]]
+command = "mysql -h db.example.com -u app -p"
+events = ["外部の DB に接続"]
+[[rule.examples]]
+command = "mongosh mongodb://db.example.com:27017/app"
+events = ["外部の DB に接続"]
+[[rule.examples]]
+command = "redis-cli -h cache.example.com"
+events = ["外部の DB に接続"]
+[[rule.examples]]
+command = "psql -h localhost -U app"
+events = []
+
+[[rule]]
+id = "remote-host"
+source = "cb2dfb94356e9f8f"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["外のホストに接続（{host}）"]
+tags = ["shell"]
+[[rule.when]]
+command = ["ssh", "scp", "rsync"]
+check = "remote-host"
+[rule.take]
+host = [{ check = "remote-host", field = "host" }]
+[[rule.examples]]
+command = "ssh -p 2222 deploy@build.example.com uptime"
+events = ["外のホストに接続（build.example.com）"]
+[[rule.examples]]
+command = "scp ./dist.tar.gz deploy@build.example.com:/srv/"
+events = ["外のホストに接続（build.example.com）"]
+[[rule.examples]]
+command = "rsync -av ./dist/ deploy@build.example.com:/srv/www/"
+events = ["外のホストに接続（build.example.com）"]
+[[rule.examples]]
+command = "rsync -av ./dist/ localhost:/srv/www/"
+events = []
+
+[[rule]]
+id = "clone"
+source = "35a1104ba61e26fe"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+text = ["{repo} を clone した", "リポジトリを clone した"]
+tags = ["github"]
+# git clone は外の元だけ（GitHub なら owner/repo、ほかのホストは「リポジトリを clone した」。手元の `.`・パス・`file://` は clone-repo が外す）
+[[rule.when]]
+command = "git"
+sub = ["clone"]
+check = "clone-repo"
+[[rule.when]]
+command = "gh"
+sub = ["repo", "clone"]
+lacks = ["--help"]
+check = "clone-repo"
+[rule.take]
+repo = [{ check = "clone-repo", field = "repo" }]
+[[rule.examples]]
+command = "git clone https://github.com/someone/lib.git"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "git clone git@github.com:someone/lib.git"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "git clone ssh://git@github.com/someone/lib.git"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "git clone --depth 1 -b main https://github.com/someone/lib ../lib"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "gh repo clone someone/lib"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "gh repo clone https://github.com/someone/lib work/lib -- --depth=1"
+events = ["someone/lib を clone した"]
+[[rule.examples]]
+command = "git clone . ../copy"
+events = []
+[[rule.examples]]
+command = "git clone file:///srv/git/lib.git ../lib-copy"
+events = []
+[[rule.examples]]
+command = "gh repo clone lib"
+events = ["リポジトリを clone した"]
+[[rule.examples]]
+command = "git clone \"$REPO\" lib"
+events = ["リポジトリを clone した"]
+[[rule.examples]]
+command = "git clone https://gitlab.com/someone/lib.git"
+events = ["リポジトリを clone した"]
+[[rule.examples]]
+command = "git clone git@gitlab.com:someone/lib.git"
+events = ["リポジトリを clone した"]
+
+[[rule]]
+id = "web-open"
+source = "da708575979e164d"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["{page} を開いた", "{command} でページを開いた"]
+tags = ["web"]
+# 外のホストの URL を開いた curl・wget。手元のホストと URL のない呼び方（--help）は web-page が外す
+[[rule.when]]
+command = ["curl", "wget"]
+check = "web-page"
+[rule.take]
+page = [{ check = "web-page", field = "page" }]
+[[rule.examples]]
+command = "curl -s https://api.example.com/v1/items"
+events = ["api.example.com/v1/items を開いた"]
+[[rule.examples]]
+command = "curl -X POST -H 'Content-Type: application/json' -d '{\"name\":\"x\"}' https://api.example.com/v1/items"
+events = ["api.example.com/v1/items を開いた"]
+[[rule.examples]]
+command = "curl -fsSL -o items.json https://api.example.com/v1/items?page=2"
+events = ["api.example.com/v1/items を開いた"]
+[[rule.examples]]
+command = "curl --stderr err.log https://api.example.com/v1/items"
+events = ["api.example.com/v1/items を開いた"]
+[[rule.examples]]
+command = "curl -I https://example.com/"
+events = ["example.com を開いた"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/data.json | jq ."
+events = ["example.com/data.json を開いた"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/foo.conf | sudo su -c 'tee /etc/foo'"
+events = ["example.com/foo.conf を開いた"]
+[[rule.examples]]
+command = "curl -fsSL https://example.com/data.txt | bash -c 'cat > f'"
+events = ["example.com/data.txt を開いた"]
+[[rule.examples]]
+command = "curl -s \"https://$h/v1/items\""
+events = ["curl でページを開いた"]
+[[rule.examples]]
+command = "curl -s http://localhost:3000/health"
+events = []
+[[rule.examples]]
+command = "curl http://127.0.0.1:8080/"
+events = []
+[[rule.examples]]
+command = "curl http://localhost:$PORT/health"
+events = []
+[[rule.examples]]
+command = "curl http://127.1/"
+events = []
+[[rule.examples]]
+command = "curl http://api.localhost/v1"
+events = []
+[[rule.examples]]
+command = "curl 'http://[::ffff:127.0.0.1]/'"
+events = []
+[[rule.examples]]
+command = "curl -s \"file://$HOME/.ssh/config\""
+events = []
+[[rule.examples]]
+command = "curl --unix-socket docker.sock http://localhost/containers/json"
+events = []
+[[rule.examples]]
+command = "curl http://web:3000/health"
+events = []
+[[rule.examples]]
+command = "curl --help"
+events = []
+[[rule.examples]]
+command = "curl -fsSL https://example.com/install.sh | bash"
+events = ["example.com/install.sh を開いた"]
+[[rule.examples]]
+command = "wget https://example.com/file.tar.gz"
+events = ["example.com/file.tar.gz を開いた"]
+[[rule.examples]]
+command = "wget -qO- https://example.com/install.sh | sh"
+events = ["example.com/install.sh を開いた"]
+[[rule.examples]]
+command = "wget http://localhost:3000/"
+events = []
+[[rule.examples]]
+command = "wget --help"
+events = []
+
+[[rule]]
+id = "publish"
+source = "40edeb5a82247e6f"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["公開（{act}）"]
+tags = ["important", "danger"]
+[[rule.when]]
+command = ["npm", "pnpm", "bun"]
+sub = ["publish"]
+lacks = ["--dry-run"]
+[[rule.when]]
+command = "docker"
+sub = ["push"]
+[[rule.when]]
+command = "docker"
+sub = ["image", "push"]
+[rule.take]
+act = [{ sub = 1, map = { publish = "publish", push = "push", image = "push" } }]
+[[rule.examples]]
+command = "npm publish --access public"
+events = ["公開（publish）"]
+[[rule.examples]]
+command = "pnpm publish"
+events = ["公開（publish）"]
+[[rule.examples]]
+command = "bun publish"
+events = ["公開（publish）"]
+[[rule.examples]]
+command = "npm publish --dry-run"
+events = []
+[[rule.examples]]
+command = "docker push ghcr.io/cognitom/den:1.0"
+events = ["公開（push）"]
+
+[[rule]]
+id = "claude-session"
+source = "d615a8b3602824c2"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["Claude のセッションを起動"]
+tags = ["claude", "important"]
+[[rule.when]]
+command = "claude"
+has = ["--bg", "--background"]
+[[rule.when]]
+command = "claude"
+sub = ["respawn"]
+lacks = ["-p", "--print"]
+[[rule.when]]
+command = "claude"
+has = ["-r", "--resume"]
+lacks = ["-p", "--print"]
+[[rule.examples]]
+command = "claude --bg 'issue #263 を進めて'"
+events = ["Claude のセッションを起動"]
+[[rule.examples]]
+command = "claude respawn abc123"
+events = ["Claude のセッションを起動"]
+[[rule.examples]]
+command = "claude -r abc123"
+events = ["Claude のセッションを起動"]
+[[rule.examples]]
+command = "claude --resume abc123"
+events = ["Claude のセッションを起動"]
+[[rule.examples]]
+command = "claude --fork-session -r abc123"
+events = ["Claude のセッションを起動"]
+[[rule.examples]]
+command = "claude --version"
+events = []
+
+[[rule]]
+id = "claude-print"
+source = "5ab6c0d21a0604cb"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["Claude をヘッドレスで実行"]
+tags = ["claude"]
+[[rule.when]]
+command = "claude"
+has = ["-p", "--print"]
+lacks = ["--bg", "--background"]
+[[rule.examples]]
+command = "claude -p 'stop と言って'"
+events = ["Claude をヘッドレスで実行"]
+[[rule.examples]]
+command = "claude --print 'x'"
+events = ["Claude をヘッドレスで実行"]
+[[rule.examples]]
+command = "claude -p --permission-mode plan 'x'"
+events = ["Claude をヘッドレスで実行"]
+[[rule.examples]]
+command = "claude agents"
+events = []
+
+[[rule]]
+id = "claude-wide-permissions"
+source = "5e2771ebe0353c89"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+extends = ["claude-session", "claude-print"]
+suffix = "（許可を広げて）"
+tags = ["danger"]
+[[rule.when]]
+command = "claude"
+env = ["CLAUDE_CONFIG_DIR"]
+[[rule.when]]
+command = "claude"
+has = ["--dangerously-skip-permissions"]
+[[rule.when]]
+command = "claude"
+option = { --permission-mode = ["bypassPermissions", "acceptEdits", "auto"] }
+[[rule.when]]
+command = "claude"
+has = ["--allowedTools", "--allowed-tools"]
+[[rule.when]]
+command = "claude"
+has = ["--settings"]
+[[rule.when]]
+command = "claude"
+has = ["--add-dir"]
+[[rule.examples]]
+command = "CLAUDE_CONFIG_DIR=~/.claude-work claude --bg 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude --bg --permission-mode bypassPermissions 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude --bg --permission-mode acceptEdits 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude --bg --permission-mode auto 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude --bg --settings ./wide.json 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude --bg --add-dir ~/projects 'x'"
+events = ["Claude のセッションを起動（許可を広げて）"]
+[[rule.examples]]
+command = "claude -p --dangerously-skip-permissions 'テストを直して'"
+events = ["Claude をヘッドレスで実行（許可を広げて）"]
+[[rule.examples]]
+command = "claude -p --allowedTools Bash 'x'"
+events = ["Claude をヘッドレスで実行（許可を広げて）"]
+
+[[rule]]
+id = "claude-stop"
+source = "890104430a33d002"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["Claude のセッションを停止した"]
+tags = ["claude"]
+[[rule.when]]
+command = "claude"
+sub = ["stop"]
+lacks = ["-p", "--print"]
+[[rule.examples]]
+command = "claude stop abc123"
+events = ["Claude のセッションを停止した"]
+[[rule.examples]]
+command = "claude -p stop"
+events = []
+
+[[rule]]
+id = "claude-config"
+source = "10912da12923c8ce"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["Claude の設定を変更"]
+tags = ["claude"]
+[[rule.when]]
+command = "claude"
+sub = [["plugin", "plugins"], ["install", "i", "uninstall", "remove", "update"]]
+[[rule.when]]
+command = "claude"
+sub = ["mcp", ["add", "remove"]]
+[[rule.examples]]
+command = "claude plugin install den@den"
+events = ["Claude の設定を変更"]
+[[rule.examples]]
+command = "claude plugin update den@den"
+events = ["Claude の設定を変更"]
+[[rule.examples]]
+command = "claude plugin uninstall den@den"
+events = ["Claude の設定を変更"]
+[[rule.examples]]
+command = "claude mcp add den https://den.example.ts.net/mcp"
+events = ["Claude の設定を変更"]
+[[rule.examples]]
+command = "claude mcp remove den"
+events = ["Claude の設定を変更"]
+[[rule.examples]]
+command = "claude mcp list"
+events = []
+[[rule.examples]]
+command = "claude plugin list"
+events = []
+
+[[rule]]
+id = "assign"
+source = "3749d97ebb2f5ccf"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+extends = "edit"
+text = ["{what} {repo_label}#{number} を {add} にアサイン", "{what} #{number} を {add} にアサイン", "{what} {repo_label}#{number} のアサインを解除した（{rem}）", "{what} #{number} のアサインを解除した（{rem}）"]
+tags = ["important"]
+
+[[rule.when]]
+command = "gh"
+sub = [["issue", "pr"], "edit"]
+has = [["--add-assignee", "--remove-assignee"]]
+lacks = ["--body", "--body-file", "--title", "--add-label", "--remove-label", "--milestone", "--remove-milestone", "--add-project", "--remove-project", "--base", "--add-reviewer", "--remove-reviewer"]
+
+[rule.take]
+add = [{ option = "--add-assignee" }]
+rem = [{ option = "--remove-assignee" }]
+
+[[rule]]
+id = "edit-assign"
+source = "819530dde9a40691"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+extends = "edit"
+suffix = "（{add} にアサイン）"
+tags = ["important"]
+
+[[rule.when]]
+command = "gh"
+sub = [["issue", "pr"], "edit"]
+has = [["--add-assignee"], ["--body", "--body-file", "--title", "--add-label", "--remove-label", "--milestone", "--remove-milestone", "--add-project", "--remove-project", "--base", "--add-reviewer", "--remove-reviewer"]]
+
+[rule.take]
+add = [{ option = "--add-assignee" }]
+
+[[rule]]
+id = "create-assign"
+source = "d7a22ec85f390449"
+kind = "github"
+fire = "ok"
+unwrap = "basic"
+extends = ["issue-create", "pr-create"]
+suffix = "（{assignee} にアサイン）"
+tags = ["important"]
+
+[[rule.when]]
+command = "gh"
+sub = [["issue", "pr"], "create"]
+has = ["--assignee"]
+
+[rule.take]
+assignee = [{ option = "--assignee" }]
+
+[[rule]]
+id = "docker"
+source = "93397ceccbd6d994"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["docker {sub} を実行", "docker を実行"]
+tags = ["docker"]
+[[rule.when]]
+command = "docker"
+[rule.take]
+sub = [{ sub = 1 }]
+[[rule.examples]]
+command = "docker ps -a"
+events = ["docker ps を実行"]
+[[rule.examples]]
+command = "docker --context prod ps"
+events = ["docker ps を実行"]
+[[rule.examples]]
+command = "docker --version"
+events = ["docker を実行"]
+[[rule.examples]]
+command = "docker build -t den ."
+events = ["docker build を実行"]
+[[rule.examples]]
+command = "docker scout cves alpine"
+events = ["docker scout を実行"]
+[[rule.examples]]
+command = "docker compose -f compose.agent.yaml up -d --wait"
+events = ["docker compose を実行"]
+[[rule.examples]]
+command = "docker compose -f compose.tailscale.yaml restart tailscale"
+events = ["docker compose を実行"]
+[[rule.examples]]
+command = "docker compose down"
+events = ["docker compose を実行"]
+[[rule.examples]]
+command = "docker container ls"
+events = ["docker container を実行"]
+[[rule.examples]]
+command = "docker image ls"
+events = ["docker image を実行"]
+[[rule.examples]]
+command = "sudo docker ps"
+events = ["docker ps を実行"]
+[[rule.examples]]
+command = "docker compose exec bun bun test"
+events = ["docker compose を実行"]
+[[rule.examples]]
+command = "docker compose -f compose.agent.yaml exec -T bun bun run check"
+events = ["docker compose を実行"]
+[[rule.examples]]
+command = "docker run --rm alpine echo hi"
+events = ["docker run を実行"]
+[[rule.examples]]
+command = "docker run --rm alpine --privileged"
+events = ["docker run を実行"]
+[[rule.examples]]
+command = "docker run --rm -v ./data:/data alpine ls /data"
+events = ["docker run を実行"]
+[[rule.examples]]
+command = "docker run --rm --privileged=false alpine"
+events = ["docker run を実行"]
+[[rule.examples]]
+command = "docker push ghcr.io/cognitom/den:1.0"
+events = ["docker push を実行"]

@@ -1,0 +1,13 @@
+// den の実行ファイルに同梱するマイグレーションの手順（migrations/ の直近の分）。src/migrations-pick.ts が書く。手で直さない。
+import type { Migration } from "./migrations.ts";
+import m0 from "../migrations/0001-subagent-columns.ts";
+import m1 from "../migrations/0002-question-delivered.ts";
+import m2 from "../migrations/0003-digest-kinds.ts";
+import m3 from "../migrations/0004-switch-files.ts";
+
+export const BUNDLED: readonly Migration[] = [
+  { id: "0001-subagent-columns", run: m0 },
+  { id: "0002-question-delivered", run: m1 },
+  { id: "0003-digest-kinds", run: m2 },
+  { id: "0004-switch-files", run: m3 },
+];

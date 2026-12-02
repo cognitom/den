@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="714" height="536" viewBox="0 0 714 536" font-family="'Noto Sans JP',sans-serif">
+  <style>@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400&amp;display=block');</style>
+  <defs>
+    <marker id="o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b7522f"/></marker>
+    <marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#141413"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="713" height="535" rx="12" fill="#fff" stroke="#ddd"/>
+  <rect x="157" y="28" width="400" height="91" rx="12" fill="#f3f2ef"/>
+  <text x="357" y="72" font-size="25" text-anchor="middle" fill="#141413">共有のメモリ</text>
+  <text x="357" y="102" font-size="18" text-anchor="middle" fill="#76736c">全員が読む</text>
+  <path d="M185 249L268 130" stroke="#b7522f" stroke-width="2.5" marker-end="url(#o)"/>
+  <path d="M529 249L446 130" stroke="#b7522f" stroke-width="2.5" marker-end="url(#o)"/>
+  <text x="357" y="192" font-size="20" text-anchor="middle" fill="#b7522f">会議で上げる</text>
+  <rect x="45" y="257" width="278" height="77" rx="12" fill="#f3f2ef"/>
+  <text x="184" y="304" font-size="24" text-anchor="middle" fill="#141413">shop のメモリ</text>
+  <rect x="390" y="257" width="278" height="77" rx="12" fill="#f3f2ef"/>
+  <text x="529" y="304" font-size="24" text-anchor="middle" fill="#141413">blog のメモリ</text>
+  <path d="M112 345V424" stroke="#141413" stroke-width="2.5" marker-start="url(#k)" marker-end="url(#k)"/>
+  <path d="M257 345V424" stroke="#141413" stroke-width="2.5" marker-start="url(#k)" marker-end="url(#k)"/>
+  <path d="M529 345V424" stroke="#141413" stroke-width="2.5" marker-start="url(#k)" marker-end="url(#k)"/>
+  <rect x="45" y="434" width="134" height="70" rx="12" fill="#fff" stroke="#141413" stroke-width="2"/>
+  <text x="112" y="478" font-size="22" text-anchor="middle" fill="#141413">🛒 メイン</text>
+  <rect x="190" y="434" width="134" height="70" rx="12" fill="#fff" stroke="#141413" stroke-width="2"/>
+  <text x="257" y="478" font-size="22" text-anchor="middle" fill="#141413">🛒 担当</text>
+  <rect x="390" y="434" width="278" height="70" rx="12" fill="#fff" stroke="#141413" stroke-width="2"/>
+  <text x="529" y="478" font-size="22" text-anchor="middle" fill="#141413">📝 メイン</text>
+</svg>

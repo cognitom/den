@@ -1,0 +1,14 @@
+{
+  "name": "den",
+  "description": "den の人格を管理するスキル。GitHub の cognitom/den をマーケットプレイスとして登録する。",
+  "owner": {
+    "name": "cognitom"
+  },
+  "plugins": [
+    {
+      "name": "den",
+      "source": "./plugin",
+      "description": "人格のコンソールのリンクを返す /den:den、人格をひと眠りさせる /den:oyasumi、ひと眠りの持ちかけ方 nap、サポートの今できることと進め方 support、den のツールの MCP サーバー den"
+    }
+  ]
+}

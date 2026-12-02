@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+		<title>更新が止まったときのページ — den のモックアップ</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--bg: #f9f9f7;
+				--fg: #131313;
+				--muted: #6b6b68;
+				--line: #e1e1df;
+				--surface: #ffffff;
+				--accent: #b85434;
+				--crit: #b1352e;
+				--crit-soft: #f5e1dc;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #151515;
+					--fg: #f9f9f7;
+					--muted: #a3a3a0;
+					--line: #383838;
+					--surface: #20201f;
+					--accent: #d97757;
+					--crit: #ee7a70;
+					--crit-soft: #3a211e;
+				}
+			}
+			html {
+				touch-action: manipulation;
+			}
+			.tbar {
+				display: none;
+			}
+			:root {
+				--tbh: 0px;
+			}
+			@media (display-mode: window-controls-overlay) {
+				:root {
+					--tbh: env(titlebar-area-height, 0px);
+				}
+				.tbar {
+					display: block;
+					position: fixed;
+					z-index: 1;
+					top: env(titlebar-area-y, 0px);
+					left: env(titlebar-area-x, 0px);
+					width: env(titlebar-area-width, 100%);
+					height: var(--tbh);
+					-webkit-app-region: drag;
+					app-region: drag;
+				}
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				min-height: 100dvh;
+				padding: calc(56px + env(safe-area-inset-top, 0px) + var(--tbh)) max(16px, env(safe-area-inset-right, 0px))
+					calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+				box-sizing: border-box;
+				background: var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.6 system-ui,
+					"Hiragino Sans",
+					"Noto Sans JP",
+					sans-serif;
+			}
+			main {
+				max-width: 560px;
+				margin: 0 auto;
+			}
+			.mark {
+				display: grid;
+				place-items: center;
+				width: 40px;
+				height: 40px;
+				border-radius: 50%;
+				background: var(--crit-soft);
+				color: var(--crit);
+			}
+			.mark svg {
+				width: 20px;
+				height: 20px;
+			}
+			h1 {
+				margin: 20px 0 4px;
+				font-size: 20px;
+				line-height: 1.4;
+			}
+			.lead {
+				margin: 0;
+				color: var(--muted);
+				font-size: 14px;
+			}
+			.box {
+				margin-top: 24px;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				background: var(--surface);
+				overflow: hidden;
+			}
+			#ask {
+				margin: 0;
+				padding: 16px;
+				font-size: 15px;
+				overflow-wrap: anywhere;
+			}
+			#ask a {
+				color: var(--accent);
+				text-decoration: none;
+			}
+			#copy {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				gap: 8px;
+				width: 100%;
+				min-height: 48px;
+				border: 0;
+				border-top: 1px solid var(--line);
+				background: transparent;
+				color: var(--fg);
+				font: inherit;
+				font-size: 15px;
+				cursor: pointer;
+			}
+			#copy svg {
+				width: 16px;
+				height: 16px;
+			}
+		</style>
+	</head>
+	<body>
+		<svg hidden aria-hidden="true" style="display: none">
+			<symbol id="icon-1w679sc" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+				<rect x="5" y="5" width="8" height="9" rx="1.5"></rect>
+				<path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H10"></path>
+			</symbol>
+			<symbol
+				id="icon-8bbkun"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+			>
+				<circle cx="10" cy="10" r="8"></circle>
+				<path d="M10 5.5v5.5"></path>
+				<path d="M10 14.2v.1"></path>
+			</symbol>
+		</svg>
+		<div class="tbar" aria-hidden="true"></div>
+		<main data-halt="m1">
+			<div class="mark" aria-hidden="true">
+				<svg><use href="#icon-8bbkun"></use></svg>
+			</div>
+			<h1>den の更新が止まっています</h1>
+			<p class="lead">この文を Claude Code に渡して、直してもらってください。</p>
+			<div class="box">
+				<p id="ask">
+					den のマイグレーションが 0004-event-titles で止まりました（理由: database is locked）。<a
+						href="https://github.com/example/den/blob/main/migrations/0004-event-titles.md"
+						target="_blank"
+						rel="noopener noreferrer"
+						>https://github.com/example/den/blob/main/migrations/0004-event-titles.md</a
+					>
+					の手順書に従って直してください。
+				</p>
+				<button type="button" id="copy">
+					<svg aria-hidden="true"><use href="#icon-1w679sc"></use></svg><span>コピー</span>
+				</button>
+			</div>
+		</main>
+		<a
+			class="mock-index"
+			href="index.html"
+			title="モックアップの一覧"
+			style="
+				position: fixed;
+				z-index: 2147483647;
+				right: 2px;
+				bottom: 2px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				background: rgba(127, 127, 127, 0.35);
+				color: #fff;
+				font:
+					11px/1.5 system-ui,
+					sans-serif;
+				text-decoration: none;
+			"
+			>一覧</a
+		>
+	</body>
+</html>

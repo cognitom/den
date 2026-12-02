@@ -1,0 +1,13 @@
+#!/bin/bash
+# 入れ方のテスト（just install-test）で使う、偽物の gh。サインインせずに、決まった答えを返す。
+# auth status は通し、api user は決まったアカウントを返す。ほかは GitHub に届かないものとして失敗する。
+case "$1 $2" in
+  "auth status") echo "github.com: Logged in to github.com account den-test" ;;
+  "api user")
+    if [ "$3" = "--jq" ]; then echo "den-test"; else echo '{"login":"den-test"}'; fi
+    ;;
+  *)
+    echo "偽物の gh です（GitHub には届きません）: $*" >&2
+    exit 1
+    ;;
+esac

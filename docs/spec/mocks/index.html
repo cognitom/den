@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>den のモックアップ</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--bg: #f9f9f7;
+				--fg: #131313;
+				--muted: #6b6b68;
+				--line: #e1e1df;
+				--accent: #c96442;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #151515;
+					--fg: #f9f9f7;
+					--muted: #a3a3a0;
+					--line: #383838;
+					--accent: #d97757;
+				}
+			}
+			body {
+				margin: 0 auto;
+				max-width: 720px;
+				padding: 16px;
+				background: var(--bg);
+				color: var(--fg);
+				font:
+					14px/1.6 system-ui,
+					sans-serif;
+			}
+			h1 {
+				font-size: 18px;
+				margin: 0 0 4px;
+			}
+			p {
+				color: var(--muted);
+				margin: 0 0 16px;
+			}
+			ol {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+				border-top: 1px solid var(--line);
+			}
+			li {
+				display: flex;
+				flex-direction: column;
+				padding: 10px 0;
+				border-bottom: 1px solid var(--line);
+			}
+			a {
+				color: var(--accent);
+				text-decoration: none;
+			}
+			a:hover b {
+				text-decoration: underline;
+			}
+			code {
+				color: var(--muted);
+				font-size: 12px;
+				margin-left: 6px;
+			}
+			span {
+				color: var(--muted);
+			}
+		</style>
+	</head>
+	<body>
+		<h1>den のモックアップ</h1>
+		<p>
+			コンソールの画面を、スクリプトのない静的な HTML に書き出したもの（29
+			場面）。仕様から作り直すときの参考実装で、正本ではありません。データはどれも架空のチーム 🛒 shop
+			のもの。どのページも、狭い幅（360px）で開いたときの画面です。幅で形が変わる場面は広い幅（1440px）の画面も持ち、ウィンドウの幅が
+			900px 以上なら広い形を見せます（列の並べ方は書き写した幅のまま）。360px と 1440px
+			のウィンドウで見ると、撮った画像と同じ見た目になります。明暗は端末の設定に従います。CSS は
+			<code>console.css</code> の 1 つ。書き出し直すのは <code>just mocks</code>。
+		</p>
+		<ol>
+			<li>
+				<a href="home.html"><b>ホーム</b> <code>home</code></a
+				><span
+					>タイムラインに 3 つのリポジトリの記録（届かず・断られたメッセージ）、右にイシューの列（着手中、ドラフトの
+					PR、最近クローズした 3 本。api #12 にレビューの古い回の行）。広い幅のドロワーに返事待ちの
+					blog（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="log.html"><b>人格のログ</b> <code>log</code></a
+				><span
+					>🛒 shop の会話の吹き出しと記録が時刻順に混ざる。重要の印付き。3 日前・昨日・今日の段、同じ記録の続き（3
+					回）、届かず・断られた・要約を作っている間の吹き出し、要約のフラグ。見出しの shop
+					に返事待ちの点。少し上へ戻した後に記録が届き、「新しい記録」のバッジと「たった今」の段（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="zoom.html"><b>記録の詳細</b> <code>zoom</code></a
+				><span
+					>コマンドの記録を開いたところ。コマンドの本文、ツールの名前、コピーのボタン。上と下には、3
+					日前・昨日の区切り、ページを開いた記録、失敗した記録、記録した指摘（6 件のうち 5
+					件）、届かず・断られたメッセージ、題の付いた PR の記録、detached HEAD への切り替え（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="issues.html"><b>イシューのタブ</b> <code>issues</code></a
+				><span
+					>作業中 #53・#54 とデザインの作業中の PR #99、イシュー #90（2 つの issue を閉じる PR
+					#103）・#91（同僚の作者）・#92（デザインが作成、ラベル）、要検討 #74、外から（たたんだ見出し）。#53
+					にマージ権のバッジ。#96 はマージ先が release/winter-sale。#56 の行の後ろに「引き継ぐ」（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="drawer.html"><b>ドロワー</b> <code>drawer</code></a
+				><span
+					>shop と担当 4
+					人（返事待ち、長い名前の接続中）と日記を待つ増やし、blog・api、下にサポートと起動中の連絡係。一番下の版の表は、den
+					が版を返さないのでこのコンソールの行だけ（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="team-sheet.html"><b>担当を増やすシート</b> <code>team-sheet</code></a
+				><span>名前と引き継ぎ元を入れたところ（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="persona-menu.html"><b>人格のメニュー</b> <code>persona-menu</code></a
+				><span
+					>見出しの人格の名前を押して開くメニュー。ひと眠り・オフにする・担当を増やすの並び（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="session.html"><b>セッションの情報</b> <code>session</code></a
+				><span
+					>人格のメニューの「近日の記録」で、前のセッションへのリンクを開いたところ。広い幅では下のステータスバーに今のセッション（狭い形と広い形の
+					2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="repos.html"><b>リポジトリの画面</b> <code>repos</code></a
+				><span
+					>shop・blog・api（グループ work）と、ローカルにない inventory（クローン）、絵文字のない
+					notes（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="store.html"><b>保存とバックアップの画面</b> <code>store</code></a
+				><span>バックアップが ON の状態（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="filter.html"><b>コマンドフィルターの画面</b> <code>filter</code></a
+				><span
+					>カスタムフィルターを開いて、書き換える前。filter.md がまだ作り直されていない（stale）（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="filter-std.html"><b>標準フィルターの画面</b> <code>filter-std</code></a
+				><span
+					>「issue」で探し、件数と当たった字の印が出たところ。1
+					行を開いて、言い換えとマッチしない例が見える（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="logfilter.html"><b>ログフィルターの画面</b> <code>logfilter</code></a
+				><span>記録の種類（ツール・スキル）ごとの ON・OFF（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="meeting.html"><b>会議と共有のメモリの画面</b> <code>meeting</code></a
+				><span
+					>会議の頻度と、共有のメモリの項目。1 行を開いて本文を出し、OFF の項目がある（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="support.html"><b>サポート</b> <code>support</code></a
+				><span>ドロワーのサポートの行から開いた紹介。頼めることの並び（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="offline.html"><b>つながらないときのページ</b> <code>offline</code></a
+				><span>den に届かないときに service worker が出すページ（幅で形が変わらない）</span>
+			</li>
+			<li>
+				<a href="log-question.html"><b>人格のログ（質問）</b> <code>log-question</code></a
+				><span
+					>答えを待つ質問のカード。選択肢 3
+					つと、おすすめのバッジ。上に取り下げのカードと、チャットで答えた答え済みのカード（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="log-subagent.html"><b>人格のログ（サブエージェント）</b> <code>log-subagent</code></a
+				><span>サブエージェントの記録の行がまとまったログ（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="zoom-talk.html"><b>会話の詳細</b> <code>zoom-talk</code></a
+				><span>吹き出しを開いたところ。メッセージの本文と要約（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="zoom-blocked.html"><b>ブロックした記録の詳細</b> <code>zoom-blocked</code></a
+				><span>分類器でブロックした記録を開いたところ。分類の名前のバッジ（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="findings.html"><b>レビューの指摘</b> <code>findings</code></a
+				><span
+					>PR #96 のレビューの指摘の一覧。指摘なしの 3 回目と、状態が混ざった 5 件。PR
+					のマージ先のバッジ（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="issues-merge.html"><b>イシューのタブ（マージ権）</b> <code>issues-merge</code></a
+				><span>作業中の #54 の行をずらして、マージ権のボタンを出したところ（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="issues-pulls.html"><b>イシューのタブ（PR）</b> <code>issues-pulls</code></a
+				><span
+					>PR の並び。上に直近の閉じた PR、下にイシューなしの
+					PR。マージ権は「すべて」で、その注意の文。狭い幅ではマージ権のメニューを開いたところ（狭い形と広い形の 2
+					つ）</span
+				>
+			</li>
+			<li>
+				<a href="retire.html"><b>おいとまの確認</b> <code>retire</code></a
+				><span
+					>オフラインの担当（デザイン）の人格のメニューから「おいとま」を押したところ。広い幅のステータスバーで、長いリポジトリ名とディレクトリを省く（狭い形と広い形の
+					2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="filter-failed.html"><b>コマンドフィルター（検証エラー）</b> <code>filter-failed</code></a
+				><span>作り直したら検証エラーがあり、外れた行に色が付いたところ（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="repos-scan.html"><b>リポジトリのスキャン</b> <code>repos-scan</code></a
+				><span
+					>~/projects を探した結果。docs・tools を選び、追加済みの example/shop を指す別の
+					clone（shop-old）は選べない（狭い形と広い形の 2 つ）</span
+				>
+			</li>
+			<li>
+				<a href="banner.html"><b>応答がないときのバナー</b> <code>banner</code></a
+				><span>den から応答がないときに、見出しのすぐ下に出すバナー（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="no-session.html"><b>セッションのない担当の画面</b> <code>no-session</code></a
+				><span>増やしたばかりで、まだセッションも記録もない担当（下書き）（狭い形と広い形の 2 つ）</span>
+			</li>
+			<li>
+				<a href="halted.html"><b>更新が止まったときのページ</b> <code>halted</code></a
+				><span
+					>マイグレーションの手順が失敗して止まった den が、コンソールの代わりに返すページ。Claude Code
+					に渡す頼み文とコピーのボタン（幅で形が変わらない）</span
+				>
+			</li>
+		</ol>
+	</body>
+</html>

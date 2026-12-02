@@ -1,0 +1,3 @@
+[test]
+# 手元の利用者のコマンドフィルター（~/.config/den）を読まないようにする
+preload = ["./test/setup.ts"]

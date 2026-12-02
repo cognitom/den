@@ -1,0 +1,33 @@
+services:
+  bun:
+    image: oven/bun:1
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    working_dir: /app
+    labels:
+      polar.commands: "bun,bunx"
+      polar.env: "DEN_COMMIT"
+    # 名前付きボリュームは root 所有で作られる。作業は bun ユーザ（uid 1000）で行う。
+    command: sh -c "chown bun:bun /app/node_modules && exec sleep infinity"
+    healthcheck:
+      test: ["CMD", "bun", "--version"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+  browser:
+    image: ghcr.io/cognitom/playwright-ja:1.61.1
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    working_dir: /app
+    # マウントの所有者はホストの構成で変わる。root で動いたときは、撮った画像をマウントの所有者に渡す（ホストの uid で動けば、画像はもとからその uid のもの）。
+    labels:
+      polar.commands: "node"
+    command: sleep infinity
+    depends_on:
+      bun:
+        condition: service_healthy
+
+volumes:
+  node_modules:

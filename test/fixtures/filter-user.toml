@@ -1,0 +1,44 @@
+# test/fixtures/filter-user.md から作ったカスタムフィルターの見本（テスト用に手で書いたもの）
+version = 0
+
+[context]
+own = "cognitom/den"
+repos = []
+
+[grammar.toolbox]
+values = []
+
+[[rule]]
+id = "toolbox-run"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["toolbox でエージェントを起こした（{target}）"]
+tags = ["claude", "important"]
+[[rule.when]]
+command = "toolbox"
+sub = ["run"]
+[rule.take]
+target = [{ arg = 1 }]
+[[rule.examples]]
+command = "toolbox run cognitom/den#263"
+events = ["toolbox でエージェントを起こした（cognitom/den#263）"]
+[[rule.examples]]
+command = "toolbox status"
+events = []
+
+[[rule]]
+id = "toolbox-config"
+kind = "command"
+fire = "done"
+unwrap = "elevated"
+text = ["toolbox の設定を変更（{verb}）"]
+tags = ["shell"]
+[[rule.when]]
+command = "toolbox"
+sub = [["invite"]]
+[rule.take]
+verb = [{ sub = 1 }]
+[[rule.examples]]
+command = "toolbox invite cognitom/den"
+events = ["toolbox の設定を変更（invite）"]

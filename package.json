@@ -1,0 +1,25 @@
+{
+  "name": "den",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "migrations": "bun src/migrations-pick.ts",
+    "build": "bun src/migrations-pick.ts --check && bun build --compile --minify src/cli.ts src/parse-worker.ts --outfile dist/den",
+    "panel": "bun src/panel-bundle.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "tsc --noEmit && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "playwright": "1.61.1",
+    "prettier": "3.10.1",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "lit-html": "3.3.3",
+    "unbash": "6.0.4"
+  }
+}

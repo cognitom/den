@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+		<title>つながらないときのページ — den のモックアップ</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--bg: #f9f9f7;
+				--fg: #131313;
+				--muted: #6b6b68;
+				--line: #e1e1df;
+				--surface: #ffffff;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #151515;
+					--fg: #f9f9f7;
+					--muted: #a3a3a0;
+					--line: #383838;
+					--surface: #20201f;
+				}
+			}
+			html {
+				touch-action: manipulation;
+			}
+			.tbar {
+				display: none;
+			}
+			:root {
+				--tbh: 0px;
+			}
+			@media (display-mode: window-controls-overlay) {
+				:root {
+					--tbh: env(titlebar-area-height, 0px);
+				}
+				.tbar {
+					display: block;
+					position: fixed;
+					z-index: 1;
+					top: env(titlebar-area-y, 0px);
+					left: env(titlebar-area-x, 0px);
+					width: env(titlebar-area-width, 100%);
+					height: var(--tbh);
+					-webkit-app-region: drag;
+					app-region: drag;
+				}
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				min-height: 100dvh;
+				display: grid;
+				place-content: center;
+				justify-items: center;
+				gap: 12px;
+				padding: calc(env(safe-area-inset-top, 0px) + var(--tbh)) max(16px, env(safe-area-inset-right, 0px))
+					env(safe-area-inset-bottom, 0px) max(16px, env(safe-area-inset-left, 0px));
+				box-sizing: border-box;
+				background: var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.6 system-ui,
+					sans-serif;
+				text-align: center;
+			}
+			h1 {
+				margin: 0;
+				font-size: 18px;
+			}
+			p {
+				margin: 0;
+				color: var(--muted);
+				font-size: 14px;
+				max-width: 36ch;
+			}
+			button {
+				font: inherit;
+				font-size: 15px;
+				min-height: 44px;
+				padding: 0 20px;
+				border: 1px solid var(--line);
+				border-radius: 22px;
+				background: var(--surface);
+				color: var(--fg);
+				cursor: pointer;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="tbar" aria-hidden="true"></div>
+		<h1>つながりません</h1>
+		<p>
+			den に届きません。ホストの den か tailscale serve が止まっているか、tailnet につながっていない可能性があります。
+		</p>
+		<button type="button" id="retry">読み直す</button>
+		<a
+			class="mock-index"
+			href="index.html"
+			title="モックアップの一覧"
+			style="
+				position: fixed;
+				z-index: 2147483647;
+				right: 2px;
+				bottom: 2px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				background: rgba(127, 127, 127, 0.35);
+				color: #fff;
+				font:
+					11px/1.5 system-ui,
+					sans-serif;
+				text-decoration: none;
+			"
+			>一覧</a
+		>
+	</body>
+</html>

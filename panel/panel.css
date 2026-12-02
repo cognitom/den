@@ -1,0 +1,1501 @@
+/* Layout (phone first): one persona fills the page under a header band, a status bar is fixed to the bottom, and the list of repositories lives in a drawer from the left (docked beside the body when the window is wide enough). */
+:root {
+  --bg: #f9f9f7; --surface: #ffffff; --surface-2: #f0efec; --line: #e1e1df; --fg: #131313; --muted: #6b6b68;
+  --accent: #b85434; --accent-soft: #e1e1df; --on-accent: #ffffff;
+  --ok: #2b7a4c; --ok-soft: #e4efe7; --warn: #8f5f00; --warn-soft: #f4ebd6;
+  --crit: #b1352e; --crit-soft: #f5e1dc; --off: #6b6b68; --off-soft: #ecebe8;
+  --mark: #c08a00; --alert-ic: #c76a00; --merged: #8250df; --split: #3d6fb6;
+  --crit-code: color-mix(in srgb, var(--crit) 7%, var(--bg)); /* 権限を越えるコマンドのフィールドの地 */
+  --q-wait: color-mix(in srgb, var(--accent) 7%, var(--bg)); /* 答えを待つ質問のカードの地。暗い色では選択肢（--surface）と見分けられるよう --accent を 20% 混ぜる */
+  /* ドロワーの行をずらして出す、オンラインの人格の電源のボタン。記号の色、地（揺らす間の 2 色）、止めたときのにじみ、揺らすもの（地か記号のにじみ） */
+  --pw-on: #1ecb63; --pw-bg: #eef3ef; --pw-bg-hi: #e2f6ea; --pw-still: drop-shadow(0 0 2px rgba(34, 224, 112, .5));
+  --pw-bg-anim: pw-breathe; --pw-ic-anim: none;
+  --shadow: 0 1px 2px rgba(19, 19, 19, .05), 0 4px 16px rgba(19, 19, 19, .04);
+  --shadow-lg: -8px 0 32px rgba(19, 19, 19, .14); --shadow-r: 8px 0 32px rgba(19, 19, 19, .14);
+  --font-body: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 12px; --drawer-w: 340px;
+  /* 本文の内容の最大幅、左右の余白、スマホの幅、ログと詳細を並べる本文の幅。本文のペインの並べ方とドロワーを並べる幅（panel.js）もここから決める */
+  /* --two-w は、ログ（45%）がスマホの幅を保てる幅 */
+  --content-max: 680px; --gutter: 16px; --phone-w: 360px; --two-w: 800px;
+  /* 左のドロワーを本文の横に並べているときの、その幅（html.den-dock。panel.js が付ける）。本文の左端とフッター、バッジの位置に使う */
+  --dockw: 0px;
+  /* ヘッダーのバーとドロワーの見出しの段。上下の余白と、中の 1 行の高さ。下の区切り線を含めた高さ（--dh-h）は 56px で、列の見出しの段にも使う */
+  --dh-row: 44px; --dh-h: 56px; --dh-pad: calc((var(--dh-h) - 1px - var(--dh-row)) / 2);
+  /* ペインを並べる幅で、本文の下端に置くステータスバーの高さ */
+  --sl-h: 28px;
+  /* コンソールを描く倍率（--z）。大きな画面（画面の長い辺が 1200px 以上。html の den-large）では --large-zoom 倍にし、それより小さな画面（スマホ）は 1 倍のまま。
+     den-large は、開いたときに screen.width と screen.height の大きいほうで決める（panel/common.js の markLargeScreen。HTTP サーバーでは head の script でも付ける）。
+     ウィンドウの大きさを変えても、端末を回しても変わらない。マウスがつながっているか（any-pointer: fine）では分けない（タッチ画面の付いた Windows では、マウスをつないでも当たらない）。
+     倍率は html の zoom で掛け、文字、余白、ボタン、ドロワーの幅がそろって縮む。vh・vw は zoom で縮むので、画面の大きさに使うところは --z で割る。
+     幅で形を変える所（@media の幅、panel.js の列の数）は、縮めたあとの大きさで測る（幅 × 1 / --large-zoom の画面とみなす） */
+  --large-zoom: .875; --z: 1;
+}
+:root.den-large { --z: var(--large-zoom); zoom: var(--z); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151515; --surface: #20201f; --surface-2: #2a2a29; --line: #383838; --fg: #f9f9f7; --muted: #a3a3a0;
+    --accent: #d97757; --accent-soft: #383838; --on-accent: #151515;
+    --ok: #5bc287; --ok-soft: #1d2d24; --warn: #dfa43e; --warn-soft: #33291a;
+    --crit: #ee7a70; --crit-soft: #3a211e; --off: #a3a3a0; --off-soft: #2a2a29;
+    --mark: #f0c040; --alert-ic: #f59a3c; --merged: #a371f7; --split: #6f9fe3;
+    --crit-code: color-mix(in srgb, var(--crit) 14%, var(--bg));
+    --q-wait: color-mix(in srgb, var(--accent) 20%, var(--bg));
+    --pw-on: #5cf59a; --pw-bg: var(--ok-soft); --pw-bg-hi: var(--ok-soft); --pw-still: drop-shadow(0 0 3px #5cf59a) drop-shadow(0 0 9px color-mix(in srgb, #5cf59a 66%, transparent));
+    --pw-bg-anim: none; --pw-ic-anim: pw-glow;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151515; --surface: #20201f; --surface-2: #2a2a29; --line: #383838; --fg: #f9f9f7; --muted: #a3a3a0;
+  --accent: #d97757; --accent-soft: #383838; --on-accent: #151515;
+  --ok: #5bc287; --ok-soft: #1d2d24; --warn: #dfa43e; --warn-soft: #33291a;
+  --crit: #ee7a70; --crit-soft: #3a211e; --off: #a3a3a0; --off-soft: #2a2a29;
+  --mark: #f0c040; --alert-ic: #f59a3c; --merged: #a371f7; --split: #6f9fe3;
+  --crit-code: color-mix(in srgb, var(--crit) 14%, var(--bg));
+  --q-wait: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  --pw-on: #5cf59a; --pw-bg: var(--ok-soft); --pw-bg-hi: var(--ok-soft); --pw-still: drop-shadow(0 0 3px #5cf59a) drop-shadow(0 0 9px color-mix(in srgb, #5cf59a 66%, transparent));
+  --pw-bg-anim: none; --pw-ic-anim: pw-glow;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+:root.den-dock { --dockw: var(--drawer-w); }
+* { box-sizing: border-box; }
+/* ダブルタップの拡大を止める（押すたびの待ちをなくす）。ピンチの拡大は残す */
+html { touch-action: manipulation; }
+/* 画面の上端の safe-area（切り欠き、ステータスバー）。本文のヘッダーのバー、イシューの列の見出し、イシューのドロワーの見出しの上に足す。
+   ドロワー（画面に固定する）も env(safe-area-inset-top) を取る */
+:root { --sat: env(safe-area-inset-top, 0px); }
+/* アプリとして開き、タイトルバーをなくしたとき（Window Controls Overlay）の、ウィンドウの操作ボタン（最小化・最大化・閉じる）の場所。
+   --tb-* は、タイトルバーをなくしているとき（display-mode: window-controls-overlay）だけ env(titlebar-area-*) を受ける（撮影ではここを差し替えて形を確かめる）。
+   ほか（ブラウザのタブ、ふつうのタイトルバーに戻したとき、env() がないとき）は、x が 0、幅がウィンドウの幅いっぱいで、操作ボタンの場所は左右とも 0 になる（場所を空けずに描く）。
+   --wco-l はウィンドウの左端から操作ボタンの右端まで（macOS）、--wco-r は操作ボタンの左端からウィンドウの右端まで（Windows など）。
+   操作ボタンの高さ（titlebar-area-height。Windows で 33px ほど）はヘッダーのバー（56px）に収まるので、バーの高さは変えない。
+   env() と vw は html の zoom で縮むので、コンソールの px に直すために --z で割る */
+:root { --tb-x: 0px; --tb-w: 100vw; }
+@media (display-mode: window-controls-overlay) {
+  :root { --tb-x: env(titlebar-area-x, 0px); --tb-w: env(titlebar-area-width, 100vw); }
+}
+:root {
+  --wco-l: calc(var(--tb-x) / var(--z)); --wco-r: max(0px, (100vw - var(--tb-x) - var(--tb-w)) / var(--z));
+  /* 本文のヘッダーのバーの左に空ける分。ドロワーを並べているときは、ドロワーの見出しがウィンドウの左端にあるので空けない */
+  --wco-bl: var(--wco-l);
+  /* 左のドロワーの今の幅。重ねて出すときはウィンドウの 94% まで、並べているときは --drawer-w。ドロワーの幅と、その見出しの右に空ける分が読む */
+  --drawer-now: min(var(--drawer-w), 94vw / var(--z));
+}
+:root.den-dock { --wco-bl: 0px; --drawer-now: var(--drawer-w); }
+/* ウィンドウをつかんで動かせる所は、ヘッダーのバー、イシューの列の見出し、ドロワーの見出しの空いた所。ボタン・アイコン・入力フィールド・メニュー、
+   名前（省いたときに全体をツールチップで出す）は外す。
+   メニューを開いている間は、見出しの全体をつかめなくする（空いた所を押したら、外を押したことにしてメニューを閉じる） */
+@media (display-mode: window-controls-overlay) {
+  .bhead, .dhead { -webkit-app-region: drag; app-region: drag; }
+  :is(.bhead, .dhead) :is(button, input, a, .seg, .dmenu, .bpn, .tablist) { -webkit-app-region: no-drag; app-region: no-drag; }
+  :root:has(.dmenu:not([hidden])) :is(.bhead, .dhead) { -webkit-app-region: no-drag; app-region: no-drag; }
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.6; margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); }
+button:focus-visible, input:focus-visible, a:focus-visible, .row:focus-visible, .ghead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+.col { min-width: 0; }
+.main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: calc(10px + var(--sat)) calc(92px + env(safe-area-inset-bottom, 0px)); }
+.view { max-width: var(--content-max); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+.banner { border-radius: 10px; padding: 10px 12px; font-size: 15.5px; display: grid; gap: 8px; background: var(--warn-soft); color: var(--warn); }
+.banner.crit { background: var(--crit-soft); color: var(--crit); }
+.banner .btn { justify-self: start; color: var(--fg); }
+.banner .btn.sm { font-size: 15.5px; }
+.empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 28px 16px; text-align: center; color: var(--muted); display: grid; gap: 12px; justify-items: center; }
+.empty h2 { margin: 0; color: var(--fg); font-size: 17px; }
+.empty p { margin: 0; max-width: 42ch; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 22px; padding: 0 16px; min-height: 44px; font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: var(--fg); }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn.sm { padding: 0 12px; min-height: 36px; font-size: 13px; border-radius: 18px; }
+.iconbtn { border: 0; background: transparent; width: 44px; height: 44px; border-radius: 10px; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.iconbtn:hover { background: var(--surface-2); }
+.iconbtn[aria-pressed="true"] { color: var(--accent); }
+.iconbtn svg { width: 20px; height: 20px; }
+
+/* マージ権の切り替え（3 列のイシューの列の見出しと、イシューのドロワーの見出し）。枠の左端に鍵のアイコン */
+.mkey { display: inline-flex; align-items: center; padding: 0 6px 0 9px; color: var(--muted); }
+.mkey svg { width: 15px; height: 15px; }
+.seg.mseg button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; font-size: 14px; }
+.mseg button[aria-disabled="true"] { cursor: progress; }
+.mseg button[aria-disabled="true"]:not([aria-pressed="true"]) { opacity: .55; }
+.mseg.mode-issues button[aria-pressed="true"] { color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mseg.mode-all button[aria-pressed="true"] { background: var(--warn-soft); color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+.mcount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #ffffff; font-size: 12.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+/* マージ権の注意と失敗の理由。イシューのペインの見出しのすぐ下に置く */
+.mstrip { flex: none; display: grid; gap: 2px; padding: 8px var(--pr, 16px) 8px var(--pl, 16px); border-bottom: 1px solid var(--line); }
+.mnote, .merr { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.mnote { color: var(--warn); }
+.merr { color: var(--crit); }
+
+.seg { flex: none; display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface-2); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 0 16px; min-height: 40px; font-size: 13px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+/* 絞り込みとマージ権のメニュー。ヘッダーのバーのボタンの真下に開き、右端をボタンの右端に揃える。選んだ項目はチェックだけで示す。
+   高さは画面の下端（下のタブのバーの上）までを上限にし、越える分はメニューの中でスクロールさせる */
+.dmenu.bmenu-r { top: calc(100% + 6px); right: 0; z-index: 14; min-width: 224px; max-height: calc(100vh / var(--z) - var(--sat) - var(--dh-h) - 96px); overflow-y: auto; gap: 4px; padding: 6px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-lg); }
+@supports (height: 100dvh) {
+  .dmenu.bmenu-r { max-height: calc(100dvh / var(--z) - var(--sat) - var(--dh-h) - 96px); }
+}
+.dmenu.feedmenu .seg { display: flex; }
+.dmenu.feedmenu .seg button { flex: 1 1 0; height: auto; min-height: 40px; padding: 0 12px; border-radius: 999px; text-align: center; font-family: inherit; font-size: 15.5px; justify-content: center; }
+.dmenu.feedmenu .seg button[aria-checked="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.dmenu.feedmenu .seg button[aria-checked="false"]:hover { background: transparent; color: var(--fg); }
+.dmenu.feedmenu .dmenu-g button { height: 36px; }
+.dmenu.fmenu button { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 15.5px; }
+/* マージ権のメニューの項目は、等幅にせず本文の字で */
+#mergeMenu button { font-family: inherit; height: 40px; }
+#mergeMenu button[aria-disabled="true"] { cursor: progress; opacity: .55; }
+.dmenu.fmenu button[aria-checked="true"] { background: transparent; color: var(--fg); font-weight: 400; }
+.dmenu.fmenu button:hover { background: var(--surface-2); }
+.fmenu .ck { width: 16px; height: 16px; display: inline-flex; color: var(--accent); }
+.fmenu .ck svg { width: 16px; height: 16px; }
+.fmenu button[aria-checked="false"] .ck svg { visibility: hidden; }
+.fmenu .ic svg { width: 16px; height: 16px; display: block; }
+/* 絞り込みのメニューの一番下の question。質問のカードはいつも出すので、常にオンで押せない。チェックもアイコンも字も、行全体を灰色にする */
+.dmenu.fmenu button.fq, .dmenu.fmenu button.fq:hover { background: transparent; color: var(--muted); cursor: default; opacity: .5; }
+.ext { align-self: center; color: var(--muted); }
+.ext svg { width: 14px; height: 14px; display: block; }
+.ics { flex: none; display: inline-flex; gap: 3px; color: var(--muted); }
+.ics svg { width: 13px; height: 13px; display: block; }
+
+/* ログの流れ。会話と記録を時刻の順に混ぜ、新しいものを下に並べる。内容が短いときは下に寄せる */
+/* 動いている間に上へ足した分は、ブラウザのスクロールアンカーで位置を保つ */
+.flow { position: relative; display: flex; flex-direction: column; font-size: 16px; }
+.flow > .none { margin-top: auto; padding: 10px 0 8px; }
+.stream { list-style: none; margin: auto 0 0; padding: 10px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.stream > li { min-width: 0; }
+/* 相手と時刻の段。幅いっぱいの細い線の下に、上下 12px をあけて置く（線の上は、項目の間の 7px と合わせて 12px）。流れの先頭は線と上の余白を省く */
+/* 線は流れの左右の余白の外まで、画面の左右の端まで引く。名前と時刻の位置は余白の分を段の内側に持って保つ */
+.stream > .sep { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; margin: 5px calc(-1 * var(--pr, 0px)) 0 calc(-1 * var(--pl, 0px)); padding: 12px calc(4px + var(--pr, 0px)) 0 calc(4px + var(--pl, 0px)); border-top: 1px solid var(--line); }
+.stream > .sep:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.stream > .sep + .msg { margin-top: -3px; }
+.btime { flex: none; margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bwho { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 16px; font-weight: 600; color: var(--fg); }
+.bwho .bem { flex: none; font-size: 18px; }
+/* リポジトリと全体の記録の、家のアイコン（絵文字の代わり。#698） */
+.bem svg, .hav svg, .hle svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.bwho .bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 会話の吹き出し。受けたものを左、送ったものを右に、流れの 86% まで */
+.msg { position: relative; display: flex; align-items: flex-end; gap: 4px; max-width: 86%; }
+.msg.sent { justify-self: end; flex-direction: row-reverse; }
+.msg.received { justify-self: start; }
+.msg .bub { min-width: 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* 長押しでフラグのメニューを開いている吹き出しは、メニューを後ろの吹き出しより手前に出す */
+.msg.menuopen { z-index: 3; }
+/* 流れの終わりの近くでメニューを開いている間は、はみ出す分（--flag-room。bubble-press.js が測る）だけ流れの下をあけ、スクロールして見せられるようにする */
+.stream:has(> .msg.menuopen) { padding-bottom: calc(8px + var(--flag-room, 0px)); }
+/* フラグの付いた要約の吹き出しの外側（受けたものは右、送ったものは左）に添える小さな旗。--accent で塗る。吹き出しの下端の角丸の上に置く */
+.bmark { flex: none; display: block; margin-bottom: 6px; color: var(--accent); }
+.bmark svg { display: block; width: 14px; height: 14px; }
+.bmark .f { fill: currentColor; }
+.bmiss { flex: none; margin-bottom: 6px; font-size: 12px; color: var(--warn); white-space: nowrap; }
+/* 長押しで出す要約のフラグのメニュー。吹き出しの下に、吹き出しの端（受けたものは左、送ったものは右）に揃えて出す */
+/* 見えている所へスクロールして出すときは、流れの下の余白（下のタブのバーの分）の上に置く。列を並べる幅はバーがないので 16px */
+.dmenu.flagmenu { top: calc(100% + 6px); z-index: 3; white-space: nowrap; scroll-margin-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+.den-cols .wlog .dmenu.flagmenu { scroll-margin-bottom: 16px; }
+.msg.received .dmenu.flagmenu { left: 0; right: auto; }
+.msg.sent .dmenu.flagmenu { right: 0; left: auto; }
+.dmenu.flagmenu button { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--fg); }
+.dmenu.flagmenu button svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+.bub { display: block; padding: 9px 12px; border: 0; border-radius: 16px; font: inherit; font-size: 16px; line-height: 1.55; color: var(--fg); text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.received .bub { background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+.msg.sent .bub { background: var(--accent-soft); border-bottom-right-radius: 6px; }
+/* 要約がまだない吹き出し。点を 3 つ順に明滅させる */
+.dots { display: inline-flex; gap: 4px; padding: 5px 2px; vertical-align: middle; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .5; animation: dotblink 1.2s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dotblink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+/* 記録の 1 行。行頭にタグのアイコン、続けて文。長い文は 1 行で切る */
+/* 続く記録の行は間をあけずに詰め、会話の後の記録は 13px あける */
+.stream > .ev + .ev { margin-top: -7px; }
+.stream > .msg + .ev, .stream > .q + .ev { margin-top: 6px; }
+/* 人格から利用者への質問のカード（questions.js）。流れの幅いっぱいで、枠線は引かない。答えを待つカードは薄い茶色、答え済み・取り下げのカードは灰色で塗る */
+.stream > .q { padding: 12px 12px 4px; border-radius: 16px; background: var(--q-wait); }
+.stream > .q.done { background: var(--surface-2); }
+.q .qh { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.q.done .qh { color: var(--muted); }
+.q .qh svg { flex: none; width: 15px; height: 15px; }
+.q .qh .st { font-weight: 400; }
+/* 答えを待つカードの見出しの右端の ✕（16px、--muted、押せる広さ 44px）と、押して広げた「取り下げる」（高さ 32px）。
+   どちらも上下に食い込ませて見出しの行の高さを変えない。✕ の押せる広さの右端はカードの端に、「取り下げる」の右端は選択肢の右端（カードの内側の端）にそろえる */
+.q .qh :is(.qx, .qwd) { flex: none; margin-left: auto; font: inherit; }
+.q .qh .qx { display: grid; place-items: center; width: 44px; height: 44px; margin: -14px -12px -14px auto; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--muted); }
+.q .qh .qx svg { width: 16px; height: 16px; }
+.q .qh .qwd { height: 32px; margin-block: -9px; padding: 0 14px; border: 1px solid var(--crit); border-radius: 16px; background: var(--surface); font-size: 13px; font-weight: 600; line-height: 1; color: var(--crit); white-space: nowrap; }
+.q .qh :is(.qx, .qwd)[aria-disabled="true"] { cursor: default; }
+.q .qh :is(.qx, .qwd)[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .6; }
+.q .qt { margin: 0 0 10px; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.q.done .qt { color: var(--muted); }
+/* 選択肢は白い塗りだけ。番号の右で長い文を折り返す */
+.q .qch { display: grid; gap: 6px; margin-bottom: 4px; }
+.q .qch button { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; margin: 0; padding: 8px 14px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 15px; line-height: 1.45; color: var(--fg); text-align: left; overflow-wrap: anywhere; }
+.q .qch button.rec { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.q .qch .cap { display: block; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.q .qch button[aria-disabled="true"] { cursor: default; }
+.q .qch button[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .6; }
+.q .n { flex: none; min-width: 1.2em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.q .qf { display: flex; align-items: center; min-height: 44px; }
+.q .qf :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.q .qf button:disabled { opacity: .6; text-decoration: none; }
+.q .qf svg { flex: none; width: 13px; height: 13px; }
+/* 答え。選んだ選択肢だけ（番号付き）か、「チャットで答えた」と要約 */
+.q .qans { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; background: var(--surface); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.q .qans svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--fg); }
+.q .qans .n { min-width: 0; margin-right: -2px; }
+.q .qans small { display: block; font-size: 13px; color: var(--muted); }
+.q .qwhy { margin: 0 0 10px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+/* 行を押すと詳細を開く（.evopen）。リンクのある行は、右端の ↗（.ext）だけがリンク */
+.evrow { display: flex; align-items: stretch; min-height: 24px; padding: 0 4px; border-radius: 6px; font-size: 14px; color: var(--muted); }
+.evopen { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.evrow .ics svg { width: 15px; height: 15px; }
+/* サブエージェントのアイコン（#811）: タグのアイコンと同じ 15px の枠。人格のログ・詳細の見出し・ホームのタイムラインで同じ形 */
+.submark { flex: none; display: inline-flex; align-items: center; color: var(--muted); opacity: .75; }
+.submark svg { width: 15px; height: 15px; display: block; }
+.evt { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* パスの記録（#788）: パス（.evp）を頭の側から「…」で切り、「を編集した」「に書き込んだ」（.evv）は切らない。幅が足りればパス全体 */
+.evt.evpath { display: flex; }
+.evp { min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.evv { flex: none; white-space: pre; }
+/* まとめた行の繰り返しの数（.evn）は、文と同じ色と太さ。文を切っても残し、文との間は空白 1 つほど（4px） */
+.evn { flex: none; margin-left: -2px; }
+.ev.imp :is(.evt, .evn), .ev.alert :is(.evt, .evn) { color: var(--fg); }
+.ev.danger :is(.evt, .evn) { color: var(--crit); font-weight: 600; }
+.evrow:hover { background: var(--surface-2); }
+/* ↗ の押せる所は、行の高さいっぱいと右の余白まで使った幅 40px。アイコンの位置は行の右端から 4px のまま */
+.evrow .ext { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 40px; margin: 0 -4px 0 auto; padding: 0 4px 0 0; color: var(--muted); }
+.evrow .ext svg { width: 13px; height: 13px; }
+
+/* ログとイシューのタブ。ヘッダーのバーの下で、流れか一覧を画面の下端までのスクロール領域にする。
+   下にはフッターの高さと 12px の余白を取り、一番下の行をフッターの上に収める。ページはスクロールさせない。
+   コンソールの全体の高さは、100vh・100dvh でなく html の高さ（画面の箱）に合わせる。画面の高さと 100vh・100dvh がずれる端末（折りたたみ端末を開いたときなど）でも、一番下がフッターと揃う */
+html.den-flow, html.den-flow body { height: 100%; overflow: hidden; }
+.den-flow .layout { height: 100%; grid-template-rows: minmax(0, 1fr); }
+.den-flow .col { height: 100%; min-height: 0; }
+.den-flow .main { height: 100%; padding-block: 0; }
+/* 本文は、上にヘッダーのバー（.bhead）、その下にペイン（ログか一覧の .logsec、詳細の .zcol、人格を出せないときの .vempty）を縦に並べる */
+.den-flow .view { height: 100%; display: flex; flex-direction: column; gap: 0; }
+.den-flow .view > .logsec, .den-flow .view > .zcol, .den-flow .view > .icol, .den-flow .view > .vempty { flex: 1 1 0; min-height: 0; }
+/* ペイン（ログか一覧）。上に通知のバー（つながらないとき）とマージ権の注意（イシューのタブ）を置き、その下を内容のスクロール領域にする */
+.den-flow .logsec { --pl: max(16px, env(safe-area-inset-left, 0px)); --pr: max(16px, env(safe-area-inset-right, 0px)); position: relative; display: flex; flex-direction: column; min-height: 0; }
+/* マージ権の注意の線は、本文の左右の余白の外まで、画面の左右の端まで引く */
+.den-flow .logsec > .mstrip { margin: 0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl)); }
+/* 人格を出せないとき（読み込み中、見つからないなど）の通知。ヘッダーのバーの下でスクロールさせ、下はフッターの分をあける */
+/* つながらないときの通知のバー。ヘッダーのバーのすぐ下に置く */
+.vbanner { flex: none; padding: 10px 0 0; }
+.vempty { overflow-y: auto; overscroll-behavior: contain; padding: 10px 0 calc(92px + env(safe-area-inset-bottom, 0px)); }
+
+/* 本文のヘッダーのバー。上端の safe-area を含め、高さ（56px）と下の区切り線はドロワーの見出しの段（.dhead）と同じにする。
+   左から「☰」（ドロワーの見出しの「☰」と同じ位置。1 列で詳細かイシューの詳細を見せている間は「‹」）、人格の絵文字と名前、「⌄」。
+   1 列では右端に、絞り込みかマージ権の 1 つのボタン。2 列・3 列では右端に「ログ | イシュー」の切り替えと、その左に組の操作。4 列は半分ずつに分ける（view-shell.js の bandView）。
+   名前は先に省き、ほかは形を保つ。1 列では本文の左右の余白の外まで、画面の左右の端まで広げる */
+.bhead { flex: none; position: relative; z-index: 15; display: flex; align-items: center; gap: 8px; height: calc(var(--sat) + var(--dh-h)); margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: calc(var(--sat) + var(--dh-pad)) calc(8px + env(safe-area-inset-right, 0px) + var(--wco-r)) var(--dh-pad) calc(4px + env(safe-area-inset-left, 0px) + var(--wco-bl)); border-bottom: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
+.den-cols .bhead { margin: 0; padding-left: calc(4px + var(--wco-bl)); padding-right: calc(8px + var(--wco-r)); }
+/* アプリとして開いたときは、バーの右端をウィンドウの操作ボタンの左に置き、左（macOS）は操作ボタンの右から始める（上の --wco-*）。
+   バーを分けたとき（3 列・4 列）は、左の側の右は空けず、右の側（.bpart）の右を空ける */
+.den-cols .bhead:has(+ .bpart) { padding-right: 8px; }
+.bleft { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.bright { flex: none; display: flex; align-items: center; justify-content: flex-end; }
+/* 2 列・3 列では、右に組の操作と「ログ | イシュー」の切り替えを寄せ、左（☰ と名前）が残りの幅をすべて使う。
+   操作と切り替えの間は 48px 空ける（性格の違う 2 つが一続きに見えないように）。
+   左右の余白は「☰」の側と揃える（4px）。ウィンドウの操作ボタンの場所は、左右の側の内側で空ける */
+.den-cols .bhead.c2 { padding-left: 4px; padding-right: 4px; }
+.bhead.c2 > .bleft { padding-left: var(--wco-bl); }
+.bhead.c2 > .bright { padding-right: var(--wco-r); }
+.bright > .bctl + .bswitch { margin-left: 48px; }
+.bctl { flex: none; display: flex; align-items: center; }
+/* 「ログ | イシュー」の切り替えは、バーのほかの切り替え（マージ権）と同じ形。外寸は横の絞り込みのボタン（.bpick）と同じ 40px（内側 2px＋ボタン 36px）、字は 14px */
+.seg.bswitch button { min-height: 36px; padding: 0 16px; font-size: 14px; }
+/* バーを列の境目で分けたときの右の側。左の線は列の線と同じ。内容の左端は列の内容の左端に揃える */
+.bhead.bpart { border-left: 1px solid var(--line); padding-left: var(--gutter); }
+.bhead.bpart > .bright { flex: 1 1 auto; min-width: 0; }
+.bright.bstart { justify-content: flex-start; }
+.bright.bfill { justify-content: space-between; gap: 16px; }
+/* 1 列の「‹」。「☰」と同じ位置と大きさ */
+.bback svg { width: 22px; height: 22px; }
+/* ☰ がない（ドロワーを並べている）ときは、名前の左端を内容の左端に揃える */
+.bleft > .bper:first-child { padding-left: 12px; }
+/* 名前の箱は伸びずに字の幅まで縮み、入らなければ「…」で省く。「⌄」は名前のすぐ後（6px）。空きはバーの左の側の残り（.bleft の後ろ）が受ける。
+   省いたときは、「…」の後ろに最大 1 字分の余りが残る（CSS の「…」は箱の幅を字に合わせない） */
+.bper { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.bpn { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+.bpe { position: relative; flex: none; font-size: 20px; }
+/* 返事待ちのマーク。表示中の人格なら見出しの絵文字の右上に、ほかの人格なら「☰」の右上に乗せる。10px の --accent の丸に、バーの地の色で 2px の縁。
+   縁は影で描く（border はコンソールを縮めて描く画面で画素に切り下げられ、細くなる） */
+.await-dot { position: absolute; top: -1px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+.bmenu .await-dot { top: 9px; right: 9px; }
+/* 「☰」の地が変わる間（hover・押している間）は、縁をボタンの地に合わせる */
+.bmenu:hover .await-dot, .bmenu:active .await-dot { box-shadow: 0 0 0 2px var(--surface-2); }
+/* 読み上げだけに出す字 */
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bnm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bnm .hsep { color: var(--muted); font-weight: 400; opacity: .6; }
+/* 名前の横の「⌄」。人格のメニューを開く。--surface-2 の地の角丸 */
+.bpchev { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--muted); }
+.bpchev svg { width: 16px; height: 16px; }
+.bpchev:hover, .bpchev[aria-expanded="true"] { color: var(--fg); background: var(--accent-soft); }
+/* 人格のメニュー。「⌄」の真下に、左端を名前の左端に揃えて開く */
+.dmenu.pmenu { top: calc(100% + 8px); left: 0; right: auto; z-index: 14; min-width: 204px; }
+.dmenu.pmenu button { font-size: 15px; color: var(--fg); }
+.dmenu.pmenu button:disabled { color: var(--muted); cursor: default; }
+.dmenu.pmenu button:disabled:hover { background: transparent; }
+/* リンクの項目（「チャットを開く」と前のセッション。右に ↗）と「近日の記録」（右に ›）。押せないときは字を --muted にし、アイコンを薄くする */
+.dmenu.pmenu .pml { display: flex; align-items: center; justify-content: space-between; gap: 24px; white-space: nowrap; }
+.dmenu.pmenu a.pml { height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; color: var(--fg); text-decoration: none; }
+.dmenu.pmenu a.pml:hover, .dmenu.pmenu .pml[aria-expanded="true"] { background: var(--surface-2); }
+.dmenu.pmenu .pml svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.dmenu.pmenu .pml:disabled svg { opacity: .5; }
+/* メニューの区切りの線。人格のメニュー（「近日の記録」と状態に応じた操作の間）と、設定のメニュー（「ログアウト」と「保存とバックアップ」の間）で使う */
+.pmsep { height: 1px; margin: 4px 8px; background: var(--line); }
+/* 近日の記録のサブメニュー。位置はコンソールが置く（view-shell.js の placeRecent。「近日の記録」の右、画面の右端から 8px 内側に収まらなければ元のメニューに重ねる） */
+.dmenu.rmenu { top: 0; left: 100%; right: auto; z-index: 15; min-width: 164px; }
+/* 「モデル」の右の今の指定と ›。指定は --muted の字 */
+.dmenu.pmenu .pmr { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+/* モデルのサブメニュー。今の指定の右にチェック。選んだ項目の地は塗らない */
+.dmenu.mmenu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.dmenu.mmenu button[aria-checked="true"] { background: transparent; font-weight: 400; }
+.dmenu.mmenu button[aria-checked="true"]:not(:disabled) { color: var(--fg); }
+.dmenu.mmenu button:not(:disabled):hover { background: var(--surface-2); }
+.mmenu .ck { flex: none; width: 16px; height: 16px; display: inline-flex; color: inherit; }
+.mmenu .ck svg { width: 16px; height: 16px; }
+.mmenu button[aria-checked="false"] .ck svg { visibility: hidden; }
+/* ヘッダーのバーの、絞り込みとマージ権の 1 つのボタン（「絞り込み すべて ⌄」「⚿ なし ⌄」）と、タグのプルダウン。丸い枠 */
+.bpickwrap { position: relative; flex: none; }
+.bpick { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--fg); font-size: 14px; white-space: nowrap; }
+.bpick:hover, .bpick[aria-expanded="true"] { background: var(--surface-2); }
+.bpick > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
+.bpick .bchev { display: flex; color: var(--muted); }
+.bpick .bchev svg { width: 15px; height: 15px; }
+.bpick.mode-issues { color: var(--accent); }
+.bpick.mode-all { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.bpick.mode-issues > svg, .bpick.mode-all > svg { color: currentColor; }
+.bpick[aria-busy="true"] { cursor: progress; }
+.bmenu { position: relative; color: var(--fg); }
+/* 流れと一覧のスクロール領域。本文の左右の余白の外まで、画面の左右の端まで広げ、内容の位置は余白の分を内側に持って保つ */
+.den-flow .flow, .den-flow .pane { position: relative; flex: 1 1 0; min-height: 0; margin: 0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl)); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pr) calc(84px + env(safe-area-inset-bottom, 0px) + 12px) var(--pl); }
+/* 一覧の内容は、箱の内容の高さ + 初めの位置（--start）以上にする（一覧が短くても初めの位置までスクロールできる） */
+.den-flow .pane > .worksec { min-height: calc(100% + var(--start, 0px)); align-content: start; }
+/* 一番上の「前を読み込んでいます」のマーク。一覧は一番古い閉じた PR の行が一覧の上端に来る位置を一番上として見せ、マークはその上に隠れる。
+   タブを替えたときに見せる初めの位置（--start。読み足した閉じた PR がなければ一番上）はコンソールが測って一覧の要素に書き、上の min-height に足す */
+.wolder { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-bottom: -4px; font-size: 12.5px; color: var(--muted); }
+.ic { color: var(--muted); }
+.ic.important { color: var(--mark); }
+.ic.alert { color: var(--alert-ic); }
+.ic.danger { color: var(--crit); }
+.none { color: var(--muted); font-size: 13.5px; margin: 0; }
+/* 流れと一覧の中では、本文の基準（16px）を継ぐ */
+.flow .none, .worksec .none { font-size: inherit; }
+
+/* イシューのタブ。issue を並べ、閉じる PR をその下に字下げして並べる。行を押すとイシューの詳細に出し（.wopen）、右端の ↗（.ext）だけが GitHub へのリンク */
+.worksec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 16px; }
+.work, .wprs { list-style: none; margin: 0; padding: 0; }
+/* 一覧の行と区切り線は、一覧の左右の余白の外まで、画面の左右の端まで広げる。内容の位置は余白の分を行の内側に持って保つ */
+.work { margin: 2px calc(-1 * var(--pr, 0px)) 0 calc(-1 * var(--pl, 0px)); }
+.work > li { border-top: 1px solid var(--line); }
+.work > li:first-child { border-top: 0; }
+.wrow { display: flex; align-items: stretch; font-size: 15.5px; line-height: 1.5; }
+.wopen { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 17px minmax(0, 1fr); gap: 8px; margin: 0; padding: 7px var(--pr, 0px) 7px var(--pl, 0px); border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wopen:focus-visible { outline-offset: -2px; }
+/* ↗ のある行は、行の右の余白を ↗ の側に回す */
+.wrow > .ext { flex: none; display: flex; align-items: center; justify-content: flex-end; width: calc(36px + var(--pr, 0px)); padding: 0 var(--pr, 0px) 0 0; color: var(--muted); }
+.wrow > .ext:focus-visible { outline-offset: -2px; }
+.wrow:has(> .ext) > .wopen { padding-right: 0; }
+/* 入れ子の PR は、行の内側の左の余白に 22px 足して字下げする */
+.wprs .wopen { padding-left: calc(var(--pl, 0px) + 22px); }
+.wrow:hover { background: var(--surface-2); }
+/* イシューの詳細に出している行 */
+.wrow.sel { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.wic { padding-top: 3px; }
+.wic svg { width: 17px; height: 17px; display: block; }
+.wic.issue { color: var(--ok); }
+.wic.pr { color: var(--accent); }
+.wic.merged { color: var(--merged); }
+.wic.closed, .wrow.done .wt { color: var(--muted); }
+.wbody { display: grid; gap: 1px; min-width: 0; }
+.wt { overflow-wrap: anywhere; }
+.wn { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 作業中に入った PR の行の、番号のすぐ後ろの「PR」のバッジ（リポジトリの画面のグループのバッジ .rtag と同じ形） */
+.wpr { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; line-height: 17px; color: var(--muted); white-space: nowrap; vertical-align: 1px; }
+.wm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+.wbr { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; min-width: 0; }
+.wlabel { padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; line-height: 18px; }
+/* 「要検討」「外から」のバッジ。meta 行の頭に置く */
+.wkey { display: inline-flex; align-items: center; gap: 3px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 20px; white-space: nowrap; }
+.wkey svg { width: 12px; height: 12px; display: block; flex: none; }
+/* issue に関わっている人格のバッジ。名前の後ろに作業中の手とマージ権の鍵。作業中だけは縁と字が --accent、マージ権があれば --accent の地（.merge） */
+.wwho { box-sizing: border-box; height: 20px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent); font-size: 12.5px; line-height: 1; white-space: nowrap; }
+.wwho svg { width: 13px; height: 13px; display: block; flex: none; }
+.wwho.merge { background: var(--accent); color: var(--on-accent); }
+/* issue を立てた人格のバッジ。人格のバッジ（.wwho）と同じ形で、--line の枠と --muted の字。長い名前は「…」で切る（.wauth と同じ） */
+.wmade { box-sizing: border-box; height: 20px; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12.5px; line-height: 1; white-space: nowrap; }
+.wmn { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; }
+/* 同僚が立てた issue の作者。丸いプロフィール画像（バッジと同じ 20px）と、アカウント名。画像が読み込めなければ、下に置いた頭文字を見せる */
+.wauth { height: 20px; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; color: var(--warn); font-size: 12.5px; line-height: 1; white-space: nowrap; }
+.wav { position: relative; flex: none; width: 20px; height: 20px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600; }
+.wav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.wav img[hidden] { display: none; }
+.wan { max-width: 12em; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+/* 「要検討」「外から」の issue のまとまり。見出しはイシューの下に「要検討」「外から」の順で置き（その下に「イシューなし PR」）、「外から」の行（下に並べた PR も）だけ内容を薄くし、「要検討」の行はイシューの行と同じ濃さで出す。行の地（.wslide）は薄くせず、後ろのボタンを透かさない */
+.work > li.whead { padding: 10px var(--pr, 0px) 4px var(--pl, 0px); font-size: 12.5px; color: var(--muted); }
+.work > li.whead:not(.folded) + li { border-top: 0; }
+.work > li.ext .wrow > * { opacity: .55; }
+/* たためる見出し（「要検討」「外から」「イシューなし PR」）。行全体がボタンで、字の前の「›」は開くと下、たたむと右を向く。たたんだ見出しの下にも区切り線を引く */
+.work > li.wfold { padding: 0; }
+.wfoldb { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; margin: 0; padding: 0 var(--pr, 0px) 0 var(--pl, 0px); border: 0; border-radius: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.wfoldb:focus-visible { outline-offset: -2px; }
+.wfoldb:hover { color: var(--fg); }
+.wfchev { flex: none; display: flex; }
+.wfchev svg { width: 14px; height: 14px; display: block; transition: transform .15s ease; }
+.wfold.folded .wfchev svg { transform: rotate(-90deg); }
+/* 一番下のたたんだ見出しの下にも線を引く（下に行がないので、次の行の上の線の代わり） */
+.work > li.wfold.folded:last-child { border-bottom: 1px solid var(--line); }
+/* issue の行を左へずらすと、右にボタンが出る。イシュー: 2 つ（右から「進める」、「要検討」）。作業中（マージ権）・要検討（検討）・外から（受け入れ）: 1 つ（.one）。ボタンは行（.wslide）の後ろに置く */
+.wsw { position: relative; overflow: hidden; }
+.wslide { position: relative; z-index: 1; background: var(--bg); transition: transform .2s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.wsw.open > .wslide { transform: translateX(-208px); }
+.wsw.one.open > .wslide { transform: translateX(-104px); }
+.wswb { position: absolute; top: 0; right: 0; bottom: 0; width: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; margin: 0; padding: 0 8px; border: 0; border-radius: 0; font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.wswb svg { width: 20px; height: 20px; display: block; flex: none; }
+.wswb:focus-visible { outline-offset: -2px; }
+.wswb.add { background: var(--accent); color: var(--on-accent); }
+.wswb.remove { background: var(--surface-2); color: var(--fg); }
+.wswb.take { background: var(--warn); color: var(--on-accent); }
+.wswb.wlat { right: 104px; }
+.wswb.later { background: var(--warn-soft); color: var(--warn); }
+.wswb.review { background: var(--warn); color: var(--on-accent); }
+.wswb.accept, .wswb.advance { background: var(--ok); color: var(--on-accent); }
+.wswb[aria-disabled="true"] { cursor: progress; opacity: .7; }
+/* 作業中の行の頭は、アイコンの代わりに並びの順番（丸の中の数）。丸は 1 行目の字の高さの真ん中に置き、アイコンの列（17px）から左右に同じだけはみ出す */
+.wic.wpos { display: flex; justify-content: center; padding-top: 1.6px; }
+.wpos > span { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--muted); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+/* ほかの人格の作業中のまとまりの見出し。「<絵文字> <名前>」と件数（--muted） */
+.work > li.wqhead { display: flex; align-items: baseline; gap: 8px; padding-top: 12px; font-size: 14px; color: var(--fg); }
+.wqc { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* イシューの一覧の上に固定する、表示中の人格の作業中。一覧（スクロールする箱）の外に置く。高さはペインの半分までで、超えたら枠の中をスクロールする。
+   見出しの段は枠の上端に止め、折りたたむと見出しの段だけにして issue の番号を横に並べる。下の縁に線と影 */
+.wmine { flex: none; position: relative; z-index: 2; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pr, 0px) 0 var(--pl, 0px); background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 10px -8px rgba(19, 19, 19, .35); }
+.den-flow .logsec > .wmine { margin: 0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl)); }
+.wcolsec > .wmine > .wmin { max-width: var(--content-max); margin: 0 auto; }
+.wmhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: calc(100% + var(--pl, 0px) + var(--pr, 0px)); height: 44px; margin: 0 calc(-1 * var(--pr, 0px)) 0 calc(-1 * var(--pl, 0px)); padding: 0 var(--pr, 0px) 0 var(--pl, 0px); border: 0; border-radius: 0; background: var(--bg); color: var(--muted); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.wmine:not(.folded) .wmhead { border-bottom: 1px solid var(--line); }
+.wmhead:focus-visible { outline-offset: -2px; }
+.wmhi, .wmchev { flex: none; display: flex; }
+.wmhi svg { width: 16px; height: 16px; display: block; }
+.wmht { flex: none; white-space: nowrap; }
+.wmchips { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; overflow: hidden; }
+/* バッジは開いたときの人格のバッジ（.wwho）と同じ色の組み合わせ。着手していれば --accent の枠と字、マージ権があれば（.merge）--accent の地。
+   マージ権がなく着手もしていなければ（.idle）、前の番号だけのバッジの形（地 --surface-2、字 --fg。枠は透明にして高さをほかのバッジとそろえる） */
+.wmchip { flex: none; box-sizing: border-box; height: 22px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent); font-size: 12.5px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wmchip.merge { background: var(--accent); color: var(--on-accent); }
+.wmchip.idle { border-color: transparent; background: var(--surface-2); color: var(--fg); }
+.wmchev { margin-left: auto; }
+.wmchev svg { width: 18px; height: 18px; display: block; }
+.wmhead:hover .wmchev { color: var(--fg); }
+.wmine:not(.folded) .wmchev svg { transform: rotate(180deg); }
+.wmine .work { margin-top: 0; }
+
+/* 担当を増やすシート。画面の下から出し、後ろを暗くする。高さは内容に合わせ、画面から上に 56px 残した高さを超えたらシートの中をスクロールする。
+   キーボードが出たら、キーボードのすぐ上に出し、上限もキーボードの上の画面で決める。
+   開いている間は、下へ引いてもコンソールを読み直させない */
+html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: contain; }
+.sheetback { position: fixed; inset: 0; z-index: 35; background: rgba(19, 19, 19, .32); }
+.sheet { position: fixed; z-index: 36; left: 0; right: 0; bottom: 0; max-width: 680px; max-height: calc(100vh / var(--z) - 56px); max-height: calc(100dvh / var(--z) - 56px); margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); background: var(--bg); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-lg); animation: sheet-in .22s ease-out; }
+.sheet:focus { outline: none; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+.shead { display: flex; align-items: center; gap: 12px; }
+.shead h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; }
+.sclose { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.sclose svg { width: 18px; height: 18px; }
+.sclose:hover { color: var(--fg); }
+
+/* 詳細のペイン。ペインを並べる幅では列（.wc.zcol）、1 列では詳細のタブの内容（.zcol.ztab）。中で記録を縦に並べてスクロールさせる。
+   --zp は項目の左右の余白。区切りの線、コードのフィールド、会話の本文はペインの左右の端まで広げ、中の字の左端を見出しの字の左端に揃える。
+   読み足しで見ている位置を保つのはコンソールが行う（ブラウザのスクロールアンカーは使わない） */
+.zcol { display: flex; flex-direction: column; }
+.zscroll { --zp: max(20px, env(safe-area-inset-left, 0px)); position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; padding: 4px 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
+/* 1 列の詳細のタブ。本文の左右の余白の外まで、画面の左右の端まで広げる。下はフッターのタブのバーの分をあける */
+.zcol.ztab { margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); }
+.zcol.ztab > .zscroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+/* 1 列の本文は、もう内容の最大幅に収めてある（.view）ので、項目はペインの左右の端まで広げる */
+.zcol.ztab > .zscroll > * { max-width: none; }
+.zcol > .zscroll > * { max-width: var(--content-max); margin-inline: auto; }
+
+/* イシューの詳細のペイン。並べる幅では列（.wc.icol）、1 列ではイシューの組のペイン（.icol.itab）、3 列で列にないときは右からのドロワーの中。
+   上にタイトルと番号、その下に「GitHub で開く ↗」。中はスクロールさせる */
+.icol { display: flex; flex-direction: column; }
+.iscroll { --ip: max(20px, env(safe-area-inset-left, 0px)); flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
+.iscroll > * { max-width: var(--content-max); margin-inline: auto; }
+.icol.itab { margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); }
+.icol.itab > .iscroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+.icol.itab > .iscroll > * { max-width: none; }
+/* 見出し。タイトル（番号は薄く）、作者・更新の時刻・状態、「GitHub で開く ↗」。詰めすぎない */
+.ihd { display: grid; gap: 4px; padding: 20px var(--ip) 14px; border-bottom: 1px solid var(--line); }
+.ittl { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+.ittl .wn { font-weight: 400; color: var(--muted); }
+.imeta { margin: 0; min-width: 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.ihd .ilink { margin-top: 6px; }
+.ilink { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13.5px; color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.ilink svg { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.iempty { padding: 40px var(--ip); text-align: center; }
+/* 本文。左右 20px、行間と段落の間をあける。GitHub が描いた HTML（get_issue の body_html）に、コンソールの見た目を当てる（GitHub の CSS は読まない） */
+.ibody { padding: 18px var(--ip) 8px; font-size: 14.5px; line-height: 1.9; overflow-wrap: anywhere; }
+.ibody.iload { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.ibody.ifail { display: grid; justify-items: start; gap: 6px; }
+.ibody.ifail > p, .ibody > .none { margin: 0; }
+.md > :first-child { margin-top: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md table, .md hr, .md details, .md .markdown-alert { margin: 0 0 14px; }
+.md ul, .md ol { padding-left: 22px; }
+.md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
+.md li > ul, .md li > ol { margin-bottom: 0; }
+.md li > p { margin: 0 0 8px; }
+.md .task-list-item { list-style: none; }
+.md .task-list-item > input { margin: 0 6px 0 -20px; vertical-align: -1px; accent-color: var(--accent); }
+/* 見出しはペインのタイトルの下なので、一段下げた大きさにする（# は 17px） */
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 22px 0 8px; line-height: 1.5; font-weight: 600; }
+.md h1 { font-size: 17px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.md h2 { font-size: 15.5px; }
+.md h3, .md h4, .md h5, .md h6 { font-size: 14.5px; }
+.md h4, .md h5, .md h6 { color: var(--muted); }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.md a:not([href]) { color: inherit; text-decoration: none; }
+.md code { font-family: var(--font-mono); font-size: 12.5px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); }
+.md pre { padding: 10px 12px; border-radius: 8px; background: var(--surface-2); overflow-x: auto; line-height: 1.6; font-family: var(--font-mono); font-size: 12.5px; white-space: pre; overflow-wrap: normal; }
+.md pre code { padding: 0; background: none; }
+.md blockquote { padding: 0 0 0 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.md blockquote > :last-child, .md .markdown-alert > :last-child, .md details > :last-child { margin-bottom: 0; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+/* 表は幅に収まらなければ、表の中で横にスクロールする */
+.md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 13.5px; line-height: 1.6; overflow-wrap: normal; }
+.md th, .md td { padding: 5px 10px; border: 1px solid var(--line); vertical-align: top; }
+.md th { font-weight: 600; background: var(--surface-2); }
+.md th:not([align]) { text-align: left; }
+/* 注意の囲み（> [!NOTE] など）。タイトルはアイコンと字を並べる */
+.md .markdown-alert { padding: 0 0 0 12px; border-left: 3px solid var(--accent); }
+.md .markdown-alert-title { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-weight: 600; color: var(--accent); }
+.md svg { fill: currentColor; flex: none; }
+.md summary { cursor: pointer; }
+.md .footnotes { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.md .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 本文の画像と動画。詳細の幅までに縮め、縦横の比は保つ。画像は押せない。読み込めなければ「画像: <説明>」「動画: <説明>」の字（.mdalt。issue-body.js）に替える */
+.md img { max-width: 100%; height: auto; vertical-align: middle; cursor: default; }
+/* 絵文字の画像（:shipit: など）は、字の大きさに合わせる */
+.md img.emoji { width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+.md video { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.md .mdalt { color: var(--muted); }
+/* PR のイシューの詳細。見出しの下に、閉じる issue・ブランチ・指摘の件数（.imeta。issue と同じ形）と「本文 ↗」「変更ファイル ↗」 */
+.ilinks { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 6px; }
+.ihd .ilinks .ilink { margin-top: 0; }
+/* PR の行の「指摘 n」のバッジ */
+.wfc { padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); font-size: 12px; line-height: 18px; white-space: nowrap; }
+/* PR のマージ先がデフォルトブランチ以外のときの「→ <ブランチ名>」のバッジ（#734）。イシューのタブの PR の行、イシューの詳細の PR、ホームのカードの PR の行 */
+/* 長いブランチ名は行の幅で「…」に詰める（全体は title で見せる）。字の高さは「指摘 n」のバッジ（.wfc）とそろえる */
+.wbase { display: inline-block; box-sizing: border-box; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: nowrap; overflow-wrap: normal; }
+.imeta .wfc { margin-left: 6px; vertical-align: bottom; }
+.imeta .wbase { margin-left: 6px; max-width: calc(100% - 6px); vertical-align: bottom; }
+/* レビューの指摘。回ごとの段（新しい回が上）。段の見出しは「n 回目 · n 件」と時刻 */
+.frounds, .fls { margin: 0; padding: 0; list-style: none; }
+.frh { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 14px var(--ip) 6px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.frn { color: var(--fg); font-size: 13px; font-weight: 600; }
+.frat { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* 1 件。左に状態のマーク（囲みなし）、右に要約（頭に #508-k の参照）、起きる場面、見送りの理由・分けた先、いちばん下に状態の字のタグと出どころ */
+.fi { display: flex; align-items: flex-start; gap: 10px; padding: 10px var(--ip); border-bottom: 1px solid var(--line); }
+.fmk { flex: none; width: 22px; height: 22px; display: grid; place-items: center; color: var(--muted); }
+.fmk svg { width: 20px; height: 20px; display: block; }
+.fb { flex: 1 1 auto; min-width: 0; }
+.fb > p { margin: 0; overflow-wrap: anywhere; }
+.fsu { font-size: 14px; line-height: 1.55; }
+.frf { margin-right: 8px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--muted); }
+.frf b { color: var(--fg); }
+.fb > .fsc { margin-top: 2px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.fb > .fwhy { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.fwhy a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.fb > .fsrc { display: flex; align-items: center; flex-wrap: wrap; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+.fst { margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); font-size: 11px; line-height: 17px; white-space: nowrap; }
+/* 状態の色。未定と見送りは灰、採用は --accent、直したは --ok、別 issue には --split（青） */
+.fmk.accepted, .fst.accepted { color: var(--accent); }
+.fst.accepted { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.fmk.fixed, .fst.fixed { color: var(--ok); }
+.fst.fixed { background: var(--ok-soft); }
+.fmk.split, .fst.split { color: var(--split); }
+.fst.split { background: color-mix(in srgb, var(--split) 12%, var(--bg)); }
+.zempty { display: grid; justify-items: start; gap: 10px; padding: 0 var(--zp); }
+.zempty > .none { margin: 0; }
+.zload { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 0 12px; font-size: 12.5px; color: var(--muted); }
+.zspin { width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: zspin .8s linear infinite; }
+@keyframes zspin { to { transform: rotate(360deg); } }
+.ztl { list-style: none; margin: 0; padding: 0; }
+/* 1 件。上から時刻、見出し、フィールド、そのほかを幅いっぱいに並べる。項目の間はシートの左右の端まで届く細い線で区切る */
+.zi { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
+.zi.nb { border-top: 0; }
+.zi.endbody { padding-bottom: 0; }
+/* 押した項目。左端に --accent の線を、項目の上から下まで（フィールドも含めて）引く */
+.zi.sel::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.ztime, .zhd, .zmeta { padding: 0 var(--zp); }
+.ztime { font-size: 12.5px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.zhd { display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 1.5; color: var(--fg); }
+.zhd .ics { height: 22.5px; align-items: center; }
+.zhd .ics svg { width: 15px; height: 15px; }
+.zttl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.zi.danger .zttl { color: var(--crit); font-weight: 700; }
+.zhw { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.zsub { font-size: 14px; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.zext { flex: none; display: flex; align-items: center; height: 22.5px; margin-left: auto; padding-left: 12px; color: var(--muted); }
+.zext svg { width: 14px; height: 14px; display: block; }
+.ztalk { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
+.zrep { align-self: center; display: inline-flex; color: var(--muted); }
+.zrep svg { width: 16px; height: 16px; display: block; }
+.zmiss { font-size: 12.5px; color: var(--warn); }
+/* 止められた操作の理由 */
+.zwhy { margin: 2px var(--zp) 0; padding: 6px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+/* コマンドと会話の本文のフィールド。シートの左右の端まで広げ、線・枠・角丸は付けない。8 行を超えたら切り、下の 40px を地の色へ薄くする（data-over。コンソールが測る） */
+.zblk { --zbg: var(--surface); position: relative; }
+.zblk.crit { --zbg: var(--crit-code); }
+.zin { padding: 10px var(--zp); background: var(--zbg); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.zblk:not(.open) > .zin { max-height: calc(8 * 1.6em + 20px); }
+.zblk.code > .zin { font-family: var(--font-mono); font-size: 12.5px; }
+.zblk.body > .zin { font-size: 14px; }
+/* 記録した指摘のフィールド。行の数では切らず、コンソールが件数で切る（5 件まで）。1 件 1 行、記号（.frf）の列と要約の列に分け、要約の折り返しは要約の頭に揃える */
+.zblk.findings > .zin { font-size: 14px; white-space: normal; max-height: none; }
+.zfd { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline; }
+.zfd > li { display: contents; }
+.zfd .frf { margin-right: 0; line-height: inherit; }
+.zfs { min-width: 0; }
+.zblk[data-over] { cursor: pointer; }
+.zblk[data-over]:not(.open)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(to bottom, transparent, var(--zbg)); pointer-events: none; }
+/* 全文を開くボタン。フィールドの下端の中央に、下端をまたいで重ねる */
+.zmore { display: none; position: absolute; z-index: 2; left: 50%; bottom: -14px; transform: translateX(-50%); width: 28px; height: 28px; padding: 0; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); color: var(--muted); box-shadow: var(--shadow); }
+.zmore svg { width: 16px; height: 16px; display: block; }
+.zblk[data-over]:not(.open) > .zmore { display: flex; }
+.zmeta { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.zmeta code { font-family: var(--font-mono); font-size: 12px; }
+/* フィールドの下の行は少しあける。全文表示のボタン（下端から 14px はみ出す）が付くフィールドの下は、フィールドと行の間を 18px にする */
+.zblk + .zmeta { margin-top: 4px; }
+.zblk[data-over]:not(.open) + .zmeta { margin-top: 12px; }
+/* 人格が打った Bash のコマンドのフィールド。右上にアイコンだけのコピーのボタン（44px。字に重ねないよう、右に 52px あける）。コピーした直後はチェック（--ok） */
+.zblk.hascp > .zin { padding-right: 52px; }
+.zcopy { position: absolute; z-index: 2; right: 6px; top: 0; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 22px; background: none; color: var(--muted); cursor: pointer; }
+.zcopy svg { width: 17px; height: 17px; display: block; }
+.zcopy.ok { color: var(--ok); }
+/* その下の段。左にツールの名前などを、右端に「🛟 解説 ↗」（高さ 44px の丸い枠）を置く */
+.zmeta.zask { display: flex; align-items: center; gap: 8px; padding-right: 8px; }
+.zmeta.zask > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+.zexplain { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); font: inherit; font-size: 13px; color: var(--fg); text-decoration: none; cursor: pointer; }
+.zexplain .supe { font-size: 14px; line-height: 1; }
+.zexx { display: inline-flex; color: var(--muted); }
+.zexx svg { width: 13px; height: 13px; display: block; }
+/* 日付の区切りとブランチのバー。どちらのすぐ下の項目にも区切りの線を付けない */
+.zday { padding: 12px var(--zp) 2px; border-top: 1px solid var(--line); text-align: center; font-size: 12px; color: var(--muted); }
+.ztl > .zday:first-child { border-top: 0; }
+.zbr { display: flex; align-items: center; justify-content: center; gap: 4px; height: 18px; background: var(--line); box-shadow: inset 0 1px 2px rgba(19, 19, 19, .12); font-size: 11px; line-height: 1; color: var(--muted); }
+.zbr svg { width: 11px; height: 11px; flex: none; }
+
+/* 名前のあるグループのバッジ。行が狭いときは、名前より先に縮めて「…」で切る */
+.gtag { flex: 0 100 auto; min-width: 2.5em; font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 5px; background: var(--warn-soft); color: var(--warn); max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+/* 担当を増やすフォーム。シートの地にそのまま置く（線と地は付けない） */
+.split { display: grid; gap: 12px; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 12.5px; color: var(--muted); }
+.field input { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; font-size: 16px; }
+.err { color: var(--crit); font-size: 12.5px; }
+/* 「引き継ぎ元」の行。名前のフィールドの下に 1 つ置き、右に選んでいる引き継ぎ元と ⌄。押すとメニューを開く */
+.fromwrap { position: relative; }
+.fromsel { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 15.5px; text-align: left; white-space: nowrap; }
+.fromsel .fic, .fromsel .fchev { flex: none; display: flex; color: var(--muted); }
+.fromsel .fic svg { width: 18px; height: 18px; }
+.fromsel .fchev svg { width: 16px; height: 16px; }
+.fromsel .fl { flex: none; }
+.fromsel .fv { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fromsel[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.fromsel:disabled { opacity: .55; }
+/* 引き継ぎ元のメニュー。行はシートの上のほうにあり、シートに収まらないので、画面に固定して行の真上に開き、右端を行の右端に揃える（位置と高さは view-shell.js の placeFrom が書く）。
+   シートの overflow は替えない */
+.dmenu.frommenu { position: fixed; top: auto; bottom: auto; right: auto; z-index: 37; width: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.dmenu.frommenu button { display: flex; align-items: center; gap: 10px; flex: none; font-size: 15.5px; color: var(--fg); white-space: nowrap; }
+.dmenu.frommenu button[aria-checked="true"] { background: transparent; color: var(--fg); font-weight: 400; }
+.dmenu.frommenu button:hover { background: var(--surface-2); }
+.dmenu.frommenu button:disabled { color: var(--muted); cursor: default; }
+.dmenu.frommenu button:disabled:hover { background: transparent; }
+.dmenu.frommenu button:disabled .dot { opacity: .5; }
+.frommenu .ck { flex: none; width: 16px; height: 16px; display: inline-flex; color: var(--accent); }
+.frommenu .ck svg { width: 16px; height: 16px; }
+.frommenu button[aria-checked="false"] .ck svg { visibility: hidden; }
+.frommenu .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.frommenu .fs { margin-left: auto; padding-left: 12px; font-size: 12.5px; color: var(--muted); }
+.frommenu .dmenu-h { padding: 4px 12px 2px; }
+.row-btns { display: flex; gap: 8px; }
+.row-btns > .btn, .row-btns > .addsplit { flex: 1 1 0; min-width: 0; }
+/* 「担当を増やす」の分割ボタン（グループが 2 つ以上のとき）。左で増やし、右端の ▾ でグループを選ぶ。1 つのボタンの形で、右端だけを細い線で区切る */
+.addsplit { position: relative; display: flex; }
+.addsplit > .btn[type="submit"] { flex: 1 1 auto; min-width: 0; border-radius: 22px 0 0 22px; }
+.addsplit > .addpick { flex: none; width: 48px; padding: 0; border-radius: 0 22px 22px 0; border-left-color: color-mix(in srgb, var(--on-accent) 45%, var(--accent)); }
+.addpick svg { width: 14px; height: 14px; }
+.addsplit > .addpick[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); }
+/* グループのメニュー。シートの一番下にあるので、ボタンの真上に開き、右端をボタンの右端に揃える（シートの下の縁で切らない） */
+.dmenu.pickmenu { top: auto; bottom: calc(100% + 4px); right: 0; z-index: 5; }
+
+.row.st-offline .id { color: var(--muted); font-weight: 400; }
+.row { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px; border-radius: 14px; white-space: nowrap; }
+.row[aria-current="true"] { background: var(--accent-soft); }
+.row .nm { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; min-width: 0; }
+.row .id { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.row.st-offline .id { color: var(--muted); font-weight: 400; }
+.row .emoji { flex: none; }
+.row .plink { display: flex; align-items: center; gap: 7px; min-width: 0; color: inherit; text-decoration: none; }
+.row .plink:hover .id { text-decoration: underline; }
+/* HTTP サーバーのドロワーの行。行のどこを押してもその人格へ移る。押した瞬間に地を --surface-2 にする（.press はコンソールが付ける。表示中の行と、行のボタンを押したときは付けない） */
+.row.go { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.row.go.press:not([aria-current="true"]) { background: var(--surface-2); }
+.row .sub { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row .sub.await { color: var(--accent); }
+.row .act { flex: none; display: flex; gap: 6px; }
+@keyframes blink { 50% { opacity: .2; } }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.online { background: var(--ok); }
+.dot.error { background: var(--crit); }
+.dot.offline { background: transparent; border: 1.5px solid var(--off); }
+.dot.starting { background: var(--accent); animation: blink 1s infinite; }
+.dot.keep { outline: 1.5px solid var(--ok); outline-offset: 2px; margin: 0 3px; }
+.dot.keep.error { outline-color: var(--crit); }
+.dot.keep.offline { outline-color: var(--off); }
+.dot.keep.starting { outline-color: var(--accent); }
+
+/* バーの外側の部分は透明にして、脇から本文を見せる。その部分のタップは下の本文に届かせる。
+   見えているバー（タブのバーと一覧ボタン。バーの上端から --sbt 下）の上端を境目にして、背景色へのグラデーションを敷き、本文の下端をフェードアウトさせる。
+   境目で --bg の 60%、そこから外へ 24px で透明、内へ 16px で不透明になる（40px でまっすぐ変える） */
+.statusbar { --sbt: 4px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; background: transparent; pointer-events: none; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-top: var(--sbt); padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.statusbar::before { content: ""; position: absolute; inset: calc(var(--sbt) - 24px) 0 0; z-index: -1; background: linear-gradient(to bottom, transparent, var(--bg) 40px); }
+/* 1 列ではタブのバーを丸い枠で置く。ペインを並べる幅ではユーザのアイコンだけを右端に置く。間の隙間の押下も本文に届かせる */
+.sb { max-width: 680px; margin: 0 auto; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sb > * { pointer-events: auto; }
+.tablist { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 30px; box-shadow: var(--shadow); }
+.tablist button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.tablist button svg { width: 16px; height: 16px; flex: none; }
+.tablist button[aria-selected="true"] { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.tablist .tn { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; }
+/* ステータスバー（ペインを並べる幅）。本文の下端に高さ 28px で置く（ドロワーの下には置かない）。
+   左から、つながりの状態、自動復帰、セッション名、リポジトリ、ディレクトリ。アイコンと字の上下の中心を揃え、長いリポジトリ名とディレクトリは末尾を省く */
+.sline { height: var(--sl-h); display: flex; align-items: center; gap: 18px; min-width: 0; padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.si { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 100%; min-width: 0; color: inherit; text-decoration: none; }
+.si .sic { display: flex; align-items: center; }
+.si .sic svg { width: 13px; height: 13px; display: block; }
+.si .sv { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: var(--sl-h); }
+.si.mono .sv { font-family: var(--font-mono); font-size: 11.5px; }
+.si.long { flex: 0 1 auto; }
+.si .dot { width: 7px; height: 7px; }
+.si.sst.st-online { color: var(--ok); }
+.si.sst.st-error { color: var(--crit); }
+/* den からの変化の通知のつながり。つなぎ直している間は点を明滅させ、切れたら赤い輪にする */
+.si.sst.slink-retrying { color: var(--warn); }
+.si.sst.slink-down { color: var(--crit); }
+.dot.link-retrying { background: var(--warn); animation: blink 1s infinite; }
+.dot.link-down { background: transparent; border: 1.5px solid var(--crit); }
+.si.skeep { color: var(--accent); }
+.si.slink:hover .sv { color: var(--fg); text-decoration: underline; }
+.si.slink:focus-visible { outline-offset: -2px; }
+
+/* 一番下にいないときに新しい記録が届いたら、フッターのすぐ上の中央に出すバッジ。押すと一番下へ移る */
+/* 横の位置は本文（.main の左右の余白の内側）の中央 */
+.freshpill { --pl: max(16px, env(safe-area-inset-left, 0px)); --pr: max(16px, env(safe-area-inset-right, 0px)); position: fixed; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); left: calc((100% + var(--pl) - var(--pr)) / 2); transform: translateX(-50%); z-index: 13; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--fg); font-size: 15.5px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow); }
+.freshpill svg { width: 16px; height: 16px; flex: none; }
+.freshpill .tn { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* 左のドロワー。並べられない幅では、本文の上に左から重ねて出し、外（.scrim）を押すと閉じる。
+   並べられる幅で出しているとき（html.den-dock）は、本文の左に列として並べる */
+.scrim { position: fixed; inset: 0; background: transparent; z-index: 29; }
+.drawer { position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: var(--drawer-now); background: var(--bg); box-shadow: var(--shadow-r); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); transform: translateX(-105%); transition: transform .22s ease-out; visibility: hidden; }
+.drawer.open { transform: none; visibility: visible; }
+.den-dock .layout { grid-template-columns: var(--drawer-w) minmax(0, 1fr); }
+.den-dock .drawer { position: relative; z-index: auto; height: 100%; min-height: 0; width: auto; transform: none; visibility: visible; box-shadow: none; transition: none; }
+.den-dock .scrim { display: none !important; }
+/* 見出しの段。左端に「☰」（本文のヘッダーのバーの「☰」と同じ位置）、続けてエラーの数、右に絞り込みと検索 */
+/* アプリとして開いたときは、ウィンドウの左上の操作ボタン（macOS）の右から始める。狭いウィンドウで重ねて出したドロワーが右の操作ボタンにかかるときは、かかる分を右に空ける */
+.dhead { display: flex; align-items: center; gap: 4px; height: var(--dh-h); padding: var(--dh-pad) max(4px, var(--wco-r) - (100vw / var(--z) - var(--drawer-now))) var(--dh-pad) calc(4px + var(--wco-l)); border-bottom: 1px solid var(--line); white-space: nowrap; flex: none; position: relative; z-index: 1; }
+.dhead .iconbtn.bmenu { width: 44px; }
+.dalert { flex: none; font-size: 12.5px; font-weight: 500; color: var(--crit); }
+.dfilter { position: relative; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.dfilter-btn { display: flex; align-items: center; gap: 4px; width: auto; height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; min-width: 44px; justify-content: center; color: var(--muted); }
+.dfilter-btn svg { width: 20px; height: 20px; flex: none; }
+.dfilter-on { color: var(--accent); font-weight: 500; }
+.dfilter-on:empty { display: none; }
+.dfilter-btn[aria-expanded="true"] { border-color: var(--accent); }
+.dmenu { position: absolute; top: calc(100% + 4px); right: 0; min-width: 128px; display: grid; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); }
+.dmenu[hidden] { display: none; }
+.dmenu button { height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: 14px; }
+.dmenu button:hover { background: var(--surface-2); }
+.dmenu button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.dmenu-g { display: grid; }
+.dmenu-g[hidden] { display: none; }
+.dmenu-g + .dmenu-g { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.dmenu-h { font-size: 11.5px; color: var(--muted); padding: 2px 12px 0; letter-spacing: .04em; }
+.dhead .iconbtn { width: 36px; }
+.dsearch { padding: 8px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.dsearch input { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 0 10px; min-height: 42px; font-size: 16px; }
+/* 人格の一覧。行は一覧の左右の端まで届く全幅にし、下に線を引いて区切る（イシューの一覧の行と同じ作り）。
+   まとまりは、リポジトリの見出し（絵文字と名前。小さな --muted の字）で示す */
+/* 行の重なり（ずらす行と縦線の z-index）は一覧の中に閉じ込め、見出しの段と一番下の段から開くメニューの下にする */
+.dlist { flex: 1 1 auto; overflow-y: auto; padding: 0 0 12px; overscroll-behavior: contain; isolation: isolate; }
+.ghead { display: flex; align-items: center; gap: 8px; height: 44px; padding: 4px 16px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.ghead .repo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.members > li { border-bottom: 1px solid var(--line); }
+.dlist .row { height: 52px; padding: 0 16px; border-radius: 0; }
+.dlist .row .id { font-size: 15px; }
+.dlist .row .sub { font-size: 12.5px; }
+.dlist .row[aria-current="true"] { background: transparent; }
+/* 日記を待っている増やしの行（押せない）。回るアイコンと担当の名前、その下に「<引き継ぎ元> の日記を待っています」の 2 行。アイコンは人格の行の点と同じ位置に置く */
+.dlist .row.wait { height: auto; min-height: 52px; padding: 8px 16px; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
+.row.wait .nm { flex: none; }
+.row.wait .zspin { flex: none; width: 10px; height: 10px; margin: 0 -1px; color: var(--accent); }
+.row.wait .sub { padding-left: 15px; overflow: hidden; text-overflow: ellipsis; }
+/* 表示している人格の行は、薄い地と、左端の --accent の縦線（ずらしても動かない）で示す */
+.dsw.cur > .wslide { background: var(--surface-2); }
+.dsw.cur::before { content: ""; position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); pointer-events: none; }
+/* 行を左へずらすと、右に電源のボタン（幅 64px、行の高さいっぱい）が出る。ボタンは行（.wslide）の後ろに置く。
+   オンライン: 明るい緑で光らせ、2.2 秒の周期で揺らす（明るい画面はボタンの地、暗い画面は記号のにじみ）。オフライン: --off-soft の地に --muted。エラー: --crit-soft の地に --crit */
+.dsw.open > .wslide { transform: translateX(-64px); }
+.dpw { position: absolute; top: 0; right: 0; bottom: 0; width: 64px; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer; }
+.dpw svg { width: 22px; height: 22px; display: block; flex: none; }
+.dpw:focus-visible { outline-offset: -2px; }
+.dpw[aria-disabled="true"] { cursor: progress; opacity: .7; }
+.dpw.pw-offline { background: var(--off-soft); color: var(--muted); }
+.dpw.pw-error { background: var(--crit-soft); color: var(--crit); }
+.dpw.pw-online { background: var(--pw-bg); color: var(--pw-on); }
+.dpw.pw-online svg { filter: var(--pw-still); }
+/* 揺らすのは、ボタンが見えている間（行を開いている・ずらしている）だけ */
+.dsw:is(.open, .sliding) > .dpw.pw-online { animation: 2.2s cubic-bezier(.37, 0, .63, 1) infinite; animation-name: var(--pw-bg-anim); }
+.dsw:is(.open, .sliding) > .dpw.pw-online svg { animation: 2.2s cubic-bezier(.37, 0, .63, 1) infinite; animation-name: var(--pw-ic-anim); }
+@keyframes pw-breathe {
+  0%, 100% { background: var(--pw-bg); box-shadow: inset 0 0 0 rgba(34, 224, 112, 0); }
+  50% { background: var(--pw-bg-hi); box-shadow: inset 0 0 12px rgba(34, 224, 112, .25); }
+}
+@keyframes pw-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 var(--pw-on)); opacity: .5; }
+  50% { filter: drop-shadow(0 0 4px var(--pw-on)) drop-shadow(0 0 14px var(--pw-on)) drop-shadow(0 0 22px color-mix(in srgb, var(--pw-on) 60%, transparent)); opacity: 1; }
+}
+/* 一番下の段。どの幅でも「⚙ 設定」を置く。押すと、アカウントのメニューを一覧の上に重ねて真上に開く */
+.dfoot { flex: none; position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.dacct { position: relative; flex: none; }
+.setbtn { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--fg); font-size: 15px; cursor: pointer; }
+.setbtn:hover, .setbtn[aria-expanded="true"] { background: var(--surface-2); }
+.setbtn svg { width: 20px; height: 20px; display: block; flex: none; }
+.dmenu.acctmenu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+.dmenu.acctmenu button { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--fg); white-space: nowrap; }
+.dmenu.acctmenu button svg { width: 16px; height: 16px; flex: none; }
+.dmenu.acctmenu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.dmenu.acctmenu button[aria-disabled="true"] > * { opacity: .5; }
+.dmenu.acctmenu button[aria-disabled="true"]:hover { background: transparent; }
+/* リポジトリの画面（設定のメニューの「リポジトリ」。view-repos.js）。本文の代わりに出し、左右の余白は画面が自分で持つ（html.den-repos）。
+   上にヘッダーのバー（「‹」と「リポジトリ」。本文のヘッダーのバーと同じ高さと線）、その下に「＋ 追加」「スキャン」と一覧。
+   ペインを並べる幅（.rwide）では、一覧の右に編集のペインを置く。一覧（カードと添え書き）は最大 720px、編集のペインは 360〜460px */
+.den-repos .main { padding-inline: 0; }
+.den-repos .view { max-width: none; }
+.rview { --rpl: max(16px, env(safe-area-inset-left, 0px)); --rpr: max(16px, env(safe-area-inset-right, 0px)); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.rhead { flex: none; display: flex; align-items: center; gap: 4px; height: calc(var(--sat) + var(--dh-h)); padding: calc(var(--sat) + var(--dh-pad)) calc(8px + env(safe-area-inset-right, 0px) + var(--wco-r)) var(--dh-pad) calc(4px + env(safe-area-inset-left, 0px) + var(--wco-bl)); border-bottom: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
+.rhead .rback { color: var(--fg); }
+.rtitle { margin: 0 0 0 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 18px; font-weight: 500; line-height: 1.3; }
+.rcols { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.rwide .rcols { grid-template-columns: minmax(0, 1fr) clamp(360px, 36%, 460px); }
+.rlistcol { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rwide .rlistcol > * { width: 100%; max-width: 720px; }
+/* 一覧のスクロールの枠（.rlist）は列の幅いっぱいにし、スクロールバーを編集のペインとの境の線のきわに出す。最大幅は中のカードと添え書きにかける */
+.rwide .rlistcol > .rlist { max-width: none; }
+.rwide .rlist > * { box-sizing: border-box; max-width: 720px; }
+/* ペインを並べる幅では、本文の左右に 24px をあけ、一覧（.rrows）を角の丸い --surface の地に --line の枠で囲む（保存とバックアップの画面の .scard と同じ形）。
+   「＋ 追加」「スキャン」の下の線はなくす。行の中は 16px 内に置く */
+.rwide .rlistcol { --sgl: max(24px, env(safe-area-inset-left, 0px)); --rpl: var(--sgl); --rpr: 24px; }
+.rwide .rtools { padding-top: 16px; border-bottom: 0; }
+.rwide .rrows { --rpl: 16px; --rpr: 16px; margin: 0 24px 0 var(--sgl); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.rwide .rrow:last-child { border-bottom: 0; }
+.rtools { flex: none; display: flex; gap: 8px; padding: 12px var(--rpr) 12px var(--rpl); border-bottom: 1px solid var(--line); }
+.rtools .btn { min-height: 40px; padding: 0 16px 0 14px; border-radius: 20px; }
+.rtools .btn svg { width: 16px; height: 16px; flex: none; }
+.rlist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.rempty { padding: 20px var(--rpr) 0 var(--rpl); }
+.rerr { display: flex; align-items: center; gap: 10px; margin: 12px var(--rpr) 0 var(--rpl); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.rerr > span { flex: 1 1 auto; min-width: 0; }
+.rerr .btn { color: var(--fg); }
+.rrows { list-style: none; margin: 0; padding: 0; }
+.rrow { position: relative; border-bottom: 1px solid var(--line); }
+/* 行。押すと編集を開く。左に絵文字、名前とグループのバッジ、owner/repo と保存先、右に「›」 */
+.rgo { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; margin: 0; padding: 10px var(--rpr) 10px var(--rpl); border: 0; border-radius: 0; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.rgo:hover { background: var(--surface-2); }
+.rgo:focus-visible { outline-offset: -2px; }
+/* 編集している行（ペインを並べる幅）。薄い地と、左端の --accent の縦線 */
+.rrow.cur > .rgo { background: var(--surface-2); }
+.rrow.cur::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); pointer-events: none; }
+.rem { flex: none; width: 28px; text-align: center; font-size: 22px; line-height: 1; }
+.rbody { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.rname { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; line-height: 1.45; }
+.rnm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* グループのバッジ。--line の枠の小さな丸いバッジ */
+.rtag { flex: 0 100 auto; min-width: 2.5em; max-width: 9em; overflow: hidden; text-overflow: ellipsis; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; line-height: 17px; color: var(--muted); white-space: nowrap; }
+.rmeta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.rmiss { font-size: 12px; line-height: 1.5; color: var(--warn); }
+.rchev { flex: none; display: flex; color: var(--fg); }
+.rchev svg { width: 16px; height: 16px; display: block; }
+/* 手元にない行。絵文字と名前と owner/repo を薄くし、右に「クローン」を置く（行の右の余白を空ける） */
+.rrow.gone .rem, .rrow.gone .rname, .rrow.gone .rmeta { opacity: .55; }
+.rrow.gone:not(.blocked) > .rgo { padding-right: calc(var(--rpr) + 96px); }
+.rclone { position: absolute; z-index: 2; top: 50%; right: max(8px, env(safe-area-inset-right, 0px)); transform: translateY(-50%); }
+.rclone .zspin { color: var(--accent); }
+.rclone[aria-busy="true"] { cursor: progress; }
+/* 編集のペイン（ペインを並べる幅）。一覧の右に、左の縁に線を引いて置く */
+.reditcol { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px max(20px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) 20px; border-left: 1px solid var(--line); }
+.rhint { padding-top: 4px; }
+/* 編集・追加・スキャンのフォーム。シートとダイアログと編集のペインで同じ */
+.redit, .rform { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.rform h2 { margin: 0; font-size: 17px; font-weight: 500; }
+/* 編集の owner/repo と保存先。グループの下に --line の線を引き、行頭にアイコン（枝分かれ・フォルダ）、値は等幅の字で見るだけの 2 行 */
+.rinfo { list-style: none; margin: 2px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+/* 長い値が折り返しても、アイコンは 1 行目の横に置く（アイコンの箱を値の 1 行の高さにして、その真ん中に置く） */
+.rinfo > li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.ricon { flex: none; display: flex; align-items: center; height: calc(12px * 1.6); color: var(--muted); }
+.ricon svg { width: 14px; height: 14px; display: block; }
+.rval { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--fg); }
+.rfields { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+:is(.redit, .rform) .field input { height: 44px; padding: 0 12px; }
+/* 入力フィールドのフォーカスは、太い --accent の枠でなく、縁の色を少し濃くするだけにする（コンソールはタッチが基本） */
+:is(.redit, .rform) .field input:focus, :is(.redit, .rform) .field input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.rfemoji input { padding: 0 6px; text-align: center; font-size: 22px; }
+:is(.redit, .rform) input:disabled, :is(.redit, .rform) input:read-only { color: var(--muted); }
+.field input.mono { font-family: var(--font-mono); font-size: 15px; }
+/* グループの選択肢。選んだものは --fg の地 */
+.rchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rchip { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--fg); font-size: 14px; }
+.rchip:hover:not(:disabled) { background: var(--surface-2); }
+.rchip[aria-checked="true"], .rchip[aria-checked="true"]:hover { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.rchip:disabled { opacity: .55; cursor: default; }
+.rbtns { display: flex; justify-content: flex-end; gap: 8px; }
+.rnote { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.rnote.rbusy { margin-top: 0; font-size: 13px; }
+.rbusy .zspin { width: 14px; height: 14px; color: var(--accent); }
+.rerrs { white-space: pre-line; }
+/* スキャン。探す場所と「探す」、見つかったものをチェックボックス付きで並べる。追加できないもの（重なり、origin がない）は薄くして理由を添える */
+.rscanrow { display: flex; gap: 8px; }
+.rscanrow input { flex: 1 1 auto; min-width: 0; }
+.rscanrow .btn { flex: none; }
+.rcount { margin: 4px 0 -6px; font-size: 12.5px; color: var(--muted); }
+.rscan { list-style: none; margin: 0; padding: 0; }
+.rscan > li { border-bottom: 1px solid var(--line); }
+.rsl { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
+.rsl input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.rsi.off .rsl { cursor: default; }
+.rsi.off .rsl > :not(input) { opacity: .55; }
+.rsi.off .rsl input { opacity: .35; }
+.rwhy { font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+/* 「追加（n）」の結果。追加できたものの名前と、できなかったものを理由付きで */
+.rdone { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.rdone p { margin: 0; }
+.rok { color: var(--fg); }
+.rfails { margin: 0; padding-left: 18px; color: var(--muted); }
+/* 名前は理由と同じく折り返す（一覧の .rnm は 1 行で切るが、ここでは切らずに全部見せる） */
+.rfails .rnm { color: var(--fg); white-space: normal; overflow-wrap: anywhere; }
+/* 追加・スキャン・編集のシート（狭い幅）。担当を増やすシートと同じ形に、上のつまみ */
+.rsheet { gap: 14px; }
+.sgrab { justify-self: center; width: 36px; height: 4px; margin: -4px 0 -4px; border-radius: 2px; background: var(--line); }
+/* ペインを並べる幅の追加・スキャンは、真ん中のダイアログ */
+.rsheet.rdlg { top: 50%; left: 50%; right: auto; bottom: auto; width: min(480px, 100vw / var(--z) - 32px); max-height: calc(100vh / var(--z) - 64px); max-height: calc(100dvh / var(--z) - 64px); margin: 0; padding: 20px; border-radius: 16px; transform: translate(-50%, -50%); box-shadow: 0 16px 48px rgba(19, 19, 19, .22); animation: rdlg-in .16s ease-out; }
+@keyframes rdlg-in { from { opacity: 0; } }
+/* おいとまの確認（人格のメニューの「おいとま」。view-team.js）。出し方は追加と同じ。見出し、一言（--fg）、移るものと取り下げるものの箇条書き（--muted） */
+.tsheet { gap: 10px; }
+.tth { margin: 4px 0 0; font-size: 18px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.rdlg .tth { margin-top: 0; }
+.tlead { margin: 0; font-size: 14.5px; line-height: 1.7; }
+.tlist { margin: -4px 0 8px; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+/* 取り返しのつかない操作のボタン。--crit の地 */
+.btn.danger { background: var(--crit); border-color: var(--crit); color: var(--on-accent); font-weight: 500; }
+.btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--crit) 85%, var(--fg)); }
+/* リポジトリの画面と保存とバックアップの画面のヘッダーのバーの右端の「🛟 サポート」（support.js）。絞り込みのボタン（.bpick）と同じ 40px の形。
+   オフで待つ間は、回るアイコンと「オンにしています…」（--muted） */
+.rhead .supbtn { flex: none; margin-left: auto; padding: 0 14px 0 12px; text-decoration: none; }
+.supbtn .supe { font-size: 15px; line-height: 1; }
+.supbtn[aria-busy="true"] { color: var(--muted); cursor: progress; }
+.supbtn[aria-busy="true"]:hover { background: var(--surface); }
+.supbtn .zspin { width: 14px; height: 14px; color: var(--accent); }
+/* サポートの紹介のダイアログ（ドロワーのサポートの行。support.js）。1 列も広い幅も真ん中に出し、後ろを暗くする（.sheetback） */
+.supdlg { position: fixed; z-index: 36; top: 50%; left: 50%; width: min(400px, 100vw / var(--z) - 32px); max-height: calc(100vh / var(--z) - 64px); max-height: calc(100dvh / var(--z) - 64px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 20px; border-radius: 16px; background: var(--bg); transform: translate(-50%, -50%); box-shadow: 0 16px 48px rgba(19, 19, 19, .22); animation: rdlg-in .16s ease-out; }
+.supdlg:focus { outline: none; }
+.suph { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 18px; font-weight: 500; line-height: 1.3; }
+.suph .supe { font-size: 26px; line-height: 1; }
+.suplead { margin: 0 0 12px; font-size: 14.5px; line-height: 1.7; }
+.supcan { margin: 0 0 6px; font-size: 12.5px; color: var(--muted); }
+.suplist { list-style: none; margin: 0 0 18px; padding: 0; }
+.suplist > li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.5; }
+.suplist > li:last-child { border-bottom: 0; }
+.supi { flex: none; width: 18px; display: grid; place-items: center; color: var(--muted); }
+.supi svg { width: 17px; height: 17px; display: block; }
+.supnote { margin: 0 0 12px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.supfail { margin: 0 0 12px; font-size: 13px; line-height: 1.6; }
+.supgo svg { width: 14px; height: 14px; flex: none; }
+.supgo .zspin { width: 14px; height: 14px; color: var(--on-accent); }
+.supgo[aria-busy="true"] { cursor: progress; }
+.btn.primary.supgo[aria-busy="true"]:hover { background: var(--accent); }
+/* 保存とバックアップの画面（設定のメニューの「保存とバックアップ」。view-store.js）。リポジトリの画面と同じヘッダーのバー（.rview・.rhead）の下に、
+   段の見出し（「ローカル」「GitHub」）と、アイコン・名前・右寄せの値の行を、--line の線で区切って並べる。ペインを並べる幅でも 1 列で、最大 720px */
+.sbody { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.sbody > *, .sbody > .scard > * { max-width: 720px; }
+/* 見出しごとの行の束（.scard）。1 列では包みがないのと同じに置き、ペインを並べる幅（画面の根の .swide。リポジトリの画面の .rwide と同じ条件）では、角の丸い --surface の地に --line の枠で囲む。
+   段の見出しと添え書きは枠の外。本文の左右に 24px（切り欠きがあればその分。--sgl・--sgr）をあけ、見出しと添え書きは枠と同じ左右に置いて字を左の縁から 4px 内に、枠の中の行は 16px 内に置く。
+   保存とバックアップ・会議と共有のメモリ・標準フィルターの画面で使う。リポジトリの画面は一覧（.rrows）を同じ形にする */
+.scard { display: contents; }
+.swide { --sgl: max(24px, env(safe-area-inset-left, 0px)); --sgr: max(24px, env(safe-area-inset-right, 0px)); --rpl: calc(var(--sgl) + 4px); --rpr: calc(var(--sgr) + 4px); }
+.swide :is(.scard, #smList:has(> .sfrow)) { --rpl: 16px; --rpr: 16px; display: block; box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.swide :is(.scard, #smList) > :last-child { border-bottom: 0; }
+.swide :is(.ssec, .sfsec) { border-bottom: 0; }
+/* 段の見出しと添え書きは、枠と同じ左右に置く（字の右端を枠の右端にそろえる） */
+.swide :is(.ssec, .sfsec, .snote) { box-sizing: border-box; max-width: 720px; margin-inline: var(--sgl) var(--sgr); padding-inline: 4px 0; }
+/* 枠と枠の間をあけるよう、段の見出しの上を少し広げる */
+.swide .sbody { padding-top: 4px; }
+.swide .ssec { padding-top: 22px; }
+.swide .sfsec { padding-block: 20px 8px; }
+.ssec { margin: 0; padding: 18px var(--rpr) 8px var(--rpl); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.srow { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 6px var(--rpr) 6px var(--rpl); border-bottom: 1px solid var(--line); font-size: 15px; }
+.sicon { flex: none; display: flex; color: var(--muted); }
+.sicon svg { width: 16px; height: 16px; display: block; }
+.sname { flex: none; white-space: nowrap; }
+.sval { flex: 1 1 auto; min-width: 0; display: grid; justify-items: end; gap: 2px; text-align: right; overflow-wrap: anywhere; }
+.smono { font-family: var(--font-mono); font-size: 13px; }
+.srow.public .sval { color: var(--warn); }
+.srow.public .sicon { color: var(--warn); }
+.srow.unknown .sval { color: var(--muted); }
+/* 最後のバックアップ。送れていれば --ok の ✓、値の下に送り直し待ち・送る予定などを小さな字で */
+/* 下の字は行の幅いっぱいに右寄せで置く（名前の下まで使い、狭い幅でも折り返さないように） */
+.stall { flex-wrap: wrap; row-gap: 0; padding-block: 12px 10px; }
+.slast { display: inline-flex; align-items: center; gap: 4px; }
+.sok { display: flex; color: var(--ok); }
+.sok svg { width: 14px; height: 14px; display: block; }
+.ssub { flex: 1 0 100%; text-align: right; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+/* バックアップ先のフィールド（止めている間だけ）。断られたら --crit の枠 */
+.sedit .sval { justify-items: stretch; }
+.sedit input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); }
+.sedit input:focus, .sedit input:focus-visible { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.sedit.bad input, .sedit.bad input:focus { border-color: var(--crit); }
+/* 行の下の添え書き。ふだんは --muted、注意（送れなかった理由、公開になっている）は --warn、断られた理由は --crit */
+.snote { margin: 0; padding: 10px var(--rpr) 0 var(--rpl); font-size: 12.5px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.snote.warn { color: var(--warn); }
+.snote.err { color: var(--crit); }
+.snote.sbusy { display: flex; align-items: center; gap: 8px; }
+.sbusy .zspin { flex: none; width: 13px; height: 13px; color: var(--accent); }
+/* GitHub にバックアップのスイッチ。ON は --accent の地、OFF は薄い灰。替えている間は薄くして押せない */
+.sswitch { position: relative; flex: none; width: 50px; height: 30px; margin: 0; padding: 0; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--muted) 30%, var(--bg)); cursor: pointer; transition: background-color .15s; }
+.sswitch[aria-checked="true"] { background: var(--accent); }
+.sknob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 2px rgba(19, 19, 19, .25); transition: transform .15s; }
+.sswitch[aria-checked="true"] .sknob { transform: translateX(20px); }
+.sswitch:disabled { opacity: .55; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .sswitch, .sknob { transition: none; } }
+/* コマンドフィルターの画面（設定のメニューの「コマンドフィルター」。view-filter.js）。リポジトリの画面と同じヘッダーのバー（.rview・.rhead）の下に、
+   カスタムフィルターは行番号付きの入力フィールドと下の保存の段、標準フィルターはキーワードのフィールドと一覧と下の添え書き。ペインを並べる幅でも 1 列で、最大 720px（入力フィールドは幅いっぱい） */
+.lfbody { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); }
+/* 入力フィールド（textarea）の後ろに、同じ字・同じ幅で行を並べた層を置く。層の行の高さで入力フィールドの高さが決まり、行番号と外れた行の色が折り返しを含めて行に揃う。
+   層の字は見せない（字を出すのは入力フィールド）。入力フィールドは層の上に重ね、背景を透かす */
+.lfed { --lfg: 44px; position: relative; margin: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; tab-size: 4; }
+.lfback { padding: 4px 0 calc(16px + env(safe-area-inset-bottom, 0px)); color: transparent; }
+.lfl { display: grid; grid-template-columns: var(--lfg) minmax(0, 1fr); }
+.lfn { box-sizing: border-box; width: calc(var(--lfg) - 10px); padding-right: 10px; border-right: 1px solid var(--line); text-align: right; font-size: 11px; color: color-mix(in srgb, var(--muted) 70%, var(--surface)); user-select: none; }
+.lft { padding-right: 12px; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }
+.lfl.bad { background: var(--crit-soft); }
+.lfl.bad .lfn { color: var(--crit); }
+.lfta { position: absolute; top: 0; bottom: 0; left: var(--lfg); right: 0; box-sizing: border-box; width: calc(100% - var(--lfg)); margin: 0; padding: 4px 12px 0 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--fg); caret-color: var(--accent);
+  font: inherit; line-height: inherit; letter-spacing: normal; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; tab-size: inherit; }
+/* 保存の段。上に文（作り直している間・外れ・断られた理由）、下に左端の標準フィルターへのリンクと「元に戻す」「保存」 */
+.lfbar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px var(--rpr) calc(10px + env(safe-area-inset-bottom, 0px)) var(--rpl); border-top: 1px solid var(--line); background: var(--bg); }
+.lfmsg { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.lfmsg p { margin: 0; }
+.lfmsg.err { color: var(--crit); }
+.lfmsg.warn { color: var(--warn); }
+.lfmsg.busy { display: flex; align-items: center; gap: 8px; }
+.lfmsg.busy .zspin { flex: none; width: 13px; height: 13px; color: var(--accent); }
+.lfmiss { margin: 0; padding: 0; list-style: none; max-height: 30vh; overflow-y: auto; }
+.lfgo { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lfacts { display: flex; align-items: center; gap: 8px; }
+.lfacts .btn { min-height: 40px; border-radius: 20px; font-size: 15px; }
+.lflink { margin: 0 auto 0 0; padding: 0; min-height: 44px; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lflink:hover { color: var(--fg); }
+/* 標準フィルター。節は小見出し、フィルターは :id ごとに 1 行（開くアイコン・見出しの文と :id・スイッチ）、オーバーライドは字下げした行。OFF の行は薄く出す */
+.sffind { flex: none; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 var(--rpr) 0 var(--rpl); border-bottom: 1px solid var(--line); font-size: 16px; }
+.sffind svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.sffind input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--fg); font-size: 16px; }
+.sffind input::placeholder { color: var(--muted); }
+.sfcnt { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sfbody { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* 検索フィールド・一覧・下の添え書きは、同じ最大幅（720px）にそろえる */
+.sfbody > *, .sfbody > .scard > *, .sfview > .sffind, .sfview > .sfro { box-sizing: border-box; max-width: 720px; }
+/* ペインを並べる幅では、検索フィールドを一覧の枠と同じ幅の丸い枠（--surface の地）にし、下の添え書きも同じ幅にそろえる */
+.swide > .sffind { height: 48px; margin: 16px var(--sgr) 6px var(--sgl); padding: 0 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); }
+.swide > .sfro { margin-inline: var(--sgl) var(--sgr); padding-inline: 4px; }
+.swide .sfbody { padding-bottom: 24px; }
+/* command.switch を読めないとき、一覧の上に --crit の 1 行 */
+.sfofferr { margin: 0; padding: 10px var(--rpr) 10px var(--rpl); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--crit); overflow-wrap: anywhere; }
+.sfsec { margin: 0; padding: 14px var(--rpr) 6px var(--rpl); border-bottom: 1px solid var(--line); background: var(--bg); font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--muted); }
+.sfrow { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--rpr) 0 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+.sfhit { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.sfcv { flex: none; display: flex; width: 18px; height: 18px; color: var(--muted); }
+.sfcv svg { width: 18px; height: 18px; }
+.sftx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.sft { font-size: 15.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.sfid { font-family: var(--font-mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sfn { margin-left: 6px; font-family: var(--font-body); }
+.sfsn { margin-top: 2px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfrow.ext { background: var(--bg); }
+.sfrow.ext .sfhit { padding-left: 40px; }
+.sfrow.ext .sfcv { display: none; }
+.sfrow.ext .sft::before { content: "↳ "; color: var(--muted); }
+.sfrow.off .sftx, .sfrow.near .sftx { opacity: .45; }
+.sfrow mark, .sfopen mark, .lgsub mark { border-radius: 2px; background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; }
+.sfsw { width: 44px; height: 26px; border-radius: 13px; }
+.sfsw .sknob { top: 3px; left: 3px; width: 20px; height: 20px; }
+.sfsw[aria-checked="true"] .sknob { transform: translateX(18px); }
+.sfopen { padding: 2px var(--rpr) 14px calc(var(--rpl) + 24px); border-bottom: 1px solid var(--line); background: var(--surface); }
+.sfv { margin: 10px 0 4px; font-size: 14px; }
+.sfcmd { margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+.sfout { margin: 0 0 4px 10px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sfout::before { content: "→ "; }
+.sfnegh { margin: 14px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sfneg { margin: 8px 0 2px; font-size: 14px; color: var(--muted); }
+.sfro { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px var(--rpr) calc(8px + env(safe-area-inset-bottom, 0px)) var(--rpl); border-top: 1px solid var(--line); background: var(--bg); font-size: 12.5px; color: var(--muted); }
+.sfro svg { width: 14px; height: 14px; flex: none; }
+/* ログフィルターの画面（#760）。標準フィルターの画面と同じ組み方（検索フィールド・枠・下の添え書き）で、行は 1 行目に名前（等幅）、2 行目に記録の文の例、右端にスイッチ */
+.lglearn { flex: none; box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px var(--rpr) 10px var(--rpl); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--muted); }
+.lglearn svg { width: 16px; height: 16px; flex: none; }
+.swide > .lglearn { margin-inline: var(--sgl) var(--sgr); padding: 2px 4px 0; border-bottom: 0; }
+.lgsub { margin: 0; padding: 8px var(--rpr) 8px var(--rpl); border-bottom: 1px solid var(--line); background: var(--bg); font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.lgrow { gap: 12px; padding-left: var(--rpl); }
+.lgtx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; padding: 9px 0; }
+.lgname { font-family: var(--font-mono); font-size: 15px; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+.lgline { font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.lgrow.off :is(.lgname, .lgex, .lgdot) { opacity: .45; }
+.lgdot { margin: 0 6px; }
+.lgreset { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lgreset:disabled { cursor: progress; }
+/* Bash の行は、行ごと押すボタン（右端の「›」でコマンドフィルターの画面へ） */
+.lgcmd { width: 100%; margin: 0; border-width: 0 0 1px; border-style: solid; border-color: var(--line); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.lggo { flex: none; display: flex; justify-content: center; width: 44px; color: var(--muted); }
+.lggo svg { width: 18px; height: 18px; }
+/* SendMessage の押せないスイッチ。ON と分かる色（地との間の --accent）のまま */
+.sswitch.lgfixed:disabled { opacity: 1; cursor: default; }
+.sswitch.lgfixed[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 50%, var(--bg)); }
+/* 会議と共有のメモリの画面（設定のメニューの「会議と共有のメモリ」。view-meeting.js）。保存とバックアップの画面と同じ段と行（.sbody・.ssec・.srow）に、
+   頻度の 4 つに区切ったボタン、次回の右の「今すぐ開く」か回るアイコン、共有のメモリの行（標準フィルターと同じ形の .sfrow。開くアイコン・タイトルと要点・スイッチ）を並べる */
+/* 共有のメモリの見出しの右端に、合計の字数とオンの項目の数 */
+#smSec { display: flex; align-items: baseline; gap: 12px; }
+.ssecn { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* メモリの容量。− ・値・＋ を 3 つに区切った枠（頻度と同じ高さ 40px。押す所は幅 44px） */
+.mtcap { display: inline-flex; height: 40px; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--surface); }
+.mtstep { display: flex; align-items: center; justify-content: center; width: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
+.mtstep svg { width: 16px; height: 16px; }
+.mtstep:hover:not(:disabled) { background: var(--surface-2); }
+.mtstep:disabled { color: var(--muted); opacity: .5; cursor: default; }
+.mtcapv { display: flex; align-items: center; justify-content: center; min-width: 50px; padding: 0 6px; border-inline: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+.srow.mtfh { min-height: 0; padding-block: 14px 10px; border-bottom: 0; }
+/* 頻度。名前の頭（アイコンの右）にそろえ、選んだものを --accent の地にする。会議の間は薄くして押せない */
+.mtfreq { display: flex; height: 40px; margin: 0 var(--rpr) 0 calc(var(--rpl) + 28px); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--surface); }
+.sbody > .scard > .mtfreq { box-sizing: border-box; max-width: calc(720px - var(--rpl) - var(--rpr) - 28px); }
+.mtseg { flex: 1 1 0; min-width: 0; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--fg); font: inherit; font-size: 14.5px; cursor: pointer; }
+.mtseg:first-child { border-left: 0; }
+.mtseg[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.mtseg:hover:not(:disabled):not([aria-checked="true"]) { background: var(--surface-2); }
+.mtseg:disabled { cursor: default; }
+.mtfreq.dis { opacity: .5; }
+.mtfreq[aria-busy="true"] .mtseg { cursor: progress; }
+#meetingFreq + .srow { margin-top: 14px; border-top: 1px solid var(--line); }
+.mtopen { min-height: 40px; border-radius: 20px; font-size: 15px; gap: 8px; }
+.mtopen svg { width: 14px; height: 14px; flex: none; }
+.mtopen .zspin { width: 13px; height: 13px; color: var(--accent); }
+.mtopen[aria-busy="true"] { cursor: progress; }
+/* 会議の間。回るアイコンを「開いています」と始まってからの時間の 2 行の左に */
+.sval.mtrun { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: center; column-gap: 8px; row-gap: 0; }
+.mtrun .zspin { grid-row: span 2; width: 14px; height: 14px; color: var(--accent); }
+.mtrun .ssub { grid-column: 2; flex: none; }
+/* 共有のメモリの行。要点は 1 行で切る。開いた内容は種類・元の人格・上げた日の 1 行と、本文を --surface-2 の箱に */
+.smd { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sfrow.smrow.off .sftx { opacity: .45; }
+.smopen { padding: 0 var(--rpr) 14px calc(var(--rpl) + 24px); border-bottom: 1px solid var(--line); background: var(--surface); }
+.smmeta { margin: 0 0 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.smmd { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.smmd p { margin: 0 0 6px; white-space: pre-line; }
+.smmd p:last-child { margin: 0; }
+.smmd b { font-weight: 600; }
+.smwait { margin: 0; font-size: 13px; color: var(--muted); }
+.smwait.err { color: var(--crit); }
+/* 人格の一覧の後の、サポートと連絡係の区切り。上に一覧があるときだけ、14px あけて上に線を引く（下の線は行の線） */
+.dtail:not(:first-child) { margin-top: 14px; border-top: 1px solid var(--line); }
+.dempty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+/* バージョンの表。一覧の一番最後に置き、一覧と一緒にスクロールする */
+.dbuild { --ver: color-mix(in srgb, var(--muted) 72%, var(--bg)); margin: 16px 0 4px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; justify-items: center; }
+.dbuild table { border-collapse: collapse; font-size: 12.5px; line-height: 22px; color: var(--ver); font-variant-numeric: tabular-nums; }
+.dbuild th, .dbuild td { vertical-align: middle; }
+.dbuild th { font-weight: 400; text-align: left; padding: 1px 10px 1px 0; }
+.dbuild td { padding: 1px 0 1px 10px; white-space: nowrap; }
+.dbuild td:nth-child(2) { padding-left: 0; }
+.dbuild td.rl { width: 28px; padding: 0 0 0 6px; }
+.dbuild code { font-family: var(--font-mono); font-size: 12.5px; color: inherit; }
+.bic { display: flex; align-items: center; height: 22px; }
+.bic svg { width: 16px; height: 16px; display: block; }
+.rlbtn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -3px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ver); cursor: pointer; }
+.rlbtn:hover { background: var(--surface-2); color: var(--fg); }
+.rlbtn svg { width: 15px; height: 15px; display: block; }
+
+.toasts { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); display: grid; justify-items: center; gap: 8px; z-index: 40; pointer-events: none; }
+.toast { background: var(--fg); color: var(--bg); border-radius: 10px; padding: 10px 16px; font-size: 13.5px; box-shadow: var(--shadow); max-width: 420px; }
+
+/* ログを左右に払う間に、空いた側の端からのぞく隣の人格の絵文字と名前。位置はコンソールが transform で書く */
+.swpeek { position: fixed; z-index: 2; top: 50%; left: 0; margin-top: -12px; font-size: 15px; line-height: 24px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.swpeek[hidden] { display: none; }
+/* 移る先がホームのときの家のアイコン（ドロワーの「ホーム」の行と同じ） */
+.swpeek .swic { display: inline-flex; vertical-align: -2px; margin-right: 6px; }
+.swpeek .swic[hidden] { display: none; }
+.swpeek .swic svg { width: 15px; height: 15px; }
+
+/* ペインを並べる幅で、本文を列に並べる（html.den-cols。列の数は panel.js が幅とドロワーで決める。並べるペインは common.js の facesOf）。
+   ヘッダーのバーの下に、2 列は選んだ組の 2 つを 45:55、3 列と 4 列は等分に並べる。ヘッダーのバーは 1 段で、3 列・4 列では列の境目で分ける（.bpart）。
+   列は細い線で区切り、それぞれの中でスクロールする。各列の内容は最大 --content-max。
+   フッターはタブのバーを出さず、本文の下端（ドロワーの右）にステータスバーを置く（グラデーションは敷かない） */
+/* ペインは左右の safe-area の内側に並べる（並べたドロワーは自分で左の safe-area を取る） */
+.den-cols .col { display: flex; flex-direction: column; }
+.den-cols .main { flex: 1 1 0; min-height: 0; height: auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+/* 人格を出していない（読み込み中、人格がない）ときは内容がないので、地と線も出さない（lit-html の目印のコメントだけなら :empty に当たる） */
+.statusbar:empty { display: none; }
+.den-cols .statusbar { position: static; flex: none; padding: 0 0 env(safe-area-inset-bottom, 0px); background: var(--surface-2); border-top: 1px solid var(--line); pointer-events: auto; }
+.den-dock .main { padding-left: 0; }
+.den-cols .view { max-width: none; }
+.wcols { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.wcols.c2 { grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); }
+.wcols.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wcols.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* バーの部品は 1 段目に、列の数（span1・span2）だけ渡して左から置く。ペインは 2 段目に、描いた順に左から置く */
+.wcols > .bhead { grid-row: 1; min-width: 0; }
+.wcols > .bhead.span1 { grid-column: span 1; }
+.wcols > .bhead.span2 { grid-column: span 2; }
+.wcols > .wc { grid-row: 2; }
+.wcolsec > .mstrip { --pl: max(var(--gutter), (100% - var(--content-max)) / 2); --pr: var(--pl); }
+.wc { --pl: var(--gutter); --pr: var(--gutter); position: relative; min-width: 0; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.wc + .wc { border-left: 1px solid var(--line); }
+/* ログの列。通知のバーと流れの並べ方は 1 列のときと同じ。下にフッターのタブがないので、流れの下の余白は 16px */
+.wc.wlog { padding: 0 var(--gutter); }
+.wc.wlog > .logsec { flex: 1 1 0; width: 100%; max-width: var(--content-max); margin: 0 auto; }
+.den-cols .wlog .flow { padding-bottom: 16px; }
+/* イシューの列の一覧。上の余白は取らない。下は 16px をあける。
+   一番上の「前を読み込んでいます」のマークがあれば、一番古い閉じた PR の行が見出しの線の下に来る位置を一番上とし、マークは線の上に隠す。初めの位置（--start。コンソールが書く）までスクロールできる高さにする */
+.cpane { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pr) 16px var(--pl); }
+.cpane > .worksec { max-width: var(--content-max); margin: 0 auto; min-height: calc(100% + var(--start, 0px)); align-content: start; }
+.den-cols .statusbar::before { display: none; }
+/* 新しい記録のバッジは、ログの列の下端（ステータスバーの上）の中央に出す。ログの列は、本文（ドロワーを並べていればその右）の 45%（3 列は 1/3、4 列は 1/4） */
+.den-cols .freshpill { bottom: calc(16px + var(--sl-h) + 1px + env(safe-area-inset-bottom, 0px)); left: calc(var(--dockw) + (100% - var(--dockw)) * .225); }
+.den-cols3 .freshpill { left: calc(var(--dockw) + (100% - var(--dockw)) / 6); }
+.den-cols4 .freshpill { left: calc(var(--dockw) + (100% - var(--dockw)) / 8); }
+
+/* 右からのドロワー（3 列）。列にないほうの詳細を、1 列分の幅（本文の 1/3）で、画面の上端から下端まで出す。左の縁に影を付ける。
+   後ろは暗くせず、押せるまま。右上に閉じるボタン（44px）を重ね、アプリとして開いたときはウィンドウの操作ボタンの左に置く */
+.sdrawer { --pl: var(--gutter); --pr: max(var(--gutter), env(safe-area-inset-right, 0px)); position: fixed; z-index: 32; top: 0; bottom: 0; right: 0; width: calc((100vw / var(--z) - var(--dockw)) / 3); display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); padding: var(--sat) 0 env(safe-area-inset-bottom, 0px); animation: sdrawer-in .22s ease-out; }
+@keyframes sdrawer-in { from { transform: translateX(100%); } }
+.sdrawer > .zcol, .sdrawer > .icol { flex: 1 1 0; min-height: 0; }
+.sclose2 { position: absolute; z-index: 3; top: calc(var(--sat) + 6px); right: calc(6px + env(safe-area-inset-right, 0px) + var(--wco-r)); width: 44px; height: 44px; border-radius: 22px; background: var(--bg); }
+/* 閉じるボタンの下に、タイトル（イシューの詳細）と記録の頭（詳細）が潜らないよう、右と上をあける */
+.sdrawer .ihd { padding-right: 60px; }
+.sdrawer .zscroll { padding-top: 56px; }
+
+/* 幅で形を変える所は、縮めたあとの大きさで測る。大きな画面（:root.den-large。倍率と同じ条件）では、幅の値に --large-zoom（0.875）を掛けた値で分ける。
+   @media には var() を書けないので、同じ内容を 2 つ書き、小さな画面（:root:not(.den-large)）は書いた幅で、大きな画面は --large-zoom から出した値を数で書いて分ける:
+   420px × 0.875 = 367.5px、800px × 0.875 = 700px（未満は 699.98px）。2 つの内容は、頭のマークのほかは同じにする。
+   マークは :where() で包み、詳細度をマークのない形と同じにする（ほかの規則との勝ち負けを変えない）。
+   --large-zoom を変えたら、ここの数も同じ倍率で書き直す。panel.js（ペインの並べ方とドロワーを並べる幅）は --large-zoom から計算するので、ずれると CSS と JS で切り替わる幅が食い違う。
+   ドロワーを並べるか、ペインを並べるかは panel.js が html のマーク（den-dock、den-cols）で CSS に伝える。
+   食い違いは just shots の desk で確かめる（2 つの内容が同じか、@media の数が --large-zoom から出した値か） */
+/* 1 列の幅（--two-w 未満）では、ログの流れとホームのタイムラインの横の指の動きをコンソールが受け（左右に払って人格とホームを移る）、縦のスクロールとピンチの拡大はブラウザに任せる */
+@media (max-width: 799.98px) {
+  :where(:root:not(.den-large)).den-flow :is(.flow, .hsec > #htl) { touch-action: pan-y pinch-zoom; }
+}
+@media (max-width: 699.98px) {
+  :where(:root.den-large).den-flow :is(.flow, .hsec > #htl) { touch-action: pan-y pinch-zoom; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.starting { animation: none; }
+  .dots i { animation: none; }
+  .drawer { transition: none; }
+  .sheet, .rsheet.rdlg, .supdlg { animation: none; }
+  .sdrawer, .zspin { animation: none; }
+  .wslide { transition: none; }
+  /* オンラインの人格の電源のボタンは揺らさず、光らせたまま止める */
+  .dsw:is(.open, .sliding) > .dpw.pw-online, .dsw:is(.open, .sliding) > .dpw.pw-online svg { animation: none; }
+}
+
+/* ---------- ホーム（home.js。#624） ----------
+   人格をまたいだタイムラインと、着手中の issue の列。ペインを並べる幅では、タイムライン（460px）と issue の列（330px）を横に並べ、画面の幅にはそろえずに横にスクロールする。
+   1 列では、バーの下に選んだ列を 1 つ見せ、下のスイッチ（.hswitch。人格のページの「ログ｜イシュー」と同じ形）で切り替える。
+   バーは本文のヘッダーのバーと同じ 56px（--dh-h）で、ドロワーの見出しと下の線をそろえる */
+.hcols { flex: 1 1 0; min-height: 0; height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.hc { flex: none; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; border-right: 1px solid var(--line); }
+.hc.htl { width: 460px; }
+.hc.hiss { width: 330px; }
+/* 列の中は横にスクロールさせない（広いものがあっても、横の動きは外へ渡す）。
+   列を並べるとき（.hcols の下）は、止めるのは縦だけにし、横の動き（列の中を横に払う・回す）を列の並びへ渡して列を横にスクロールさせる（#664）。
+   1 列（.hsec の下）では横も止め、トラックパッドの横の動きが根元まで抜けて履歴の戻る・進むにならないようにする */
+.hscroll { --pl: 16px; --pr: 16px; position: relative; flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.hcols .hscroll { overscroll-behavior-x: auto; }
+.hscroll > .none { padding: 12px 16px; }
+.den-flow .view > .hsec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); }
+.hsec > .hscroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+/* バー。タイムラインの列（と 1 列）は本文のヘッダーのバーと同じ部品。issue の列のバー（.hib）は左寄せで、ウィンドウの操作ボタンがかかってよい */
+.den-cols .bhead.hband { padding-right: 8px; }
+.hname { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.bleft > .hname:first-child { padding-left: 12px; }
+.hname .hic, .hib .hic { flex: none; display: inline-flex; }
+.hname .hic svg { width: 19px; height: 19px; }
+.hname.hissue .hic, .hib .hic { color: var(--ok); }
+/* 直近に閉じた issue のアイコン（#657）。PR をマージしたものはマージの色、マージせずに閉じたものは淡く。下のスイッチでも同じ色 */
+.hswitch .hic { flex: none; display: inline-flex; }
+.hname.hissue .hic.merged, .hib .hic.merged, .hswitch .hic.merged { color: var(--merged); }
+.hname.hissue .hic.shut, .hib .hic.shut, .hswitch .hic.shut { color: var(--muted); }
+/* 着手した PR の列（#725）。open の PR のアイコンは --accent（ドラフトは .shut で --muted）。番号の後ろに「PR」のピル（リポジトリの画面のグループのバッジ .rtag と同じ形） */
+.hname.hissue .hic.pr, .hib .hic.pr, .hswitch .hic.pr { color: var(--accent); }
+.hpill { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 11px; font-weight: 400; line-height: 17px; color: var(--muted); white-space: nowrap; }
+.hname .hrepo { overflow: hidden; text-overflow: ellipsis; }
+.hname .hno, .hib .hno { flex: none; color: var(--muted); font-weight: 400; }
+.hlive { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 13px; color: var(--muted); }
+.hlive i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.hib { flex: none; display: flex; align-items: center; gap: 6px; height: calc(var(--sat) + var(--dh-h)); padding: var(--sat) 16px 0; border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+.hib .hic svg { width: 15px; height: 15px; }
+.hib .hrepo { overflow: hidden; text-overflow: ellipsis; }
+/* バーの内容（.hhead）は、その issue のイシューの詳細へのリンク（#683）。見た目は前のまま（内容を同じ間で並べる）、押したときに .tlp の薄い地 */
+/* 押したときの地（影）が切れないよう、バー（.hib、1 列の h1）では切らない（詰めるのは .hrepo） */
+.hhead { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hname.hissue { overflow: visible; }
+@media (display-mode: window-controls-overlay) {
+  .hib { -webkit-app-region: drag; app-region: drag; }
+  .hib .hhead { -webkit-app-region: no-drag; app-region: no-drag; }
+}
+/* タイムライン。ログの流れと同じ部品（段、吹き出し、記録の行）で、新しいものを上に並べる */
+.hscroll > .stream.tl { margin: 0; padding: 0 var(--pr) 12px var(--pl); }
+.stream.tl > .sep:first-child { margin-top: 5px; padding-top: 12px; }
+.stream.tl > .msg { max-width: 96%; justify-self: start; }
+.stream.tl .bub { font-size: 15.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; border-top-left-radius: 6px; -webkit-user-select: text; user-select: text; }
+/* 送り先の行。右寄せの 1 行で、宛先の名前を「…」で詰める（種類は詰めない） */
+.stream.tl > .tlto { display: flex; justify-content: flex-end; gap: 4px; min-width: 0; margin: -3px 4px 0 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.tlto .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tlto .tk { flex: none; }
+.tlto .tmiss { color: var(--warn); }
+.stream.tl > .tlto + .ev, .stream.tl > .ev + .msg { margin-top: 6px; }
+/* 文の中の番号（#621、PR #622、owner/repo#12）。茶色の字で、下線は引かない。押すと den の中のページ（受け持ちのイシューの詳細）か GitHub を開く（#662） */
+/* 字の大きさと行の高さは周りの文のまま、色だけ変える。ホームのタイムラインと issue の列、人格のログ、詳細のタイムラインで同じ（#667） */
+.tlref { color: var(--accent); text-decoration: none; }
+/* 人格の名前（段の見出し、送り先、ぶら下げた返事の見出し、詳細の会話の相手、issue の列の送り主と宛先）。見た目はそのまま、押したときに薄い地を付ける */
+/* 地は影で外へ広げる（名前の幅と位置を変えない） */
+.tlp { color: inherit; text-decoration: none; border-radius: 3px; -webkit-tap-highlight-color: transparent; }
+.bwho.tlp { color: var(--fg); }
+.tlp:active { background: var(--surface-2); box-shadow: 0 0 0 5px var(--surface-2); }
+/* 詳細の会話の相手（絵文字と名前）。リンクにしても、絵文字と名前の間は前と同じ */
+.zwho { display: inline-flex; align-items: baseline; gap: 0 5px; min-width: 0; }
+.th .rw > .tlp { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+/* 送り先は、名前（.tnx）の中だけを詰める。.tn では切らないので、押したときの地（影）が切れない */
+.stream.tl > .tlto > .tn { display: flex; align-items: baseline; gap: 4px; overflow: visible; }
+.tlto .tar { flex: none; }
+.tlto .tnx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 記録の行と吹き出しは、押すとその人格のページで詳細を開く（#696）。押したときの地は人格のログの行と同じ。開けない行（人格が一覧にいない）は地を付けない */
+.stream.tl .evrow:not(:has(> button.evopen)):hover { background: none; }
+.stream.tl span.evopen { cursor: default; }
+.stream.tl .bub[role="button"] { cursor: pointer; }
+/* ぶら下げた返事。最初の吹き出しの下に字下げし、左に線を引く */
+.stream.tl > .th { margin: 4px 0 0 14px; padding-left: 12px; border-left: 2px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.th .rp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; min-width: 0; }
+.th .rw { display: flex; align-items: baseline; gap: 5px; width: 100%; font-size: 13.5px; }
+.th .rw .bem { flex: none; font-size: 15px; }
+.th .rn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th .ra { flex: none; font-size: 12px; color: var(--muted); }
+.th .rt { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.th .bub { max-width: 100%; }
+.th .ev { width: 100%; margin-top: 2px; }
+.hmore { min-height: 32px; text-align: center; }
+/* issue の列。カード（タイトル、受け持ち、PR）と、結んだ記録（投稿と 1 行）を新しい順に */
+.hcard { padding: 14px 16px 16px; border-bottom: 1px solid var(--line); }
+/* タイトルと PR の行は、その issue（PR）のイシューの詳細へのリンク（#683）。タイトルは字の色のまま、押したときに .tlp の薄い地。PR の行は押したときに枠の中を薄い地に */
+.htitle { display: block; font-size: 15.5px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+a.hpr { -webkit-tap-highlight-color: transparent; }
+a.hpr:active { background: var(--surface-2); }
+.howner { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.hpr { margin-top: 12px; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13.5px; color: var(--fg); text-decoration: none; }
+.hpr + .hpr { margin-top: 6px; }
+.hpr svg { flex: none; width: 15px; height: 15px; }
+/* 番号（「PR #622」）は折り返さない。長いマージ先のバッジ（.wbase）の方を詰める */
+.hpr > span { white-space: nowrap; }
+.hpr.none { color: var(--muted); border-style: dashed; background: none; }
+.hst { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.hst.st-merged { color: var(--merged); background: color-mix(in srgb, var(--merged) 14%, var(--surface)); }
+.hst.st-closed, .hst.st-draft { color: var(--muted); background: var(--surface-2); }
+.hfeed { list-style: none; margin: 0; padding: 0; }
+.hp { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.hav { position: relative; width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-size: 19px; line-height: 1; }
+.hav i { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg); }
+.hpb { min-width: 0; }
+.hpm { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 13.5px; white-space: nowrap; }
+/*
+ * 見出しは 1 行。縮めるのは宛先の名前から（矢印と絵文字は残し、名前は 3〜4 字が残る所まで）、それでも入らなければ送り主の名前（頭の字と「…」が残る所まで）。種類のバッジと時刻は縮めない。
+ * flex の縮め方は大きさに比例するので、宛先の縮める比を桁違いに大きくし、宛先が下限に着くまで送り主を（1px 未満も）縮めない
+ */
+/* 送り主の名前（.hpn）と宛先の名前（.to）は、den の人格ならその人格のページ（ログ）へのリンク（.tlp。#667） */
+.hpm .hpn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.hpm .ta { flex: none; color: var(--muted); }
+/* 矢印と絵文字（.ta）と宛先の名前の間は、gap（5px）ではなく前と同じ 1 字分の空き */
+.hpm .to { flex: 0 10000000 auto; min-width: 0; margin-left: calc(0.25em - 5px); overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+/*
+ * 名前の下限。宛先は 3〜4 字が残る 3.5em、送り主は頭の字と「…」が残る 2em。
+ * 下限より短い名前には効かせない（効かせると名前の後ろが空く）。calc-size のないブラウザでは下限なし
+ */
+@supports (min-width: calc-size(max-content, size)) {
+  .hpm .hpn { min-width: calc-size(max-content, min(size, 2em)); }
+  .hpm .to { min-width: calc-size(max-content, min(size, 3.5em)); }
+}
+.hpm .tg { flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; color: var(--muted); }
+.htm { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hpx { margin-top: 2px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.hpx .ext { display: inline-flex; vertical-align: middle; }
+.hl { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.hle { flex: none; width: 20px; font-size: 15px; text-align: center; }
+.hlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.hlt.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.hl.danger .hlt { color: var(--crit); }
+.hl .ext { flex: none; }
+.hnone { padding: 12px 16px; }
+/* レビューの指摘の回。列の幅いっぱいの灰色の地の見出しの行と、指摘を 1 件ずつ（マーク、#622-a と要約、状態のバッジと出どころ）。マーク・指し方・バッジの色はイシューの詳細（.fmk・.frf・.fst）と同じ */
+.hrh { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: 12.5px; color: var(--muted); }
+.hrht { min-width: 0; overflow-wrap: anywhere; }
+.hfr { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.hfr .fmk { width: 16px; height: 19px; }
+.hfr .fmk svg { width: 16px; height: 16px; }
+.hfb > p { margin: 0; overflow-wrap: anywhere; }
+.hfs { font-size: 13.5px; line-height: 1.45; }
+.hfs .frf { margin-right: 4px; font-size: 12.5px; }
+.hfb > .fwhy { margin-top: 3px; font-size: 12px; color: var(--muted); }
+/* 一番古い回の下の「古い回はイシューの詳細で」（den が返さなかった古い回があるとき）。押すとイシューの詳細を開く */
+.hfold { border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.hfold > span, .hfopen { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 4px 14px 4px 38px; }
+.hfopen { border: 0; background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.hfm { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.hfm .fst { margin-right: 0; font-size: 11.5px; }
+/* 1 列の下のスイッチ。タブは字の幅にし、入らなければ横にスクロールする */
+.tablist.hswitch { overflow-x: auto; scrollbar-width: none; }
+.tablist.hswitch::-webkit-scrollbar { display: none; }
+.tablist.hswitch button { flex: none; padding: 0 18px; }
+.hswitch small { font-size: 12px; margin-right: 1px; }
+/* ドロワーの一番上の「ホーム」の行。人格の行と同じ形（表示しているときは地と左端の線） */
+.dhome > li { position: relative; }
+.hrow { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px; white-space: nowrap; cursor: pointer; }
+.hrow .plink { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.hrow .hic { display: inline-flex; color: var(--fg); }
+.hrow .hic svg { width: 17px; height: 17px; }
+.hrow .id { font-size: 15px; font-weight: 500; }
+.hrow .sub { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dhome > li.cur { background: var(--surface-2); }
+.dhome > li.cur::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); pointer-events: none; }
+/* 着手中の issue を読めなかったときの、スイッチの代わりの通知 */
+.tablist.hfail { align-items: center; gap: 8px; min-height: 54px; padding: 4px 16px; color: var(--muted); font-size: 13px; white-space: normal; }
+.tablist.hfail svg { flex: none; width: 16px; height: 16px; }
