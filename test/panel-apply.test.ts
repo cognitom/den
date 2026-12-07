@@ -16,7 +16,7 @@ const persona = (id: string, merge?: Partial<Merge>) => ({ id, repo: id.split("-
 const list = (personas: object[], daemon: object = { started_at: 1000 }) => ({ payload: { personas, daemon } });
 const shownMerge = (state: State, id: string) => mergeOf(state.merges, state.personas.find((p: { id: string }) => p.id === id) ?? { id });
 
-test("issue の人格のバッジ:マージ権のある人格を先に、作業中だけの人格を宣言した順に、人格ごとに 1 つ", () => {
+test("issue の人格のバッジ:マージ権のある人格を先に、対応中だけの人格を対応中にした順に、人格ごとに 1 つ", () => {
   const me = persona("a", { mode: "issues", issues: [1, 2] });
   const sub = persona("a--x", { mode: "issues", issues: [3] });
   const all = persona("a--y", { mode: "all", issues: [] });
@@ -28,10 +28,10 @@ test("issue の人格のバッジ:マージ権のある人格を先に、作業�
     issuePeople(p ? holderAt(holders, n) : null, working.map((id) => ({ id, name: `${id}の名前` })), p, find).map((x: any) => `${x.id}:${x.working ? "w" : ""}${x.merge ? "m" : ""}`);
   expect(people(1, ["a"])).toEqual(["a:wm"]);
   expect(people(2, [])).toEqual(["a:m"]);
-  // 宣言の順によらず、マージ権のある人格が先。「すべて」の人格は作業中のバッジだけ
+  // 対応中にした順によらず、マージ権のある人格が先。「すべて」の人格は対応中のバッジだけ
   expect(people(3, ["a--z", "a--y", "gone", "a--x", "a"])).toEqual(["a--x:wm", "a--z:w", "a--y:w", "gone:w", "a:w"]);
   expect(people(4, [])).toEqual([]);
-  // 表示中の人格がいなければ、作業中だけを出す
+  // 表示中の人格がいなければ、対応中だけを出す
   expect(people(1, ["a--z"], null)).toEqual(["a--z:w"]);
   // 人格の一覧で引けない人格は persona を null にし、working の name を残す。表示中の人格は一覧で引けなくても p を使う
   const lost = issuePeople(null, [{ id: "gone", name: "a/新入り" }, { id: "me" }], { id: "me" }, () => undefined);

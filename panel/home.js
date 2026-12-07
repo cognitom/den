@@ -1,28 +1,28 @@
-// コンソールのホーム（#624）。人格をまたいだタイムラインと、着手中の issue の列の読み込みと描画。
+// コンソールのホーム（#624）。人格をまたいだタイムラインと、対応中の issue の列の読み込みと描画。
 // 文脈（ctx）を受けて関数を返す。den を呼ぶインターフェース（port）と、ほかのモジュールの関数（絞り込みのボタン、ドロワーの出し方）は、使うときに ctx から読む。
 //
 // ホームは、表示する人格がいないコンソール（scopedTo が null。アドレスは /）。コンソールを開いた最初の画面で、ドロワーの一番上の「ホーム」の行からも移る。
 // - タイムライン（list_timeline）: 全リポジトリの人格（オンラインかによらない）の動きを、ログの流れの形（人格ごとの段、吹き出し、記録の行）で新しいものを上に並べる（timeline.js）。
 //   人格の質問のカード（list_questions を全リポジトリで。questions.js）も、質問した人格の段に聞いた時刻の位置で置き、その場で答えられる（#656）。
-// - 着手中の issue の列（list_working_issues）: タイムラインの右に、リポジトリごと、番号の順に 1 本ずつ。結んだ記録・質問の間に、レビューの指摘を回ごとに挟む（#625）。
+// - 対応中の issue の列（list_working_issues）: タイムラインの右に、リポジトリごと、番号の順に 1 本ずつ。結んだ記録・質問の間に、レビューの指摘を回ごとに挟む（#625）。
 //   その後ろに、直近に閉じた issue（den が 3 件まで返す）を同じ列の形で並べる。見出しのアイコンは、PR をマージしたものはマージ、ほかは閉じた理由で、完了は丸囲みのチェック、見送りは丸に斜線（#657）。
 // ペインを並べる幅（2 列以上）では、タイムライン（460px）と issue の列（330px）を横に並べ、画面の幅にはそろえずに横にスクロールする。
 // バー（ホーム、オンラインの数、絞り込み）はタイムラインの列だけに付け、絞り込みはタイムラインにだけ効く。
 // 1 列では、下のスイッチ（人格のページの「ログ｜イシュー」と同じ形。横にスクロール）で、タイムラインと issue の列を切り替える。
 // 読むのはホームにいる間だけで、変化の通知がつながったとき（hello。リビジョンがなくても 1 回）と、den のホームのリビジョン（hello と home）が変わったとき。
 // 読み直しは MIN_GAP に 1 回まで。リビジョンが変わったら、タイムラインは一番新しいページを読んで新しい記録を前に足す。
-// ドロワーの「着手中 n」は、ホームのリビジョンの working（どのコンソールの変化の通知にも届く）から出す。人格のページでは着手中の issue を読まない。
+// ドロワーの「対応中 n」は、ホームのリビジョンの working（どのコンソールの変化の通知にも届く）から出す。人格のページでは対応中の issue を読まない。
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { arr, peerLabel } from './apply.js';
+import { arr, mergeOf, mergeRec, peerLabel } from './apply.js';
 import { $, REDUCED, baseTag, byId, cssZoom, digestDots, eventsAll, feedHas, fullName, isSupport, knownTags, mainOf, rel, scopedTo, set, stamp, state, talkShown } from './common.js';
-import { ISSUE_DONE_SVG, ISSUE_SKIP_SVG, ISSUE_SVG, LIST_SVG, MERGED_SVG, PR_CLOSED_SVG, PR_SVG, subagentMark, tagIcons, tagSvg } from './icons.js';
+import { ISSUE_DONE_SVG, ISSUE_SKIP_SVG, ISSUE_SVG, KEY_SVG, MERGED_SVG, PR_CLOSED_SVG, PR_SVG, UP_SVG, subagentMark, tagIcons, tagSvg } from './icons.js';
 import { findingBits } from './findings.js';
 import { ownPairs } from './pair.js';
 import { actLabel } from './talk-kinds.js';
-import { buildTimeline, homeEvent, isMessageBody, isShared } from './timeline.js';
+import { LIAISON_NAME, buildTimeline, homeEvent, isLiaison, isMessageBody, isShared } from './timeline.js';
 
-/** state に足すもの。home は { timeline: { events, more } | null, timelineError, issues: 着手中の issue | null, issuesError }。homeTab は 1 列で見せる列。 */
+/** state に足すもの。home は { timeline: { events, more } | null, timelineError, issues: 対応中の issue | null, issuesError }。homeTab は 1 列で見せる列。 */
 export const HOME_STATE = { home: { timeline: null, timelineError: null, issues: null, issuesError: null }, homeTab: 'timeline' };
 
 /** タイムラインを 1 回に読む件数。確かめ（test/panel/shots-home.mjs）では window.DEN_HOME_PAGE で小さくする。 */
@@ -40,7 +40,7 @@ const GROW_MS = 250;
 /** 1 列のスイッチのタイムラインの鍵。issue の列の鍵は issueKey。 */
 const TIMELINE = 'timeline';
 const issueKey = i => `${i.repo_full}#${i.issue}`;
-/** 着手中の後ろに並べる、直近に閉じた issue か（#657）。 */
+/** 対応中の後ろに並べる、直近に閉じた issue か（#657）。 */
 const isClosed = i => i.closed_at !== null && i.closed_at !== undefined;
 /** 作業中に入れて着手した PR の項目か（list_working_issues の kind。#723・#725）。 */
 const isPull = i => i.kind === 'pull';
@@ -79,6 +79,7 @@ export function createHome(ctx) {
   function syncHome() {
     if (atHome()) {
       carryBack();
+      freshAfter();
       growNew();
     }
     if (!ctx.port || !atHome()) return;
@@ -505,9 +506,54 @@ export function createHome(ctx) {
     // 動いている途中で一番上を離れたら（下へ読み進めた）、その列の動きを終え、スクロールアンカーを戻す
     if (el && el.classList && el.classList.contains('hscroll') && el.scrollTop > AT_TOP) stopList(el);
     if (!el || el.id !== 'htl') return;
+    // 一番上に戻ったら、新しい記録のバッジを消す（描き直して数を 0 に戻す）
+    if (freshShown && el.scrollTop <= AT_TOP) set({});
     if (el.scrollHeight - el.scrollTop - el.clientHeight < OLDER_AT) loadOlder();
   }
   document.addEventListener('scroll', onHomeScroll, { passive: true, capture: true });
+
+  /* ---------- 新しい記録のバッジ（#1047） ----------
+     タイムラインの一番上（最新）にいないときに記録が届いたら、バーのすぐ下の中央に「↑ 新しい記録 n」を出す。形は人格のログのバッジ（.freshpill）と同じ。
+     数えるのは、絞り込みで見えている記録の行と吹き出し（ぶら下げた返事の中のものも）のうち、一番上にいた最後の描き直しの、一番新しい記録より新しいもの。
+     起点（freshSeen）を進めるのは、描いた後（読んでいた位置を戻した後）のタイムラインの列（#htl）が一番上にあるときだけ（freshAfter）。
+     列がない間（人格のページ、1 列で issue を見ている）は進めないので、戻って読んでいた位置に戻ったら、その間に届いた分も数える。
+     描く前の列が一番上なら、バッジは出さない。描いた後に一番上なのにバッジを出していたら（幅を替えて列を作り直した、押したときにもう一番上だった）、描き直して消す。
+     押すと一番上へ移り、一番上に着いたら（onHomeScroll）描き直してバッジを消す。 */
+  let freshSeen = null; // 一番上にいた最後の描き直しの、一番新しい記録の seq
+  let freshShown = false; // 前に描いたときにバッジを出したか
+  function freshCount() {
+    const t = homeOf().timeline;
+    if (!t || freshSeen === null) return 0;
+    const el = $('htl');
+    if (el && el.scrollTop <= AT_TOP) return 0;
+    let n = 0;
+    for (const it of timelineItems()) {
+      if (it.kind === 'ev' || it.kind === 'msg') { if (it.e.seq > freshSeen) n++; }
+      else if (it.kind === 'th') n += it.items.filter(x => x.e.seq > freshSeen).length;
+    }
+    return n;
+  }
+  function freshPill() {
+    const n = freshCount();
+    freshShown = n > 0;
+    if (!n) return '';
+    return html`<div class="hfresh"><button type="button" class="freshpill" data-home-top aria-label="${`新しい記録 ${n} 件。一番上へ移る`}">${UP_SVG}<span>新しい記録 <span class="tn">${n}</span></span></button></div>`;
+  }
+  /** 描いた後（読んでいた位置を戻した後）に呼ぶ。タイムラインの列が一番上にあれば起点を一番新しい記録に進め、バッジを出していれば描き直して消す。 */
+  function freshAfter() {
+    const t = homeOf().timeline;
+    const el = $('htl');
+    if (!t || !el || el.scrollTop > AT_TOP) return;
+    freshSeen = t.events.length ? t.events[0].seq : 0;
+    if (freshShown) set({});
+  }
+  /** タイムラインの一番上へ移る（バッジ）。もう一番上なら、描き直してバッジを消す。 */
+  function toTop() {
+    const el = $('htl');
+    if (!el) return;
+    if (el.scrollTop <= AT_TOP) return set({});
+    el.scrollTo({ top: 0, behavior: REDUCED.matches ? 'auto' : 'smooth' });
+  }
 
   /* ---------- 読んでいた位置（#696） ----------
      人格のページへ移るとき（panel.js の switchTo）に、列（.hscroll）ごとに、見えている一番上の行（data-k）と、列の中のその高さを覚える（homeCarry）。
@@ -636,6 +682,16 @@ export function createHome(ctx) {
     return html`<ol class="stream tl" id="tlStream">${repeat(items, it => it.key, tlItem)}</ol>${timeline.more ? html`<p class="none hmore">${olderBusy ? '読み込み中…' : ''}</p>` : ''}`;
   }
 
+  /**
+   * インボックスの並び（view-inbox.js）。答えを待つ質問・承認・連絡のカードを、タイムラインと同じ形（人格と時刻の段の下にカード）で新しいものを上に並べる。
+   * 記録は混ぜない。
+   */
+  let inboxMemo = null;
+  function inboxStream(questions) {
+    if (!inboxMemo || inboxMemo.questions !== questions) inboxMemo = { questions, items: buildTimeline([], { questions }) };
+    return html`<ol class="stream tl" id="ibStream">${repeat(inboxMemo.items, it => it.key, tlItem)}</ol>`;
+  }
+
   function tlItem(it) {
     if (it.kind === 'sep') {
       // 受けた側だけの talk の段は送り主（den の外の相手なら peer_name と頭の絵文字。なければ 💻）。
@@ -713,7 +769,10 @@ export function createHome(ctx) {
    * 行を押すと、その人格のページで、その記録を中心に詳細を開く（#696。番号と ↗ は今の行き先のまま）。
    */
   function evRow(e) {
-    const inner = html`${subagentMark(e)}${tagIcons(knownTags(e))}${ctx.eventText(e, refPersona(e))}`;
+    // 連絡係から届いたメッセージは、受け手の段に「🦜 連絡係から」と要約（さえずり）の 1 行（#1103）
+    const inner = isLiaison(e)
+      ? html`<span class="evt">${`${LIAISON_NAME}から`} ${digestOf(e)}</span>`
+      : html`${subagentMark(e)}${tagIcons(knownTags(e))}${ctx.eventText(e, refPersona(e))}`;
     const t = openOf(e);
     const a = t && openAttrs(t);
     const open = a ? html`<button type="button" class="evopen" data-tl-open="${a.id}" data-tl-seq="${a.seq}" data-tl-at="${a.at}">${inner}</button>` : html`<span class="evopen">${inner}</span>`;
@@ -725,7 +784,7 @@ export function createHome(ctx) {
   const PR_STATE = { open: { word: null, icon: PR_SVG }, merged: { word: 'マージ', icon: MERGED_SVG }, closed: { word: '閉じた', icon: PR_CLOSED_SVG } };
 
   /**
-   * issue の列のアイコン（バーと、1 列の下のスイッチ）。着手中は issue のアイコン（--ok）。
+   * issue の列のアイコン（バーと、1 列の下のスイッチ）。対応中は issue のアイコン（--ok）。
    * 直近に閉じたものは、PR をマージしたものはマージのアイコン（--merged）、ほかは GitHub の閉じた理由（state_reason）で、
    * 見送り（not_planned）は丸に斜線（--muted）、完了と理由が分からないものは丸囲みのチェック（--merged）。
    */
@@ -738,7 +797,7 @@ export function createHome(ctx) {
   }
 
   /**
-   * 着手した PR の列（#725）のアイコン。着手中は PR のアイコンで、open は --accent、ドラフトは --muted。
+   * 着手した PR の列（#725）のアイコン。対応中は PR のアイコンで、open は --accent、ドラフトは --muted。
    * 直近に閉じたものは issue と同じルールで、マージしたらマージのアイコン（--merged）、マージせずに閉じたら閉じた PR のアイコン（--muted）。
    */
   function pullIcon(i) {
@@ -767,7 +826,23 @@ export function createHome(ctx) {
     return ctx.refLink(refOf(i, i.issue, true), html`${s.icon}<span>${`PR #${i.issue}`}</span>${baseTag(i)}${tag}`, 'hpr');
   }
 
-  /** issue の列の内容。カード（タイトル、受け持ち、PR）と、結んだ記録（新しい順）。 */
+  /**
+   * PR の枠の右の欄のスイッチ（#1022）。オンは、issue がオーナーの人格のマージ権（「イシュー」の許可リスト）に入っているとき。
+   * 押すと、その許可リストに足す・外す（actions.js の homeMerge）。字は添えず、鍵はつまみの中に描く。
+   * 閉じた issue と、オーナーを人格の一覧で引けない issue には出さない。
+   * オーナーのマージ権が「すべて」なら、オンで押せない形にする（足すと、その issue だけの「イシュー」に狭まってしまう）。
+   */
+  function mergeSwitch(i) {
+    const p = !isClosed(i) && i.owner && byId(i.owner.id);
+    if (!p) return '';
+    const m = mergeOf(state.merges, p);
+    const all = m.mode === 'all';
+    const on = all || (m.mode === 'issues' && m.issues.includes(i.issue));
+    const sending = !!mergeRec(state.merges, p.id).sending;
+    return html`<div class="hmc"><button type="button" class="${all ? 'sswitch hmsw all' : 'sswitch hmsw'}" role="switch" aria-checked="${on}" aria-label="${`#${i.issue} のマージ権（${fullName(p)}${all ? '・すべて' : ''}）`}" aria-disabled=${all || ctx.mergeLocked(p.id) ? 'true' : nothing} aria-busy=${sending ? 'true' : nothing} data-home-merge="${i.issue}" data-owner="${p.id}"><span class="sknob" aria-hidden="true">${KEY_SVG}</span></button></div>`;
+  }
+
+  /** issue の列の内容。カード（タイトル、受け持ち、PR の枠）と、結んだ記録（新しい順）。PR の枠は、左に PR の行を縦に並べ、右にマージ権のスイッチ。 */
   function issueBody(i) {
     const owner = who(i.owner && i.owner.id) ?? { emoji: '💻', name: (i.owner && i.owner.name) || '' };
     const pulls = arr(i.pulls);
@@ -782,7 +857,7 @@ export function createHome(ctx) {
     return html`<div class="hcard">
         ${ctx.refLink(refOf(i, i.issue, isPull(i)), i.title || `#${i.issue}`, 'htitle tlp')}
         <div class="howner">${`オーナー ${label(owner)}`}</div>
-        ${prs}
+        <div class="hprs"><div class="hprl">${prs}</div>${mergeSwitch(i)}</div>
       </div>
       ${feed.length ? html`<ul class="hfeed">${repeat(feed, x => x.key, x => feedItem(x, i))}</ul>` : html`<p class="none hnone">結んだ動きはまだありません。</p>`}`;
   }
@@ -812,6 +887,8 @@ export function createHome(ctx) {
       return post(w, x.q.persona, html`<span class="tg">質問</span>`, x.at, ctx.linked(x.q.text, x.q.persona));
     }
     const e = x.e;
+    // 連絡係から届いたメッセージは、タイムラインと同じく、受け手の「🦜 連絡係から」とさえずりの 1 行（#1103）
+    if (isLiaison(e)) return html`<li class="hl"><span class="hle" aria-hidden="true">${ownerOf(e).emoji}</span><span class="hlt">${`${LIAISON_NAME}から`} ${digestOf(e)}</span><span class="htm">${rel(e.at)}</span></li>`;
     // リポジトリの記録は、列のリポジトリの記録
     const w = e.kind === 'talk' ? speakerOf(e) : ownerOf(e, i.repo);
     // リポジトリの記録の名前は、そのリポジトリのメインへのリンク
@@ -881,13 +958,8 @@ export function createHome(ctx) {
   }
 
   /* ---------- バー ---------- */
-  /** ☰（ドロワーを出していないとき）。本文のヘッダーのバーの「☰」と同じ。 */
-  function menuButton() {
-    if (ctx.docked()) return '';
-    const lbl = ctx.dockable() ? '一覧を出す' : '一覧を開く';
-    const wait = state.personas.some(p => p.awaiting_reply);
-    return html`<button type="button" class="iconbtn bmenu" id="drawerBtn" data-open-drawer aria-controls="drawer" aria-expanded="${state.drawerOpen}" aria-label="${`${lbl}${wait ? '（返事待ちあり）' : ''}`}" title="${lbl}">${LIST_SVG}${wait ? html`<span class="await-dot" aria-hidden="true"></span>` : ''}</button>`;
-  }
+  /** ☰（ドロワーを出していないとき）。本文のヘッダーのバーの「☰」と同じ（view-shell.js の drawerButton）。 */
+  const menuButton = () => ctx.drawerButton();
 
   /** ホームのバー。タイムラインでは「⌂ ホーム」「● オンライン n」と絞り込み、1 列で issue を見ているときは「⊙ 🦊 den #621」（絞り込みは出さない）。 */
   function homeBand(issue) {
@@ -901,7 +973,7 @@ export function createHome(ctx) {
 
   /* ---------- 本文 ---------- */
   const issuesNow = () => arr(homeOf().issues);
-  /** 1 列で見せる列。選んだ issue がもう着手中でなければタイムライン。 */
+  /** 1 列で見せる列。選んだ issue がもう対応中でなければタイムライン。 */
   function tabNow() {
     const t = state.homeTab;
     return t !== TIMELINE && issuesNow().some(i => issueKey(i) === t) ? t : TIMELINE;
@@ -911,21 +983,22 @@ export function createHome(ctx) {
     const issues = issuesNow();
     if (state.cols > 1) {
       return html`<div class="hcols" id="hcols">
-        <section class="hc htl" aria-label="タイムライン">${homeBand(null)}<div class="hscroll" id="htl" data-hk="${TIMELINE}">${timelineBlock()}</div></section>
+        <section class="hc htl" aria-label="タイムライン">${homeBand(null)}${freshPill()}<div class="hscroll" id="htl" data-hk="${TIMELINE}">${timelineBlock()}</div></section>
         ${repeat(issues, issueKey, i => html`<section class="hc hiss" aria-label="${issueLabel(i)}"><div class="hib">${issueHead(i)}</div><div class="hscroll" data-hk="${issueKey(i)}">${issueBody(i)}</div></section>`)}
-        ${issuesFailed() ? html`<section class="hc hiss" id="hissFail" aria-label="着手中の issue"><div class="hib"><span class="hic" aria-hidden="true">${ISSUE_SVG}</span><span class="hrepo">着手中の issue</span></div><div class="hscroll"><p class="none" role="status">${failText()}</p></div></section>` : ''}
+        ${issuesFailed() ? html`<section class="hc hiss" id="hissFail" aria-label="対応中の issue"><div class="hib"><span class="hic" aria-hidden="true">${ISSUE_SVG}</span><span class="hrepo">対応中の issue</span></div><div class="hscroll"><p class="none" role="status">${failText()}</p></div></section>` : ''}
       </div>`;
     }
     const tab = tabNow();
     const issue = tab === TIMELINE ? null : issues.find(i => issueKey(i) === tab);
+    if (issue) freshShown = false;
     return html`${homeBand(issue)}<section class="hsec" id="hpanel" role="tabpanel" aria-label="${issue ? issueLabel(issue) : 'タイムライン'}">
-        <div class="hscroll" id="${issue ? 'hissue' : 'htl'}" data-hk="${issue ? issueKey(issue) : TIMELINE}">${issue ? issueBody(issue) : timelineBlock()}</div>
+        ${issue ? '' : freshPill()}<div class="hscroll" id="${issue ? 'hissue' : 'htl'}" data-hk="${issue ? issueKey(issue) : TIMELINE}">${issue ? issueBody(issue) : timelineBlock()}</div>
       </section>`;
   }
   const issueLabel = i => `${repoName(i).name}${isPull(i) ? ' PR' : ''} #${i.issue}`;
-  /** 着手中の issue を一度も読めていない（読めなかった）。列（1 列ではスイッチの代わり）に読めなかったことを出す。 */
+  /** 対応中の issue を一度も読めていない（読めなかった）。列（1 列ではスイッチの代わり）に読めなかったことを出す。 */
   const issuesFailed = () => homeOf().issues === null && !!homeOf().issuesError;
-  const failText = () => `着手中の issue を読み込めませんでした。${homeOf().issuesError.message || ''}`;
+  const failText = () => `対応中の issue を読み込めませんでした。${homeOf().issuesError.message || ''}`;
 
   /** 1 列のフッターのスイッチ。「⌂ タイムライン」「⊙ den #618」…。横にスクロールする。読めなかったときは、スイッチの代わりに読めなかったことを出す。 */
   function homeStatus() {
@@ -953,14 +1026,16 @@ export function createHome(ctx) {
     else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth;
   }
 
-  /** ドロワーの一番上の「ホーム」の行。den の家のアイコンと、着手中の件数。 */
+  /** ドロワーの一番上の「ホーム」の行。den の家のアイコンと、対応中の件数。 */
   function homeRow() {
-    // 件数はホームのリビジョンの working（人格のページでは着手中の issue を読まない）。リビジョンを持たない den なら、読んだ issue の数
+    // 件数はホームのリビジョンの working（人格のページでは対応中の issue を読まない）。リビジョンを持たない den なら、読んだ issue の数
     const n = versions && Number.isSafeInteger(versions.working) ? versions.working : homeOf().issues ? homeOf().issues.filter(i => !isClosed(i)).length : null;
     // 人格の行（.row）と同じ形だが、人格の行として数えないよう別の名前にする
-    return html`<ul class="members dhome" id="dhome"><li class="${atHome() ? 'cur' : ''}" aria-label="${`ホーム${n !== null ? `（着手中 ${n}）` : ''}`}"><div class="hrow" data-home aria-current="${atHome()}">
+    // レポートとインボックスの画面を開いている間は、その行を選んだ形にする（view-report.js・view-inbox.js）
+    const here = atHome() && !state.reportOpen && !state.inboxOpen;
+    return html`<ul class="members dhome" id="dhome"><li class="${here ? 'cur' : ''}" aria-label="${`ホーム${n !== null ? `（対応中 ${n}）` : ''}`}"><div class="hrow" data-home aria-current="${here}">
       <a class="plink" href="/"><span class="hic" aria-hidden="true">${tagSvg('den')}</span><span class="id">ホーム</span></a>
-      ${n !== null ? html`<span class="sub">${`着手中 ${n}`}</span>` : ''}
+      ${n !== null ? html`<span class="sub">${`対応中 ${n}`}</span>` : ''}
     </div></li></ul>`;
   }
 
@@ -983,6 +1058,13 @@ export function createHome(ctx) {
   function homeClick(e) {
     const tab = e.target.closest('[data-home-tab]');
     if (tab) { set({ homeTab: tab.dataset.homeTab }); return true; }
+    if (e.target.closest('#view [data-home-top]')) { toTop(); return true; }
+    // issue の列の PR の枠のスイッチ（#1022）。変えている間（aria-disabled）は押しても何もしない
+    const sw = e.target.closest('#view [data-home-merge]');
+    if (sw) {
+      if (sw.getAttribute('aria-disabled') !== 'true') ctx.homeMerge(sw.dataset.owner, Number(sw.dataset.homeMerge));
+      return true;
+    }
     // タイムラインの記録の行と吹き出し（#696）。番号・人格の名前・↗ は links.js の linkClick が先に受ける
     const go = e.target.closest('#view [data-tl-open]');
     if (go) {
@@ -1006,5 +1088,5 @@ export function createHome(ctx) {
     return false;
   }
 
-  return { onHomeVersions, homeBefore, homeCarry, syncHome, homeView, homeStatus, homeRow, homeClick };
+  return { onHomeVersions, homeBefore, homeCarry, syncHome, homeView, homeStatus, homeRow, homeClick, inboxStream };
 }

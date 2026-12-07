@@ -134,9 +134,9 @@ test("den の MCP のツールは、ツールごとに決めた形の入力を�
   expect(den("set_later", { repo: "den", issue: 206, later: true })).toBe("den#206");
   expect(den("set_later", { repo: "den", issue: 206, later: false })).toBe("den#206 off");
   expect(den("accept_issue", { repo: "den", issue: 356 })).toBe("den#356");
-  expect(den("set_working", { id: "den--8c955", issue: 290, working: true })).toBe("den--8c955#290");
-  expect(den("set_working", { id: "den", issue: 290, working: false })).toBe("den#290 off");
-  expect(den("set_working", { id: "den", issue: 290, working: "yes" })).toBe('{"id":"den","issue":290,"working":"yes"}');
+  expect(den("set_active", { id: "den--8c955", issue: 290, active: true })).toBe("den--8c955#290");
+  expect(den("set_active", { id: "den", issue: 290, active: false })).toBe("den#290 off");
+  expect(den("set_active", { id: "den", issue: 290, active: "yes" })).toBe('{"id":"den","issue":290,"active":"yes"}');
   expect(den("queue_issue", { id: "den--8c955", issue: 290 })).toBe("den--8c955#290");
   expect(den("queue_issue", { id: "den", issue: 290, position: 2 })).toBe("den#290 @2");
   expect(den("unqueue_issue", { id: "den", issue: 290 })).toBe("den#290");
@@ -151,6 +151,9 @@ test("den の MCP のツールは、ツールごとに決めた形の入力を�
   // 既定のグループは null も空文字も同じ形
   expect(den("edit_repo", { name: "den", group: null })).toBe("den group=null");
   expect(den("edit_repo", { name: "den", group: "" })).toBe("den group=null");
+  // マージを許すブランチは , でつなぐ。空にしたときは値なし（#1089）
+  expect(den("edit_repo", { name: "den", merge_branches: ["main", "release/*"] })).toBe("den merge_branches=main,release/*");
+  expect(den("edit_repo", { name: "den", merge_branches: [] })).toBe("den merge_branches=");
   expect(den("edit_repo", { name: "den" })).toBe("den");
   // 合わない形なら入力の JSON
   expect(den("add_repo", { repo: "o/den" })).toBe('{"repo":"o/den"}');

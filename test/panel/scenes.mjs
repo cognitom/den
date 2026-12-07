@@ -73,8 +73,8 @@ const awaitingTeam = (ids, extra = []) => [...team, ...others, ...extra].map((p)
 
 /**
  * 返事待ちのマークを確かめる場面（#449）。wait は返事待ちの人格。
- * awaiting-both: 表示中のメインもほかの担当も返事待ち（見出しと ☰ に点）。awaiting-self: 表示中の人格だけ（見出しにだけ点）。
- * awaiting-other: ほかの担当だけ（☰ にだけ点）。awaiting-error: ほかにエラーの人格がいても、☰ に赤い数を出さない
+ * awaiting-both: 表示中のメインもほかの担当も返事待ち（見出しに点）。awaiting-self: 表示中の人格だけ（見出しに点）。
+ * awaiting-other: ほかの担当だけ（見出しにも ☰ にも点を付けない。#1070）。awaiting-error: ほかにエラーの人格がいても、☰ に赤い数を出さない
  * awaiting-fold: 全員がオフラインで 1 行に畳んだ tatami の、担当だけが返事待ち（#797。畳んだ tatami の行に「返事待ち」）。
  * shows は「返事待ち」を出す行（data-go の id）。省くと wait と同じ。畳んだ行の data-go はメイン。
  */
@@ -345,12 +345,13 @@ const workQueued = {
 // 一覧（.worksec）の行と、固定の枠（#wmine）の行。ほかの人格のまとまりは人格の一覧の並び（メイン、担当を最後の活動の新しい順）
 const queuedRows = ["#74", "#99", "#100", "#90", "#91", "#97", "#98"];
 // 作業中に入った PR（#721）。PR #120 は信頼するアカウントの PR で、表示中の人格（den）の作業中の 4 番目（着手していて、den がマージ権を持つ）。
-// PR #121 は信頼しないアカウントの PR で、調査担当の作業中の 3 番目
+// PR #121 は信頼しないアカウントの PR で、調査担当の作業中の 3 番目。
+// 出した人格（created_by）は、#96 が調査担当、#120 がデザイン。#121 は人格が出していない（#1028）
 const workQueuedPulls = {
   ...workQueued,
   pulls: [
-    ...workQueued.pulls,
-    pull(120, "盤の作業中に PR の行を出す", 15, "feat/queued-pulls", [], { ...queued("den", 4, { working: declared("den") }), trusted: true }),
+    ...workQueued.pulls.map((pr) => ({ ...pr, created_by: pr.number === 96 ? { id: "den--調査担当", name: "den/調査担当" } : null })),
+    pull(120, "盤の作業中に PR の行を出す", 15, "feat/queued-pulls", [], { ...queued("den", 4, { working: declared("den") }), trusted: true, created_by: { id: "den--デザイン", name: "den/デザイン" } }),
     pull(121, "外の人の PR を試す", 4 * 60, "contrib/try", [], { ...queued("den--調査担当", 3), working: [], trusted: false }),
   ],
   queues: { den: [53, 54, 61, 120], "den--調査担当": [74, 99, 121], "den--レビュー": [100] },
@@ -1280,7 +1281,7 @@ export const scenes = [
     nested: ["#91"],
     count: "11",
     merge: { mode: "issues", count: "1" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#61": ["🦊 den ✋"], "#74": ["🦊 / 調査担当 🔑"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#61": ["🦊 den 🚩"], "#74": ["🦊 / 調査担当 🔑"] },
     swipe: { "#54": "add", "#53": "remove" },
     advanceSwipe: { "#90": "advance" },
     mine: queuedMine,
@@ -1296,13 +1297,13 @@ export const scenes = [
     nested: ["#91"],
     count: "11",
     merge: { mode: "issues", count: "1" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#61": ["🦊 den ✋"], "#74": ["🦊 / 調査担当 🔑"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#61": ["🦊 den 🚩"], "#74": ["🦊 / 調査担当 🔑"] },
     swipe: { "#54": "add", "#53": "remove" },
     advanceSwipe: { "#90": "advance" },
     mine: queuedMine,
     payloads: { daemon, personas: queuedTeam, work: workQueued },
   },
-  // 作業中に入った PR の行（#721）。PR #120（信頼するアカウント、den の作業中、マージ権あり・着手）は番号の後ろに「PR」のバッジ、2 行目の頭に「🦊 den ✋🔑」、
+  // 作業中に入った PR の行（#721）。PR #120（信頼するアカウント、den の作業中、マージ権あり・着手）は番号の後ろに「PR」のバッジ、2 行目の頭に「🦊 den 🚩🔑」、
   // ずらすとマージ権のボタン（den が持つので「外す」。-swipe-remove で撮る）。PR #121（信頼しないアカウント、調査担当の作業中）はバッジ「PR」だけで、ずらさない
   ...[undefined, "dark"].map((colorScheme) => ({
     name: `queued-pulls-issues-tab${colorScheme ? "-dark" : ""}`,
@@ -1313,9 +1314,11 @@ export const scenes = [
     nested: ["#91"],
     count: "13",
     merge: { mode: "issues", count: "2" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#61": ["🦊 den ✋"], "#74": ["🦊 / 調査担当 🔑"], "#120": ["🦊 den ✋🔑"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#61": ["🦊 den 🚩"], "#74": ["🦊 / 調査担当 🔑"], "#120": ["🦊 den 🚩🔑"] },
     swipe: { "#120": "remove" },
     queuedPulls: { pill: ["#120", "#121"], swipe: ["#120"] },
+    // 出した人格のバッジ（#1028）。#53 の下の PR #96 は行の頭、作業中の PR #120 は人格のバッジの後ろ。どちらもブランチの前
+    creators: { "#96": "🦊 / 調査担当", "#120": "🦊 / デザイン" },
     mine: queuedPullMine,
     payloads: { daemon, personas: queuedPullTeam, work: workQueuedPulls },
   })),
@@ -1433,7 +1436,7 @@ export const scenes = [
   },
   // 作業中とマージ権を、人格ごとに 1 つのバッジで見せる。マージ権のある人格を先に、作業中だけの人格を宣言した順に並べる
   {
-    // メインのコンソール。#53 はメインが両方（✋🔑）、#90 はマージ権だけ、#74 はデザインのマージ権の後にレビュー・メインの作業中、#54 は調査担当の作業中だけ
+    // メインのコンソール。#53 はメインが両方（🚩🔑）、#90 はマージ権だけ、#74 はデザインのマージ権の後にレビュー・メインの作業中、#54 は調査担当の作業中だけ
     name: "people-issues-tab",
     scope: "den",
     tab: "issues",
@@ -1441,7 +1444,7 @@ export const scenes = [
     nested: ["#91", "#96"],
     count: "8",
     merge: { mode: "issues", count: "2" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / デザイン 🔑", "🦊 / レビュー ✋", "🦊 den ✋"], "#54": ["🦊 / 調査担当 ✋"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / デザイン 🔑", "🦊 / レビュー 🚩", "🦊 den 🚩"], "#54": ["🦊 / 調査担当 🚩"] },
     payloads: { daemon, personas: badgeTeam, work: workWorking },
   },
   {
@@ -1453,7 +1456,7 @@ export const scenes = [
     nested: ["#91", "#96"],
     count: "8",
     merge: { mode: "issues", count: "2" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / デザイン 🔑", "🦊 / レビュー ✋", "🦊 den ✋"], "#54": ["🦊 / 調査担当 ✋"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / デザイン 🔑", "🦊 / レビュー 🚩", "🦊 den 🚩"], "#54": ["🦊 / 調査担当 🚩"] },
     payloads: { daemon, personas: badgeTeam, work: workWorking },
   },
   {
@@ -1465,7 +1468,7 @@ export const scenes = [
     nested: ["#91", "#96"],
     count: "8",
     merge: { mode: "all" },
-    badges: { "#53": ["🦊 den ✋🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / レビュー ✋", "🦊 den ✋"], "#54": ["🦊 / 調査担当 ✋"] },
+    badges: { "#53": ["🦊 den 🚩🔑"], "#90": ["🦊 den 🔑"], "#74": ["🦊 / レビュー 🚩", "🦊 den 🚩"], "#54": ["🦊 / 調査担当 🚩"] },
     payloads: { daemon, personas: badgeTeamAll, work: workWorking },
   },
   // 同僚が立てた issue に、作者のプロフィール画像と名前を、人格のバッジの後、時間の前に出す（authors。image は画像を見せるか）
@@ -1506,7 +1509,7 @@ export const scenes = [
     nested: ["#96", "#91"],
     count: "11",
     merge: { mode: "issues", count: "2" },
-    badges: { "#53": ["🦊 den 🔑"], "#54": ["🦊 / 調査担当 ✋"] },
+    badges: { "#53": ["🦊 den 🔑"], "#54": ["🦊 / 調査担当 🚩"] },
     later: ["#90", "#74"],
     laterNested: ["#91"],
     creators: creatorNames,
@@ -1785,7 +1788,7 @@ export const questionsScenes = [undefined, "dark"].map((colorScheme) => ({
 }));
 
 // 返事待ちの人格を一覧で押したら、答えを待つ一番新しい質問のカードへ移る（#821。shots.mjs の awaitingJumpShot）。表示中の人格は den（返事待ちでない）。
-// 調査担当（den と同じリポジトリ。質問は読んである）と lunch（別のリポジトリ。移ってから質問を読む）が返事待ち。どちらも長い流れの途中に、
+// 調査担当（den と同じリポジトリ。質問は読んである）と lunch（別のリポジトリ。質問は移る直前に届き、移ってから読み終える）が返事待ち。どちらも長い流れの途中に、
 // 答えを待つ質問が 2 つ（新しいほうへ移る）と、それより新しい答え済みの質問がある。jumps は押す人格と、移る先のカードの質問の id
 const jumpFeed = longFeed.map((e) => ({ ...e, seq: e.seq + 100 }));
 const jumpQuestions = (persona, base) => [
@@ -1822,6 +1825,53 @@ export const recommendScenes = questionsScenes.map((scene) => ({
   },
 }));
 
+// 質問のほかの種類、承認と連絡のカード（#1069・#1070。shots.mjs の kindsShot）。questionsScenes と同じ流れに、答えを待つ承認 #q15 と連絡 #q16、
+// 答え済みの承認 #q17（流れの範囲の中）と、人格が取り下げた連絡 #q18 を置く。質問のカード #q12 も残し、並べたときの見分けを撮る
+export const kindsScenes = questionsScenes.map((scene) => ({
+  ...scene,
+  name: scene.name.replace(/^questions/, "questions-kinds"),
+  order: ["e2", "q17", "m10", "e3", "q12", "e4", "q15", "m20", "q16", "q18"],
+  payloads: {
+    ...scene.payloads,
+    questions: [
+      question(12, "den", 12, "盤の帯の色を、ダークモードでも今の茶色のままにしますか。", Q12_CHOICES),
+      question(15, "den", 4, "PR #612 をマージしてよいですか。レビューの指摘はすべて直しました。", ["承認"], { kind: "approval" }),
+      question(16, "den", 1, "GitHub のトークンが切れたので、手を止めました。gh auth login でログインし直してください。", [], { kind: "notice" }),
+      question(17, "den", 30, "ブランチ fix/598 を消してよいですか。", ["承認"], { kind: "approval", state: "answered", answer: { choice: "承認", text: null }, answered_at: NOW - 25 * MIN }),
+      question(18, "den", 0.5, "CI が混んでいるので、テストの結果は 20 分ほど遅れます。", [], { kind: "notice", state: "withdrawn", reason: "CI が空いて結果が出た" }),
+    ],
+  },
+}));
+
+// インボックス（#1070。shots.mjs の inboxShot）。見本（デザインキャンバスの Ib1〜Ib4）と同じ並び。表示中の人格は den（ホームでは scope なし）。
+// 🔌 api の連絡 #q35（2 分前）、🐧 polar の承認 #q34（4 分前）、🦊 den/バグ の質問 #q33（6 分前、1 番目を勧める）が答えを待つ。
+// den の答え済みの質問 #q31 と取り下げた質問 #q32 は、インボックスに出さない。polar と den/バグ は返事待ち（ドロワーの行に「返事待ち」）。
+// order はインボックスに並ぶカードの質問の id（新しい順）
+const inboxPersonas = [
+  ...team,
+  worker("den", "バグ", { state: "offline", last_active: NOW - 6 * MIN, awaiting_reply: true }),
+  persona("polar", { emoji: "🐧", last_active: NOW - 4 * MIN, awaiting_reply: true }),
+  persona("api", { emoji: "🔌", last_active: NOW - 2 * MIN }),
+  ...others,
+];
+export const inboxScenes = [undefined, "dark"].map((colorScheme) => ({
+  name: `inbox${colorScheme ? "-dark" : ""}`,
+  scope: "den",
+  colorScheme,
+  order: ["#q35", "#q34", "#q33"],
+  payloads: {
+    daemon: { ...daemon, questions_rev: { den: 2, polar: 1, api: 1 } },
+    personas: inboxPersonas,
+    questions: [
+      question(31, "den", 40, "前の質問", ["はい", "いいえ"], { state: "answered", answer: { choice: "はい", text: null }, answered_at: NOW - 35 * MIN }),
+      question(32, "den", 30, "取り下げた質問", ["はい", "いいえ"], { state: "withdrawn", reason: "利用者が取り下げた" }),
+      question(33, "den--バグ", 6, "再現した手順では、ログの読み込みが 2 回走っています。先に重複を止めてから、遅い原因を調べますか。", ["重複を止めてから調べる", "このまま原因を調べる"], { recommend: 1 }),
+      question(34, "polar", 4, "PR #88 をマージしてよいですか。レビューの指摘はすべて直しました。", ["承認"], { kind: "approval" }),
+      question(35, "api", 2, "本番のデプロイが終わりました。エラーは出ていません。", [], { kind: "notice" }),
+    ],
+  },
+}));
+
 // 詳細の Bash のコマンドの解説とコピー（#481。shots.mjs の explainShot）。見本（デザインキャンバスの Ex5・Ex6）と同じ記録。表示中の人格は den。
 // 301・302 は Bash のコマンド（右上にコピー、下の段に「🛟 解説 ↗」）。303 はツールの入力（コマンドでない）で、どちらも出さない。
 // サポートは一覧にいる（session_url はリンクの先）
@@ -1839,6 +1889,49 @@ export const explainScenes = [undefined, "dark"].map((colorScheme) => ({
   // row: 押して詳細を開く記録。bash: コピーと解説を出す記録（command はそのコマンド）。other: どちらも出さない記録
   explain: { row: 302, bash: { 301: explainCommand, 302: "gh pr merge 200 -R example/den --merge" }, other: 303, url: "https://claude.ai/code/example" },
   payloads: { daemon, personas: [persona("den", { caffeinate: true, events: explainEvents }), ...team.slice(1), ...others, support] },
+}));
+
+// 1 つのコマンドからできた記録（#1064。shots.mjs の partsShot）。見本はキャンバスの「1 つのコマンドの複数の記録」の Mc4（ライト）・Mc5（ダーク）。
+// 401〜403 は 1 つの Bash のコマンドから検出した 3 件で、詳細で 1 つの項目にまとめ、見出しの字とコマンドの対応する部分を青・緑・オレンジにする。
+// 406〜410 は 5 件で、5 件目は青に戻る。part_from・part_to は、den が保存するコマンドのうち検出した単純なコマンドの範囲
+const PARTS_COMMAND = 'cat ~/.docker/config.json; docker logout ghcr.io 2>/dev/null; docker pull -q ghcr.io/example/playwright-ja:latest && docker run --rm -v "$PWD:/work" ghcr.io/example/playwright-ja:latest npm test';
+const PARTS_PIECES = ["docker logout ghcr.io", "docker pull -q ghcr.io/example/playwright-ja:latest", 'docker run --rm -v "$PWD:/work" ghcr.io/example/playwright-ja:latest npm test'];
+const FIVE_COMMAND = "docker compose up -d; docker ps; docker logs app; docker stop app; docker rm app";
+const FIVE_PIECES = FIVE_COMMAND.split("; ");
+/** command の中の pieces の範囲を、前から順に引く。 */
+const partsOf = (command, pieces) => {
+  let at = 0;
+  return pieces.map((piece) => {
+    const from = command.indexOf(piece, at);
+    at = from + piece.length;
+    return { part_from: from, part_to: at };
+  });
+};
+const partEvents = (first, ago, command, pieces, texts, id) => {
+  const ranges = partsOf(command, pieces);
+  return texts.map((text, i) => zoomEv(first + i, ago, "command", text, ["docker"], { tool: "Bash", command, failed: 0, branch: "fix/198", tool_use_id: id, rule: "docker", ...ranges[i] }));
+};
+const partsEvents = [
+  zoomEv(400, 70, "den", "同じセッションを再開した", ["den"]),
+  ...partEvents(401, 60, PARTS_COMMAND, PARTS_PIECES, ["docker logout を実行", "docker pull を実行", "docker run を実行"], "t401"),
+  zoomEv(404, 40, "github", "PR #200 をマージ", ["github", "important"], { url: `${GH}/pull/200`, tool: "Bash", command: "gh pr merge 200 -R example/den --merge", description: "PR をマージする", failed: 0, branch: "fix/198", tool_use_id: "t404" }),
+  zoomEv(405, 30, "web", "「lit-html repeat directive keyed」を検索", ["web"], { tool: "WebSearch", input: "lit-html repeat directive keyed", branch: "fix/198", tool_use_id: "t405" }),
+  ...partEvents(406, 20, FIVE_COMMAND, FIVE_PIECES, ["docker compose を実行", "docker ps を実行", "docker logs を実行", "docker stop を実行", "docker rm を実行"], "t406"),
+].sort((a, b) => b.seq - a.seq);
+export const partsScenes = [undefined, "dark"].map((colorScheme) => ({
+  name: `zoom-parts${colorScheme ? "-dark" : ""}`,
+  scope: "den",
+  colorScheme,
+  // row: 押して詳細を開く記録。groups: まとめる記録の seq と、それぞれの部分の字と色（0 青、1 緑、2 オレンジ、3 紫）。alone: まとめない記録
+  parts: {
+    row: 404,
+    groups: [
+      { seqs: [401, 402, 403], pieces: PARTS_PIECES, colors: [0, 1, 2], command: PARTS_COMMAND },
+      { seqs: [406, 407, 408, 409, 410], pieces: FIVE_PIECES, colors: [0, 1, 2, 3, 0], command: FIVE_COMMAND },
+    ],
+    alone: [400, 404, 405],
+  },
+  payloads: { daemon, personas: [persona("den", { caffeinate: true, events: partsEvents }), ...team.slice(1), ...others, support] },
 }));
 
 // サブエージェントの記録（#811。shots.mjs の subagentShot）。見本はキャンバスのサブエージェントの段の Sa1（人格のログ 360px）・Sa2（詳細 360px）。
@@ -1914,13 +2007,12 @@ const GH_PR = "gh pr";
 const GUIDE_REVIEW = [`${GUIDE}--レビュー`, `🛒 ${GUIDE}/レビュー`];
 const GUIDE_RESEARCH = [`${GUIDE}--調査担当`, `🛒 ${GUIDE}/調査担当`];
 const reviewLong = [
-  "PR #146 を見ました。キャッシュの持ち方は #145 のとおりで、大きな問題はありません。次を直してください。",
+  "#146 を見たよ。キャッシュの持ち方は #145 のとおりで、大きな問題はなさそう。2 つ直してほしい。",
   "",
-  "1. 在庫を直す所が 2 か所（管理画面と入荷の取り込み）あるのに、キャッシュを消しているのは管理画面だけです。入荷のあと 1 分ほど古い数が出ます。",
-  "2. 1 分という値がコードに直書きされています。設定に出して、テストでは短くできるようにしてください。",
-  "3. テストで時計を進めて、1 分たったら読み直すことを確かめている点はよいです。",
+  "1. 在庫を直す所が、管理画面と入荷の取り込みの 2 か所あるのに、キャッシュを消してるのは管理画面だけ。入荷のあと 1 分くらい古い数が出る。",
+  "2. 1 分が直書きになってる。設定に出して、テストでは短くできるようにしてほしい。",
   "",
-  "直したら知らせてください。",
+  "テストで時計を進めて確かめてるのはいいね。直したら教えて。",
 ].join("\n");
 const researchLong = [
   "#145 の調べがついたよ。",
@@ -1960,7 +2052,7 @@ const recordRows = renumber([
     tool: "Bash", failed: 0, branch: "fix/145", description: "PR を出す",
     command: ["f=$(mktemp) && cat > $f <<'E'", "在庫の数を 1 分だけキャッシュする。", "", "- 在庫の数の読み出しを `stock.ts` にまとめた", "- 残りが 5 個を切ったらキャッシュを使わない", "- 管理画面で直したらキャッシュを消す", "", "Closes #145", "E", `${GH_PR} create -R example/shop --title "在庫の数をキャッシュする" --body-file $f`].join("\n"),
   } },
-  { ago: 40, talk: "received", peer: GUIDE_REVIEW, body: reviewLong, digest: "PR #146 を見ました。キャッシュを消す所が足りないのと、1 分の値を設定に出してほしい。" },
+  { ago: 40, talk: "received", peer: GUIDE_REVIEW, body: reviewLong, digest: "#146 を見たよ。キャッシュを消す所が足りないのと、1 分を設定に出してほしい。" },
   { ago: 30, text: "マージ権を ON #145", tags: ["den", "important"] },
   { ago: 20, text: "コンテキストの残りが 10%", tags: ["den", "alert"] },
   { ago: 12, text: "PR #146 をマージ", tags: ["github", "important"], url: `${GUIDE_GH}/pull/146`, extra: { tool: "Bash", command: `${GH_PR} merge 146 -R example/shop --merge`, failed: 0, branch: "fix/145" } },
@@ -1987,12 +2079,12 @@ const recordMessages = recordRows.flatMap((r, i) => {
 });
 // 共有のメモリ（会議の画面）。作業のルールの一般的な例。時刻は撮るときの今からのずれ
 const DAY = 24 * 60 * MIN;
-const memoryItem = (name, title, description, ago, persona, off = false) => ({ name, title, description, type: "feedback", created_at: -ago * DAY, updated_at: -ago * DAY, from: persona && { repo: GUIDE, persona }, off });
+const memoryItem = (name, title, description, ago, persona, core = false) => ({ name, title, description, type: "feedback", created_at: -ago * DAY, updated_at: -ago * DAY, from: persona && { repo: GUIDE, persona }, core });
 const guideMemory = [
   memoryItem("test-first", "テストは失敗を先に書く", "直す前に、落ちるテストを足して確かめる", 3, `${GUIDE}--レビュー`),
   memoryItem("commit-ja", "コミットの文は日本語で", "1 行目に何を変えたか、issue の番号を添える", 3, GUIDE),
   memoryItem("small-pr", "PR は小さく分ける", "1 つの PR で 1 つのことだけを変える", 10, `${GUIDE}--調査担当`),
-  memoryItem("ask-one", "決めてほしいことは 1 つずつ", "相談は選択肢に番号を付けて、1 つに絞る", 10, `${GUIDE}--デザイン`),
+  memoryItem("ask-one", "決めてほしいことは 1 つずつ", "相談は選択肢に番号を付けて、1 つに絞る", 10, `${GUIDE}--デザイン`, true),
   memoryItem("no-force", "force push はしない", "履歴を書き換えずに、直しのコミットを足す", 17, null, true),
   memoryItem("links", "URL は Markdown のリンクで", "全角の括弧に URL を直付けするとリンクが壊れる", 17, null),
 ];
@@ -2286,7 +2378,7 @@ const mockSessions = [
 export const STANDALONE_PAGES = ["offline", "halted"];
 export const mockScenes = [
   // 代表（画面ごとに 1 枚）
-  { name: "home", title: "ホーム", note: "タイムラインに 3 つのリポジトリの記録（届かず・断られたメッセージ）、右にイシューの列（着手中、ドラフトの PR、最近クローズした 3 本。api #12 にレビューの古い回の行）。広い幅のドロワーに返事待ちの blog", page: "home" },
+  { name: "home", title: "ホーム", note: "タイムラインに 3 つのリポジトリの記録（届かず・断られたメッセージ）、右にイシューの列（対応中、ドラフトの PR、最近クローズした 3 本。api #12 にレビューの古い回の行）。広い幅のドロワーに返事待ちの blog", page: "home" },
   {
     name: "log", title: "人格のログ",
     note: "🛒 shop の会話の吹き出しと記録が時刻順に混ざる。重要の印付き。3 日前・昨日・今日の段、同じ記録の続き（3 回）、届かず・断られた・要約を作っている間の吹き出し、要約のフラグ。見出しの shop に返事待ちの点。少し上へ戻した後に記録が届き、「新しい記録」のバッジと「たった今」の段",
@@ -2308,7 +2400,7 @@ export const mockScenes = [
   { name: "filter-std", title: "標準フィルターの画面", note: "「issue」で探し、件数と当たった字の印が出たところ。1 行を開いて、言い換えとマッチしない例が見える", page: "filter-std", query: "issue", scope: GUIDE, payloads: mockRich },
   { name: "logfilter", title: "ログフィルターの画面", note: "記録の種類（ツール・スキル）ごとの ON・OFF", page: "logfilter", scope: GUIDE, payloads: mockRich },
   {
-    name: "meeting", title: "会議と共有のメモリの画面", note: "会議の頻度と、共有のメモリの項目。1 行を開いて本文を出し、OFF の項目がある", page: "meeting",
+    name: "meeting", title: "会議と共有のメモリの画面", note: "会議の頻度と、共有のメモリの項目。1 行を開いて本文を出し、★（コアルール）の項目がある", page: "meeting",
     memory: guideMemory.slice(0, 5), memoryText: { "test-first": "直す前に、落ちるテストを足して確かめる。\n\n**Why:** 直したつもりで直っていないことを、レビューの前に見つけられる。\n\n**How to apply:** テストを足して落ちるのを見てから、直してもう一度走らせる。" }, memoryOpen: "test-first",
     scope: GUIDE, payloads: mockRich,
   },

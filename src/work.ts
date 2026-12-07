@@ -61,6 +61,8 @@ export type WorkPull = {
   closed_at: number | null;
   /** 向き先がリポジトリのデフォルトブランチ以外なら、その向き先のブランチ。GitHub はマージしても issue を閉じない。デフォルトブランチに向いているか、分からなければ持たない。 */
   non_default_base?: string;
+  /** 向き先のブランチ（`baseRefName`）。マージを許すブランチ（`Repo.mergeBranches`）と比べる。分からなければ持たない。 */
+  base?: string;
   /** 出したブランチ（`branch`）がリポジトリのデフォルトブランチなら true（`main` から `release` へ向けた PR など）。違うか、分からなければ持たない。 */
   default_head?: true;
   /** 立てた人の GitHub のアカウント。取れなければ（消えたアカウントなど）持たない。 */
@@ -509,6 +511,7 @@ function toPull(row: Row): WorkPull {
     merged_at: time(row.mergedAt),
     closed_at: state === "open" ? null : (time(row.closedAt) ?? time(row.mergedAt)),
     ...(base === null ? {} : { non_default_base: base }),
+    ...(typeof row.baseRefName === "string" && row.baseRefName !== "" ? { base: row.baseRefName } : {}),
     ...(defaultHead(row) ? { default_head: true as const } : {}),
     ...(author === null ? {} : { author }),
     ...(row.isDraft === true ? { draft: true as const } : {}),

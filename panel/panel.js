@@ -25,6 +25,9 @@ import { REPOS_STATE, createViewRepos } from './view-repos.js';
 import { STORE_STATE, createViewStore } from './view-store.js';
 import { FILTER_STATE, createViewFilter } from './view-filter.js';
 import { MEETING_STATE, createViewMeeting } from './view-meeting.js';
+import { REPORT_STATE, createViewReport } from './view-report.js';
+import { INBOX_STATE, createViewInbox } from './view-inbox.js';
+import { NOTIFY_STATE, createViewNotify } from './view-notify.js';
 import { SUPPORT_STATE, createSupport, supportOf } from './support.js';
 import { createFindings } from './findings.js';
 import { createQuestions } from './questions.js';
@@ -80,7 +83,8 @@ import { createLinks } from './links.js';
     work: null, workError: null, // list_work の結果と、取れなかった理由
     closedHeld: null, // 上へ読み足した閉じた PR { items（新しい順）, end（続きがない） }。まだ読み足していなければ null（apply.js の closedList）
     findings: null, // PR のレビューの指摘。{ repo, by: issue の番号ごとの { rev, rounds, failed } }（findings.js）
-    questions: null, // 人格から利用者への質問。{ repo, rev, list, failed }（questions.js）
+    questions: null, // 人格から利用者への質問・承認・連絡（表示中のリポジトリ。ホームでは全リポジトリ）。{ repo, rev, list, failed }（questions.js）
+    inbox: null, // インボックスの、全リポジトリの答えを待つ質問・承認・連絡。形は questions と同じ（questions.js）
     questionBusy: null, // 質問のカードの選択肢か、質問のカードの「取り下げる」を押して、answer_question か dismiss_question を呼んでいる質問の id
     questionDismiss: null, // 質問のカードの ✕ を押して、「取り下げる」に広げている質問の id
     zoomCopied: null, // 詳細の Bash のコマンドのフィールドで、コピーした直後（2 秒）のフィールドの id（view-zoom.js の copyPressed）
@@ -116,10 +120,12 @@ import { createLinks } from './links.js';
     fromOpen: false, // 担当を増やすシートの「引き継ぎ元」のメニュー
     feedOpen: false, // 絞り込みのメニュー（ヘッダーのバー）
     sheetOpen: false, // 担当を増やすシート
+    sheetFor: null, // リポジトリと担当の画面のメンバーの「＋」から開いたシートの、増やす先のメインの id。ほかは null（表示中の人格のメイン）
     sheetSeq: 0, // シートを開いた回の番号。開くたびに進める
     retireAsk: null, // おいとまの確認を出している担当の id（view-team.js）
     zoom: null, // 詳細のタイムライン（ログの行や吹き出しを押すと開く）。開いている間は { center, from, events, ... }
     splitDraft: { ...EMPTY_DRAFT }, splitErr: '',
+    splitDraftMain: null, // 書きかけ（splitDraft）を書いたシートの、増やす先のメインの id。開くシートのメインが変わったら書きかけを空にする（view-team.js の setSheet）
     busy: new Set(), // 操作中の人格
     toasts: [],
     atBottom: true, // ログの流れの一番下（最新）にいるか
@@ -128,8 +134,11 @@ import { createLinks } from './links.js';
     ...STORE_STATE, // 保存とバックアップの画面（view-store.js）
     ...FILTER_STATE, // コマンドフィルターの画面（view-filter.js）
     ...MEETING_STATE, // 会議と共有のメモリの画面（view-meeting.js）
+    ...REPORT_STATE, // レポートの画面（view-report.js）
+    ...INBOX_STATE, // インボックスの画面（view-inbox.js）
+    ...NOTIFY_STATE, // インボックスの画面のベルから開く「通知」のシート（view-notify.js）
     ...SUPPORT_STATE, // サポートの開き方（support.js）
-    ...HOME_STATE, // ホームのタイムラインと着手中の issue（home.js）
+    ...HOME_STATE, // ホームのタイムラインと対応中の issue（home.js）
   }, { persist: PERSIST, render });
   useStore(store);
   const { state, set, reread } = store;
@@ -163,7 +172,7 @@ import { createLinks } from './links.js';
       Object.defineProperty(shared, key, desc);
     }
   }
-  for (const create of [createViewWork, createViewTeam, createViewStream, createViewZoom, createViewShell, createLoad, createLive, createFlow, createReload, createActions, createPersonaSwipe, createBubblePress, createAddress, createViewRepos, createViewStore, createViewFilter, createViewMeeting, createSupport, createFindings, createQuestions, createHome, createLinks]) share(create(ctx));
+  for (const create of [createViewWork, createViewTeam, createViewStream, createViewZoom, createViewShell, createLoad, createLive, createFlow, createReload, createActions, createPersonaSwipe, createBubblePress, createAddress, createViewRepos, createViewStore, createViewFilter, createViewMeeting, createViewReport, createViewInbox, createViewNotify, createSupport, createFindings, createQuestions, createHome, createLinks]) share(create(ctx));
   share({ wide, dockable, docked, switchTo, setDrawer, setSide, openIssueOf, openLogOf, openZoomOf });
   const { pageDown, pageMove, pageUp, pageCancel, pageClick, swipeStop, personaKey, pressDown, pressMove, pressEnd } = ctx;
   const { bubDown, bubMove, bubEnd, bubContext, bubClick } = ctx;
@@ -325,20 +334,25 @@ import { createLinks } from './links.js';
     detail: null, detailError: null, events: [], eventsRange: null,
     feedTags: TAGS, closedHeld: null,
   };
+  // インボックスの質問（state.inbox）は全リポジトリの分なので、人格を替えても持ち越す（questions.js）
   const REPO_KEPT = { work: null, workError: null, findings: null, questions: null };
   const REPO_RESET = { laterOver: {}, laterBusy: null, swipeBusy: null };
   const SCOPE_RESET = {
-    zoom: null, sheetOpen: false, retireAsk: null, pickOpen: false, fromOpen: false, feedOpen: false, splitDraft: { ...EMPTY_DRAFT }, splitErr: '',
+    zoom: null, sheetOpen: false, sheetFor: null, retireAsk: null, pickOpen: false, fromOpen: false, feedOpen: false, splitDraft: { ...EMPTY_DRAFT }, splitErr: '',
     swipeOpen: null, atBottom: true, away: false, issuePick: null,
     drawerOpen: false, side: null, filterOpen: false, accountOpen: false, personaOpen: false, recentOpen: false, modelOpen: false, mergeOpen: false, flagMenu: null,
     // ほかの人格へ移ったら、リポジトリの画面も閉じる（戻るで、その画面の項目に戻れば開き直す）
-    reposOpen: false, repoSel: null, repoDraft: null, repoDialog: null,
+    reposOpen: false, repoSel: null, repoDraft: null, repoDialog: null, memberMenu: null, reposMenu: false, napAllAsk: false,
     // 保存とバックアップの画面の打ちかけと断られた理由は、ON/OFF を替えている間だけ残す（storeLeft。view-store.js）
     storeOpen: false,
     // コマンドフィルターの画面も閉じ、打ちかけを捨てる（view-filter.js）
     filterPage: null, lfDraft: null, lfSaveErr: '', sfQuery: '', sfOpen: null, lgQuery: '',
     // 会議と共有のメモリの画面も閉じる（view-meeting.js）
     meetingOpen: false, smOpen: null,
+    // レポートの画面も閉じる（view-report.js）
+    reportOpen: false, rpPick: null, rpMonthOpen: false,
+    // インボックスの画面も閉じる（view-inbox.js）。そのベルから開く「通知」のシートも閉じる（view-notify.js）
+    inboxOpen: false, notifyOpen: false,
   };
   const KEPT_MAX = 8;
   const kept = new Map(); // 人格の id → { state, load }。離れた順（古いものが先）
@@ -353,7 +367,9 @@ import { createLinks } from './links.js';
     // 重ねたドロワーとリポジトリの画面を両方閉じるときは、履歴を 1 回でまとめて戻す（別々に戻すと、後の popstate で画面が開き直る）
     if (id === scopedTo) {
       // リポジトリの画面と保存とバックアップの画面は、開いていなくても渡す（今の層の下に、もう一方の画面の項目が残っていれば、それもまとめて戻る）
-      if (state.drawerOpen || state.reposOpen || state.storeOpen || state.filterPage || state.meetingOpen) closeByHand(['drawer', 'repos', 'store', 'filter', 'filters', 'logfilter', 'meeting']);
+      if (state.drawerOpen || state.reposOpen || state.storeOpen || state.filterPage || state.meetingOpen || state.reportOpen || state.inboxOpen) closeByHand(['drawer', 'repos', 'store', 'filter', 'filters', 'logfilter', 'meeting', 'report', 'reportdoc', 'inbox']);
+      ctx.setReport(false, { record: false });
+      ctx.setInbox(false, { record: false });
       setDrawer(false, { record: false });
       ctx.setRepos(false, { record: false });
       ctx.setStore(false, { record: false });
@@ -438,14 +454,17 @@ import { createLinks } from './links.js';
       // リポジトリの画面を開いている間は、本文の代わりにその画面を描き、フッター（タブのバー・ステータスバー）は出さない
       // 保存とバックアップの画面（view-store.js）も同じ形で開く
       // コマンドフィルターの画面（view-filter.js）と会議と共有のメモリの画面（view-meeting.js）も同じ形で開く
-      const page = state.reposOpen ? reposView() : state.storeOpen ? storeView() : state.filterPage ? filterView() : state.meetingOpen ? meetingView() : null;
+      // レポートの画面（view-report.js）も同じ形で開く。設定の画面をその上に開いたら、設定の画面を描く（閉じるとレポートの画面に戻る）
+      // インボックスの画面（view-inbox.js）も同じ形で開く
+      const page = state.reposOpen ? reposView() : state.storeOpen ? storeView() : state.filterPage ? filterView() : state.meetingOpen ? meetingView() : state.reportOpen ? ctx.reportView() : state.inboxOpen ? ctx.inboxView() : null;
       document.documentElement.classList.toggle('den-repos', !!page);
       draw(page ? nothing : statusView(), $('statusbar'));
       // 表示する人格ごとに本文の要素を作り直す（流れと一覧のスクロールの位置とマークを、差し替えた人格に持ち越さない）
       draw(page ?? keyed(scopedTo, personaView()), $('view'));
       draw(drawerView(), $('drawer'));
       draw(toastsView(), $('toasts'));
-      draw(html`${sheetView()}${retireView()}${repoSheetView()}${supportDialogView()}`, sheetHost());
+      // リポジトリの画面の編集のシートの上に、そこから開いた担当を増やすシートとおいとまの確認を重ねるので、リポジトリの画面のシートを先に描く
+      draw(html`${repoSheetView()}${sheetView()}${retireView()}${supportDialogView()}${ctx.notifySheetView()}`, sheetHost());
       // 近日の記録とモデルのサブメニューを開いていれば、描いたメニューに合わせて置き直す
       placeRecent();
       // ペインを並べているか（2 列から 4 列）。フッター（ステータスバー）、バッジの置き方を変える
@@ -459,16 +478,20 @@ import { createLinks } from './links.js';
       $('scrim').hidden = !state.drawerOpen;
       // シート（担当を増やす）を開いている間は、後ろ（本文、フッター、ドロワー）を押せず、フォーカスも当たらず、スクロールもしない
       // おいとまの確認、リポジトリの画面のシートとダイアログ（追加・スキャン・狭い幅の編集）と、サポートの紹介のダイアログも同じ
-      const sheet = !!$('splitSheet') || !!$('retireSheet') || !!$('repoSheet') || !!$('supportDlg');
+      // インボックスの画面の「通知」のシートも同じ
+      const sheet = !!$('splitSheet') || !!$('retireSheet') || !!$('repoSheet') || !!$('napAllSheet') || !!$('supportDlg') || !!$('notifySheet');
+      // 「通知」のシートを描けなかった（インボックスの画面を閉じた）ときは、閉じた形に戻す
+      if (state.notifyOpen && !$('notifySheet')) set({ notifyOpen: false });
       // おいとまの確認を描けなかった（担当が一覧から外れた、オンになったなど）ときも、閉じた形に戻す。フォーカスは動かさない
       if (state.retireAsk && !$('retireSheet')) set({ retireAsk: null });
       // サポートのダイアログを描けなかった（サポートが一覧から外れた）ときは、手で閉じたときと同じ道で閉じる（待っていれば、待つのをやめる）
       if (state.supportDialog && !$('supportDlg')) closeSupportDialog();
       // シートを描けなかった（表示中の人格がおいとました、一覧から外れたなど）ときは、閉じた形に戻す
       if (state.sheetOpen && !$('splitSheet')) set({ sheetOpen: false, ...closedSplit });
-      // 選んでいた引き継ぎ元を選べなくなった（一覧から外れた、エラーになった）ら、下書きも「なし」に戻す（直ったときに黙って戻さない）
+      // 選んでいた引き継ぎ元を選べなくなった（一覧から外れた、エラーになった）ら、下書きも「なし」に戻す（直ったときに黙って戻さない）。
+      // 下書きは、それを書いたシートの増やす先のメイン（splitDraftMain）で確かめる。シートを閉じた後も、表示中の人格のメインでは見ない（リポジトリと担当の画面から開いたシートの下書きを消さない）
       if (state.splitDraft.from && state.phase === 'ready') {
-        const main = shownMain();
+        const main = state.splitDraftMain ? byId(state.splitDraftMain) : shownMain();
         if (main && !fromOf(main)) set({ splitDraft: { ...state.splitDraft, from: null } });
       }
       // 引き継ぎ元のメニューを開いていれば、描いた行に合わせて置き直す
@@ -502,7 +525,9 @@ import { createLinks } from './links.js';
       ctx.syncFindings();
       // 人格から利用者への質問を、今のリビジョンで読む（questions.js）
       ctx.syncQuestions();
-      // ホームのタイムラインと着手中の issue を、今のリビジョンで読む（home.js）
+      // 答え済み・取り下げの質問の通知を閉じる（view-notify.js）
+      ctx.notifySweep();
+      // ホームのタイムラインと対応中の issue を、今のリビジョンで読む（home.js）
       ctx.syncHome();
       // 詳細のペインは、何も押していなければ一番新しい記録の辺りを見せる。
       // 詳細のペインを描いていない（1 列でほかのタブ、読み込み中、blocked など）間は、一番新しい記録についていくだけの詳細は持たず、読み続けない（ペインを描いたら開き直す）。
@@ -546,6 +571,11 @@ import { createLinks } from './links.js';
     const mo = e.target.closest('#personaMenu [data-model]');
     if (mo) { set({ personaOpen: false, recentOpen: false, modelOpen: false }); setModel(mo.dataset.id, mo.dataset.model); return; }
     if (state.mergeOpen && !e.target.closest('#mergeBox')) set({ mergeOpen: false });
+    // リポジトリの画面のメンバーの行の「⋯」のメニュー。ほかの行の「⋯」を押したときは、そちらを開き直す（view-repos.js）
+    if (state.memberMenu && !e.target.closest('.rmbox')) set({ memberMenu: null });
+    // リポジトリの画面のヘッダーの「⋯」のメニュー（view-repos.js）
+    if (state.reposMenu && !e.target.closest('#reposMenuBox')) set({ reposMenu: false });
+    if (state.rpMonthOpen && !e.target.closest('#rpMonthBox')) set({ rpMonthOpen: false });
     // 要約のフラグのメニュー。項目を選ぶとフラグを付け外しして閉じる。外を押したら閉じて、その操作は通す（吹き出しを押したときだけは、閉じるだけで詳細を開かない）
     const flagSet = e.target.closest('#flagMenu [data-flag-set]');
     if (flagSet) {
@@ -569,7 +599,13 @@ import { createLinks } from './links.js';
     if (questionsClick(e)) return;
     // ホームの下のスイッチと、ドロワーの「ホーム」の行（home.js）
     if (ctx.homeClick(e)) return;
-    // リポジトリの画面（設定のメニューの「リポジトリ」、一覧、追加・スキャン・編集・クローン）
+    // ドロワーの「レポート」の行と、レポートの画面（一覧の行、月の絞り込み、「‹」。view-report.js）
+    if (ctx.reportClick(e)) return;
+    // インボックスの画面のベルと「通知」のシート（view-notify.js）
+    if (ctx.notifyClick(e)) return;
+    // ドロワーの「インボックス」の行（view-inbox.js。カードの上の押下は questionsClick が先に受ける）
+    if (ctx.inboxClick(e)) return;
+    // リポジトリの画面（設定のメニューの「リポジトリと担当」、一覧、追加・スキャン・編集・クローン、メンバー）
     if (reposClick(e)) return;
     // 保存とバックアップの画面（設定のメニューの「保存とバックアップ」、GitHub にバックアップのスイッチ）
     if (storeClick(e)) return;
@@ -769,7 +805,7 @@ import { createLinks } from './links.js';
   // 変換中の Esc は変換の取り消しに使う
   // 近日の記録とモデルのサブメニューは人格のメニューの中にあるので、人格のメニューより先に閉じる（Esc 1 回でサブメニューだけ）
   // 3 つ目は閉じた値（なければ false）。要約のフラグのメニューは開いている行の id で持つので、閉じたら null
-  const MENUS = [['pickOpen', 'splitPickMenu'], ['fromOpen', 'splitFromMenu'], ['feedOpen', 'feedMenu'], ['recentOpen', 'recentMenu'], ['modelOpen', 'modelMenu'], ['personaOpen', 'personaMenu'], ['mergeOpen', 'mergeMenu'], ['filterOpen', 'dfiltermenu'], ['accountOpen', 'acctmenu'], ['flagMenu', 'flagMenu', null]];
+  const MENUS = [['pickOpen', 'splitPickMenu'], ['fromOpen', 'splitFromMenu'], ['feedOpen', 'feedMenu'], ['recentOpen', 'recentMenu'], ['modelOpen', 'modelMenu'], ['personaOpen', 'personaMenu'], ['mergeOpen', 'mergeMenu'], ['filterOpen', 'dfiltermenu'], ['accountOpen', 'acctmenu'], ['rpMonthOpen', 'rpMonthMenu'], ['flagMenu', 'flagMenu', null], ['memberMenu', 'memberMenu', null], ['reposMenu', 'reposMenu']];
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.isComposing) return;
     const menu = MENUS.find(([, id]) => $(id) && !$(id).hidden);
@@ -781,10 +817,12 @@ import { createLinks } from './links.js';
       if (opener) opener.focus();
     }
     else if (state.retireAsk) closeRetire();
+    // 担当を増やすシートは、リポジトリの画面の編集のシートの上にも開くので、そのシートより先に閉じる
+    else if (state.sheetOpen) setSheet(false);
     else if (supportEscape()) { /* サポートの紹介のダイアログを閉じた */ }
+    else if (ctx.notifyEscape()) { /* インボックスの画面の「通知」のシートを閉じた */ }
     else if (reposEscape()) { /* リポジトリの画面の追加・スキャン・編集のシートを閉じた */ }
     else if (state.side) closeSide();
-    else if (state.sheetOpen) setSheet(false);
     else if (state.drawerOpen) setDrawer(false);
   });
   // 重ねたドロワーは、並べられる幅に変わったら閉じる（並べて出す）。1 列とペインを並べる幅の行き来でも閉じる
@@ -855,6 +893,8 @@ import { createLinks } from './links.js';
     setTimeout(() => port.drop(), 0);
     // den からの変化の通知をつなぐ。埋め込んだ内容があれば、そのリビジョンからの差分を den が送る。なければ、一覧、詳細と記録、issue と PR は、つないだ直後に den が送ってくる
     relink();
+    // 通知を押して開いたら、インボックスを開く（view-notify.js）
+    ctx.notifyStart();
   }
   boot();
 })();

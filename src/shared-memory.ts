@@ -4,15 +4,15 @@
  * 項目を足す・消す・書き換えると、見回り（`sync`）で各 `MEMORY.md` の行をそろえる。リポジトリのメモリの場所を作ったときにも、その場所にそろえる。
  * 見回りでは、`repos.json` のリポジトリでメモリの場所がまだないものも、作って（前の場所をコピーしてから）行を並べる（#659）。
  * `repos.json` からリポジトリを外しても、`_shared/` は消さない（`pruneMemory` は短縮名の形のディレクトリだけを消す）。
- * 項目はオフにできる（#648）。オン・オフは設定のディレクトリの `memory.switch` に書き（設定の git に入る）、オフの項目は各 `MEMORY.md` には並べない。ファイルは残す。
- * 会議は項目を `write` で書く（#985）。新しい項目は、オンの項目の数がメモリの容量に達していれば断る。
+ * 会議は項目を `write` で書く（#985）。新しい項目は、項目の数がメモリの容量に達していれば断る。
+ * 項目にはコアルールの印を付けられる（#1101。フロントマターの `metadata.core`）。印はコンソールからだけ付け外しし、会議はコアルールの項目を書き換え・消しできない。
+ * 議長はコアルールの直しの案を出し（`propose`。`_shared/<名前>.proposed.md` に置く）、利用者がコンソールで承認すると入れ替わる（`applyProposal`）。
  */
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { DenError } from "./errors.ts";
 import { isDir, isFile, readOptional, writeAtomic } from "./fs-util.ts";
 import { SHORT_NAME } from "./repos.ts";
-import { offNames, parseSwitch, SwitchFile } from "./switch-file.ts";
 
 /** 共有のメモリのディレクトリの名前（メモリの置き場所の直下）。 */
 export const SHARED_DIR = "_shared";
@@ -22,6 +22,8 @@ const ITEM_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const INDEX = "MEMORY.md";
 /** `MEMORY.md` の、den が書く形の共有のメモリの行（`indexLine`）。1 つ目のくくりが項目の名前。ほかの形の行には手を付けない。 */
 const SHARED_LINE = /^- \[[^\]]*\]\(\.\.\/_shared\/([A-Za-z0-9][A-Za-z0-9_-]*)\.md\)( — .*)?$/;
+/** コアルールの直しの案のファイルの名前の末尾（`<名前>.proposed.md`）。項目の名前には `.` が入らないので、項目には数えない。 */
+const PROPOSED = ".proposed.md";
 
 /** 上げた元。`repo` はリポジトリの短縮名、`persona` は人格の id（分からなければ null）。 */
 export type SharedFrom = { repo: string; persona: string | null };
@@ -35,8 +37,8 @@ export type SharedItem = {
   created_at: number;
   updated_at: number;
   from: SharedFrom | null;
-  /** オフ（各 `MEMORY.md` に並べない）なら true。 */
-  off: boolean;
+  /** コアルールなら true。 */
+  core: boolean;
   /** `MEMORY.md` に並べる行（`indexLine`）の字数。 */
   index_chars: number;
 };
@@ -124,6 +126,9 @@ export function sharedFileText(item: {
   updated_at: number;
   from_repo: string | null;
   from_persona: string | null;
+  core?: boolean;
+  /** 直しの案のファイルだけ: 承認を待つ質問の番号。 */
+  question?: number;
   text: string;
 }): string {
   const lines = [
@@ -137,11 +142,57 @@ export function sharedFileText(item: {
     `  updated_at: ${item.updated_at}`,
     ...(item.from_repo ? [`  from_repo: ${frontValue(item.from_repo)}`] : []),
     ...(item.from_persona ? [`  from_persona: ${frontValue(item.from_persona)}`] : []),
+    ...(item.core ? ["  core: true"] : []),
+    ...(item.question !== undefined ? [`  question: ${item.question}`] : []),
     "---",
     "",
     item.text.trim(),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * 項目のファイルの内容 `text` のコアルールの印（フロントマターの `metadata` の `core: true`）を付ける・外す。ほかの行には手を付けない。
+ * 前付けがなければ、付けるときだけ `metadata` だけの前付けを足す。
+ */
+export function withCore(text: string, core: boolean): string {
+  const lines = text.split("\n");
+  const end = lines[0]?.trim() === "---" ? lines.findIndex((line, index) => index > 0 && line.trim() === "---") : -1;
+  if (end < 0) return core ? `---\nmetadata:\n  core: true\n---\n\n${text}` : text;
+  const head: string[] = [];
+  let inMetadata = false;
+  let metadataAt = -1;
+  for (const line of lines.slice(1, end)) {
+    const match = /^(\s*)([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (match && match[1] === "") {
+      inMetadata = match[2] === "metadata" && match[3]!.trim() === "";
+      if (inMetadata) metadataAt = head.length;
+    } else if (match && inMetadata && match[2] === "core") {
+      continue;
+    }
+    head.push(line);
+  }
+  if (core) {
+    if (metadataAt < 0) head.push("metadata:", "  core: true");
+    else head.splice(metadataAt + 1, 0, "  core: true");
+  }
+  return [lines[0]!, ...head, ...lines.slice(end)].join("\n");
+}
+
+/** 会議が書く 1 項目を確かめる。形に合わなければ `invalid`。 */
+function checkInput(input: SharedInput): { title: string; description: string; type: string; text: string; fromRepo: string | null; fromPersona: string | null } {
+  if (typeof input.title !== "string" || !input.title.trim()) throw new DenError("invalid", "title は空でない文字列です");
+  if (typeof input.description !== "string") throw new DenError("invalid", "description は文字列です");
+  if (typeof input.type !== "string" || !(SHARED_TYPES as readonly string[]).includes(input.type)) throw new DenError("invalid", `type は ${SHARED_TYPES.join("・")} のどれかです`);
+  if (typeof input.text !== "string") throw new DenError("invalid", "text は文字列です");
+  return {
+    title: input.title.trim(),
+    description: input.description.trim(),
+    type: input.type,
+    text: input.text,
+    fromRepo: optionalText(input.from_repo, "from_repo"),
+    fromPersona: optionalText(input.from_persona, "from_persona"),
+  };
 }
 
 function optionalText(value: unknown, key: string): string | null {
@@ -186,13 +237,9 @@ export function alignIndex(text: string, items: ReadonlyArray<{ name: string; ti
 export class SharedMemory {
   readonly root: string;
   private chain: Promise<unknown> = Promise.resolve();
-  /** オン・オフのファイル（設定のディレクトリの直下の `memory.switch`）。 */
-  private readonly switches: SwitchFile;
 
-  /** `switchFile` はオン・オフのファイルのパス（`switchPath(<設定のディレクトリ>, "memory")`）。 */
-  constructor(root: string, switchFile: string) {
+  constructor(root: string) {
     this.root = root;
-    this.switches = new SwitchFile(switchFile);
   }
 
   /** 項目の一覧（作った時刻の新しい順、同じなら名前の順）。ディレクトリがなければ空。 */
@@ -211,8 +258,11 @@ export class SharedMemory {
     return { name: name as string, title: fields.title || (name as string), description: fields.description ?? "", type: metadata.type || null, text: body };
   }
 
-  /** 項目 `name` のファイルと、各リポジトリの `MEMORY.md` のその行を消す。オン・オフの行も消す（後で同じ名前で足した項目をオフにしない）。消した行の数を返す。 */
-  async delete(name: unknown): Promise<{ name: string; lines_removed: number }> {
+  /**
+   * 項目 `name` のファイルと、各リポジトリの `MEMORY.md` のその行を消す。直しの案のファイルも消す。消した行の数と、
+   * 消した案が承認を待っていた質問の番号（`dropped`。案がなければ null。呼んだ側がその承認を取り下げる）を返す。
+   */
+  async delete(name: unknown): Promise<{ name: string; lines_removed: number; dropped: number | null }> {
     const file = this.fileOf(name);
     return this.serial(async () => {
       try {
@@ -220,66 +270,55 @@ export class SharedMemory {
       } catch {
         throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
       }
+      const dropped = await this.removeProposal(name as string);
       const removed = await this.alignAll();
-      try {
-        await this.switches.set(name as string, null);
-      } catch (error) {
-        console.error(`memory: 共有のメモリ ${name as string} のオン・オフの行を消せません:`, error);
-      }
-      return { name: name as string, lines_removed: removed.get(name as string) ?? 0 };
+      return { name: name as string, lines_removed: removed.get(name as string) ?? 0, dropped };
     });
   }
 
   /**
-   * 項目 `name` をオフ（`off` が true）・オンにする（`set_shared_memory_off`）。ファイルは残し、`memory.switch` に `off <名前>` の行を書く・消してから、各 `MEMORY.md` の行をそろえる。
-   * ない項目は `not_found`。`full` は、オフの項目をオンにしたときに、オンの項目の数がメモリの容量 `capacity` に達していたら true（den が容量を 1 上げる。#985）。
+   * 項目 `name` にコアルールの印を付ける（`core` が true）・外す（`set_shared_memory_core`）。ほかのフロントマターと本文はそのまま。ない項目は `not_found`。
+   * 外すときは直しの案のファイルも消し、その案が承認を待っていた質問の番号を `dropped` で返す（呼んだ側がその承認を取り下げる）。
    */
-  async setOff(name: unknown, off: unknown, capacity: number | null = null): Promise<{ name: string; off: boolean; full: boolean }> {
+  async setCore(name: unknown, core: unknown): Promise<{ name: string; core: boolean; dropped: number | null }> {
     const file = this.fileOf(name);
-    if (typeof off !== "boolean") throw new DenError("invalid", "off は true か false です");
+    if (typeof core !== "boolean") throw new DenError("invalid", "core は true か false です");
     return this.serial(async () => {
-      if (!(await isFile(file))) throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
-      let full = false;
-      if (!off && capacity !== null) {
-        const items = await this.items();
-        full = items.some((item) => item.name === name && item.off) && onItems(items).length >= capacity;
+      const text = await readOptional(file);
+      if (text === null) throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
+      const next = withCore(text, core);
+      if (next !== text) {
+        const mode = ((await stat(file).catch(() => null))?.mode ?? 0o600) & 0o777;
+        await writeAtomic(file, next, mode);
       }
-      // 既定はオンなので、オンに戻すときは行を消す
-      await this.switches.set(name as string, off ? "off" : null);
-      await this.alignAll();
-      return { name: name as string, off, full };
+      const dropped = core ? null : await this.removeProposal(name as string);
+      return { name: name as string, core, dropped };
     });
   }
 
   /**
    * 会議で項目を 1 つ書く（`write_shared_memory`）。ファイルをフロントマターごと書き、各 `MEMORY.md` の行をそろえる。
-   * 今ある項目は書き換え（作った時刻と、付けなかった元は残す）、ない項目は足す。足すときに、オンの項目の数がメモリの容量 `capacity` に達していれば `conflict`。
-   * オフの項目は書き換えない（`conflict`）。`created` は足したなら true、`on` は書いた後のオンの項目の数。
+   * 今ある項目は書き換え（作った時刻と、付けなかった元は残す）、ない項目は足す。足すときに、項目の数がメモリの容量 `capacity` に達していれば `conflict`。
+   * コアルールの項目は書き換えない（`conflict`。直しの案は `propose`）。`created` は足したなら true、`count` は書いた後の項目の数。
    */
-  async write(input: SharedInput, capacity: number, now: number): Promise<{ name: string; created: boolean; on: number; capacity: number }> {
+  async write(input: SharedInput, capacity: number, now: number): Promise<{ name: string; created: boolean; count: number; capacity: number }> {
     const file = this.fileOf(input.name);
     const name = input.name as string;
-    if (typeof input.title !== "string" || !input.title.trim()) throw new DenError("invalid", "title は空でない文字列です");
-    if (typeof input.description !== "string") throw new DenError("invalid", "description は文字列です");
-    if (typeof input.type !== "string" || !(SHARED_TYPES as readonly string[]).includes(input.type)) throw new DenError("invalid", `type は ${SHARED_TYPES.join("・")} のどれかです`);
-    if (typeof input.text !== "string") throw new DenError("invalid", "text は文字列です");
-    const fromRepo = optionalText(input.from_repo, "from_repo");
-    const fromPersona = optionalText(input.from_persona, "from_persona");
-    const { title, description, type, text } = input as { title: string; description: string; type: string; text: string };
+    const { title, description, type, text, fromRepo, fromPersona } = checkInput(input);
     return this.serial(async () => {
       const items = await this.items();
       const had = items.find((item) => item.name === name);
-      if (had?.off) throw new DenError("conflict", `共有のメモリ ${name} はオフです。オフの項目は書き換えません`);
-      const on = onItems(items).length;
-      if (!had && on >= capacity) {
-        throw new DenError("conflict", `メモリの容量（${capacity}）に達しています（オンの項目 ${on}）。足す代わりに消す項目を remove_memory で消してから、足してください`);
+      if (had?.core) throw new DenError("conflict", `共有のメモリ ${name} はコアルールなので、書き換えません。直すときは propose_core_rule で案を出し、利用者の承認を待ってください`);
+      const count = items.length;
+      if (!had && count >= capacity) {
+        throw new DenError("conflict", `メモリの容量（${capacity}）に達しています（項目 ${count}）。足す代わりに消す項目を remove_memory で消してから、足してください`);
       }
       const before = had ? parseFrontmatter((await readOptional(file)) ?? "").metadata : {};
       await mkdir(sharedDirOf(this.root), { recursive: true, mode: 0o700 });
       const body = sharedFileText({
         name,
-        title: title.trim(),
-        description: description.trim(),
+        title,
+        description,
         type,
         created_at: had?.created_at ?? now,
         updated_at: now,
@@ -289,7 +328,107 @@ export class SharedMemory {
       });
       await writeAtomic(file, body, 0o600);
       await this.alignAll();
-      return { name, created: !had, on: had ? on : on + 1, capacity };
+      return { name, created: !had, count: had ? count : count + 1, capacity };
+    });
+  }
+
+  /**
+   * コアルールの項目の直しの案を置く（`propose_core_rule`）。項目がないと `not_found`、コアルールでなければ `conflict`。
+   * `ask` に、同じ項目の承認を待つ前の案の質問の番号（なければ null）を渡して承認を登録・聞き直してもらい、返った番号を案のファイルに書く。
+   * 案は `applyProposal` で項目に入れ替える。
+   */
+  async propose(input: SharedInput, now: number, ask: (previous: number | null, item: SharedItem) => Promise<number>): Promise<{ name: string; question: number }> {
+    this.fileOf(input.name);
+    const name = input.name as string;
+    const { title, description, type, text, fromRepo, fromPersona } = checkInput(input);
+    return this.serial(async () => {
+      const item = (await this.items()).find((one) => one.name === name);
+      if (!item) throw new DenError("not_found", `共有のメモリ ${name} はありません`);
+      if (!item.core) throw new DenError("conflict", `共有のメモリ ${name} はコアルールではありません。write_shared_memory で書いてください`);
+      const proposedFile = this.proposedFileOf(name);
+      const was = await readOptional(proposedFile);
+      const previous = (await this.proposalOf(name))?.question ?? null;
+      const body = (question: number | null) =>
+        sharedFileText({
+          name,
+          title,
+          description,
+          type,
+          created_at: item.created_at,
+          updated_at: now,
+          from_repo: fromRepo,
+          from_persona: fromPersona,
+          core: true,
+          ...(question === null ? {} : { question }),
+          text,
+        });
+      // 案を先に書いてから承認を登録・聞き直す（書けなければ承認を残さない）。登録できなければ、前の案に戻す
+      await writeAtomic(proposedFile, body(previous), 0o600);
+      let question: number;
+      try {
+        question = await ask(previous, item);
+      } catch (error) {
+        if (was === null) await rm(proposedFile, { force: true });
+        else await writeAtomic(proposedFile, was, 0o600);
+        throw error;
+      }
+      if (question !== previous) await writeAtomic(proposedFile, body(question), 0o600);
+      return { name, question };
+    });
+  }
+
+  /** 承認を待つ質問の番号が `question` の直しの案の項目の名前。なければ null。 */
+  async proposalFor(question: number): Promise<string | null> {
+    const dir = sharedDirOf(this.root);
+    if (!(await isDir(dir))) return null;
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(PROPOSED)) continue;
+      const name = entry.name.slice(0, -PROPOSED.length);
+      if (ITEM_NAME.test(name) && (await this.proposalOf(name))?.question === question) return name;
+    }
+    return null;
+  }
+
+  /**
+   * 質問 `question` の直しの案を項目に入れ替え（利用者が承認した）、案のファイルを消して各 `MEMORY.md` の行をそろえる。入れ替えた項目の名前を返す（案がなければ null）。
+   * 作った時刻と、案に付けなかった元は項目のものを残し、コアルールの印は今の項目のものにする。項目が消えていれば、案だけを消す。
+   */
+  async applyProposal(question: number, now: number): Promise<string | null> {
+    return this.serial(async () => {
+      const name = await this.proposalFor(question);
+      if (name === null) return null;
+      const proposedFile = this.proposedFileOf(name);
+      const file = this.fileOf(name);
+      const current = await readOptional(file);
+      if (current !== null) {
+        const proposed = parseFrontmatter((await readOptional(proposedFile)) ?? "");
+        const was = parseFrontmatter(current);
+        const body = sharedFileText({
+          name,
+          title: proposed.fields.title || name,
+          description: proposed.fields.description ?? "",
+          type: proposed.metadata.type || was.metadata.type || "feedback",
+          created_at: timeOf(was.metadata.created_at) ?? now,
+          updated_at: now,
+          from_repo: proposed.metadata.from_repo || was.metadata.from_repo || null,
+          from_persona: proposed.metadata.from_persona || was.metadata.from_persona || null,
+          core: was.metadata.core === "true",
+          text: proposed.body,
+        });
+        await writeAtomic(file, body, 0o600);
+      }
+      await rm(proposedFile, { force: true });
+      await this.alignAll();
+      return current === null ? null : name;
+    });
+  }
+
+  /** 質問 `question` の直しの案を消す（承認が取り下げられた）。消した案の項目の名前を返す（なければ null）。 */
+  async dropProposal(question: number): Promise<string | null> {
+    return this.serial(async () => {
+      const name = await this.proposalFor(question);
+      if (name !== null) await rm(this.proposedFileOf(name), { force: true });
+      return name;
     });
   }
 
@@ -314,7 +453,7 @@ export class SharedMemory {
     return this.serial(async () => {
       const result = await prepare();
       try {
-        await this.alignDir(dir, onItems(await this.items()));
+        await this.alignDir(dir, await this.items());
       } catch (error) {
         console.error(`memory: ${dir}: 共有のメモリの行をそろえられません:`, error);
       }
@@ -333,15 +472,29 @@ export class SharedMemory {
     return run;
   }
 
-  /** オフの項目の名前を読む。なければ空。ほかの読めない失敗は投げる（オフの項目を並べてしまわないよう、そろえない）。 */
-  private async readOff(): Promise<Set<string>> {
-    return new Set(offNames(parseSwitch((await readOptional(this.switches.path)) ?? "")));
+  /** 項目 `name` の直しの案のファイル。 */
+  private proposedFileOf(name: string): string {
+    return join(sharedDirOf(this.root), `${name}${PROPOSED}`);
+  }
+
+  /** 項目 `name` の直しの案の、承認を待つ質問の番号。案がなければ null。 */
+  private async proposalOf(name: string): Promise<{ question: number | null } | null> {
+    const text = await readOptional(this.proposedFileOf(name));
+    if (text === null) return null;
+    const raw = parseFrontmatter(text).metadata.question;
+    return { question: raw && /^\d+$/.test(raw) ? Number(raw) : null };
+  }
+
+  /** 項目 `name` の直しの案のファイルを消し、その案が承認を待っていた質問の番号を返す（案か番号がなければ null）。順番待ちの中で呼ぶ。 */
+  private async removeProposal(name: string): Promise<number | null> {
+    const question = (await this.proposalOf(name))?.question ?? null;
+    await rm(this.proposedFileOf(name), { force: true });
+    return question;
   }
 
   private async items(): Promise<SharedItem[]> {
     const dir = sharedDirOf(this.root);
     if (!(await isDir(dir))) return [];
-    const offNames = await this.readOff();
     const names = (await readdir(dir, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== INDEX)
       .map((entry) => entry.name.slice(0, -3))
@@ -365,7 +518,7 @@ export class SharedMemory {
         created_at: timeOf(metadata.created_at) ?? Math.floor(info.birthtimeMs || info.mtimeMs),
         updated_at: updated,
         from: repo ? { repo, persona: metadata.from_persona || null } : null,
-        off: offNames.has(name),
+        core: metadata.core === "true",
         index_chars: charsOf(indexLine({ name, title, description })),
       });
     }
@@ -376,7 +529,7 @@ export class SharedMemory {
   private async alignAll(): Promise<Map<string, number>> {
     const total = new Map<string, number>();
     if (!(await isDir(this.root))) return total;
-    const items = onItems(await this.items());
+    const items = await this.items();
     const dirs = (await readdir(this.root, { withFileTypes: true })).filter((entry) => entry.isDirectory() && SHORT_NAME.test(entry.name)).map((entry) => entry.name);
     for (const name of dirs.sort()) {
       const removed = await this.alignDir(join(this.root, name), items);
@@ -401,9 +554,4 @@ export class SharedMemory {
     await writeAtomic(file, text, mode);
     return removed;
   }
-}
-
-/** 各 `MEMORY.md` に並べる項目（オフでないもの）。 */
-function onItems(items: SharedItem[]): SharedItem[] {
-  return items.filter((item) => !item.off);
 }

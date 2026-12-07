@@ -1,6 +1,7 @@
 /**
  * 人格が使ったツールとスキルを、ツールごとの文で検出する。Bash、SendMessage は検出しない（ほかの仕組みが出す）。
  * den のツールは `turn_on`・`turn_off`・`record_findings` だけ、den のスキルは `den:nap` だけを検出する。
+ * PR を対象にしたレビューのスキル（`code-review`）の呼び出しは、マージの判定のために、リンク先を PR にして検出する。
  * WebFetch・WebSearch は Web の閲覧（`web.ts`）として検出する。
  */
 
@@ -32,8 +33,14 @@ export type DenUse =
 /** den のツールのほかの使用。Web の閲覧か、記録の文（伏せて切ったもの）。 */
 export type PlainUse = WebVisit | { tool: "use"; text: string };
 
-/** 結果を待っているツールの使用。Web の閲覧か、記録の文か、den のツール。結果が届くまでトランスクリプトの読み取り位置と一緒に残す。 */
-export type ToolUse = PlainUse | DenUse;
+/**
+ * PR を対象にしたレビューのスキル（`code-review`）の呼び出し。マージの判定が、その PR のレビューとして見る。
+ * `repo` は対象の `owner/repo`（番号だけで呼んだら null で、呼んだ人格のリポジトリ）、`pr` は PR の番号。
+ */
+export type ReviewUse = { tool: "review"; skill: string; repo: string | null; pr: number };
+
+/** 結果を待っているツールの使用。Web の閲覧か、記録の文か、den のツールか、PR のレビュー。結果が届くまでトランスクリプトの読み取り位置と一緒に残す。 */
+export type ToolUse = PlainUse | DenUse | ReviewUse;
 
 /** 文に出す語の長さ（字数）の上限。 */
 export const MAX_WORD_LENGTH = 100;
@@ -216,6 +223,57 @@ export function denUseOf(name: unknown, input: unknown): DenUse | null {
     pr: positive(fields.pr),
     count: Array.isArray(fields.findings) ? fields.findings.length : null,
   };
+}
+
+/** レビューのスキル。マージの判定が、PR のレビューとして見る。 */
+export const REVIEW_SKILL = "code-review";
+
+/** 利用者が打ったレビューのスラッシュコマンドを、Claude Code が記録する形。トランスクリプトの行の安い絞り込みにも使う（JSON でもそのままの字面）。 */
+export const REVIEW_COMMAND = `<command-name>/${REVIEW_SKILL}</command-name>`;
+
+/** スキルの引数のうち、次の語を値に取るもの（値の数字を PR の番号と取り違えない）。 */
+const REVIEW_VALUE_FLAGS: ReadonlySet<string> = new Set(["--max-findings"]);
+
+/** PR の URL。 */
+const PULL_URL = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9]\d{0,14})(?:[/?#].*)?$/;
+
+/**
+ * `Skill` の呼び出しから、PR を対象にしたレビューのスキル（`code-review`）の呼び出し。ログフィルターでは外さない（マージの判定が見る）。
+ * 対象は引数（`args`）の最初の PR の番号（`123`・`#123`）か PR の URL。対象が PR と読めない呼び出し（今の差分、ブランチ、パス）は null で、ほかのスキルと同じく扱う。
+ */
+export function reviewUseOf(name: unknown, input: unknown): ReviewUse | null {
+  if (name !== "Skill" || typeof input !== "object" || input === null) return null;
+  const { skill: raw, args } = input as { skill?: unknown; args?: unknown };
+  const skill = typeof raw === "string" ? raw.trim().replace(/^\//, "") : "";
+  return skill === REVIEW_SKILL && typeof args === "string" ? reviewTarget(args) : null;
+}
+
+/**
+ * 利用者がセッションで打ったスラッシュコマンド（Claude Code が記録する `<command-name>/code-review</command-name>` と `<command-args>…</command-args>`）から、
+ * PR を対象にしたレビューのスキルの呼び出し。対象の決め方は `reviewUseOf` と同じ。ほかの入力は null。
+ */
+export function reviewCommandOf(text: string): ReviewUse | null {
+  if (!text.includes(REVIEW_COMMAND)) return null;
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text);
+  return args ? reviewTarget(args[1]!) : null;
+}
+
+/** レビューのスキルの引数から、対象の PR。 */
+function reviewTarget(args: string): ReviewUse | null {
+  const words = args.trim().split(/\s+/);
+  for (const [index, text] of words.entries()) {
+    if (index > 0 && REVIEW_VALUE_FLAGS.has(words[index - 1]!)) continue;
+    const url = PULL_URL.exec(text);
+    if (url) return { tool: "review", skill: REVIEW_SKILL, repo: url[1]!, pr: Number(url[2]) };
+    const number = /^#?([1-9]\d{0,14})$/.exec(text);
+    if (number) return { tool: "review", skill: REVIEW_SKILL, repo: null, pr: Number(number[1]) };
+  }
+  return null;
+}
+
+/** PR のレビューの記録。ほかのスキルと同じ文で、リンク先を PR にする。`own` は呼んだ人格のリポジトリ（`owner/repo`）。 */
+export function reviewEvent(use: ReviewUse, failed: boolean, own: string): { kind: "tool"; text: string; tags: string[]; url: string } {
+  return { kind: "tool", text: `${use.skill} を使った${failed ? "（失敗）" : ""}`, tags: ["tool"], url: `https://github.com/${use.repo ?? own}/pull/${use.pr}` };
 }
 
 /** `owner/repo` の形。 */

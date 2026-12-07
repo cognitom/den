@@ -90,8 +90,8 @@ test("den のエラーは、code ごとのステータスコードと { error, m
   }
 });
 
-test("会話だけのツール（set_working）は API に出さず、知らないツールと同じく 404", async () => {
-  const response = await api("set_working", { id: "a", issue: 1, working: true });
+test("会話だけのツール（set_active）は API に出さず、知らないツールと同じく 404", async () => {
+  const response = await api("set_active", { id: "a", issue: 1, active: true });
   expect(response.status).toBe(404);
   expect(((await response.json()) as { error: string }).error).toBe("unknown_tool");
 });

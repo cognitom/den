@@ -19,7 +19,7 @@ const manager = {
     return { id, state: "running" };
   },
   setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }),
-  setWorking: async (id: string, issue: unknown, working: unknown) => ({ id, issue, working }),
+  setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
 } as unknown as Manager;
 
 let dir: string;
@@ -71,7 +71,7 @@ test("initialize・tools/list・tools/call を Unix ソケットへ中継し、�
         JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
         message(2, "tools/list"),
         message(3, "tools/call", { name: "turn_on", arguments: { id: "a" } }),
-        message(4, "tools/call", { name: "set_working", arguments: { id: "a", issue: 3, working: true } }),
+        message(4, "tools/call", { name: "set_active", arguments: { id: "a", issue: 3, active: true } }),
         message(5, "tools/call", { name: "turn_on", arguments: { id: "full" } }),
         message(6, "tools/call", { name: "list_messages", arguments: { id: "a" } }),
       ].join("\n") + "\n",
@@ -81,7 +81,7 @@ test("initialize・tools/list・tools/call を Unix ソケットへ中継し、�
   expect(out["1"].result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "den" } });
   expect(out["2"].result.tools.map((tool: { name: string }) => tool.name)).toEqual(MCP_TOOLS.map((tool) => tool.name));
   expect(out["3"].result.structuredContent).toEqual({ id: "a", state: "running" });
-  expect(out["4"].result.structuredContent).toEqual({ id: "a", issue: 3, working: true });
+  expect(out["4"].result.structuredContent).toEqual({ id: "a", issue: 3, active: true });
   expect(out["5"].result).toMatchObject({ isError: true, structuredContent: { error: "slots_full" } });
   // コンソールだけのツールは MCP のエンドポイントに出さない
   expect(out["6"].error.code).toBe(-32602);

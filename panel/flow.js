@@ -5,6 +5,7 @@ import { html } from 'lit-html';
 import { arr, closedList, newestSeq, oldestSeq } from './apply.js';
 import { $, HAS_SCROLLEND, REDUCED, colsShown, cssZoom, logShown, scopedTo, set, state, talkShown } from './common.js';
 import { DOWN_SVG } from './icons.js';
+import { kindOf } from './questions.js';
 
 export function createFlow(ctx) {
 
@@ -136,7 +137,8 @@ export function createFlow(ctx) {
     }
     let newest = null;
     for (const it of ctx.streamItems()) {
-      if (it.kind === 'q' && it.q.state === 'waiting' && (!newest || it.q.asked_at >= newest.asked_at)) newest = it.q;
+      // 連絡は返事を待たない（返事待ちにしない）ので、移る先にしない
+      if (it.kind === 'q' && it.q.state === 'waiting' && kindOf(it.q) !== 'notice' && (!newest || it.q.asked_at >= newest.asked_at)) newest = it.q;
     }
     const li = newest && el.querySelector(`.stream > li.q[data-qid="${CSS.escape(newest.id)}"]`);
     if (!li) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { commandHead, gitActions, gitOps, readCommands, repoName, scanMerges, workItem, workTargets } from "../src/github.ts";
+import { commandHead, gitActions, gitOps, readCommands, repoName, scanMerges, singleMerge, workItem, workTargets } from "../src/github.ts";
 import { BUNDLED_RULES, loadRules, prepareRules, ruleEvents } from "../src/rules.ts";
 
 /** 読めたところまでの単純なコマンドの語。 */
@@ -106,6 +106,63 @@ test("push の結果が空や remote: の行だけでも、失敗の文がなけ
   // 拒否、error:、fatal:、変化なしは出さない
   for (const output of [" ! [rejected]        x -> x (fetch first)", "error: failed to push some refs", "fatal: The current branch x has no upstream branch.", "Everything up-to-date"]) {
     expect(texts("git push origin x", output)).toEqual([]);
+  }
+});
+
+test("singleMerge: gh pr merge 1 つだけのコマンドか。つなぐ・パイプ・振り向け・置き換え・代入・ラッパー・変数があれば false", () => {
+  for (const command of [
+    "gh pr merge 85 -R owner/repo --merge",
+    "gh pr merge",
+    "  gh pr merge 85 --squash\n",
+    "gh pr --repo o/a merge 85",
+    "gh pr merge 85 \\\n  --merge",
+    "gh pr merge 85 --subject 'a && b'",
+    "gh pr merge 85 -m -s -r --merge --squash --rebase",
+    "gh pr merge 85 -t x -b y --body y --match-head-commit abc",
+    "gh pr merge 85 --repo=o/a --subject=x --body=y --match-head-commit=abc",
+  ]) {
+    expect({ command, single: singleMerge(command) }).toEqual({ command, single: true });
+  }
+  for (const command of [
+    "gh pr merge 85 -R owner/repo && echo ok",
+    "gh pr merge 85; echo ok",
+    "gh pr merge 85 | cat",
+    "gh pr merge 85 > out.txt",
+    "gh pr merge 85 2>&1",
+    "gh pr merge 85 < /dev/null",
+    "gh pr merge 85 &",
+    "(gh pr merge 85)",
+    "gh pr merge $(echo 85)",
+    "gh pr merge $N",
+    "gh pr merge 85 --subject \"$T\"",
+    "GH_REPO=o/b gh pr merge 3",
+    "env gh pr merge 85",
+    "timeout 30 gh pr merge 85",
+    "/usr/bin/gh pr merge 85",
+    "if true; then gh pr merge 3; fi",
+    "gh pr merge 85 # x",
+    "gh pr merge 85 --disable-auto",
+    "gh pr view 85",
+    "gh pr merge 85 '",
+    // 決まった一覧にないオプション
+    "gh pr merge 85 --body-file body.md",
+    "gh pr merge 85 --body-file=body.md",
+    "gh pr merge 85 -F body.md",
+    "gh pr merge 85 --admin",
+    "gh pr merge 85 --squash --admin",
+    "gh pr merge 85 --delete-branch",
+    "gh pr merge 85 --squash -d",
+    "gh pr merge 85 --auto",
+    "gh pr merge 85 --auto --squash",
+    "gh pr merge 85 --unknown",
+    "gh pr merge 85 -x",
+    "gh pr merge 85 -sd",
+    "gh pr merge 85 -Ro/a",
+    "gh pr merge 85 --merge=true",
+    "gh pr merge 85 -- 86",
+    "gh pr merge 85 --subject",
+  ]) {
+    expect({ command, single: singleMerge(command) }).toEqual({ command, single: false });
   }
 });
 

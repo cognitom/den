@@ -907,9 +907,33 @@ type PreparedAlt = {
 /**
  * ツールを呼んだときに読んだ、ルールの 1 つの当たり。結果が届くまで持つ。
  * `alts` はコマンドで決まる条件が合った合う条件（結果で決まる判定を残したもの）、`ext` はこのルールを書き換えるルールの当たり。
+ * `part` は当たった段を含む単純なコマンドの、`readCommands` の並びでの番号（`RulePart`）。
  * `fixed` はコードに残した記録（読み切れないコマンド、解析に時間のかかるコマンド）。
  */
-export type Prepared = { rule: string; alts: PreparedAlt[]; ext: Array<{ rule: string; alts: PreparedAlt[] }> } | { fixed: "unclear" | "slow" };
+export type Prepared = { rule: string; alts: PreparedAlt[]; ext: Array<{ rule: string; alts: PreparedAlt[] }>; part?: RulePart } | { fixed: "unclear" | "slow" };
+
+/**
+ * 記録を検出した単純なコマンド。`index` は `readCommands` の並びでの番号（`$( … )` の中のコマンドも 1 つに数え、外のコマンドの前に並ぶ）。
+ * `bash -c` などで読み直した中の段は、その文字列を渡した外の単純なコマンドの番号。
+ * `names` は、その並びの全部の単純なコマンドの、代入の後の最初の語。伏せた後のコマンド（`redactCommand`）で字の範囲を引き直すときに、
+ * 並びが同じかを確かめる（`partSpan`）。
+ */
+export type RulePart = { index: number; names: string[] };
+
+/**
+ * 伏せた後のコマンド `command` で、`part` の単純なコマンドの字の範囲 `[始め, 終わり)`（振り向けは含めない）。
+ * 伏せる前と後とで、単純なコマンドの数と、それぞれの番号の名前がそろうときだけ返す。伏せて中のコマンドが消えた・切り詰めたなどで並びがずれたら null
+ * （同じ名前の別の部分に範囲を付けないため）。
+ */
+export function partSpan(command: string, part: RulePart): [number, number] | null {
+  const { commands } = readCommands(command);
+  if (!Array.isArray(part.names) || commands.length !== part.names.length) return null;
+  if (!commands.every((simple, i) => (simple.words[simple.assigned] ?? "") === part.names[i])) return null;
+  const simple = commands[part.index];
+  if (!simple) return null;
+  const [from, to] = simple.span;
+  return from < to && to <= command.length ? [from, to] : null;
+}
 
 /** 読み切れないコマンドの字（引用符を外したもの）に、権限を越えるコマンドがありそうか。`su` は 1 語のときだけ、`docker` は `exec`・`run` があるときだけ。 */
 function unclearElevation(text: string): boolean {
@@ -957,6 +981,10 @@ export function prepareRules(command: string, set: RuleSet = currentRules()): Pr
   const hits: Array<{ key: number[]; order: number; prepared: Prepared }> = [];
   // 読み直した中の文字列（`bash -c`・`eval`・`su -c`・`env -S`・`watch`）が読み切れないときも「読み切れないコマンド」にする
   const seen: Seen = { unclear: false };
+  // readCommands の並びの単純なコマンド（段の key の頭が、その番号）。伏せた後で並びが同じかを確かめるため、全部の名前を持つ
+  const outer = readCommands(command).commands;
+  const names = outer.map((simple) => simple.words[simple.assigned] ?? "");
+  const partOf = (stage: Stage): RulePart | null => (outer[stage.key[0]!] ? { index: stage.key[0]!, names } : null);
   bases.forEach((rule, order) => {
     let stages = stagesBy.get(rule.unwrap);
     if (!stages) stagesBy.set(rule.unwrap, (stages = stagesOf(command, set.unwraps.get(rule.unwrap)!, set, 0, [], seen)));
@@ -977,7 +1005,8 @@ export function prepareRules(command: string, set: RuleSet = currentRules()): Pr
         });
         return extAlts.length ? [{ rule: other.id, alts: extAlts }] : [];
       });
-      hits.push({ key: stage.key, order, prepared: { rule: rule.id, alts, ext } });
+      const part = partOf(stage);
+      hits.push({ key: stage.key, order, prepared: { rule: rule.id, alts, ext, ...(part ? { part } : {}) } });
     }
   });
   hits.sort((a, b) => compareKeys(a.key, b.key) || a.order - b.order);
@@ -1094,6 +1123,8 @@ export type RuleMatch = {
   url: string[];
   require: string[];
   values: Record<string, Value>;
+  /** 検出した単純なコマンド（`Prepared` の `part`）。コードに残した記録は持たない。 */
+  part?: RulePart;
 };
 
 /** コードに残した記録。 */
@@ -1122,7 +1153,16 @@ export function finishRules(prepared: readonly Prepared[], output: string, outco
     const values = resolveValues(chosen.alt, chosen.results, state);
     const items: Array<Record<string, Json>> = rule.each === null ? [{}] : chosen.alt.each === null ? [] : itemsOf(rule.each, chosen.alt.each, state);
     for (const item of items) {
-      let match: RuleMatch = { rule: rule.id, kind: rule.kind, tags: [...rule.tags], text: [...rule.text], url: [...rule.url], require: [...rule.require], values: { ...valuesOfItem(item), ...values } };
+      let match: RuleMatch = {
+        rule: rule.id,
+        kind: rule.kind,
+        tags: [...rule.tags],
+        text: [...rule.text],
+        url: [...rule.url],
+        require: [...rule.require],
+        values: { ...valuesOfItem(item), ...values },
+        ...(hit.part ? { part: hit.part } : {}),
+      };
       for (const ext of hit.ext) {
         const other = set.byId.get(ext.rule);
         if (!other) continue;
@@ -1139,6 +1179,7 @@ export function finishRules(prepared: readonly Prepared[], output: string, outco
           url: other.url.length ? [...other.url] : match.url,
           require: [...new Set([...match.require, ...other.require])],
           values: { ...match.values, ...extValues },
+          ...(match.part ? { part: match.part } : {}),
         };
       }
       matches.push(match);

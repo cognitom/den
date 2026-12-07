@@ -122,7 +122,6 @@ function recordOf(row: unknown): SavedRecord | null {
     offByHand: offByHand === true,
     sessionId: null,
     jobId: null,
-    edited: [],
     // 選べるモデルでなければ捨てて、既定のモデルにする
     ...(typeof model === "string" && Object.hasOwn(MODELS, model) ? { model } : {}),
   };

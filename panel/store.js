@@ -11,7 +11,7 @@
 const keyOf = p => typeof p.key === 'function' ? p.key() : p.key;
 
 /** localStorage を読み書きする、ただ 1 か所。使えない（プライベートのウィンドウ、止められたサイトのデータなど）ときは何もしない。 */
-function storage(fn) {
+export function storage(fn) {
   try {
     return fn(globalThis.localStorage);
   } catch (e) {

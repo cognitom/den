@@ -225,6 +225,21 @@ export function createActions(ctx) {
     if (error) ctx.toast(error);
   }
 
+  /**
+   * ホームの issue の列の PR の枠のスイッチを押した（#1022）。オーナーの人格 id のマージ権に issue n を足す（on が false のとき）か外す。
+   * ほかの人格が持っていても引き継がない（スイッチが見せるのはオーナーのマージ権だけ）。押せない間は何もしない。失敗は通知に出す。
+   */
+  async function homeMerge(id, n) {
+    const p = shown(id);
+    if (!p || mergeLocked(id)) return;
+    const m = mergeOf(state.merges, p);
+    // 「すべて」からは足し外ししない（足すと、その issue だけの「イシュー」に狭まる）
+    if (m.mode === 'all') return;
+    const on = m.mode === 'issues' && m.issues.includes(n);
+    const error = await stepMergeCall(id, on ? 'remove' : 'add', n);
+    if (error) ctx.toast(error);
+  }
+
   const laterFailed = error => actionFailed(error, '「要検討」の変更');
   const acceptFailed = error => actionFailed(error, '受け入れ');
   const reviewFailed = error => actionFailed(error, '検討の依頼');
@@ -255,7 +270,7 @@ export function createActions(ctx) {
     return swipeIssue(n, keep, { later: false, rev: null, accepted: true }, p => ctx.port.call('accept_issue', { repo: p.repo, issue: n }), acceptFailed, `asw-${n}`);
   }
 
-  const advanceFailed = error => actionFailed(error, '作業中に入れるの');
+  const advanceFailed = error => actionFailed(error, 'キューに入れるの');
 
   /**
    * イシューのタブでイシューの行をずらして出した「進める」を押した（advance_issue）。表示中の人格の作業中の末尾に入れる。
@@ -383,7 +398,7 @@ export function createActions(ctx) {
     if (group !== undefined) input.group = gkey(group);
     const where = named(group) ? `（${group}）` : '';
     const who = scopedTo;
-    if (from) return splitFrom(main, input, name, label(from), who);
+    if (from) return splitFrom(main, input, name, label(from), who, state.sheetFor);
     const created = await act('split', main.id, input, '担当の追加', `${main.display_name} に「${name}」を増やしました${where}`);
     // 待つ間にシートを開き直した・ほかの人格へ移ったときは、そのシートを閉じない
     const same = state.sheetSeq === sheetSeq && scopedTo === who;
@@ -398,11 +413,12 @@ export function createActions(ctx) {
   }
 
   /**
-   * 引き継ぎ元から増やす（doSplit の続き）。レスポンスを待たずにシートを閉じ（フォーカスはヘッダーのバーの「⌄」へ戻る）、頼めたら知らせ、書きかけが送った名前のままなら消す。
+   * 引き継ぎ元から増やす（doSplit の続き）。レスポンスを待たずにシートを閉じ（フォーカスはシートを開いたボタンへ戻る）、頼めたら知らせ、書きかけが送った名前のままなら消す。
    * 断られたら（slots_full・conflict・not_found・unavailable など）、送ったときと同じ人格のままなら、シートを開き直して書きかけ（名前と引き継ぎ元）と理由を出す。
-   * ほかの人格へ移っていれば、理由を通知に出す。
+   * sheetFor は、リポジトリと担当の画面から開いたシートのメインの id（開き直すときも同じメインに増やす）。
+   * ほかの人格へ移っていれば、またはリポジトリと担当の画面から開いたシートで、その画面をもう閉じていれば、開き直さずに理由を通知に出す。
    */
-  async function splitFrom(main, input, name, fromLabel, who) {
+  async function splitFrom(main, input, name, fromLabel, who, sheetFor) {
     ctx.setSheet(false);
     const call = run('split', main.id, input);
     if (!call) return;
@@ -410,8 +426,8 @@ export function createActions(ctx) {
       await call;
     } catch (error) {
       const text = actionFailed(error || {}, '担当の追加');
-      if (scopedTo !== who) return ctx.toast(text);
-      if (!state.sheetOpen) ctx.setSheet(true);
+      if (scopedTo !== who || (sheetFor && !state.reposOpen)) return ctx.toast(text);
+      if (!state.sheetOpen) ctx.setSheet(true, { main: sheetFor });
       return splitFailed(text);
     }
     ctx.toast(`「${name}」を増やします。${fromLabel} に日記を頼みました`);
@@ -428,8 +444,8 @@ export function createActions(ctx) {
     focusSplitName();
   }
 
-  /** シートを閉じたときにフォームを戻す patch。送れない理由を消し、グループと引き継ぎ元のメニューを閉じる。書きかけの名前と引き継ぎ元は残す。 */
-  const closedSplit = { splitErr: '', pickOpen: false, fromOpen: false };
+  /** シートを閉じたときにフォームを戻す patch。送れない理由を消し、グループと引き継ぎ元のメニューを閉じ、増やす先のメインの指定（sheetFor）を外す。書きかけの名前と引き継ぎ元は残す。 */
+  const closedSplit = { splitErr: '', pickOpen: false, fromOpen: false, sheetFor: null };
 
   /**
    * 引き継ぎ元に選べるか。日記を頼むので、一度でも起動していて（セッションがある）、エラーでなければよい（グループは問わない）。
@@ -444,5 +460,5 @@ export function createActions(ctx) {
     return p && p.repo === main.repo && canFrom(p) ? p : null;
   };
 
-  return { actionFailed, run, runningOf, act, personaAct, setModel, swipePower, mergeLocked, changeMerge, swipeLocked, swipeMerge, swipeLater, swipeAdvance, swipeReview, swipeAccept, flagDigest, doSplit, closedSplit, canFrom, fromOf };
+  return { actionFailed, run, runningOf, act, personaAct, setModel, swipePower, mergeLocked, changeMerge, swipeLocked, swipeMerge, homeMerge, swipeLater, swipeAdvance, swipeReview, swipeAccept, flagDigest, doSplit, closedSplit, canFrom, fromOf };
 }

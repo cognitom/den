@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pruneMemory } from "../src/memory.ts";
-import { alignIndex, indexLine, parseFrontmatter, SharedMemory } from "../src/shared-memory.ts";
+import { alignIndex, indexLine, parseFrontmatter, SharedMemory, withCore } from "../src/shared-memory.ts";
 
 let root: string;
 let shared: SharedMemory;
@@ -13,7 +13,7 @@ const item = (name: string, title: string, description: string, extra = "") =>
 
 beforeEach(async () => {
   root = join(await mkdtemp(join(tmpdir(), "den-shared-")), "memory");
-  shared = new SharedMemory(root, join(root, "..", "memory.switch"));
+  shared = new SharedMemory(root);
 });
 
 test("前付けの頭のフィールドと metadata の下のフィールドを読み、本文を分ける", () => {
@@ -58,52 +58,105 @@ test("_shared/ に項目を置くと各リポジトリの MEMORY.md に行が並
   expect(typeof items[0]!.updated_at).toBe("number");
   expect(await shared.get("short-pr")).toEqual({ name: "short-pr", title: "PR は短く", description: "400 字が目安", type: "feedback", text: "本文 short-pr\n" });
 
-  expect(await shared.delete("short-pr")).toEqual({ name: "short-pr", lines_removed: 2 });
+  expect(await shared.delete("short-pr")).toEqual({ name: "short-pr", lines_removed: 2, dropped: null });
   expect(await Bun.file(join(root, "_shared", "short-pr.md")).exists()).toBe(false);
   expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe("- [自分](own.md) — 自分の\n");
   expect(await Bun.file(join(root, "web", "MEMORY.md")).text()).toBe("");
 });
 
-test("項目をオフにすると各 MEMORY.md から行が外れ（ファイルは残る）、オンに戻すと同じ行が戻る。オン・オフは設定の memory.switch に残り、作り直しても読める", async () => {
-  await Bun.write(join(root, "den", "MEMORY.md"), "- [自分](own.md) — 自分の\n");
-  await Bun.write(join(root, "_shared", "a.md"), item("a", "題A", "要点A"));
-  await Bun.write(join(root, "_shared", "b.md"), item("b", "題B", "要点B"));
+test("コアルールの印はフロントマターの metadata の core: true。付け外ししても、ほかの行と本文と MEMORY.md の行は変わらない", async () => {
+  await Bun.write(join(root, "den", "MEMORY.md"), "");
+  const before = item("a", "題A", "要点A", "  created_at: 1000\n");
+  await Bun.write(join(root, "_shared", "a.md"), before);
   await shared.sync();
-  const both = "- [自分](own.md) — 自分の\n- [題A](../_shared/a.md) — 要点A\n- [題B](../_shared/b.md) — 要点B\n";
-  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe(both);
+  const index = await Bun.file(join(root, "den", "MEMORY.md")).text();
 
-  expect(await shared.setOff("a", true)).toEqual({ name: "a", off: true, full: false });
-  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe("- [自分](own.md) — 自分の\n- [題B](../_shared/b.md) — 要点B\n");
-  expect(await Bun.file(join(root, "_shared", "a.md")).exists()).toBe(true);
-  expect(await Bun.file(join(root, "..", "memory.switch")).text()).toBe("off a\n");
-  // 重ねてオフにしても書き足さない。見回りでも戻らない
-  await shared.setOff("a", true);
-  await shared.sync();
-  expect(await Bun.file(join(root, "..", "memory.switch")).text()).toBe("off a\n");
-  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe("- [自分](own.md) — 自分の\n- [題B](../_shared/b.md) — 要点B\n");
+  expect(await shared.setCore("a", true)).toEqual({ name: "a", core: true, dropped: null });
+  expect(await Bun.file(join(root, "_shared", "a.md")).text()).toBe(before.replace("metadata:\n", "metadata:\n  core: true\n"));
+  expect((await shared.list()).items[0]).toMatchObject({ name: "a", core: true, created_at: 1000 });
+  // 重ねて付けても 1 行のまま
+  await shared.setCore("a", true);
+  expect((await Bun.file(join(root, "_shared", "a.md")).text()).match(/core: true/g)).toHaveLength(1);
+  // 作り直しても読める
+  expect((await new SharedMemory(root).list()).items[0]!.core).toBe(true);
+  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe(index);
 
-  // den を起動し直した（作り直した）ときも残る
-  const again = new SharedMemory(root, join(root, "..", "memory.switch"));
-  const { items } = await again.list();
-  // 並びは作った時刻の順（同じミリ秒に書いたかで替わる）なので、名前の順にして比べる
-  expect(items.map(({ name, off }) => ({ name, off })).sort((x, y) => x.name.localeCompare(y.name))).toEqual([
-    { name: "a", off: true },
-    { name: "b", off: false },
-  ]);
-  // 足したリポジトリにも、オフの項目は並べない
-  await again.prepareDir(join(root, "new"), async () => mkdir(join(root, "new"), { recursive: true }));
-  expect(await Bun.file(join(root, "new", "MEMORY.md")).text()).toBe("- [題B](../_shared/b.md) — 要点B\n");
-
-  expect(await again.setOff("a", false)).toEqual({ name: "a", off: false, full: false });
-  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe("- [自分](own.md) — 自分の\n- [題B](../_shared/b.md) — 要点B\n- [題A](../_shared/a.md) — 要点A\n");
-  expect(await Bun.file(join(root, "..", "memory.switch")).text()).toBe("");
-  expect((await again.list()).items.every((row) => !row.off)).toBe(true);
+  expect(await shared.setCore("a", false)).toEqual({ name: "a", core: false, dropped: null });
+  expect(await Bun.file(join(root, "_shared", "a.md")).text()).toBe(before);
+  expect((await shared.list()).items[0]!.core).toBe(false);
 });
 
-test("write は項目をフロントマターごと書き、MEMORY.md に並べる。オンの項目が容量に達していれば新しい項目は conflict、書き換えは通る", async () => {
+test("withCore は前付けのない内容と metadata のない前付けにも印を付け、外すときは手を付けない", () => {
+  expect(withCore("本文\n", true)).toBe("---\nmetadata:\n  core: true\n---\n\n本文\n");
+  expect(withCore("本文\n", false)).toBe("本文\n");
+  expect(withCore("---\nname: a\n---\n本文\n", true)).toBe("---\nname: a\nmetadata:\n  core: true\n---\n本文\n");
+  expect(parseFrontmatter(withCore("---\nname: a\n---\n本文\n", true)).metadata).toEqual({ core: "true" });
+});
+
+test("コアルールの項目は write で書き換えず、直しの案（propose）を置いて、承認の番号で入れ替わる", async () => {
+  await Bun.write(join(root, "den", "MEMORY.md"), "");
+  await shared.write({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A", from_repo: "den" }, 9, 1000);
+  await shared.write({ name: "b", title: "題B", description: "要点B", type: "feedback", text: "本文B" }, 9, 1000);
+  await shared.setCore("a", true);
+  await expect(shared.write({ name: "a", title: "x", description: "", type: "feedback", text: "" }, 9, 2000)).rejects.toMatchObject({ code: "conflict" });
+  // コアルールでない項目とない項目には案を出せない
+  const ask = async () => 7;
+  await expect(shared.propose({ name: "b", title: "x", description: "", type: "feedback", text: "" }, 2000, ask)).rejects.toMatchObject({ code: "conflict" });
+  await expect(shared.propose({ name: "z", title: "x", description: "", type: "feedback", text: "" }, 2000, ask)).rejects.toMatchObject({ code: "not_found" });
+
+  const previous: Array<number | null> = [];
+  const proposal = { name: "a", title: "題A2", description: "要点A2", type: "feedback", text: "本文A2" };
+  expect(await shared.propose(proposal, 3000, async (prev) => (previous.push(prev), 7))).toEqual({ name: "a", question: 7 });
+  // 案は項目に数えず、項目はまだ前のまま
+  expect((await shared.list()).items.map((row) => row.name).sort()).toEqual(["a", "b"]);
+  expect((await shared.get("a")).title).toBe("題A");
+  expect(await shared.proposalFor(7)).toBe("a");
+  // 出し直すと、前の案の承認の番号を渡す
+  expect(await shared.propose({ ...proposal, text: "本文A3" }, 4000, async (prev) => (previous.push(prev), 8))).toEqual({ name: "a", question: 8 });
+  expect(previous).toEqual([null, 7]);
+  expect(await shared.proposalFor(7)).toBeNull();
+  // 違う番号では入れ替えない
+  expect(await shared.applyProposal(7, 5000)).toBeNull();
+  expect(await shared.applyProposal(8, 5000)).toBe("a");
+  const a = (await shared.list()).items.find((row) => row.name === "a")!;
+  expect(a).toMatchObject({ title: "題A2", core: true, created_at: 1000, updated_at: 5000, from: { repo: "den", persona: null } });
+  expect((await shared.get("a")).text).toBe("本文A3\n");
+  expect(await Bun.file(join(root, "_shared", "a.proposed.md")).exists()).toBe(false);
+  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toContain("- [題A2](../_shared/a.md) — 要点A2\n");
+
+  // 取り下げた案は消え、入れ替わらない
+  await shared.propose({ ...proposal, title: "題A4" }, 6000, async () => 9);
+  expect(await shared.dropProposal(9)).toBe("a");
+  expect(await shared.applyProposal(9, 7000)).toBeNull();
+  expect((await shared.get("a")).title).toBe("題A2");
+  // 案は承認を登録する前に書く。登録に失敗したら、前の案に戻す（なければ消す）
+  const proposed = join(root, "_shared", "a.proposed.md");
+  await expect(
+    shared.propose(proposal, 7500, async () => {
+      expect(await Bun.file(proposed).exists()).toBe(true);
+      throw new Error("登録できない");
+    }),
+  ).rejects.toThrow("登録できない");
+  expect(await Bun.file(proposed).exists()).toBe(false);
+  await shared.propose(proposal, 8000, async () => 10);
+  const kept = await Bun.file(proposed).text();
+  await expect(shared.propose({ ...proposal, title: "題A5" }, 8500, async () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+  expect(await Bun.file(proposed).text()).toBe(kept);
+  // 印を外すと案も消え、承認の番号を返す（付けるときは null）
+  expect(await shared.setCore("a", false)).toEqual({ name: "a", core: false, dropped: 10 });
+  expect(await Bun.file(proposed).exists()).toBe(false);
+  expect(await shared.setCore("a", true)).toEqual({ name: "a", core: true, dropped: null });
+  // 項目を消すと案も消え、承認の番号を返す
+  await shared.propose(proposal, 9000, async () => 11);
+  expect(await shared.delete("a")).toMatchObject({ name: "a", dropped: 11 });
+  expect(await Bun.file(proposed).exists()).toBe(false);
+  expect(await shared.delete("b")).toMatchObject({ name: "b", dropped: null });
+});
+
+test("write は項目をフロントマターごと書き、MEMORY.md に並べる。項目が容量に達していれば新しい項目は conflict、書き換えは通る", async () => {
   await Bun.write(join(root, "den", "MEMORY.md"), "");
   const first = await shared.write({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A", from_repo: "den", from_persona: "den-2" }, 2, 1000);
-  expect(first).toEqual({ name: "a", created: true, on: 1, capacity: 2 });
+  expect(first).toEqual({ name: "a", created: true, count: 1, capacity: 2 });
   expect(await shared.get("a")).toEqual({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A\n" });
   await shared.write({ name: "b", title: "題B", description: '"引用"', type: "user", text: "本文B" }, 2, 2000);
   expect((await shared.get("b")).description).toBe('"引用"');
@@ -112,49 +165,27 @@ test("write は項目をフロントマターごと書き、MEMORY.md に並べ�
   await expect(shared.write({ name: "c", title: "題C", description: "", type: "feedback", text: "" }, 2, 3000)).rejects.toMatchObject({ code: "conflict" });
   expect(await Bun.file(join(root, "_shared", "c.md")).exists()).toBe(false);
   // 書き換えは通り、作った時刻と元は残る
-  expect(await shared.write({ name: "a", title: "題A2", description: "要点A2", type: "feedback", text: "本文A2" }, 2, 4000)).toEqual({ name: "a", created: false, on: 2, capacity: 2 });
+  expect(await shared.write({ name: "a", title: "題A2", description: "要点A2", type: "feedback", text: "本文A2" }, 2, 4000)).toEqual({ name: "a", created: false, count: 2, capacity: 2 });
   const a = (await shared.list()).items.find((row) => row.name === "a")!;
   expect(a).toMatchObject({ title: "題A2", created_at: 1000, updated_at: 4000, from: { repo: "den", persona: "den-2" } });
   expect(a.index_chars).toBe([..."- [題A2](../_shared/a.md) — 要点A2"].length);
   // 1 つ消すと足せる
   await shared.delete("b");
   expect((await shared.write({ name: "c", title: "題C", description: "", type: "feedback", text: "" }, 2, 5000)).created).toBe(true);
-  // オフの項目は数えず、書き換えない
-  await shared.setOff("c", true);
-  expect((await shared.write({ name: "d", title: "題D", description: "", type: "feedback", text: "" }, 2, 6000)).on).toBe(2);
-  await expect(shared.write({ name: "c", title: "x", description: "", type: "feedback", text: "" }, 9, 7000)).rejects.toMatchObject({ code: "conflict" });
+  // コアルールの項目も容量に数える
+  await shared.setCore("c", true);
+  await expect(shared.write({ name: "d", title: "題D", description: "", type: "feedback", text: "" }, 2, 6000)).rejects.toMatchObject({ code: "conflict" });
   // 形の違う引数は invalid
   await expect(shared.write({ name: "e", title: "", description: "", type: "feedback", text: "" }, 9, 0)).rejects.toMatchObject({ code: "invalid" });
   await expect(shared.write({ name: "e", title: "x", description: "", type: "project", text: "" }, 9, 0)).rejects.toMatchObject({ code: "invalid" });
   await expect(shared.write({ name: "../e", title: "x", description: "", type: "user", text: "" }, 9, 0)).rejects.toMatchObject({ code: "invalid" });
 });
 
-test("容量に達しているときにオフの項目をオンにすると full が true。達していなければ false", async () => {
+test("コアルールの印を付け外しする項目がなければ not_found、名前の形か core が真偽でなければ invalid", async () => {
+  await expect(shared.setCore("nope", true)).rejects.toMatchObject({ code: "not_found" });
+  await expect(shared.setCore("../x", true)).rejects.toMatchObject({ code: "invalid" });
   await Bun.write(join(root, "_shared", "a.md"), item("a", "題A", "要点A"));
-  await Bun.write(join(root, "_shared", "b.md"), item("b", "題B", "要点B"));
-  await shared.setOff("a", true);
-  expect((await shared.setOff("a", false, 2)).full).toBe(false);
-  await shared.setOff("a", true);
-  expect((await shared.setOff("a", false, 1)).full).toBe(true);
-  // オンの項目をオンにしても full にしない
-  expect((await shared.setOff("a", false, 1)).full).toBe(false);
-});
-
-test("memory.switch のほかの行（コメントなど）は残す。消した項目のオン・オフの行は消す", async () => {
-  await Bun.write(join(root, "_shared", "a.md"), item("a", "題A", "要点A"));
-  await Bun.write(join(root, "..", "memory.switch"), "# 手で書いた\noff other\n");
-  await shared.setOff("a", true);
-  expect(await Bun.file(join(root, "..", "memory.switch")).text()).toBe("# 手で書いた\noff other\noff a\n");
-  await shared.delete("a");
-  expect(await Bun.file(join(root, "..", "memory.switch")).text()).toBe("# 手で書いた\noff other\n");
-});
-
-test("オフ・オンにする項目がなければ not_found、名前の形か off が真偽でなければ invalid", async () => {
-  await expect(shared.setOff("nope", true)).rejects.toMatchObject({ code: "not_found" });
-  await expect(shared.setOff("../x", true)).rejects.toMatchObject({ code: "invalid" });
-  await Bun.write(join(root, "_shared", "a.md"), item("a", "題A", "要点A"));
-  await expect(shared.setOff("a", "yes")).rejects.toMatchObject({ code: "invalid" });
-  expect(await Bun.file(join(root, "..", "memory.switch")).exists()).toBe(false);
+  await expect(shared.setCore("a", "yes")).rejects.toMatchObject({ code: "invalid" });
 });
 
 test("メモリの場所を用意したリポジトリにも並ぶ。MEMORY.md がなく、並べる項目もなければ作らない", async () => {

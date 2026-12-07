@@ -32,6 +32,11 @@ den が読み書きするファイル。ルール（いつ書くか、何本残�
 | サポートへの会議の依頼 | `prompts/meeting-chair.md` | `{{skill}}`: 会議のスキル（`den:meeting`）。`{{participants}}`: 参加者の名前と id（いなければ値なし）。`{{since}}`: 前に開いた日時。`{{alone}}`: 参加者がいないときだけ空の値。`{{capacity}}`・`{{on}}`: メモリの容量と、今のオンの共有の項目の数（読めなければ値なし） |
 | 連絡係への指示 | `prompts/liaison.md` | `{{script}}`: 待機スクリプトのファイル。`{{chirps}}`: さえずりの候補 |
 | 連絡係を起動するときの最初のプロンプト | `prompts/liaison-hello.md` | なし |
+| レポートのセッションへの指示 | `prompts/report.md` | `{{period}}`: 範囲を人が読む形にしたもの（見出し） |
+| レポートのセッションへの依頼（チャットの最初） | `prompts/report-ask.md` | `{{period}}`: 上と同じ。`{{material}}`: 材料の md。`{{report}}`: 書く下書きの md |
+| レポートのセッションへの日次のまとめの指示 | `prompts/daily.md` | `{{day}}`: まとめる日（見出し） |
+| レポートのセッションへの日次のまとめの依頼（チャットの最初） | `prompts/daily-ask.md` | `{{day}}`: 上と同じ。`{{material}}`: 材料の md。`{{report}}`: 書く下書きの md |
+| カスタムのレポーターの Haiku へのルール（システムプロンプト） | `prompts/reporter.md` | なし |
 
 ## 状態のディレクトリ `~/.local/state/den/`
 
@@ -45,12 +50,18 @@ den が読み書きするファイル。ルール（いつ書くか、何本残�
 | `migrations.json` | 実行したマイグレーションと結果 |
 | `auth.json` | コンソールのログインのパスワードのハッシュ、TOTP の秘密鍵と使ったコード、トークンの SHA-256 |
 | `handoffs/<id>-<日時>.md` | 人格ごとの日時付きの日記。増やす担当に渡す日記も |
-| `logs/<id>.log`・`logs/liaison.log` | 人格と連絡係のセッションのデバッグログ（`--debug-file`） |
+| `logs/<id>.log`・`logs/liaison.log`・`logs/report.log` | 人格と連絡係とレポートのセッションのデバッグログ（`--debug-file`） |
 | `support/settings.json` | サポートに `--settings` で渡す Claude Code の設定 |
 | `liaison.json` | 連絡係のバックグラウンドセッション（`claude --bg` で起動したセッション）の ID、起動した日、起動したときのプロンプト・待機スクリプト・モデル・ツール・`--settings` で渡す Claude Code の設定の SHA-256、識別子 |
 | `liaison/` | 連絡係を起動するディレクトリ |
 | `liaison/notices.sh` | 連絡係の待機スクリプト |
 | `liaison/notices-<識別子>.out` | 待機スクリプトがお知らせを書く一時ファイル |
+| `report.json` | 書いている途中の速報か日次のまとめ（範囲か日、バックグラウンドセッションの ID、頼んだ時刻）と、次の速報の始まり（最後に入れた記録の `seq`、トランスクリプトごとの読んだ位置、受け持つ日）と、次に日次のまとめを頼む日 |
+| `report/settings.json` | レポートのセッションに `--settings` で渡す Claude Code の設定 |
+| `report/work/material.md` | 速報か日次のまとめの材料。レポートのセッションの作業ディレクトリに置き、済んだら消す |
+| `report/work/report.md` | レポートのセッションが書く下書き。書き終えたら den が設定の `reports/` に移す |
+| `reporters/<名前>.json` | カスタムのレポーターを最後に回した時刻と、そのときのスクリプトの出力（次の回で前回の出力として渡す） |
+| `reporters/_definitions.json` | カスタムのレポーターの定義ごとの中身の SHA-256（定義の追加・変更を記録に残すため） |
 
 ## 設定のディレクトリ `~/.config/den/`
 
@@ -64,19 +75,22 @@ git の列は、設定の git に入れるか。
 | `filter.toml` | カスタムフィルター | 入れる |
 | `filter.judge.jsonl` | カスタムフィルターを作ったときの判定の理由（最後の `den filter build --user` の分） | 入れない |
 | `command.switch` | 標準フィルターの `:id` ごとのオン・オフ（下の「オン・オフのファイル」） | 入れる |
-| `memory.switch` | 共有のメモリの項目の名前ごとのオン・オフ | 入れる |
 | `log.switch` | ログフィルターの、ツールとスキルの名前ごとの利用者の選択 | 入れる |
 | `personas.json` | 人格の一覧のコピー。人格ごとに id、リポジトリ、担当名、グループ、引き継ぎ元、手でオフにしたか、セッション ID だけを持つ | 入れる |
 | `handoffs/<id>.md` | 人格ごとの直近の日記 | 入れる |
+| `reports/<日付>-<連番>.md` | 速報（日付は受け持つ日、連番はその日の中の順） | 入れる |
+| `reports/<日付>-daily.md` | 日次のまとめ（日付はまとめる日） | 入れる |
+| `reports/<日付>-<名前>-<時分>.md` | カスタムのレポーターの速報（名前はレポーターの名前、日付と時分は書いた時刻） | 入れる |
+| `reporters/<名前>.md` | カスタムのレポーターの定義（回す間隔、見るものの指示、スクリプト） | 入れる |
 | `memory/<短縮名>/` | リポジトリごとの人格のメモリ。`MEMORY.md` には共有のメモリの行も並べる | 入れる |
-| `memory/_shared/` | 共有のメモリ。1 項目 1 ファイルの `<名前>.md` | 入れる |
+| `memory/_shared/` | 共有のメモリ。1 項目 1 ファイルの `<名前>.md` と、コアルールの直しの案 `<名前>.proposed.md` | 入れる |
 | `memory/_support/` | サポートのメモリと、ひと眠りの日記の一時保存 `oyasumi-diary.md` | 入れる |
 | `.gitignore` | 上の「入れる」のほかを除外する | 入れる |
 | `.git/den-push.json` | GitHub への push のステータス | `.git` の中 |
 
 ### オン・オフのファイル
 
-`*.switch` の 3 つは同じ形。1 行に `on <名前>` か `off <名前>`。書いていない名前は既定に従う。
+`*.switch` の 2 つは同じ形。1 行に `on <名前>` か `off <名前>`。書いていない名前は既定に従う。
 
 ## ほかの場所
 

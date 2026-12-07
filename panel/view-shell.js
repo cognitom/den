@@ -31,15 +31,11 @@ export function createViewShell(ctx) {
    * バーの部品（.bhead）は、並べた列の上では列の境目にそろえて置く（panel.css の .wcols）。
    */
   function bandView(p) {
-    const docked = ctx.docked();
-    // ドロワーを並べていない間は、ほかに返事待ちの人格がいれば「☰」の右上に点を付ける（ドロワーを開かなくても見えるように）。数は出さない
-    const oWait = othersAwaiting();
-    const label = `${ctx.dockable() ? '一覧を出す' : '一覧を開く'}${oWait ? '（ほかに返事待ちあり）' : ''}`;
     const cols = state.cols;
     const inner = cols === 1 && p && (state.tab === 'detail' || state.tab === 'issue');
     const menu = inner
       ? html`<button type="button" class="iconbtn bmenu bback" id="backBtn" data-back aria-label="${state.tab === 'detail' ? 'ログに戻る' : 'イシューに戻る'}">${LEFT_SVG}</button>`
-      : docked ? '' : html`<button type="button" class="iconbtn bmenu" id="drawerBtn" data-open-drawer aria-controls="drawer" aria-expanded="${state.drawerOpen}" aria-label="${label}" title="${label}">${LIST_SVG}${oWait ? html`<span class="await-dot" aria-hidden="true"></span>` : ''}</button>`;
+      : drawerButton();
     if (!p) return html`<div class="bhead" id="bhead"><div class="bleft">${menu}</div></div>`;
     const left = html`<div class="bleft">${menu}${personaHead(p)}</div>`;
     const logPair = pairOf(state.tab) === 'log';
@@ -81,7 +77,7 @@ export function createViewShell(ctx) {
     const off = isBusy(p.id);
     const item = (kind, text) => html`<button type="button" role="menuitem" id="pact-${kind}" data-act="${kind}" data-id="${p.id}" ?disabled=${off}>${text}</button>`;
     const acts = [];
-    // オンラインの人格には「オフにする」の上に「ひと眠り」（連絡係で頼む。着手中でも出す）
+    // オンラインの人格には「オフにする」の上に「ひと眠り」（連絡係で頼む。対応中でも出す）
     if (p.state === 'online') acts.push(item('ask_nap', 'ひと眠り'));
     const a = STATE_ACT[p.state];
     if (a) acts.push(item(a.act, a.label));
@@ -224,9 +220,9 @@ export function createViewShell(ctx) {
       </aside>`;
   }
 
-  /** 表示中の人格のリポジトリのメイン。 */
+  /** 担当を増やすシートのメイン。リポジトリと担当の画面から開いたシートはそのメイン（state.sheetFor）、ほかは表示中の人格のリポジトリのメイン。 */
   function shownMain() {
-    const p = scopedTo && shown(scopedTo);
+    const p = state.sheetFor ? byId(state.sheetFor) : scopedTo && shown(scopedTo);
     return p && (mainOf(p.repo) || p);
   }
 
@@ -293,8 +289,15 @@ export function createViewShell(ctx) {
   /* ---------- 描画: ステータスバー ---------- */
   /** 自分を除いた、エラーの人格の数。 */
   const othersError = () => state.personas.filter(x => x.id !== scopedTo && x.state === 'error').length;
-  /** 自分のほかに、返事待ち（list_personas の awaiting_reply）の人格がいるか。 */
-  const othersAwaiting = () => state.personas.some(x => x.id !== scopedTo && x.awaiting_reply);
+  /**
+   * ヘッダーのバーの左端の「☰」（ドロワーを並べていない間だけ。並べていれば空）。人格の画面、ホーム、レポートとインボックスの画面で同じものを置く。
+   * インボックスに答えを待つ質問・承認・連絡があれば、右上にその数のバッジを乗せる（ドロワーを開かなくても見えるように。questions.js の inboxBadge）。
+   */
+  function drawerButton() {
+    if (ctx.docked()) return '';
+    const lbl = ctx.dockable() ? '一覧を出す' : '一覧を開く';
+    return html`<button type="button" class="iconbtn bmenu" id="drawerBtn" data-open-drawer aria-controls="drawer" aria-expanded="${state.drawerOpen}" aria-label="${`${lbl}${ctx.inboxSaid()}`}" title="${lbl}">${LIST_SVG}${ctx.inboxBadge()}</button>`;
+  }
 
   function stateText(p) {
     if (p.state === 'online' && !p.connection_known) return 'オンライン（未確認）';
@@ -502,8 +505,8 @@ export function createViewShell(ctx) {
     const list = repos.length
       ? repeat(repos, r => r.repo, group)
       : support ? '' : html`<div class="dempty">${phase !== 'ready' ? '一覧はまだありません。' : query ? `「${query}」に一致するものはありません。` : '当てはまる人格はありません。'}</div>`;
-    // 一番上に「ホーム」の行（home.js）。検索語で探している間は出さない（探しているのは人格）
-    return html`${query ? '' : ctx.homeRow()}${list}${tailBlock(support)}`;
+    // 一番上に「ホーム」の行（home.js）、その下に「インボックス」の行（view-inbox.js）と「レポート」の行（view-report.js）。検索語で探している間は出さない（探しているのは人格）
+    return html`${query ? '' : html`${ctx.homeRow()}${ctx.inboxRow()}${ctx.reportRow()}`}${list}${tailBlock(support)}`;
   }
 
   /**
@@ -566,7 +569,7 @@ export function createViewShell(ctx) {
   /**
    * ドロワーの一番下の段の「⚙ 設定」とメニュー。押すと、今のアカウントのメニューを真上に開く。
    * 項目は上から「ログアウト」、区切りの線、「保存とバックアップ」（保存とバックアップの画面を開く。view-store.js）、「ログフィルター」（漏斗。ログフィルターの画面を開く）と「コマンドフィルター」（>_。コマンドフィルターの画面を開く。どちらも view-filter.js）、
-   * 「会議と共有のメモリ」（会議と共有のメモリの画面を開く。view-meeting.js）と「リポジトリ」（リポジトリの画面を開く。view-repos.js）。
+   * 「会議と共有のメモリ」（会議と共有のメモリの画面を開く。view-meeting.js）と「リポジトリと担当」（リポジトリの画面を開く。view-repos.js）。
    * メニューは「設定」の真上に開くので、よく使うものを「設定」の近く（下）に置く。ログアウトを押せないときは aria-disabled にする。
    */
   function settingsView() {
@@ -580,7 +583,7 @@ export function createViewShell(ctx) {
         <button type="button" role="menuitem" id="openLogFilter" data-logfilter-open>${FUNNEL_SVG}<span>ログフィルター</span></button>
         <button type="button" role="menuitem" id="openFilter" data-filter-open>${PROMPT_SVG}<span>コマンドフィルター</span></button>
         <button type="button" role="menuitem" id="openMeeting" data-meeting-open>${tagSvg('talk')}<span>会議と共有のメモリ</span></button>
-        <button type="button" role="menuitem" id="openRepos" data-repos-open>${FOLDER_SVG}<span>リポジトリ</span></button>
+        <button type="button" role="menuitem" id="openRepos" data-repos-open>${FOLDER_SVG}<span>リポジトリと担当</span></button>
       </div>
     </div>`;
   }
@@ -632,5 +635,5 @@ export function createViewShell(ctx) {
   /** 通知は 1 つずつを要素に結び付ける（repeat）。ほかの通知が消えても、出ている要素の文を書き換えて読み上げ直させない。 */
   const toastsView = () => repeat(state.toasts, t => t, t => html`<div class="toast">${t.text}</div>`);
 
-  return { personaView, placeRecent, shownMain, neighbors, togglePick, choosePick, toggleFrom, chooseFrom, placeFrom, statusView, chooseFilter, toggleSearch, drawerView, logout, toast, toastsView };
+  return { drawerButton, personaView, placeRecent, shownMain, neighbors, togglePick, choosePick, toggleFrom, chooseFrom, placeFrom, statusView, chooseFilter, toggleSearch, drawerView, logout, toast, toastsView };
 }

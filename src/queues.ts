@@ -1,6 +1,6 @@
 /**
- * issue の受け持ちと、人格ごとの並び（「作業中」）を `den.db` の表 `issue_queue` に持つ。den を起動し直しても残る。
- * 1 行が 1 つの issue（issue を立てずに作るときは PR。#723）で、受け持ちの人格、並びの中の位置（1 始まり）、着手した時刻（着手していなければ null）、種類（issue か PR か）を持つ。
+ * issue の受け持ちと、人格ごとの並び（「キュー」）を `den.db` の表 `issue_queue` に持つ。den を起動し直しても残る。
+ * 1 行が 1 つの issue（issue を立てずに作るときは PR。#723）で、受け持ちの人格、並びの中の位置（1 始まり）、対応中にした時刻（対応中でなければ null）、種類（issue か PR か）を持つ。
  * GitHub の issue と PR は同じ番号の並びを使うので、番号だけで項目が決まる。
  * 1 つの issue の受け持ちは 1 つの人格だけ。リポジトリ（`owner/repo`）は大文字と小文字を区別しない。
  * 読むときは毎回表に聞く（手元に行の数を持たない。呼び出し側のトランザクションが巻き戻っても、表とずれない）。
@@ -62,7 +62,7 @@ export type ClosedRow = {
 /** 並びの項目の種類。issue を立てずに PR だけで作るときは、PR の番号を並びに入れる（#723）。 */
 export type QueueKind = "issue" | "pull";
 
-/** 1 つの issue（か PR）の受け持ち。`position` は人格の並びの中の 1 始まりの位置、`working_at` は着手した時刻（していなければ null）、`kind` は issue か PR か。 */
+/** 1 つの issue（か PR）の受け持ち。`position` は人格の並びの中の 1 始まりの位置、`working_at` は対応中にした時刻（対応中でなければ null）、`kind` は issue か PR か。 */
 export type QueueRow = { number: number; persona: string; position: number; working_at: number | null; kind: QueueKind };
 
 /** 入れた・並べ替えた・渡した結果。`from` は前の受け持ち（なければ null）、`changed` は何か変わったか。 */
@@ -152,8 +152,8 @@ export class Queues {
   }
 
   /**
-   * issue を人格の並びの `position`（1 始まり。null か並びの長さを越えたら末尾）に入れる。ほかの人格の受け持ちなら、その並びから外して移す（着手は外す）。
-   * 同じ人格の受け持ちなら並べ替える（着手はそのまま）。`kind` は項目の種類（issue か PR か）で、新しく入れるときに使う。
+   * issue を人格の並びの `position`（1 始まり。null か並びの長さを越えたら末尾）に入れる。ほかの人格の受け持ちなら、その並びから外して移す（対応中は外す）。
+   * 同じ人格の受け持ちなら並べ替える（対応中はそのまま）。`kind` は項目の種類（issue か PR か）で、新しく入れるときに使う。
    */
   place(repo: string, number: number, persona: string, position: number | null, kind: QueueKind = "issue"): Placed {
     const was = this.owner(repo, number);
@@ -174,7 +174,7 @@ export class Queues {
     return { from: was?.persona ?? null, changed: true };
   }
 
-  /** 着手のフラグを付ける（`at`）か外す（null）。受け持ちがなければ何もしない。変わったら true。 */
+  /** 対応中のフラグを付ける（`at`）か外す（null）。受け持ちがなければ何もしない。変わったら true。 */
   setWorking(repo: string, number: number, at: number | null): boolean {
     const was = this.owner(repo, number);
     if (!was || (was.working_at === null) === (at === null)) return false;
@@ -204,7 +204,7 @@ export class Queues {
     return removed;
   }
 
-  /** 人格の並びを `to` の並びの末尾に移す（着手は外す）。移した issue の番号を並びの順に返す。 */
+  /** 人格の並びを `to` の並びの末尾に移す（対応中は外す）。移した issue の番号を並びの順に返す。 */
   movePersona(repo: string, persona: string, to: string): number[] {
     const moved = this.list(repo, persona);
     if (moved.length === 0 || persona === to) return [];

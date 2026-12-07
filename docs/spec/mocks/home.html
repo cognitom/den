@@ -173,6 +173,19 @@
 				<circle cx="8" cy="8" r="1" fill="currentColor"></circle>
 			</symbol>
 			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
 				id="icon-1t0gqd0"
 				viewBox="0 0 20 20"
 				fill="none"
@@ -254,6 +267,18 @@
 				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
+				id="icon-9veuup"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2 9l1.9-5.1a1 1 0 0 1 .9-.65h6.4a1 1 0 0 1 .9.65L14 9v3.75a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path>
+				<path d="M2 9h3.25l.9 1.75h3.7l.9-1.75H14"></path>
+			</symbol>
+			<symbol
 				id="icon-bc35n2"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -302,6 +327,19 @@
 			>
 				<path d="M12 3v8"></path>
 				<path d="M6.3 7.2a8 8 0 1 0 11.4 0"></path>
+			</symbol>
+			<symbol
+				id="icon-k58y0s"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="5.5" cy="10.5" r="3"></circle>
+				<path d="M7.7 8.3L13.5 2.5"></path>
+				<path d="M11 5l1.5 1.5"></path>
 			</symbol>
 			<symbol
 				id="icon-prfuga"
@@ -516,14 +554,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="cur" aria-label="ホーム（着手中 4）">
+							<li class="cur" aria-label="ホーム（対応中 4）">
 								<div class="hrow" data-home="" aria-current="true">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 4</span>
+									<span class="sub">対応中 4</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -747,7 +807,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -765,11 +825,10 @@
 										data-open-drawer=""
 										aria-controls="drawer"
 										aria-expanded="false"
-										aria-label="一覧を開く（返事待ちあり）"
+										aria-label="一覧を開く"
 										title="一覧を開く"
 									>
-										<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg
-										><span class="await-dot" aria-hidden="true"></span>
+										<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
 									</button>
 									<h1 class="hname">
 										<span class="hic" aria-hidden="true"
@@ -979,7 +1038,7 @@
 										</li>
 										<li class="msg tlmsg" data-k="m1220">
 											<!-- prettier-ignore -->
-											<div role="button" tabindex="0" class="bub" data-tl-open="shop--デザイン" data-tl-seq="1220"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> の割引の計算を読みました。直す点はありません。</div>
+											<div role="button" tabindex="0" class="bub" data-tl-open="shop--デザイン" data-tl-seq="1220"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> の割引の計算を読んだよ。直す所はなさそう。</div>
 										</li>
 										<li class="tlto" data-k="m1220-to">
 											<span class="tn" title="🛒 shop/調査担当"
@@ -995,7 +1054,7 @@
 										</li>
 										<li class="msg tlmsg" data-k="m1180">
 											<!-- prettier-ignore -->
-											<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1180"><a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> の npm test が 2 件落ちています。見てもらえますか。</div>
+											<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1180"><a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> の npm test が 2 件落ちてる。見てもらえる？</div>
 										</li>
 										<li class="th" data-k="t1180">
 											<div class="rp">
@@ -1005,7 +1064,7 @@
 													><span class="ra">返事</span><span class="rt">2分前</span>
 												</div>
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1190">送料の表が古いままでした。直して push しました。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1190">送料の表が古いままだった。直して push したよ。</div>
 												<div class="ev">
 													<div class="evrow">
 														<button type="button" class="evopen" data-tl-open="blog" data-tl-seq="1200">
@@ -1031,7 +1090,7 @@
 													><span class="ra">返事</span><span class="rt">1分前</span>
 												</div>
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1210">ありがとう。PR を出したら知らせてください。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1210">ありがとう。PR を出したら教えて。</div>
 											</div>
 										</li>
 										<li class="sep who" data-k="s1170">
@@ -1077,7 +1136,7 @@
 										</li>
 										<li class="msg tlmsg" data-k="m1141">
 											<!-- prettier-ignore -->
-											<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1141"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の割引の計算を、もう一度見てもらえますか。</div>
+											<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1141"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の割引の計算を、もう一度見てもらえる？</div>
 										</li>
 										<li class="tlto" data-k="m1141-to">
 											<span class="tn" title="🛒 shop/レビュー"
@@ -1134,7 +1193,7 @@
 										</li>
 										<li class="msg tlmsg" data-k="m1111">
 											<!-- prettier-ignore -->
-											<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1111">記事の一覧の PR のレビューをお願いします。</div>
+											<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1111">記事の一覧の PR のレビューをお願い。</div>
 										</li>
 										<li class="tlto" data-k="m1111-to">
 											<span class="tn" title="🛒 shop/レビュー"
@@ -1150,7 +1209,7 @@
 										</li>
 										<li class="msg tlmsg" data-k="m1100">
 											<!-- prettier-ignore -->
-											<div role="button" tabindex="0" class="bub" data-tl-open="api" data-tl-seq="1100"><a class="tlref" data-go-owner="api" data-go-issue="12">#12</a> の祝日の表を 2027 年分まで足しました。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/other/lib/issues/7">other/lib#7</a> の形にそろえています。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/example/api/pull/14">PR #14</a> と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じました。</div>
+											<div role="button" tabindex="0" class="bub" data-tl-open="api" data-tl-seq="1100"><a class="tlref" data-go-owner="api" data-go-issue="12">#12</a> の祝日の表を 2027 年分まで足したよ。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/other/lib/issues/7">other/lib#7</a> の形にそろえてある。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/example/api/pull/14">PR #14</a> と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じた。</div>
 										</li>
 										<li class="tlto" data-k="m1100-to">
 											<span class="tn" title="🛒 shop"
@@ -1319,14 +1378,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="cur" aria-label="ホーム（着手中 4）">
+							<li class="cur" aria-label="ホーム（対応中 4）">
 								<div class="hrow" data-home="" aria-current="true">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 4</span>
+									<span class="sub">対応中 4</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -1550,7 +1631,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -1776,7 +1857,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1220">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="shop--デザイン" data-tl-seq="1220"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> の割引の計算を読みました。直す点はありません。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="shop--デザイン" data-tl-seq="1220"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> の割引の計算を読んだよ。直す所はなさそう。</div>
 											</li>
 											<li class="tlto" data-k="m1220-to">
 												<span class="tn" title="🛒 shop/調査担当"
@@ -1792,7 +1873,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1180">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1180"><a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> の npm test が 2 件落ちています。見てもらえますか。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1180"><a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> の npm test が 2 件落ちてる。見てもらえる？</div>
 											</li>
 											<li class="th" data-k="t1180">
 												<div class="rp">
@@ -1803,7 +1884,7 @@
 														><span class="ra">返事</span><span class="rt">2分前</span>
 													</div>
 													<!-- prettier-ignore -->
-													<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1190">送料の表が古いままでした。直して push しました。</div>
+													<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1190">送料の表が古いままだった。直して push したよ。</div>
 													<div class="ev">
 														<div class="evrow">
 															<button type="button" class="evopen" data-tl-open="blog" data-tl-seq="1200">
@@ -1830,7 +1911,7 @@
 														><span class="ra">返事</span><span class="rt">1分前</span>
 													</div>
 													<!-- prettier-ignore -->
-													<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1210">ありがとう。PR を出したら知らせてください。</div>
+													<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1210">ありがとう。PR を出したら教えて。</div>
 												</div>
 											</li>
 											<li class="sep who" data-k="s1170">
@@ -1876,7 +1957,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1141">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1141"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の割引の計算を、もう一度見てもらえますか。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="shop" data-tl-seq="1141"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の割引の計算を、もう一度見てもらえる？</div>
 											</li>
 											<li class="tlto" data-k="m1141-to">
 												<span class="tn" title="🛒 shop/レビュー"
@@ -1933,7 +2014,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1111">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1111">記事の一覧の PR のレビューをお願いします。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="blog" data-tl-seq="1111">記事の一覧の PR のレビューをお願い。</div>
 											</li>
 											<li class="tlto" data-k="m1111-to">
 												<span class="tn" title="🛒 shop/レビュー"
@@ -1949,7 +2030,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1100">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="api" data-tl-seq="1100"><a class="tlref" data-go-owner="api" data-go-issue="12">#12</a> の祝日の表を 2027 年分まで足しました。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/other/lib/issues/7">other/lib#7</a> の形にそろえています。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/example/api/pull/14">PR #14</a> と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じました。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="api" data-tl-seq="1100"><a class="tlref" data-go-owner="api" data-go-issue="12">#12</a> の祝日の表を 2027 年分まで足したよ。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/other/lib/issues/7">other/lib#7</a> の形にそろえてある。<a class="tlref" target="_blank" rel="noopener" href="https://github.com/example/api/pull/14">PR #14</a> と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じた。</div>
 											</li>
 											<li class="tlto" data-k="m1100-to">
 												<span class="tn" title="🛒 shop"
@@ -2009,7 +2090,7 @@
 											</li>
 											<li class="msg tlmsg" data-k="m1020">
 												<!-- prettier-ignore -->
-												<div role="button" tabindex="0" class="bub" data-tl-open="shop--調査担当" data-tl-seq="1020"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の <a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> のレビューをお願いします。</div>
+												<div role="button" tabindex="0" class="bub" data-tl-open="shop--調査担当" data-tl-seq="1020"><a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の <a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a> のレビューをお願い。</div>
 											</li>
 											<li class="tlto" data-k="m1020-to">
 												<span class="tn" title="🛒 shop/デザイン"
@@ -2033,7 +2114,24 @@
 										<div class="hcard">
 											<a class="htitle tlp" data-go-owner="shop" data-go-issue="54">注文の確認メールに送料を載せる</a>
 											<div class="howner">オーナー 🛒 shop</div>
-											<div class="hpr none">PR はまだ</div>
+											<div class="hprs">
+												<div class="hprl"><div class="hpr none">PR はまだ</div></div>
+												<div class="hmc">
+													<button
+														type="button"
+														role="switch"
+														class="sswitch hmsw"
+														aria-checked="false"
+														aria-label="#54 のマージ権（shop）"
+														data-home-merge="54"
+														data-owner="shop"
+													>
+														<span class="sknob" aria-hidden="true"
+															><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hp">
@@ -2044,7 +2142,7 @@
 														<a class="to tlp" title="blog" data-go-persona="blog">blog</a><span class="tg">返事</span
 														><span class="htm">1分前</span>
 													</div>
-													<div class="hpx">ありがとう。PR を出したら知らせてください。</div>
+													<div class="hpx">ありがとう。PR を出したら教えて。</div>
 												</div>
 											</li>
 											<li class="hl">
@@ -2070,7 +2168,7 @@
 														<a class="to tlp" title="shop" data-go-persona="shop">shop</a><span class="tg">返事</span
 														><span class="htm">2分前</span>
 													</div>
-													<div class="hpx">送料の表が古いままでした。直して push しました。</div>
+													<div class="hpx">送料の表が古いままだった。直して push したよ。</div>
 												</div>
 											</li>
 											<li class="hp">
@@ -2083,7 +2181,7 @@
 													</div>
 													<div class="hpx">
 														<a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> の npm test が 2
-														件落ちています。見てもらえますか。
+														件落ちてる。見てもらえる？
 													</div>
 												</div>
 											</li>
@@ -2121,7 +2219,7 @@
 													</div>
 													<div class="hpx">
 														<a class="tlref" data-go-owner="shop" data-go-issue="54">#54</a> を blog
-														に任せました。確認メールに送料の行を足してください。
+														に任せたよ。確認メールに送料の行を足してほしい。
 													</div>
 												</div>
 											</li>
@@ -2142,9 +2240,28 @@
 												>クーポンの割引を合計に反映する</a
 											>
 											<div class="howner">オーナー 🛒 shop/調査担当</div>
-											<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="98"
-												><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #98</span></a
-											>
+											<div class="hprs">
+												<div class="hprl">
+													<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="98"
+														><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #98</span></a
+													>
+												</div>
+												<div class="hmc">
+													<button
+														type="button"
+														role="switch"
+														class="sswitch hmsw"
+														aria-checked="false"
+														aria-label="#55 のマージ権（shop/調査担当）"
+														data-home-merge="55"
+														data-owner="shop--調査担当"
+													>
+														<span class="sknob" aria-hidden="true"
+															><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hp">
@@ -2158,7 +2275,7 @@
 													</div>
 													<div class="hpx">
 														<a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a>
-														の割引の計算を読みました。直す点はありません。
+														の割引の計算を読んだよ。直す所はなさそう。
 													</div>
 												</div>
 											</li>
@@ -2261,7 +2378,7 @@
 													<div class="hpx">
 														<a class="tlref" data-go-owner="shop--調査担当" data-go-issue="55">#55</a> の
 														<a class="tlref" data-go-owner="shop--調査担当" data-go-issue="98">PR #98</a>
-														のレビューをお願いします。
+														のレビューをお願い。
 													</div>
 												</div>
 											</li>
@@ -2296,10 +2413,29 @@
 										<div class="hcard">
 											<a class="htitle tlp" data-go-owner="shop--デザイン" data-go-issue="99">README の誤字を直す</a>
 											<div class="howner">オーナー 🛒 shop/デザイン</div>
-											<a class="hpr" data-go-owner="shop--デザイン" data-go-issue="99"
-												><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #99</span
-												><span class="hst st-draft">ドラフト</span></a
-											>
+											<div class="hprs">
+												<div class="hprl">
+													<a class="hpr" data-go-owner="shop--デザイン" data-go-issue="99"
+														><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #99</span
+														><span class="hst st-draft">ドラフト</span></a
+													>
+												</div>
+												<div class="hmc">
+													<button
+														type="button"
+														role="switch"
+														class="sswitch hmsw"
+														aria-checked="false"
+														aria-label="#99 のマージ権（shop/デザイン）"
+														data-home-merge="99"
+														data-owner="shop--デザイン"
+													>
+														<span class="sknob" aria-hidden="true"
+															><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hl">
@@ -2339,9 +2475,28 @@
 										<div class="hcard">
 											<a class="htitle tlp" data-go-owner="api" data-go-issue="12">配送日の選び方を祝日に合わせる</a>
 											<div class="howner">オーナー 🔌 api</div>
-											<a class="hpr" data-go-owner="api" data-go-issue="13"
-												><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #13</span></a
-											>
+											<div class="hprs">
+												<div class="hprl">
+													<a class="hpr" data-go-owner="api" data-go-issue="13"
+														><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg><span>PR #13</span></a
+													>
+												</div>
+												<div class="hmc">
+													<button
+														type="button"
+														role="switch"
+														class="sswitch hmsw"
+														aria-checked="false"
+														aria-label="#12 のマージ権（api）"
+														data-home-merge="12"
+														data-owner="api"
+													>
+														<span class="sknob" aria-hidden="true"
+															><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hl">
@@ -2361,21 +2516,21 @@
 													</div>
 													<div class="hpx">
 														<a class="tlref" data-go-owner="api" data-go-issue="12">#12</a> の祝日の表を 2027
-														年分まで足しました。<a
+														年分まで足したよ。<a
 															class="tlref"
 															target="_blank"
 															rel="noopener"
 															href="https://github.com/other/lib/issues/7"
 															>other/lib#7</a
 														>
-														の形にそろえています。<a
+														の形にそろえてある。<a
 															class="tlref"
 															target="_blank"
 															rel="noopener"
 															href="https://github.com/example/api/pull/14"
 															>PR #14</a
 														>
-														と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じました。
+														と <a class="tlref" data-go-owner="api" data-go-issue="5">#5</a> は閉じた。
 													</div>
 												</div>
 											</li>
@@ -2475,10 +2630,14 @@
 												>注文の確認メールの件名を直す</a
 											>
 											<div class="howner">オーナー 🛒 shop/調査担当</div>
-											<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="95"
-												><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg><span>PR #95</span
-												><span class="hst st-merged">マージ</span></a
-											>
+											<div class="hprs">
+												<div class="hprl">
+													<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="95"
+														><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg><span>PR #95</span
+														><span class="hst st-merged">マージ</span></a
+													>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hp">
@@ -2526,7 +2685,9 @@
 										<div class="hcard">
 											<a class="htitle tlp" data-go-owner="blog" data-go-issue="21">記事の一覧に下書きを出さない</a>
 											<div class="howner">オーナー 📝 blog</div>
-											<div class="hpr none">PR はまだ</div>
+											<div class="hprs">
+												<div class="hprl"><div class="hpr none">PR はまだ</div></div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hp">
@@ -2538,13 +2699,10 @@
 														><span class="htm">2時間前</span>
 													</div>
 													<div class="hpx">
-														下書きは前の直しで出なくなっていました。<a
-															class="tlref"
-															data-go-owner="blog"
-															data-go-issue="21"
+														下書きは前の直しで出なくなってた。<a class="tlref" data-go-owner="blog" data-go-issue="21"
 															>#21</a
 														>
-														は閉じます。
+														は閉じるね。
 													</div>
 												</div>
 											</li>
@@ -2570,10 +2728,14 @@
 										<div class="hcard">
 											<a class="htitle tlp" data-go-owner="shop--調査担当" data-go-issue="85">送料の表を CSV で持つ</a>
 											<div class="howner">オーナー 🛒 shop/調査担当</div>
-											<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="93"
-												><svg aria-hidden="true"><use href="#icon-xsy66x"></use></svg><span>PR #93</span
-												><span class="hst st-closed">閉じた</span></a
-											>
+											<div class="hprs">
+												<div class="hprl">
+													<a class="hpr" data-go-owner="shop--調査担当" data-go-issue="93"
+														><svg aria-hidden="true"><use href="#icon-xsy66x"></use></svg><span>PR #93</span
+														><span class="hst st-closed">閉じた</span></a
+													>
+												</div>
+											</div>
 										</div>
 										<ul class="hfeed">
 											<li class="hl">
@@ -2594,13 +2756,10 @@
 														><span class="tg">依頼</span><span class="htm">5時間前</span>
 													</div>
 													<div class="hpx">
-														送料の表は今のままにします。<a
-															class="tlref"
-															data-go-owner="shop--調査担当"
-															data-go-issue="93"
+														送料の表は今のままにする。<a class="tlref" data-go-owner="shop--調査担当" data-go-issue="93"
 															>PR #93</a
 														>
-														は閉じてください。
+														は閉じて。
 													</div>
 												</div>
 											</li>

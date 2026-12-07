@@ -286,7 +286,7 @@ export class Site {
     return origin === null || origin === this.options.origin;
   }
 
-  /** コンソールのホーム（人格をまたいだタイムラインと着手中の issue。#624）。内容は埋め込まず、コンソールがツールで読む。 */
+  /** コンソールのホーム（人格をまたいだタイムラインと対応中の issue。#624）。内容は埋め込まず、コンソールがツールで読む。 */
   private home(request: Request): Response {
     const { page, csp } = panelPage(null, null);
     return send(request, page, { "Content-Security-Policy": csp, "Referrer-Policy": "no-referrer" });

@@ -7,7 +7,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { arr, closedList, externalOf, holderAt, issuePeople, laterOf, mergeHolders, ownerOf, positionOf } from './apply.js';
 import { $, MAIN_TAGS, TAGS, VIEWS, ago, baseTag, byId, cssZoom, eventUrl, facesOf, feedHas, issueShown, membersOf, otherRepoName, personaName, scopedTo, set, shown, state } from './common.js';
 import { bodyClick, bodyHtml, expiringMedia, mediaBroken, mediaFailed } from './issue-body.js';
-import { ASK_SVG, CHECK_SVG, CHEVRON_SVG, ENTER_SVG, EXT_SVG, FUNNEL_SVG, HAND_SVG, ISSUE_SVG, KEY_SVG, MERGED_SVG, PLAY_SVG, PR_CLOSED_SVG, PR_SVG, QUESTION_SVG, TALK_SVG, tagSvg } from './icons.js';
+import { ASK_SVG, CHECK_SVG, CHEVRON_SVG, ENTER_SVG, EXT_SVG, FUNNEL_SVG, ISSUE_SVG, KEY_SVG, MERGED_SVG, PLAY_SVG, PR_CLOSED_SVG, PR_SVG, QUESTION_SVG, QUEUE_SVG, TALK_SVG, WORKING_SVG, tagSvg } from './icons.js';
 
 export function createViewWork(ctx) {
   /* ---------- 描画: issue と PR ---------- */
@@ -275,13 +275,13 @@ export function createViewWork(ctx) {
 
   /* ---------- 人格のバッジと、行を左へずらして出すボタン ----------
      マージ権の持ち主（h）は apply.js の mergeHolders で、描き直しごとに 1 回だけ引く。 */
-  /** meta 行の頭の、issue に関わっている人格ごとのバッジ。「<名前> ✋🔑」。マージ権があれば --accent の地。 */
+  /** meta 行の頭の、issue に関わっている人格ごとのバッジ。「<名前> 旗 🔑」（対応中の塗りの旗とマージ権の鍵。両方あれば並べる）。マージ権があれば --accent の地。 */
   function personBadges(i, h, p) {
     return issuePeople(h, i.working, p, byId).map(({ persona, name: plain, working, merge }) => {
       // 人格の一覧で引けない人格（一覧より先に宣言が届いたときなど）は、working の名前で出す
       const { name, said } = persona ? personaName(persona) : { name: plain, said: plain };
-      const has = [working ? '作業中' : '', merge ? 'マージ権' : ''].filter(Boolean).join('、');
-      return html`<span class="wwho${merge ? ' merge' : ''}" role="img" aria-label="${`${said}: ${has}`}"><span class="wwn" aria-hidden="true">${name}</span>${working ? HAND_SVG : ''}${merge ? KEY_SVG : ''}</span>`;
+      const has = [working ? '対応中' : '', merge ? 'マージ権' : ''].filter(Boolean).join('、');
+      return html`<span class="wwho${merge ? ' merge' : ''}" role="img" aria-label="${`${said}: ${has}`}"><span class="wwn" aria-hidden="true">${name}</span>${working ? WORKING_SVG : ''}${merge ? KEY_SVG : ''}</span>`;
     });
   }
 
@@ -320,7 +320,7 @@ export function createViewWork(ctx) {
   }
 
   /**
-   * issue を立てた人格のバッジ（list_work の issue の created_by）。同じリポジトリのメインが立てた issue には出さない。
+   * issue を立てた・PR を出した人格のバッジ（list_work の issue と PR の created_by）。同じリポジトリのメインが立てた・出したものには出さない。
    * 名前は人格のバッジと同じ書き方。同じリポジトリの担当は「🦊 / デザイン」、ほかのリポジトリはメインの絵文字と「dotfiles」「dotfiles/担当名」。
    * 人格の一覧で引けない人格は created_by の name を名前にし、絵文字は出さない。読み上げ名は「<名前> が作成」。
    */
@@ -409,7 +409,7 @@ export function createViewWork(ctx) {
       buttons = html`<button type="button" class="wswb review" id="rsw-${n}" data-review-act="${n}" aria-label="${`#${n} の検討を頼む`}" aria-disabled=${sbusy} aria-busy=${lbusy}>${TALK_SVG}<span>検討</span></button>`;
     } else {
       buttons = html`<button type="button" class="wswb${two ? ' wlat' : ''} later" id="lsw-${n}" data-later-act="${n}" aria-label="${`#${n} を要検討にする`}" aria-disabled=${sbusy} aria-busy=${lbusy}>${ASK_SVG}<span>要検討</span></button>
-      ${two ? html`<button type="button" class="wswb advance" id="vsw-${n}" data-advance-act="${n}" aria-label="${`#${n} を作業中に入れる`}" aria-disabled=${sbusy} aria-busy=${lbusy}>${PLAY_SVG}<span>進める</span></button>` : nothing}`;
+      ${two ? html`<button type="button" class="wswb advance" id="vsw-${n}" data-advance-act="${n}" aria-label="${`#${n} をキューに入れる`}" aria-disabled=${sbusy} aria-busy=${lbusy}>${PLAY_SVG}<span>進める</span></button>` : nothing}`;
     }
     return html`<div class="wsw${two ? '' : ' one'}${state.swipeOpen === n ? ' open' : ''}" data-swipe="${n}">
       ${buttons}
@@ -417,19 +417,19 @@ export function createViewWork(ctx) {
   }
 
   /**
-   * 作業中に入った PR の行（#723）。頭は並びの順番。2 行目は、issue の行と同じ人格のバッジ（マージ権があれば塗りと 🔑、着手していれば ✋）、ブランチ、時間、指摘のバッジ。
+   * 作業中に入った PR の行（#723）。頭は並びの順番。2 行目は、issue の行と同じ人格のバッジ（対応中なら塗りの旗、マージ権があれば塗りと 🔑）、出した人格のバッジ、ブランチ、時間、指摘のバッジ。
    * h はマージ権の持ち主（holderAt。表示中の人格がいなければ null）、p は表示中の人格。
    */
   function queuedPullRow(pr, h, p, pos) {
     const when = pr.updated_at ? ago(pr.updated_at) : '';
     const text = pr.branch && when ? `· ${when}` : when;
-    return workRow('pr', pr, html`${personBadges(pr, h, p)}${pr.branch ? html`<span class="wbr">${pr.branch}</span>` : ''}${text ? html`<span>${text}</span>` : ''}${baseTag(pr)}${ctx.findingsBadge(pr)}`, pos);
+    return workRow('pr', pr, html`${personBadges(pr, h, p)}${creatorBadge(pr.created_by)}${pr.branch ? html`<span class="wbr">${pr.branch}</span>` : ''}${text ? html`<span>${text}</span>` : ''}${baseTag(pr)}${ctx.findingsBadge(pr)}`, pos);
   }
 
   function pullRow(pr) {
     const when = pr.updated_at ? html`<span>${`· ${ago(pr.updated_at)}`}</span>` : '';
-    // マージ先がデフォルトブランチ以外なら「→ <ブランチ名>」のバッジ（#734）、指摘のある PR には「指摘 n」のバッジ（findings.js）
-    return html`<li data-k="${`p${pr.number}`}">${workRow('pr', pr, html`${pr.branch ? html`<span class="wbr">${pr.branch}</span>` : ''}${when}${baseTag(pr)}${ctx.findingsBadge(pr)}`)}</li>`;
+    // 出した人格のバッジはブランチの前（#1028）。マージ先がデフォルトブランチ以外なら「→ <ブランチ名>」のバッジ（#734）、指摘のある PR には「指摘 n」のバッジ（findings.js）
+    return html`<li data-k="${`p${pr.number}`}">${workRow('pr', pr, html`${creatorBadge(pr.created_by)}${pr.branch ? html`<span class="wbr">${pr.branch}</span>` : ''}${when}${baseTag(pr)}${ctx.findingsBadge(pr)}`)}</li>`;
   }
 
   /**
@@ -602,16 +602,16 @@ export function createViewWork(ctx) {
     const g = workGroups();
     if (!g.p || !g.mine.length) return nothing;
     const folded = state.mineFolded;
-    const count = `作業中（${g.mine.length}）`;
+    const count = `キュー（${g.mine.length}）`;
     // バッジは、開いたときの人格のバッジと同じく、表示中の人格がその issue のマージ権を「イシュー」で持つなら --accent の地にする。
     // マージ権がなく、まだ着手していない（working に表示中の人格がいない）バッジは、枠なしの灰の地（idle）にする
     const chipCls = i => holderAt(g.holders, i.number).mine ? ' merge'
       : arr(i.working).some(w => w && w.id === g.p.id) ? '' : ' idle';
     const chip = i => html`<span class="wmchip${chipCls(i)}">${`#${i.number}`}</span>`;
     const chips = folded ? html`<span class="wmchips" aria-hidden="true">${g.mine.map(chip)}</span>` : nothing;
-    return html`<section class="wmine${folded ? ' folded' : ''}" id="wmine" aria-label="作業中">
+    return html`<section class="wmine${folded ? ' folded' : ''}" id="wmine" aria-label="キュー">
       <div class="wmin">
-        <button type="button" class="wmhead" id="wmineFold" data-mine-fold aria-expanded="${!folded}" aria-controls="wmineList" aria-label="${folded ? `${count}を開く` : `${count}を折りたたむ`}"><span class="wmhi">${HAND_SVG}</span><span class="wmht">${count}</span>${chips}<span class="wmchev">${CHEVRON_SVG}</span></button>
+        <button type="button" class="wmhead" id="wmineFold" data-mine-fold aria-expanded="${!folded}" aria-controls="wmineList" aria-label="${folded ? `${count}を開く` : `${count}を折りたたむ`}"><span class="wmhi">${QUEUE_SVG}</span><span class="wmht">${count}</span>${chips}<span class="wmchev">${CHEVRON_SVG}</span></button>
         ${folded ? nothing : html`<ul class="work" id="wmineList">${repeat(g.mine, i => i.number, (i, j) => issueItem(g, i, 'queue', j + 1))}</ul>`}
       </div>
     </section>`;

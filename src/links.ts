@@ -83,7 +83,7 @@ export type ClosedIssue = { repo: string; number: number };
  * 手がかりを解く手立て。`home` は人格のリポジトリ（`owner/repo`。分からなければ null で、リポジトリのない手がかりは捨てる）。
  * `name` は `owner/repo` を返す形にそろえる（den のリポジトリなら repos.json の書き方）。
  * `closes` はリポジトリの番号が持っている PR なら、その PR が閉じる issue（なければ空）を、PR と分からなければ null を返す。
- * `own` は、PR 自身にも結ぶ番号（作業中に入れた PR。#723）なら true。なければ PR 自身には結ばない。
+ * `own` は、PR 自身にも結ぶ番号（キューに入れた PR。#723）なら true。なければ PR 自身には結ばない。
  */
 export type LinkContext = {
   home: string | null;
@@ -95,7 +95,7 @@ export type LinkContext = {
 /**
  * 手がかりを、結ぶ issue（`owner/repo#<番号>`）の並びにする。リポジトリ、番号の順。
  * 持っている PR の番号はその PR が閉じる issue に、PR と分かっているが持っていない番号は捨て、ほかは issue の番号とみなす。
- * `own` が true の番号（作業中に入れた PR）は、閉じる issue に加えて PR 自身（`owner/repo#<PR の番号>`）にも結ぶ。
+ * `own` が true の番号（キューに入れた PR）は、閉じる issue に加えて PR 自身（`owner/repo#<PR の番号>`）にも結ぶ。
  */
 export function linkIssues(refs: readonly IssueRef[], context: LinkContext): string[] {
   const found = new Map<string, { repo: string; number: number }>();

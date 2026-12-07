@@ -42,7 +42,7 @@ export const failedSql = (alias: string) => `(${alias}.direction = 'sent' AND ($
 const TALK_MESSAGE_TEXT = "メッセージ";
 
 /** 記録の種類。 */
-export type EventKind = "den" | "merge" | "talk" | "blocked" | "github" | "pr" | "web" | "command" | "tool";
+export type EventKind = "den" | "merge" | "talk" | "blocked" | "github" | "pr" | "web" | "command" | "tool" | "slip";
 
 /**
  * 見出しのほかに持つフィールド（#148）。トランスクリプトから取得する記録にだけ付ける。
@@ -92,6 +92,12 @@ export type EventDetail = {
   agent_name?: string;
   /** サブエージェントを頼んだときの説明（伏せたもの。分からなければ持たない）。 */
   agent_description?: string;
+  /**
+   * コマンドのルールで検出した記録の、`command` のうち検出した単純なコマンドの字の範囲 `[part_from, part_to)`（UTF-16 の位置）。
+   * 1 つのコマンドから記録が複数できたとき、コンソールがどの部分がどの記録かを示す。範囲が分からなければ持たない。
+   */
+  part_from?: number;
+  part_to?: number;
 };
 
 /** サブエージェントの結果の要約の記録の文。要約は `summary` に持ち、コンソールが「サブエージェントが返した: <要約>」と出す。 */
@@ -124,11 +130,10 @@ export type OwnedBranch = { persona: string | null; branch: string; at: number }
 export type EventEdit = { seq: number; rev: number } & EventPatch;
 
 /**
- * 読む記録の範囲。人格の id だけなら、その人格の記録だけ。`{ persona, repo }` なら、その人格の記録に、リポジトリ `repo`（`owner/repo`。null ならなし）の記録と全体の記録を混ぜる。
- * `denSince` があれば、全体の記録（メッセージの記録は除く）は `at` がそれ以後のものだけ（リポジトリを登録した時刻。#774）。
- * 時刻は、その時刻以後の最初の全体の記録の `seq`（`denSeqFrom`）に直し、`seq` の下限で絞る（索引 `events_den` の範囲で引ける）。
+ * 読む記録の範囲。人格の id だけなら、その人格の記録だけ。`{ persona, repo }` なら、その人格の記録に、リポジトリ `repo`（`owner/repo`。null ならなし）の記録と、
+ * その人格が送った・受けたメッセージの記録を混ぜる。全体の記録は混ぜない（ホームのタイムライン `across` で見る。#1105）。
  */
-export type EventView = string | { persona: string; repo: string | null; denSince?: number | null };
+export type EventView = string | { persona: string; repo: string | null };
 
 /** 記録の階層の持ち主。人格の記録は人格の id、リポジトリの記録は `owner/repo`（小文字）、全体の記録はどちらも null。 */
 export type EventOwner = { persona: string | null; repo: string | null };
@@ -180,6 +185,8 @@ const DETAIL_COLUMNS = [
   "agent",
   "agent_name",
   "agent_description",
+  "part_from",
+  "part_to",
 ] as const satisfies ReadonlyArray<keyof EventDetail>;
 
 /**
@@ -226,7 +233,9 @@ const EVENTS_COLUMNS = `
   findings TEXT,
   agent TEXT,
   agent_name TEXT,
-  agent_description TEXT
+  agent_description TEXT,
+  part_from INTEGER,
+  part_to INTEGER
 `;
 
 const SCHEMA = `
@@ -268,7 +277,7 @@ CREATE INDEX IF NOT EXISTS events_persona_at ON events (persona, at, seq);
 CREATE INDEX IF NOT EXISTS events_kind_seq ON events (kind, seq);
 CREATE INDEX IF NOT EXISTS events_shared ON events (scope, seq) WHERE persona IS NULL;
 CREATE INDEX IF NOT EXISTS events_shared_repo ON events (lower(repo), seq) WHERE persona IS NULL AND scope = 'repo';
-CREATE INDEX IF NOT EXISTS events_den ON events (seq) WHERE persona IS NULL AND scope = 'den' AND kind != 'talk';
+DROP INDEX IF EXISTS events_den;
 CREATE INDEX IF NOT EXISTS events_den_at ON events (at, seq) WHERE persona IS NULL AND scope = 'den' AND kind != 'talk';
 CREATE INDEX IF NOT EXISTS events_talk_from ON events (from_persona, seq) WHERE persona IS NULL AND kind = 'talk';
 CREATE INDEX IF NOT EXISTS events_talk_to ON events (to_persona, seq) WHERE persona IS NULL AND kind = 'talk';
@@ -351,24 +360,22 @@ const editKey = (owner: EventOwner): string => (owner.persona ? `p:${owner.perso
 /** メッセージの記録の書き換えの鍵。送り主と宛先の人格ごと。 */
 const talkKey = (persona: string): string => `m:${persona}`;
 
-/** 範囲の持ち主の鍵（人格、リポジトリ、全体、その人格のメッセージ）。人格の id だけなら人格の鍵だけ。 */
+/** 範囲の持ち主の鍵（人格、リポジトリ、その人格のメッセージ）。人格の id だけなら人格の鍵だけ。 */
 const viewKeys = (view: EventView): string[] =>
   typeof view === "string"
     ? [editKey({ persona: view, repo: null })]
-    : [editKey({ persona: view.persona, repo: null }), ...(view.repo ? [editKey({ persona: null, repo: view.repo })] : []), editKey({ persona: null, repo: null }), talkKey(view.persona)];
+    : [editKey({ persona: view.persona, repo: null }), ...(view.repo ? [editKey({ persona: null, repo: view.repo })] : []), talkKey(view.persona)];
 
 /**
- * 範囲を階層ごとの条件に分けたもの（人格、全体、その人格が送ったメッセージ、受けたメッセージ、リポジトリ）。
- * それぞれが索引（`events_persona_*`・`events_den`・`events_talk_from`・`events_talk_to`・`events_shared_repo`）に当たる。
+ * 範囲を階層ごとの条件に分けたもの（人格、その人格が送ったメッセージ、受けたメッセージ、リポジトリ）。
+ * それぞれが索引（`events_persona_*`・`events_talk_from`・`events_talk_to`・`events_shared_repo`）に当たる。
  * 混ぜた並びは、階層ごとに引いて UNION ALL でつなぐ（OR でつなぐと索引を使えず、表を全部なめる）。
  * 受けたメッセージは、自分あてに送ったもの（送ったメッセージに入る）と、届かなかった・断られたものを除く。
  */
-function viewParts(view: EventView, denSeq: number | null = null): { parts: ViewPart[]; params: Record<string, string | number> } {
+function viewParts(view: EventView): { parts: ViewPart[]; params: Record<string, string | number> } {
   if (typeof view === "string") return { parts: [{ where: "persona = $persona" }], params: { persona: view } };
   const parts: ViewPart[] = [
     { where: "persona = $persona" },
-    // 全体の記録の索引（events_shared）はメッセージの記録も持つので、メッセージを除いた索引で引く
-    { where: `persona IS NULL AND scope = 'den' AND kind != 'talk'${denSeq === null ? "" : " AND seq >= $denSeq"}`, index: "events_den" },
     { where: "persona IS NULL AND kind = 'talk' AND from_persona = $persona" },
     {
       where: `persona IS NULL AND kind = 'talk' AND to_persona = $persona AND from_persona IS NOT $persona
@@ -376,7 +383,6 @@ function viewParts(view: EventView, denSeq: number | null = null): { parts: View
     },
   ];
   const params: Record<string, string | number> = { persona: view.persona };
-  if (denSeq !== null) params.denSeq = denSeq;
   if (view.repo) {
     parts.push({ where: "persona IS NULL AND scope = 'repo' AND lower(repo) = $scopeRepo" });
     params.scopeRepo = view.repo.toLowerCase();
@@ -384,9 +390,8 @@ function viewParts(view: EventView, denSeq: number | null = null): { parts: View
   return { parts, params };
 }
 
-/** 範囲の 1 つの階層の条件。`index` は使わせる索引。 */
-type ViewPart = { where: string; index?: string };
-const fromPart = (part: ViewPart) => `events${part.index && !/[^\w]/.test(part.index) ? ` INDEXED BY ${part.index}` : ""}`;
+/** 範囲の 1 つの階層の条件。 */
+type ViewPart = { where: string };
 
 /**
  * `Events.list` の問い合わせ。階層ごとに、絞り込みと並びと件数を付けて引き（それぞれ索引に当たる）、UNION ALL でつないで並べ直す。
@@ -395,9 +400,8 @@ function listQuery(
   view: EventView,
   { after, before, untilAt, oldestFirst = false, atOrder = false }: EventsRange,
   limit: number,
-  denSeq: number | null,
 ): { sql: string; params: Record<string, string | number> } {
-  const { parts, params: scoped } = viewParts(view, denSeq);
+  const { parts, params: scoped } = viewParts(view);
   const where: string[] = [];
   const params: Record<string, string | number> = { ...scoped, limit };
   if (after !== undefined) {
@@ -414,7 +418,7 @@ function listQuery(
   }
   const order = atOrder ? "at DESC, seq DESC" : `seq ${oldestFirst ? "ASC" : "DESC"}`;
   const outerOrder = atOrder ? "e.at DESC, e.seq DESC" : `e.seq ${oldestFirst ? "ASC" : "DESC"}`;
-  const select = (part: ViewPart) => `SELECT * FROM ${fromPart(part)} WHERE ${[part.where, ...where].join(" AND ")} ORDER BY ${order} LIMIT $limit`;
+  const select = (part: ViewPart) => `SELECT * FROM events WHERE ${[part.where, ...where].join(" AND ")} ORDER BY ${order} LIMIT $limit`;
   const inner = parts.length === 1 ? select(parts[0]!) : parts.map((part) => `SELECT * FROM (${select(part)})`).join(" UNION ALL ");
   // 要約は、絞って並べた後に join する
   return { sql: `SELECT e.*, ${TALK_FIELDS} FROM (${inner}) e LEFT JOIN talk_digests d ON d.seq = e.seq ORDER BY ${outerOrder} LIMIT $limit`, params };
@@ -808,28 +812,23 @@ export class Events {
    * `atOrder` なら `at` の新しい順（同じ `at` なら `seq` の大きい順）に。
    */
   list(view: EventView, range: EventsRange = {}, limit = 100): PersonaEvent[] {
-    const { sql, params } = listQuery(view, range, limit, this.viewDenSeq(view));
+    const { sql, params } = listQuery(view, range, limit);
     return (this.db.query(sql).all(params) as Row[]).map(eventOf);
   }
 
   /** `list` の問い合わせの EXPLAIN QUERY PLAN の `detail`（索引に当たるかを確かめる）。 */
   listPlan(view: EventView, range: EventsRange = {}, limit = 100): string[] {
-    const { sql, params } = listQuery(view, range, limit, this.viewDenSeq(view));
+    const { sql, params } = listQuery(view, range, limit);
     return (this.db.query(`EXPLAIN QUERY PLAN ${sql}`).all(params) as Array<{ detail: string }>).map((row) => row.detail);
   }
 
   /** `range` の問い合わせの EXPLAIN QUERY PLAN の `detail`（階層ごと）。 */
   rangePlan(view: EventView): string[] {
-    const { parts, params } = viewParts(view, this.viewDenSeq(view));
+    const { parts, params } = viewParts(view);
     return parts.flatMap((part) => {
       const used = Object.fromEntries(Object.entries(params).filter(([key]) => part.where.includes(`$${key}`)));
-      return (this.db.query(`EXPLAIN QUERY PLAN SELECT MIN(seq), MAX(seq) FROM ${fromPart(part)} WHERE ${part.where}`).all(used) as Array<{ detail: string }>).map((row) => row.detail);
+      return (this.db.query(`EXPLAIN QUERY PLAN SELECT MIN(seq), MAX(seq) FROM events WHERE ${part.where}`).all(used) as Array<{ detail: string }>).map((row) => row.detail);
     });
-  }
-
-  /** 範囲 `view` の `denSince` を直した `seq` の下限（`denSeqFrom`）。 */
-  private viewDenSeq(view: EventView): number | null {
-    return typeof view === "string" ? null : this.denSeqFrom(view.denSince ?? null);
   }
 
   /**
@@ -863,6 +862,12 @@ export class Events {
     return rows.map((row) => ({ persona: String(row.persona), event: eventOf(row) }));
   }
 
+  /** `seq` が `after` より大きい記録を、階層を問わず `seq` の順に `limit` 件まで（速報の材料。#1051）。表の行のまま返し、null の列は持たない。 */
+  after(after: number, limit: number): Array<Record<string, string | number>> {
+    const rows = this.db.query("SELECT * FROM events WHERE seq > $after ORDER BY seq LIMIT $limit").all({ after, limit }) as Row[];
+    return rows.map((row) => Object.fromEntries(Object.entries(row).filter((entry): entry is [string, string | number] => entry[1] !== null)));
+  }
+
   /** 範囲 `view` の一番新しい `seq`。記録がなければ null。 */
   newest(view: EventView): number | null {
     return this.range(view).newest;
@@ -870,13 +875,13 @@ export class Events {
 
   /** 範囲 `view` の一番古い `seq` と一番新しい `seq`。記録がなければどちらも null。 */
   range(view: EventView): { oldest: number | null; newest: number | null } {
-    const { parts, params } = viewParts(view, this.viewDenSeq(view));
+    const { parts, params } = viewParts(view);
     let oldest: number | null = null;
     let newest: number | null = null;
     // 階層ごとに引いて合わせる（それぞれ索引の端を読むだけ）
     for (const part of parts) {
       const used = Object.fromEntries(Object.entries(params).filter(([key]) => part.where.includes(`$${key}`)));
-      const row = this.db.query(`SELECT MIN(seq) AS oldest, MAX(seq) AS newest FROM ${fromPart(part)} WHERE ${part.where}`).get(used) as { oldest: number | null; newest: number | null };
+      const row = this.db.query(`SELECT MIN(seq) AS oldest, MAX(seq) AS newest FROM events WHERE ${part.where}`).get(used) as { oldest: number | null; newest: number | null };
       if (row.oldest !== null) oldest = oldest === null ? row.oldest : Math.min(oldest, row.oldest);
       if (row.newest !== null) newest = newest === null ? row.newest : Math.max(newest, row.newest);
     }
@@ -1137,6 +1142,12 @@ export class Events {
         "SELECT session_id, url, started_at, ended_at FROM sessions WHERE persona = $persona ORDER BY started_at IS NULL, started_at DESC, seq DESC LIMIT $limit",
       )
       .all({ persona, limit }) as PersonaSession[];
+  }
+
+  /** 人格の前のセッションのうち、`since` 以後に替えたものの id（速報の材料に、その範囲のトランスクリプトを読む。#1051）。 */
+  sessionsEndedSince(persona: string, since: number): string[] {
+    const rows = this.db.query("SELECT session_id FROM sessions WHERE persona = $persona AND ended_at >= $since ORDER BY seq").all({ persona, since }) as Array<{ session_id: string }>;
+    return rows.map((row) => row.session_id);
   }
 
   close(): void {

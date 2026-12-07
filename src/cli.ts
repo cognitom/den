@@ -21,8 +21,10 @@ import { claudeDigest, claudeReturnDigest, Messages } from "./messages.ts";
 import { relayMcp } from "./mcp-stdio.ts";
 import { Peers } from "./peers.ts";
 import { Meeting } from "./meeting.ts";
+import { Reporter } from "./report.ts";
+import { ReportShelf } from "./report-shelf.ts";
+import { CustomReporters } from "./reporters.ts";
 import { memoryRoot } from "./memory.ts";
-import { switchPath } from "./switch-file.ts";
 import { haltRequest, haltUrl, migrate } from "./migrations.ts";
 import { BUNDLED } from "./migrations-bundled.ts";
 import { ReposFile } from "./repos.ts";
@@ -100,9 +102,30 @@ async function serve(): Promise<void> {
     handoffDir: join(stateDir, "handoffs"),
     // 人格のメモリの置き場所（設定のディレクトリの memory/）。リポジトリごとに memory/<短縮名>/ を、どのプロファイルのセッションにも渡す
     memoryRoot: memoryRoot(userRulesDir()),
-    memorySwitch: switchPath(userRulesDir(), "memory"),
     // 会議（共有のメモリを見直す集まり）の頻度と様子
     meeting: new Meeting({ file: join(stateDir, "meeting.json") }),
+    // 速報。材料は状態のディレクトリに置き（設定の git に入れない）、速報は設定のディレクトリの reports/ に den が移す。DEN_REPORT=false なら頼まず、カスタムのレポーターも回さない
+    ...(process.env.DEN_REPORT === "false"
+      ? {}
+      : {
+          report: new Reporter({
+            claude,
+            file: join(stateDir, "report.json"),
+            dir: join(stateDir, "report"),
+            reportsDir: join(userRulesDir(), "reports"),
+            claudeConfig,
+            profileDir: claudeDir,
+            debugFile: join(stateDir, "logs", "report.log"),
+          }),
+          // カスタムのレポーター。定義は設定の reporters/、前回の出力は状態のディレクトリ、速報は設定の reports/。Haiku は状態のディレクトリから呼ぶ
+          reporters: new CustomReporters({
+            dir: join(userRulesDir(), "reporters"),
+            stateDir: join(stateDir, "reporters"),
+            reportsDir: join(userRulesDir(), "reports"),
+          }),
+        }),
+    // コンソールの「レポート」の画面が読む速報と日次のまとめ（設定の reports/）。速報を頼まない den でも、残っている分は読める
+    reports: new ReportShelf(join(userRulesDir(), "reports")),
     // 設定（~/.config/den/）。直近の日記を置き、1 日に 1 回 git にコミットする
     // GitHub のリポジトリにつなげば（den backup connect）、コミットの後に push してバックアップする
     canon: canonOf(),
@@ -125,6 +148,8 @@ async function serve(): Promise<void> {
       // PATH の den でない den（dist/den など）を動かしていれば、その実行ファイルも確かめずに使えるようにする
       denCommands: await offPathDen(process.execPath, Bun.which("den")),
     },
+    // ブラウザの通知（Web Push）の VAPID の送り手は、コンソールの URL のオリジン（HTTP サーバーを開くまでは仮のもの）。送るのは人格が質問を登録した後なので、webOrigin はもうある
+    push: { subject: () => webOrigin },
     // 連絡係。DEN_LIAISON=false なら起動しない
     ...(process.env.DEN_LIAISON === "false"
       ? {}

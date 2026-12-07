@@ -153,9 +153,16 @@ test("session_id、command、cwd を POST /merge-check に渡す", async () => {
   expect(asked).toEqual([{ method: "POST", path: "/merge-check", body: { session_id: "s1", command: "gh pr merge 85", cwd: "/p/a" } }]);
 });
 
-test("allow は書かない。den が allow を返したら、知らない判定として止める", async () => {
+test("allow は、単独の gh pr merge なら permissionDecision を allow で書き出す", async () => {
   den(() => Response.json({ decision: "allow" }));
-  expect(decision(await mergeHook(input("gh pr merge 85"), { socket }))).toEqual(UNREACHABLE);
+  expect(decision(await mergeHook(input("gh pr merge 85 -R owner/repo --merge"), { socket }))).toEqual({ hookEventName: "PreToolUse", permissionDecision: "allow" });
+});
+
+test("allow でも、ほかの操作とつないだコマンドや、決まった一覧にないオプションなら何も書かない", async () => {
+  den(() => Response.json({ decision: "allow" }));
+  for (const command of ["gh pr merge 85 -R owner/repo && echo ok", "gh pr merge 85 --body-file body.md", "gh pr merge 85 -F body.md", "gh pr merge 85 --admin", "gh pr merge 85 --delete-branch", "gh pr merge 85 -d", "gh pr merge 85 --auto", "gh pr merge 85 --unknown"]) {
+    expect({ command, out: await mergeHook(input(command), { socket }) }).toEqual({ command, out: "" });
+  }
 });
 
 test("deny は permissionDecision を deny で、理由を添えて書き出す", async () => {

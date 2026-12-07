@@ -6,7 +6,7 @@
  * 落ちたときに素通りさせないため、den に届かない・時間切れ・壊れた応答では止める。
  */
 
-import { workTargets } from "./github.ts";
+import { singleMerge, workTargets } from "./github.ts";
 
 /** den の応答を待つ上限。 */
 export const HOOK_TIMEOUT_MS = 5_000;
@@ -49,7 +49,8 @@ export async function mergeHook(input: string, options: HookOptions): Promise<st
     return deny(UNREACHABLE);
   }
   const { decision, reason } = (typeof answer === "object" && answer !== null ? answer : {}) as { decision?: unknown; reason?: unknown };
-  // 通すときも allow は返さず、権限の判断（分類器など）に任せる。同じ行のほかの操作まで素通りさせないため
+  // allow は単独の `gh pr merge` だけ。ほかの操作とつないだものは、同じ行のほかの操作まで素通りさせないため、何も返さず権限の判断（分類器など）に任せる
+  if (decision === "allow") return singleMerge(command) ? allow() : "";
   if (decision === "none") return "";
   if (decision === "deny" && typeof reason === "string" && reason) return deny(reason);
   return deny(UNREACHABLE);
@@ -88,6 +89,10 @@ export async function refreshHook(input: string, options: HookOptions): Promise<
   } catch {
     return false;
   }
+}
+
+function allow(): string {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } });
 }
 
 function deny(reason: string): string {

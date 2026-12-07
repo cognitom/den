@@ -3,7 +3,7 @@
  * 次の目安（`next_at`）は、前に開いた日時から数える。まだ開いていなければ、頻度を選んだ日時から数える。手動なら null。
  * 毎日は 1 日後、毎週は 7 日後、毎月は den の手元の暦で 1 か月後（その月にない日なら月末）。
  * `running`・`last_result` を書くのは会議（#646。`record`）。
- * メモリの容量（`memory_capacity`。#985）も置く。共有のメモリのオンの項目の数の上限で、会議はこれを超えて項目を足せない。既定は `MEMORY_CAPACITY`。
+ * メモリの容量（`memory_capacity`。#985）も置く。共有のメモリの項目の数の上限で、会議はこれを超えて項目を足せない。既定は `MEMORY_CAPACITY`。
  */
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -28,13 +28,14 @@ export type MeetingState = {
   next_at: number | null;
   running: { started_at: number } | null;
   last_result: MeetingResult | null;
-  /** メモリの容量（共有のメモリのオンの項目の数の上限）。 */
+  /** メモリの容量（共有のメモリの項目の数の上限）。 */
   memory_capacity: number;
 };
 
 /**
  * `meeting.json` の内容。`frequency_at` は頻度を選んだ日時。
  * `participants` は会議中の参加者（人格の id）、`turned_on` はそのうち会議のために den がオンにした人格（終わったらオフに戻す）。会議中でなければ空。
+ * `small` は、会議中の会議が小さな会議（#1107。サポートが相談から開き、議題の項目だけを扱う）か。会議中でなければ false。
  */
 type MeetingFile = {
   frequency: MeetingFrequency;
@@ -44,11 +45,12 @@ type MeetingFile = {
   last_result: MeetingResult | null;
   participants: string[];
   turned_on: string[];
+  small: boolean;
   memory_capacity: number;
 };
 
-/** 会議を終えたときの、参加者と den がオンにした人格。 */
-export type MeetingEnded = { state: MeetingState; participants: string[]; turnedOn: string[] };
+/** 会議を終えたときの、参加者と den がオンにした人格と、小さな会議だったか。 */
+export type MeetingEnded = { state: MeetingState; participants: string[]; turnedOn: string[]; small: boolean };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -111,7 +113,7 @@ export class Meeting {
 
   /**
    * コンソールの − と ＋ で、メモリの容量を 1 つ増やす・減らす（`step_memory_capacity`）。`delta` が 1 か -1 でなければ `invalid`。
-   * 増減で送るので、den が同じ間に上げた容量（オフの項目をオンにした）を打ち消さない。
+   * 増減で送るので、den が同じ間に替えた容量（議長が移したと伝えて消した）を打ち消さない。
    */
   async stepCapacity(delta: unknown): Promise<MeetingState> {
     if (delta !== 1 && delta !== -1) throw new DenError("invalid", "delta は 1 か -1 です");
@@ -134,13 +136,14 @@ export class Meeting {
   /**
    * 会議を始める（`open_meeting` と、期日の来た見回り）。`at` を始めた日時と前に開いた日時にする。会議中なら `conflict`。
    * `since` は前に開いた日時（まだ開いていなければ null）。参加者を、その日時から今までに動いていた人格にする。
+   * 小さな会議（`small`。#1107）は、定期の会議の「前回」に数えないので、前に開いた日時を替えない（次の目安も変わらない）。
    */
-  async begin(at: number): Promise<{ state: MeetingState; since: number | null }> {
+  async begin(at: number, small = false): Promise<{ state: MeetingState; since: number | null }> {
     let since: number | null = null;
     const state = await this.update((data) => {
       if (data.running !== null) throw new DenError("conflict", "会議中です");
       since = data.last_at;
-      return { ...data, last_at: at, running: { started_at: at }, participants: [], turned_on: [] };
+      return { ...data, last_at: small ? data.last_at : at, running: { started_at: at }, participants: [], turned_on: [], small };
     });
     return { state, since };
   }
@@ -158,18 +161,22 @@ export class Meeting {
 
   /**
    * 会議を終える。`result` があれば前の会議の結果にし（`finished_at` は今）、なければ（時間切れ）前の結果のまま。会議中でなければ `conflict`。
+   * 小さな会議は定期の会議の「前回」に数えないので、`result` があっても前の結果のまま。
    * 参加者と den がオンにした人格を返して、ファイルからは外す。
    */
   async finish(result: Omit<MeetingResult, "finished_at"> | null): Promise<MeetingEnded> {
     let participants: string[] = [];
     let turnedOn: string[] = [];
+    let small = false;
     const state = await this.update((data) => {
       if (data.running === null) throw new DenError("conflict", "会議中ではありません");
       participants = data.participants;
       turnedOn = data.turned_on;
-      return { ...data, running: null, participants: [], turned_on: [], last_result: result === null ? data.last_result : { finished_at: this.now(), ...result } };
+      small = data.small;
+      const last_result = result === null || data.small ? data.last_result : { finished_at: this.now(), ...result };
+      return { ...data, running: null, participants: [], turned_on: [], small: false, last_result };
     });
-    return { state, participants, turnedOn };
+    return { state, participants, turnedOn, small };
   }
 
   /**
@@ -179,13 +186,15 @@ export class Meeting {
   async abort(lastAt: number | null): Promise<MeetingEnded> {
     let participants: string[] = [];
     let turnedOn: string[] = [];
+    let small = false;
     const state = await this.update((data) => {
       if (data.running === null) throw new DenError("conflict", "会議中ではありません");
       participants = data.participants;
       turnedOn = data.turned_on;
-      return { ...data, running: null, participants: [], turned_on: [], last_at: lastAt };
+      small = data.small;
+      return { ...data, running: null, participants: [], turned_on: [], small: false, last_at: lastAt };
     });
-    return { state, participants, turnedOn };
+    return { state, participants, turnedOn, small };
   }
 
   private update(change: (data: MeetingFile) => MeetingFile): Promise<MeetingState> {
@@ -228,6 +237,7 @@ export class Meeting {
       last_result: resultOf(raw.last_result),
       participants: running === null ? [] : idsOf(raw.participants),
       turned_on: running === null ? [] : idsOf(raw.turned_on),
+      small: running !== null && raw.small === true,
       memory_capacity: Number.isSafeInteger(raw.memory_capacity) ? clampCapacity(raw.memory_capacity as number) : MEMORY_CAPACITY,
     };
   }

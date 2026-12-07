@@ -75,12 +75,26 @@ test("始めると前に開いた日時を返して今を開いた日時にし�
   await meeting.setParticipants(["a", "b"], ["b"]);
   expect(await new Meeting({ file, now: () => now }).members()).toEqual({ participants: ["a", "b"], turnedOn: ["b"] });
   const ended = await meeting.finish({ added: 2, restored: 1, removed: 0 });
-  expect(ended).toEqual({ state: expect.objectContaining({ running: null, last_result: { finished_at: now, added: 2, restored: 1, removed: 0 } }), participants: ["a", "b"], turnedOn: ["b"] });
+  expect(ended).toEqual({ state: expect.objectContaining({ running: null, last_result: { finished_at: now, added: 2, restored: 1, removed: 0 } }), participants: ["a", "b"], turnedOn: ["b"], small: false });
   expect(await meeting.members()).toEqual({ participants: [], turnedOn: [] });
   await expect(meeting.finish(null)).rejects.toMatchObject({ code: "conflict" });
   // 時間切れで閉じるときは、前の結果のまま
   await meeting.begin(now + 2);
   expect((await meeting.finish(null)).state.last_result).toMatchObject({ added: 2 });
+});
+
+test("小さな会議は前に開いた日時と前の結果を替えず、起動し直しても小さな会議として終える", async () => {
+  await meeting.setFrequency("weekly");
+  await meeting.record({ last_at: now - DAY, last_result: { finished_at: now - DAY, added: 1, restored: 0, removed: 0 } });
+  const { state, since } = await meeting.begin(now, true);
+  expect(since).toBe(now - DAY);
+  expect(state).toMatchObject({ last_at: now - DAY, next_at: now + 6 * DAY, running: { started_at: now } });
+  const ended = await new Meeting({ file, now: () => now }).finish({ added: 0, restored: 0, removed: 3 });
+  expect(ended.small).toBe(true);
+  expect(ended.state).toMatchObject({ running: null, last_at: now - DAY, next_at: now + 6 * DAY, last_result: { added: 1, removed: 0 } });
+  // 次の定期の会議は小さな会議でない
+  await meeting.begin(now + 1);
+  expect((await meeting.finish({ added: 2, restored: 0, removed: 0 })).small).toBe(false);
 });
 
 test("ないほかの読めない失敗（ディレクトリなど）は投げる", async () => {

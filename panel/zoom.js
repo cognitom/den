@@ -93,16 +93,22 @@ export function dayLabel(t, now = Date.now()) {
  * 日付の区切りを挟む（後から取り込んだ前の日の記録では戻さない）。ブランチ（branch のフィールド）が前の記録と変わったところにブランチのバーを挟む。
  * ブランチを持たない会話（メッセージの記録）は飛ばして比べ、変わる前に会話が続いていれば、バーは最初の会話の前（前の記録との境）に置く。
  * line は項目の上に区切りの線を引くか（区切りやバーのすぐ下は引かない）。
+ * 1 つのコマンドから続けてできた記録（sameCall）は 1 つの項目にまとめ、group にその記録を並べる（e は最初の記録）。
  */
 export function zoomBuild(events, now = Date.now()) {
   const sorted = bySeq(events);
   const { list, pairs } = zoomPlan(sorted);
-  /** @type {{ kind: string, key: string, e?: any, line?: boolean, label?: string, branch?: string }[]} */
+  /** @type {{ kind: string, key: string, e?: any, group?: any[], line?: boolean, label?: string, branch?: string }[]} */
   const out = [];
   let lastDay = null, lastBranch = null;
   // ブランチを持たない会話（メッセージの記録）が続いている所の、最初の会話の項目の位置。バーはその前（前の記録との境）に置く
   let talkRun = null;
   for (const e of list) {
+    const prev = out[out.length - 1];
+    if (prev && prev.kind === 'ev' && sameCall(prev.e, e)) {
+      out[out.length - 1] = { ...prev, group: [...(prev.group ?? [prev.e]), e] };
+      continue;
+    }
     let line = out.length > 0;
     const day = dayKey(e.at);
     if (lastDay === null || day > lastDay) {
@@ -134,12 +140,63 @@ export function zoomBuild(events, now = Date.now()) {
   return { items: out, pairs, notices: talkStatuses(sorted) };
 }
 
+/** コマンドのルールで検出した記録の種類。 */
+const RULE_KINDS = new Set(['command', 'github']);
+
+/** a と b が、同じツールの呼び出しの同じコマンドからコマンドのルールで検出した記録か。 */
+function sameCall(a, b) {
+  return RULE_KINDS.has(a.kind) && RULE_KINDS.has(b.kind)
+    && typeof a.tool_use_id === 'string' && !!a.tool_use_id && a.tool_use_id === b.tool_use_id
+    && typeof a.command === 'string' && !!a.command && a.command === b.command
+    && (a.agent ?? null) === (b.agent ?? null);
+}
+
+/** 項目の記録（まとめた項目は、まとめた記録のすべて）。 */
+export const itemEvents = it => it.group ?? [it.e];
+
+/** ハイライトの色の数。5 つ目からは 1 つ目の色に戻る。 */
+export const PART_COLORS = 4;
+
+/**
+ * まとめた記録の、コマンドのうちそれぞれの記録を検出した部分（part_from・part_to）の色。
+ * 範囲の分かる記録の範囲を始めの順に並べ、前の範囲と重なる範囲を外してから、残った範囲に記録の並び（見出しの順）で 0 から PART_COLORS 色を順に当てる
+ * （同じ範囲の記録は同じ色。外した範囲の記録には色を付けない。見出しだけに色が付かないように）。
+ * spans は色を付けるコマンドの範囲を始めの順に並べたもの、colors は記録の seq からその色。
+ * @param {any[]} group
+ * @returns {{ spans: { from: number, to: number, color: number }[], colors: Map<number, number> }}
+ */
+export function partColors(group) {
+  const byRange = new Map();
+  const rangeOf = new Map();
+  for (const e of group) {
+    const from = e.part_from, to = e.part_to;
+    const len = typeof e.command === 'string' ? e.command.length : 0;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to > len) continue;
+    const key = `${from}-${to}`;
+    if (!byRange.has(key)) byRange.set(key, { from, to, color: 0 });
+    rangeOf.set(e.seq, byRange.get(key));
+  }
+  const kept = [];
+  for (const s of [...byRange.values()].sort((a, b) => a.from - b.from)) if (!kept.length || s.from >= kept[kept.length - 1].to) kept.push(s);
+  const colors = new Map();
+  const colored = new Set();
+  for (const [seq, span] of rangeOf) {
+    if (!kept.includes(span)) continue;
+    if (!colored.has(span)) {
+      span.color = colored.size % PART_COLORS;
+      colored.add(span);
+    }
+    colors.set(seq, span.color);
+  }
+  return { spans: kept, colors };
+}
+
 /**
  * 押した項目の seq。タイムラインに出ていればそれ、自分の操作と組にして外した pr なら自分の操作。
  * 手元にない（読み足しで外した）ときは null（マークを付けない）。
  */
 export function zoomTarget(build, center) {
-  const has = seq => build.items.some(it => it.kind === 'ev' && it.e.seq === seq);
+  const has = seq => build.items.some(it => it.kind === 'ev' && itemEvents(it).some(e => e.seq === seq));
   if (has(center)) return center;
   const pair = build.pairs.get(center);
   return pair !== undefined && has(pair) ? pair : null;

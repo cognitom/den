@@ -15,7 +15,7 @@ test("入れる・並べ替える・渡す。位置は 1 始まりで、省け�
   expect(queues.place("o/a", 3, "a", 1)).toEqual({ from: "a", changed: false });
   queues.place("o/a", 3, "a", 99);
   expect(queues.list("o/a", "a")).toEqual([1, 2, 3]);
-  // 着手は並べ替えでは残し、渡すと外れる
+  // 対応中は並べ替えでは残し、渡すと外れる
   queues.setWorking("o/a", 2, 5);
   queues.place("o/a", 2, "a", 1);
   expect(queues.owner("o/a", 2)).toEqual({ number: 2, persona: "a", position: 1, working_at: 5, kind: "issue" });

@@ -14,11 +14,14 @@ export type Repo = {
   group: string | null;
   /** 登録した時刻（ミリ秒）。`repos.json` に書かれていない（読めない形の）ものは持たない。 */
   addedAt?: number;
+  /** 人格がマージしてよい PR の向き先のブランチ（`*` のワイルドカードを使える。`mergeBranchAllowed`）。持たないか空なら、どのブランチも。 */
+  mergeBranches?: string[];
 };
 
 /**
  * `repos.json` の 1 件の形。`path` は `~` から始まる形で書いてよい。
  * `added_at` は登録した時刻（ISO 8601）。追加とスキャンで書く。ないものも読む（それより前に登録したもの）。
+ * `merge_branches` はマージを許すブランチ。ないか空なら、どのブランチも。
  */
 export type RepoEntry = {
   path: string;
@@ -28,7 +31,33 @@ export type RepoEntry = {
   display_name: string;
   group: string | null;
   added_at?: string;
+  merge_branches?: string[];
 };
+
+/**
+ * PR の向き先のブランチ `branch` へのマージを、マージを許すブランチ `patterns` が許すか。空ならどのブランチも許す。
+ * ワイルドカードは `*` の 1 つだけで、`/` を除く 0 字以上に合う（`release/*` は `release/1.0` に合い、`release/1.0/hotfix` には合わない）。
+ * `/` をまたぐ `**` は持たない（`mergeBranchesOf` が受けない）。
+ */
+export function mergeBranchAllowed(patterns: readonly string[] | undefined, branch: string): boolean {
+  if (!patterns || patterns.length === 0) return true;
+  return patterns.some((pattern) => new RegExp(`^${pattern.split("*").map(escapeRegExp).join("[^/]*")}$`).test(branch));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * マージを許すブランチの値（文字列の配列か、改行で区切った文字列）を、前後の空白を除き、空と重なりを除いた配列にする。
+ * 形が合わないか、`**` を含む値（`/` をまたぐワイルドカードは持たない）があれば null。
+ */
+export function mergeBranchesOf(value: unknown): string[] | null {
+  const items = typeof value === "string" ? value.split("\n") : Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : null;
+  if (!items) return null;
+  const branches = [...new Set(items.map((item) => item.trim()).filter((item) => item !== ""))];
+  return branches.some((branch) => branch.includes("**")) ? null : branches;
+}
 
 const DEFAULT_EMOJI = "💻";
 const ZWJ = "‍"; // 組み合わせの絵文字はアプリの一覧で 2 文字に分かれる
@@ -102,10 +131,13 @@ function sameRepo(a: { name: string; path: string; fullName: string }, b: { name
 
 function repoOf(item: unknown, home: string): Repo | null {
   if (!isObject(item)) return null;
-  const { path, repo, name, emoji, display_name: displayName, group, added_at: addedText } = item;
+  const { path, repo, name, emoji, display_name: displayName, group, added_at: addedText, merge_branches: branchesValue } = item;
   if (typeof path !== "string" || typeof repo !== "string" || typeof name !== "string") return null;
   if (!SHORT_NAME.test(name) || !FULL_NAME.test(repo)) return null;
   if (group != null && (typeof group !== "string" || (group !== "" && !isGroupName(group)))) return null;
+  // 読めないマージを許すブランチは、どのブランチも許すと読まずに、項目を飛ばす（人格はそのリポジトリでマージできない）
+  const mergeBranches = branchesValue == null ? [] : Array.isArray(branchesValue) ? mergeBranchesOf(branchesValue) : null;
+  if (mergeBranches === null) return null;
   const expanded = expandHome(path, home);
   if (!isAbsolute(expanded)) return null;
   // 読めない時刻は、項目を飛ばさずに時刻のないものとして読む
@@ -118,6 +150,7 @@ function repoOf(item: unknown, home: string): Repo | null {
     path: trimSlashes(resolve(expanded)),
     group: group || null,
     ...(Number.isFinite(addedAt) ? { addedAt } : {}),
+    ...(mergeBranches.length > 0 ? { mergeBranches } : {}),
   };
 }
 
@@ -243,7 +276,18 @@ export type ScanPreview = { candidates: Array<{ name: string; repo: string; path
  * `emoji` と `display_name` は `repos.json` に書かれた値（空なら空。既定で埋めない）。
  * `blocked` は、保存先がないうえに clone もできない理由（保存先にディレクトリでないものがある）。clone できるか、保存先があれば null。
  */
-export type RepoRow = { name: string; repo: string; path: string; emoji: string; display_name: string; group: string | null; present: boolean; blocked: string | null };
+export type RepoRow = {
+  name: string;
+  repo: string;
+  path: string;
+  emoji: string;
+  display_name: string;
+  group: string | null;
+  /** マージを許すブランチ。空ならどのブランチも。 */
+  merge_branches: string[];
+  present: boolean;
+  blocked: string | null;
+};
 
 /** 一覧の `cloning` の 1 件。`gh repo clone` しているもの。`path` は `~` から始まる形。 */
 export type CloningRepo = { name: string; repo: string; path: string };
@@ -252,7 +296,7 @@ export type CloningRepo = { name: string; repo: string; path: string };
 type Pending = { name: string; path: string; fullName: string; cloning: boolean };
 
 /** 編集で書き換える項目。省いた項目は変えない。 */
-export type RepoEdit = { emoji?: unknown; display_name?: unknown; group?: unknown };
+export type RepoEdit = { emoji?: unknown; display_name?: unknown; group?: unknown; merge_branches?: unknown };
 
 /**
  * den の設定ファイル `repos.json`。追加とスキャンで足す。書くのは den の中で 1 つずつ（`queue`）。
@@ -507,7 +551,8 @@ export class ReposFile {
   }
 
   /**
-   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・グループ（`group`）を書き換える。省いた項目は変えない。
+   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・グループ（`group`）・マージを許すブランチ（`merge_branches`）を書き換える。省いた項目は変えない。
+   * マージを許すブランチは、文字列の配列か改行で区切った文字列。空にすると `repos.json` から鍵を消す（どのブランチも許す）。
    * 保存先と短縮名とほかの鍵は変えない。グループは null（既定）か、`repos.json` で使われているグループか、
    * プロファイルのディレクトリ（`<claudeDir>-<グループ>`）があるグループだけ。
    * ない短縮名は `not_found`、形の合わない値は `invalid`。書き換えた後の行を返す。
@@ -524,6 +569,12 @@ export class ReposFile {
         if (typeof changes.display_name !== "string") throw new DenError("invalid", "display_name は文字列です");
         update.display_name = changes.display_name.trim();
       }
+      let branches: string[] | undefined;
+      if (changes.merge_branches !== undefined) {
+        const parsed = mergeBranchesOf(changes.merge_branches);
+        if (parsed === null) throw new DenError("invalid", "merge_branches は文字列の配列で、** は使えません（* は / をまたぎません）");
+        branches = parsed;
+      }
       const group = groupArg(changes.group);
       const { data, entries, repos, indices } = await this.load();
       const at = repos.findIndex((repo) => repo.name === name);
@@ -538,11 +589,15 @@ export class ReposFile {
       const same =
         (update.emoji === undefined || update.emoji === written.emoji) &&
         (update.display_name === undefined || update.display_name === written.display_name) &&
-        (update.group === undefined || update.group === repos[at]!.group);
+        (update.group === undefined || update.group === repos[at]!.group) &&
+        (branches === undefined || branches.join("\n") === (repos[at]!.mergeBranches ?? []).join("\n"));
       const next = [...entries];
       // 変わらなければ書かない（onWrite も呼ばない）
       if (!same) {
-        next[index] = { ...current, ...update };
+        const entry: Record<string, unknown> = { ...current, ...update };
+        if (branches !== undefined && branches.length > 0) entry.merge_branches = branches;
+        else if (branches !== undefined) delete entry.merge_branches;
+        next[index] = entry;
         await this.write(data, next);
       }
       const repo = repoOf(next[index], this.options.home)!;
@@ -658,7 +713,7 @@ function writtenNames(item: unknown): WrittenNames {
 }
 
 function rowOf(repo: Repo, written: WrittenNames, state: Presence, home: string): RepoRow {
-  return { name: repo.name, repo: repo.fullName, path: tilde(repo.path, home), ...written, group: repo.group, ...state };
+  return { name: repo.name, repo: repo.fullName, path: tilde(repo.path, home), ...written, group: repo.group, merge_branches: repo.mergeBranches ?? [], ...state };
 }
 
 /** 保存先の様子。`present` はディレクトリがあるか。`blocked` は、ないうえに clone もできない理由（ディレクトリでないものがある）。 */

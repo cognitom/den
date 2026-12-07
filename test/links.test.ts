@@ -33,7 +33,7 @@ test("GitHub の操作と PR の記録の URL: issue はその issue に、PR �
   expect(link({ url: "https://github.com/o/den/pull/91" })).toEqual([]);
 });
 
-test("作業中に入れた PR（own）は、閉じる issue に加えて PR 自身にも結ぶ。持っていない PR も、PR #n の文も（#723）", () => {
+test("キューに入れた PR（own）は、閉じる issue に加えて PR 自身にも結ぶ。持っていない PR も、PR #n の文も（#723）", () => {
   const own: LinkContext = { ...context, own: (repo, number) => repo.toLowerCase() === "o/den" && (number === 85 || number === 91 || number === 99) };
   expect(link({ url: "https://github.com/o/den/pull/85" }, own)).toEqual(["o/den#7", "o/den#85"]);
   expect(link({ url: "https://github.com/o/den/pull/91" }, own)).toEqual(["o/den#91"]);
@@ -104,7 +104,7 @@ test("手がかりの表のない den.db を開いたら、もうある記録の
   try {
     const path = join(dir, "den.db");
     const before = new Events(path);
-    const seq = before.add("den", { at: 1, kind: "den", text: "#7 に手を付けた", tags: ["den"], url: "https://github.com/o/den/issues/7" }).seq;
+    const seq = before.add("den", { at: 1, kind: "den", text: "#7 を対応中にした", tags: ["den"], url: "https://github.com/o/den/issues/7" }).seq;
     before.close();
     // 手がかりの表を作る前の den.db
     const raw = new Database(path);

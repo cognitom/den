@@ -8,7 +8,7 @@ import { filterPath } from "../src/filter-files.ts";
 import { buildRules, collectHelp, contextSource, excerptOf, runHelp, splitItems, tomlOf, unwrapSource, withWrappers } from "../src/rules-build.ts";
 import { BUNDLED_EXAMPLES, checkAll, rulesTable, runRules } from "../src/rules-cli.ts";
 import { checkExamples, parseExamples } from "../src/rules-md.ts";
-import { BUNDLED_RULES, currentRules, finishRules, loadRules, parseOffList, prepareRules, readRuleFile, renderMatch, ruleEvents } from "../src/rules.ts";
+import { BUNDLED_RULES, currentRules, finishRules, loadRules, parseOffList, partSpan, prepareRules, readRuleFile, renderMatch, ruleEvents } from "../src/rules.ts";
 import { TalkReader } from "../src/talk.ts";
 
 const USER_MD = await Bun.file(join(import.meta.dir, "fixtures/filter-user.md")).text();
@@ -431,6 +431,35 @@ test("1 つのコマンドに合うルールは全部出し、extends は元の�
   expect(ruleEvents("claude -p --dangerously-skip-permissions x", "", bundled).map((event) => [event.rule, event.text, event.tags])).toEqual([
     ["claude-wide-permissions", "Claude をヘッドレスで実行（許可を広げて）", ["claude", "danger"]],
   ]);
+});
+
+test("当たりは readCommands の並びでの番号と全部の名前を持ち、partSpan は伏せた後のコマンドでその範囲を引く。並びがそろわない・番号にないときは null", () => {
+  const command = "cd /x; sudo bash -c 'docker ps' 2>&1 | tee out; docker pull y";
+  const names = ["cd", "sudo", "tee", "docker"];
+  const parts = finishRules(prepareRules(command, bundled), "", { failed: false, rejected: false }, bundled).map((match) => [match.rule, match.part]);
+  // bash -c の中の docker ps も、外の sudo の単純なコマンドの番号
+  expect(parts).toEqual([
+    ["elevate", { index: 1, names }],
+    ["docker", { index: 1, names }],
+    ["docker", { index: 3, names }],
+  ]);
+  expect(partSpan(command, { index: 1, names })).toEqual([7, 31]);
+  expect(command.slice(7, 31)).toBe("sudo bash -c 'docker ps'");
+  expect(partSpan("FOO=*** docker pull y", { index: 0, names: ["docker"] })).toEqual([0, 21]);
+  expect(partSpan(command, { index: 1, names: ["cd", "docker", "tee", "docker"] })).toBeNull();
+  expect(partSpan(command, { index: 9, names })).toBeNull();
+});
+
+test("伏せて中のコマンドが消え、並びがずれたら、partSpan は同じ名前の別の部分に範囲を付けない", () => {
+  // $( … ) の中も 1 つに数える。伏せると GH_TOKEN の値ごと gh auth token が消え、gh issue create が 1 つ前の番号になる
+  const command = 'GH_TOKEN="$(gh auth token)" gh pr create --fill; gh issue create --title t';
+  const redacted = "GH_TOKEN=*** gh pr create --fill; gh issue create --title t";
+  const parts = prepareRules(command, bundled).flatMap((hit) => ("part" in hit && hit.part ? [hit.part] : []));
+  expect(parts.map((part) => part.index)).toEqual([1, 2]);
+  expect(parts[0]!.names).toEqual(["gh", "gh", "gh"]);
+  for (const part of parts) expect(partSpan(redacted, part)).toBeNull();
+  // 伏せても並びが変わらなければ、範囲を引く
+  expect(partSpan("GH_TOKEN=*** gh pr create --fill; gh issue create --title t", { index: 1, names: ["gh", "gh"] })).toEqual([34, 59]);
 });
 
 test("文法は 3 段まで読み、別名は両向きを同じに見て、まとめて書いた短いオプションを読む", () => {

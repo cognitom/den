@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, toolNameOf, toolUseOf, useEvent } from "../src/uses.ts";
+import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, reviewCommandOf, reviewEvent, reviewUseOf, toolNameOf, toolUseOf, useEvent } from "../src/uses.ts";
 
 const text = (name: string, input: object, cwd?: string, home = "/home/me") => {
   const use = toolUseOf(name, input, cwd, home);
@@ -88,6 +88,25 @@ test("den のツールは turn_on・turn_off・record_findings だけを記録�
     url: "https://github.com/o/a/issues/9",
     findings: [{ ref: "#9-a", summary: "s" }],
   });
+});
+
+test("レビューのスキルは、引数の最初の PR の番号か PR の URL を対象にする。対象が PR と読めない呼び出しとほかのスキルは検出しない", () => {
+  const review = (args?: unknown, skill = "code-review") => reviewUseOf("Skill", { skill, ...(args === undefined ? {} : { args }) });
+  expect(review("85")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
+  expect(review("high #85 --comment", "/code-review")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
+  expect(review("--max-findings 3 high 85 86")).toMatchObject({ repo: null, pr: 85 });
+  expect(review("https://github.com/O/a.b/pull/85/files")).toEqual({ tool: "review", skill: "code-review", repo: "O/a.b", pr: 85 });
+  for (const args of [undefined, "", "high", "--max-findings 85", "fix/85", "src/85.ts", "https://github.com/o/a/issues/85", "0", 85]) expect(review(args)).toBeNull();
+  expect(review("85", "engineering:code-review")).toBeNull();
+  expect(reviewUseOf("Bash", { skill: "code-review", args: "85" })).toBeNull();
+  // 利用者が打ったスラッシュコマンドも、同じ決め方で読む
+  const typed = (name: string, args?: string) => `<command-message>x</command-message>\n<command-name>${name}</command-name>${args === undefined ? "" : `\n<command-args>${args}</command-args>`}`;
+  expect(reviewCommandOf(typed("/code-review", "high 85"))).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
+  expect(reviewCommandOf(typed("/code-review", "https://github.com/o/b/pull/3"))).toMatchObject({ repo: "o/b", pr: 3 });
+  for (const text of [typed("/code-review"), typed("/code-review", "high"), typed("/simplify", "85"), typed("/engineering:code-review", "85"), "/code-review 85"]) expect(reviewCommandOf(text)).toBeNull();
+  // 記録は、ほかのスキルと同じ文で、リンク先が PR。番号だけなら呼んだ人格のリポジトリ
+  expect(reviewEvent(review("85")!, false, "o/a")).toEqual({ kind: "tool", text: "code-review を使った", tags: ["tool"], url: "https://github.com/o/a/pull/85" });
+  expect(reviewEvent(review("https://github.com/o/b/pull/3")!, true, "o/a")).toMatchObject({ text: "code-review を使った（失敗）", url: "https://github.com/o/b/pull/3" });
 });
 
 test("文に出す語は、1 行にまとめて幅のない空白などを外し、伏せてから 100 字で切る", () => {

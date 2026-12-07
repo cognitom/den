@@ -126,7 +126,7 @@ export function supportSettings(
   const handoff = handoffFile ? [`Edit(/${resolve(handoffFile)})`] : [];
   const transcripts = [...new Set(profileDirs.map((profile) => join(resolve(profile), "projects")))];
   const commands = [...new Set(["den", ...denCommands])];
-  const kept = Object.fromEntries(Object.entries(user).filter(([key]) => !(DROPPED_KEYS as readonly string[]).includes(key)));
+  const kept = inheritedSettings(user);
   return {
     ...kept,
     ...(memoryDir ? { autoMemoryDirectory: memoryDir } : {}),
@@ -142,7 +142,7 @@ export function supportSettings(
         ...SUPPORT_SKILLS.map((skill) => `Skill(${skill})`),
         "mcp__plugin_den_den__*",
       ],
-      // 共有のメモリの項目は、容量を確かめる den のツール（write_shared_memory・remove_memory）でだけ書く（#985）
+      // 共有のメモリの項目は、容量とコアルールを確かめる den のツール（write_shared_memory・remove_memory・propose_core_rule）でだけ書く（#985・#1101）
       deny: [`Edit(${memory}/${SHARED_DIR}/**)`],
       ...(transcripts.length ? { additionalDirectories: transcripts } : {}),
       blockReadsOutsideWorkingDirectories: true,
@@ -177,7 +177,13 @@ export async function writeSupportSettings(options: {
   if ((await Bun.file(options.file).text().catch(() => null)) !== text) await writeAtomic(options.file, text, 0o600);
 }
 
-async function readUserSettings(file: string): Promise<Record<string, unknown>> {
+/** 利用者の設定 `user` から、受け継がない鍵（`DROPPED_KEYS`）を除いたもの。レポートのセッション（#1051）にも使う。 */
+export function inheritedSettings(user: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(user).filter(([key]) => !(DROPPED_KEYS as readonly string[]).includes(key)));
+}
+
+/** 利用者の設定のファイルを読む。読めないか JSON のオブジェクトでなければ空。 */
+export async function readUserSettings(file: string): Promise<Record<string, unknown>> {
   try {
     const parsed: unknown = JSON.parse(await Bun.file(file).text());
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};

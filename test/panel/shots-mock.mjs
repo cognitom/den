@@ -56,7 +56,8 @@ const MIN = 60_000, D = 24 * 60 * MIN;
 /** リポジトリの画面の repos.json（shots-repos.mjs の fakeRepos の形）。 */
 const MOCK_REPOS = {
   repos: [
-    { name: "shop", repo: "example/shop", path: "~/projects/shop", emoji: "🛒", display_name: "", group: null, present: true },
+    // マージを許すブランチを決めたリポジトリ（詳細の欄に出る）
+    { name: "shop", repo: "example/shop", path: "~/projects/shop", emoji: "🛒", display_name: "", group: null, merge_branches: ["main", "release/*"], present: true },
     { name: "blog", repo: "example/blog", path: "~/projects/blog", emoji: "📝", display_name: "", group: null, present: true },
     { name: "api", repo: "example/api", path: "~/projects/api", emoji: "🔌", display_name: "", group: "work", present: true },
     // ローカルにない（クローンできる）リポジトリと、追加したばかりで絵文字のないリポジトリ
@@ -339,7 +340,13 @@ const MOCK_STEPS = {
     await page.waitForSelector("#retireSheet");
     await page.waitForTimeout(400);
   },
-  repos: (page) => openSetting(page, "openRepos", "#repoList .rrow"),
+  // リポジトリと担当。shop の詳細を開き、編集のフォーム（マージを許すブランチの欄も）を出す。狭い幅ではシート、広い幅では右のペイン
+  repos: async (page) => {
+    await openSetting(page, "openRepos", "#repoList .rrow");
+    await page.click('[data-repo-edit="shop"]');
+    await page.waitForSelector("#repoEditForm #repoBranches");
+    await page.waitForTimeout(400);
+  },
   store: (page) => openSetting(page, "openStore", "#storeSync"),
   filter: (page) => openSetting(page, "openFilter", "#lfText"),
   "filter-std": async (page, scene) => {
@@ -709,8 +716,8 @@ function mockHomeData(now) {
 
   // 届かなかったメッセージと、断られたメッセージ（タイムラインに出す）。返事としてぶら下がると「· 届かず」が出ないので、近くで話していない二人にする
   const miss = [
-    talk("shop", "shop--レビュー", 7, "#55 の割引の計算を、もう一度見てもらえますか。", "request", { status: "undelivered" }),
-    talk("blog", "shop--レビュー", 11, "記事の一覧の PR のレビューをお願いします。", "request", { status: "refused" }),
+    talk("shop", "shop--レビュー", 7, "#55 の割引の計算を、もう一度見てもらえる？", "request", { status: "undelivered" }),
+    talk("blog", "shop--レビュー", 11, "記事の一覧の PR のレビューをお願い。", "request", { status: "refused" }),
   ];
   data.timeline = [...data.timeline, ...miss].sort((a, b) => b.seq - a.seq);
 
@@ -754,14 +761,14 @@ function mockHomeData(now) {
     }),
     item("blog", 21, "記事の一覧に下書きを出さない", "blog", {
       ...closed(130, "completed"),
-      events: byNew([edit("blog", 140, "src/posts.ts"), talk("blog", "shop", 132, "下書きは前の直しで出なくなっていました。#21 は閉じます。", "notice")]),
+      events: byNew([edit("blog", 140, "src/posts.ts"), talk("blog", "shop", 132, "下書きは前の直しで出なくなってた。#21 は閉じるね。", "notice")]),
     }),
     item("shop", 85, "送料の表を CSV で持つ", "shop--調査担当", {
       ...closed(300, "not_planned"), pulls: [pr("shop", 93, "closed")],
-      events: byNew([talk("shop", "shop--調査担当", 310, "送料の表は今のままにします。PR #93 は閉じてください。", "request"), ev("shop--調査担当", 301, { kind: "command", text: "PR #93 を閉じた", command: "gh pr close 93", tags: ["github"] })]),
+      events: byNew([talk("shop", "shop--調査担当", 310, "送料の表は今のままにする。PR #93 は閉じて。", "request"), ev("shop--調査担当", 301, { kind: "command", text: "PR #93 を閉じた", command: "gh pr close 93", tags: ["github"] })]),
     }),
   ];
-  // 着手中（リポジトリ、番号の順）の後ろに、最近クローズしたもの
+  // 対応中（リポジトリ、番号の順）の後ろに、最近クローズしたもの
   data.issues = [...issues.filter((i) => i.repo === "shop"), draft, ...issues.filter((i) => i.repo !== "shop"), ...recent];
   return data;
 }

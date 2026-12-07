@@ -34,6 +34,8 @@ export type StartOptions = {
   settings?: Record<string, unknown>;
   /** 読む設定の出どころ（`--setting-sources`）。省略時は既定のまま。 */
   settingSources?: string;
+  /** true なら `--strict-mcp-config` を付け、`--mcp-config` で渡したもののほか（設定とプラグイン）の MCP サーバーを読まない。`start` は `--mcp-config` を渡さないので、MCP サーバーを持たない。 */
+  noMcp?: boolean;
 };
 
 /**
@@ -172,6 +174,7 @@ export class Claude {
     if (options.tools) args.push("--tools", options.tools.join(","));
     if (options.allowedTools) args.push("--allowedTools", ...options.allowedTools);
     if (options.settingSources !== undefined) args.push("--setting-sources", options.settingSources);
+    if (options.noMcp) args.push("--strict-mcp-config");
     if (options.settingsFile) args.push("--settings", options.settingsFile);
     else if (options.memoryDir || options.settings) {
       const settings = { ...options.settings, ...(options.memoryDir ? { autoMemoryDirectory: options.memoryDir } : {}) };

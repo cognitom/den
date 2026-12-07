@@ -63,6 +63,19 @@
 				<path d="M8 11v2.5"></path>
 			</symbol>
 			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
 				id="icon-1t0gqd0"
 				viewBox="0 0 20 20"
 				fill="none"
@@ -132,6 +145,18 @@
 				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
+				id="icon-9veuup"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2 9l1.9-5.1a1 1 0 0 1 .9-.65h6.4a1 1 0 0 1 .9.65L14 9v3.75a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path>
+				<path d="M2 9h3.25l.9 1.75h3.7l.9-1.75H14"></path>
+			</symbol>
+			<symbol
 				id="icon-eow220"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -176,6 +201,11 @@
 				<path d="M12 3v8"></path>
 				<path d="M6.3 7.2a8 8 0 1 0 11.4 0"></path>
 			</symbol>
+			<symbol id="icon-o4mli7" viewBox="0 0 16 16" fill="currentColor">
+				<circle cx="3.5" cy="8" r="1.3"></circle>
+				<circle cx="8" cy="8" r="1.3"></circle>
+				<circle cx="12.5" cy="8" r="1.3"></circle>
+			</symbol>
 			<symbol
 				id="icon-rmifa3"
 				viewBox="0 0 16 16"
@@ -187,6 +217,21 @@
 			>
 				<path d="M2.5 7.5L8 3l5.5 4.5"></path>
 				<path d="M4 6.5V13h8V6.5"></path>
+			</symbol>
+			<symbol
+				id="icon-tkxud5"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="5" cy="3.5" r="1.5"></circle>
+				<circle cx="5" cy="12.5" r="1.5"></circle>
+				<circle cx="11" cy="6" r="1.5"></circle>
+				<path d="M5 5v6"></path>
+				<path d="M11 7.5c0 2-2 2.5-6 3.5"></path>
 			</symbol>
 			<symbol
 				id="icon-vki5yy"
@@ -227,8 +272,8 @@
 				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
 			</symbol>
 		</svg>
-		<div class="mock-n den-flow den-repos">
-			<div class="layout">
+		<div class="mock-n den-flow den-repos den-sheet">
+			<div class="layout" inert="">
 				<aside id="drawer" class="drawer" aria-label="リポジトリと担当の一覧">
 					<div class="dhead">
 						<button
@@ -301,14 +346,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -578,7 +645,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -599,7 +666,7 @@
 									>
 										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
 									</button>
-									<h1 class="rtitle">リポジトリ</h1>
+									<h1 class="rtitle">リポジトリと担当</h1>
 									<a
 										class="bpick supbtn"
 										id="supportOpen"
@@ -609,6 +676,32 @@
 										href="https://claude.ai/code/example"
 										><span class="supe" aria-hidden="true">🛟</span><span>サポート</span></a
 									>
+									<div class="rhmenu" id="reposMenuBox">
+										<button
+											type="button"
+											class="iconbtn"
+											id="reposMore"
+											data-repos-menu=""
+											aria-haspopup="menu"
+											aria-controls="reposMenu"
+											aria-label="そのほかの操作"
+											title="そのほかの操作"
+											aria-expanded="false"
+										>
+											<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+										</button>
+										<div
+											class="dmenu pmenu rhmenu-list"
+											id="reposMenu"
+											role="menu"
+											aria-label="そのほかの操作"
+											hidden=""
+										>
+											<button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask="" aria-haspopup="dialog">
+												ひと眠り（全員）
+											</button>
+										</div>
+									</div>
 								</div>
 								<div class="rcols">
 									<section class="rlistcol" aria-label="リポジトリの一覧">
@@ -722,7 +815,161 @@
 			</div>
 			<div id="scrim" class="scrim" hidden=""></div>
 			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
+			<div id="sheetroot">
+				<div class="sheetback" data-repo-close-sheet=""></div>
+				<section
+					id="repoSheet"
+					role="dialog"
+					aria-modal="true"
+					tabindex="-1"
+					class="sheet rsheet rs-edit"
+					aria-label="shop を編集"
+				>
+					<div class="sgrab" aria-hidden="true"></div>
+					<form class="redit" id="repoEditForm" novalidate="" method="dialog">
+						<div class="rfields">
+							<label class="field rfemoji"
+								><span>絵文字</span
+								><input id="repoEmoji" type="text" placeholder="💻" autocomplete="off" style="" value="🛒"
+							/></label>
+							<label class="field"
+								><span>表示名</span
+								><input
+									id="repoDisplay"
+									type="text"
+									autocomplete="off"
+									placeholder="shop（空なら保存先の名前）"
+									style=""
+									value=""
+							/></label>
+						</div>
+						<div class="field">
+							<span id="repoGroupLabel">グループ（Claude のプロファイル）</span>
+							<div class="rchips" role="radiogroup" aria-labelledby="repoGroupLabel">
+								<button type="button" class="rchip" role="radio" aria-checked="true" data-repo-group="">既定</button
+								><button type="button" class="rchip" role="radio" aria-checked="false" data-repo-group="work">
+									work
+								</button>
+							</div>
+						</div>
+						<label class="field"
+							><span>マージを許すブランチ</span
+							><!-- prettier-ignore --><textarea id="repoBranches" class="rbranches" wrap="off" placeholder="空ならすべてのブランチ" autocomplete="off" autocapitalize="off" spellcheck="false" rows="2" style="">main
+release/*</textarea>
+						</label>
+						<ul class="rinfo" id="repoInfo">
+							<li>
+								<span class="ricon" role="img" aria-label="GitHub のリポジトリ" title="GitHub のリポジトリ"
+									><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span
+								><span class="rval" data-repo-info="repo">example/shop</span>
+							</li>
+							<li>
+								<span class="ricon" role="img" aria-label="保存先" title="保存先"
+									><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+								><span class="rval" data-repo-info="path">~/projects/shop</span>
+							</li>
+						</ul>
+						<div class="rbtns">
+							<button type="button" class="btn" id="repoCancel" data-repo-cancel="">キャンセル</button>
+							<button type="submit" class="btn primary" id="repoSave">保存</button>
+						</div>
+					</form>
+					<section class="rmembers" id="repoMembers" aria-labelledby="repoMembersTitle">
+						<div class="rmhead">
+							<h2 id="repoMembersTitle">メンバー</h2>
+							<button
+								type="button"
+								class="iconbtn rmadd"
+								id="repoMemberAdd"
+								aria-haspopup="dialog"
+								aria-label="担当を増やす"
+								title="担当を増やす"
+								data-member-add="shop"
+							>
+								<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
+							</button>
+						</div>
+						<ul class="rmlist">
+							<li class="rmrow st-online">
+								<span aria-hidden="true" class="dot online"></span>
+								<span class="rmname">メイン<span class="vhide">（オンライン）</span></span>
+								<span class="rmtime">3分前</span>
+								<div class="rmbox">
+									<button
+										type="button"
+										class="iconbtn rmmore"
+										aria-haspopup="menu"
+										id="member-shop"
+										data-member-menu="shop"
+										aria-expanded="false"
+										aria-label="メイン の操作"
+										title="メイン の操作"
+									>
+										<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+									</button>
+								</div>
+							</li>
+							<li class="rmrow st-online">
+								<span aria-hidden="true" class="dot online"></span>
+								<span class="rmname">調査担当<span class="vhide">（オンライン）</span></span>
+								<span class="rmtime">20分前</span>
+								<div class="rmbox">
+									<button
+										type="button"
+										class="iconbtn rmmore"
+										aria-haspopup="menu"
+										id="member-shop--調査担当"
+										data-member-menu="shop--調査担当"
+										aria-expanded="false"
+										aria-label="調査担当 の操作"
+										title="調査担当 の操作"
+									>
+										<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+									</button>
+								</div>
+							</li>
+							<li class="rmrow st-offline">
+								<span aria-hidden="true" class="dot offline"></span>
+								<span class="rmname">デザイン<span class="vhide">（オフライン）</span></span>
+								<span class="rmtime">20分前</span>
+								<div class="rmbox">
+									<button
+										type="button"
+										class="iconbtn rmmore"
+										aria-haspopup="menu"
+										id="member-shop--デザイン"
+										data-member-menu="shop--デザイン"
+										aria-expanded="false"
+										aria-label="デザイン の操作"
+										title="デザイン の操作"
+									>
+										<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+									</button>
+								</div>
+							</li>
+							<li class="rmrow st-offline">
+								<span aria-hidden="true" class="dot offline"></span>
+								<span class="rmname">レビュー<span class="vhide">（オフライン）</span></span>
+								<span class="rmtime">13時間前</span>
+								<div class="rmbox">
+									<button
+										type="button"
+										class="iconbtn rmmore"
+										aria-haspopup="menu"
+										id="member-shop--レビュー"
+										data-member-menu="shop--レビュー"
+										aria-expanded="false"
+										aria-label="レビュー の操作"
+										title="レビュー の操作"
+									>
+										<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+									</button>
+								</div>
+							</li>
+						</ul>
+					</section>
+				</section>
+			</div>
 		</div>
 		<div class="mock-w den-large den-dock den-flow den-repos">
 			<div class="layout">
@@ -798,14 +1045,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -1075,7 +1344,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -1096,7 +1365,7 @@
 									>
 										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
 									</button>
-									<h1 class="rtitle">リポジトリ</h1>
+									<h1 class="rtitle">リポジトリと担当</h1>
 									<a
 										class="bpick supbtn"
 										id="supportOpen"
@@ -1106,6 +1375,32 @@
 										href="https://claude.ai/code/example"
 										><span class="supe" aria-hidden="true">🛟</span><span>サポート</span></a
 									>
+									<div class="rhmenu" id="reposMenuBox">
+										<button
+											type="button"
+											class="iconbtn"
+											id="reposMore"
+											data-repos-menu=""
+											aria-haspopup="menu"
+											aria-controls="reposMenu"
+											aria-label="そのほかの操作"
+											title="そのほかの操作"
+											aria-expanded="false"
+										>
+											<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+										</button>
+										<div
+											class="dmenu pmenu rhmenu-list"
+											id="reposMenu"
+											role="menu"
+											aria-label="そのほかの操作"
+											hidden=""
+										>
+											<button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask="" aria-haspopup="dialog">
+												ひと眠り（全員）
+											</button>
+										</div>
+									</div>
 								</div>
 								<div class="rcols">
 									<section class="rlistcol" aria-label="リポジトリの一覧">
@@ -1131,8 +1426,14 @@
 										</div>
 										<div class="rlist" id="repoList">
 											<ul class="rrows">
-												<li class="rrow">
-													<button type="button" class="rgo" data-repo-edit="shop" aria-label="shopを編集">
+												<li class="rrow cur">
+													<button
+														type="button"
+														class="rgo"
+														data-repo-edit="shop"
+														aria-label="shopを編集"
+														aria-current="true"
+													>
 														<span class="rem" aria-hidden="true">🛒</span>
 														<span class="rbody">
 															<span class="rname"><span class="rnm">shop</span></span>
@@ -1211,7 +1512,151 @@
 										</div>
 									</section>
 									<section class="reditcol" id="repoPane" aria-label="編集">
-										<p class="none rhint">行を押すと、ここで編集できます。</p>
+										<form class="redit" id="repoEditForm" novalidate="" method="dialog">
+											<div class="rfields">
+												<label class="field rfemoji"
+													><span>絵文字</span
+													><input id="repoEmoji" type="text" placeholder="💻" autocomplete="off" style="" value="🛒"
+												/></label>
+												<label class="field"
+													><span>表示名</span
+													><input
+														id="repoDisplay"
+														type="text"
+														autocomplete="off"
+														placeholder="shop（空なら保存先の名前）"
+														style=""
+														value=""
+												/></label>
+											</div>
+											<div class="field">
+												<span id="repoGroupLabel">グループ（Claude のプロファイル）</span>
+												<div class="rchips" role="radiogroup" aria-labelledby="repoGroupLabel">
+													<button type="button" class="rchip" role="radio" aria-checked="true" data-repo-group="">
+														既定</button
+													><button type="button" class="rchip" role="radio" aria-checked="false" data-repo-group="work">
+														work
+													</button>
+												</div>
+											</div>
+											<label class="field"
+												><span>マージを許すブランチ</span
+												><!-- prettier-ignore --><textarea id="repoBranches" class="rbranches" wrap="off" placeholder="空ならすべてのブランチ" autocomplete="off" autocapitalize="off" spellcheck="false" rows="2" style="">main
+release/*</textarea>
+											</label>
+											<ul class="rinfo" id="repoInfo">
+												<li>
+													<span class="ricon" role="img" aria-label="GitHub のリポジトリ" title="GitHub のリポジトリ"
+														><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span
+													><span class="rval" data-repo-info="repo">example/shop</span>
+												</li>
+												<li>
+													<span class="ricon" role="img" aria-label="保存先" title="保存先"
+														><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+													><span class="rval" data-repo-info="path">~/projects/shop</span>
+												</li>
+											</ul>
+											<div class="rbtns">
+												<button type="button" class="btn" id="repoRevert" data-repo-revert="" disabled="">
+													元に戻す
+												</button>
+												<button type="submit" class="btn primary" id="repoSave" disabled="">保存</button>
+											</div>
+										</form>
+										<section class="rmembers" id="repoMembers" aria-labelledby="repoMembersTitle">
+											<div class="rmhead">
+												<h2 id="repoMembersTitle">メンバー</h2>
+												<button
+													type="button"
+													class="iconbtn rmadd"
+													id="repoMemberAdd"
+													aria-haspopup="dialog"
+													aria-label="担当を増やす"
+													title="担当を増やす"
+													data-member-add="shop"
+												>
+													<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
+												</button>
+											</div>
+											<ul class="rmlist">
+												<li class="rmrow st-online">
+													<span aria-hidden="true" class="dot online"></span>
+													<span class="rmname">メイン<span class="vhide">（オンライン）</span></span>
+													<span class="rmtime">3分前</span>
+													<div class="rmbox">
+														<button
+															type="button"
+															class="iconbtn rmmore"
+															aria-haspopup="menu"
+															id="member-shop"
+															data-member-menu="shop"
+															aria-expanded="false"
+															aria-label="メイン の操作"
+															title="メイン の操作"
+														>
+															<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+														</button>
+													</div>
+												</li>
+												<li class="rmrow st-online">
+													<span aria-hidden="true" class="dot online"></span>
+													<span class="rmname">調査担当<span class="vhide">（オンライン）</span></span>
+													<span class="rmtime">20分前</span>
+													<div class="rmbox">
+														<button
+															type="button"
+															class="iconbtn rmmore"
+															aria-haspopup="menu"
+															id="member-shop--調査担当"
+															data-member-menu="shop--調査担当"
+															aria-expanded="false"
+															aria-label="調査担当 の操作"
+															title="調査担当 の操作"
+														>
+															<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+														</button>
+													</div>
+												</li>
+												<li class="rmrow st-offline">
+													<span aria-hidden="true" class="dot offline"></span>
+													<span class="rmname">デザイン<span class="vhide">（オフライン）</span></span>
+													<span class="rmtime">20分前</span>
+													<div class="rmbox">
+														<button
+															type="button"
+															class="iconbtn rmmore"
+															aria-haspopup="menu"
+															id="member-shop--デザイン"
+															data-member-menu="shop--デザイン"
+															aria-expanded="false"
+															aria-label="デザイン の操作"
+															title="デザイン の操作"
+														>
+															<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+														</button>
+													</div>
+												</li>
+												<li class="rmrow st-offline">
+													<span aria-hidden="true" class="dot offline"></span>
+													<span class="rmname">レビュー<span class="vhide">（オフライン）</span></span>
+													<span class="rmtime">13時間前</span>
+													<div class="rmbox">
+														<button
+															type="button"
+															class="iconbtn rmmore"
+															aria-haspopup="menu"
+															id="member-shop--レビュー"
+															data-member-menu="shop--レビュー"
+															aria-expanded="false"
+															aria-label="レビュー の操作"
+															title="レビュー の操作"
+														>
+															<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+														</button>
+													</div>
+												</li>
+											</ul>
+										</section>
 									</section>
 								</div>
 							</div>

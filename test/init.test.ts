@@ -103,8 +103,8 @@ test("den init --sync: 正本を取り込み、人格の記録をセッション
   const records = await Bun.file(storeFile).json();
   // 読み取り位置（transcript）は書かない。選んだモデルは戻す
   expect(records).toEqual([
-    { id: "far", repo: "far", role: null, group: null, origin: null, offByHand: false, sessionId: null, jobId: null, edited: [], model: "opus" },
-    { id: "far--ab1cd", repo: "far", role: "調査係", group: "work", origin: { from: "far", at: 5 }, offByHand: true, sessionId: null, jobId: null, edited: [] },
+    { id: "far", repo: "far", role: null, group: null, origin: null, offByHand: false, sessionId: null, jobId: null, model: "opus" },
+    { id: "far--ab1cd", repo: "far", role: "調査係", group: "work", origin: { from: "far", at: 5 }, offByHand: true, sessionId: null, jobId: null },
   ]);
   expect(clones).toEqual([]);
   expect(out.join("\n")).toContain("人格 2 件を戻しました");

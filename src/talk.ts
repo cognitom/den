@@ -4,7 +4,7 @@ import { currentLogFilter, type LogChoices, shown } from "./log-filter.ts";
 import { isCompactBoundary } from "./logs.ts";
 import { MASK, redact, redactCommand, secretField } from "./redact.ts";
 import { currentRules, finishRules, type Prepared, prepareRules, type RuleMatch, type RuleSet } from "./rules.ts";
-import { denUseOf, finishDenUse, type ToolName, type ToolUse, toolNameOf, toolUseOf } from "./uses.ts";
+import { denUseOf, finishDenUse, REVIEW_COMMAND, reviewCommandOf, reviewUseOf, type ToolName, type ToolUse, toolNameOf, toolUseOf } from "./uses.ts";
 
 /** den の記録を検出した、トランスクリプトの記録の共通のフィールド。`branch` は記録の `gitBranch`。 */
 export type RowMeta = { session_id?: string; cwd?: string; branch?: string };
@@ -37,7 +37,7 @@ export type TalkItem =
   | { kind: "notice"; at: number | null; text: string; meta: RowMeta }
   /** ツールの操作が権限の判断でブロックされた。`text` は記録の文。`id` はブロックされた呼び出し、`tool` はその伏せた入力（分からなければ null）。 */
   | { kind: "blocked"; at: number | null; text: string; id: string | null; tool: ToolInput | null; failed: boolean; detail: BlockedDetail; meta: RowMeta }
-  /** Bash のツールで `gh pr edit` を呼んだ（マージ権の判定で、自分で書き換えた PR として覚える）。結果は `github` で届く。 */
+  /** Bash のツールで `gh pr edit` を呼んだ。結果は `github` で届く。 */
   | { kind: "command"; at: number | null; id: string; ops: GitOp[] }
   /** その結果。失敗した結果や、番号の決まらなかった操作は `actions` に入らない。 */
   | { kind: "github"; at: number | null; id: string; actions: GitAction[]; tool: ToolInput | null; failed: boolean; meta: RowMeta }
@@ -324,6 +324,8 @@ export class TalkReader {
       line.includes('"peer"') ||
       line.includes('"tool_use"') ||
       line.includes("Cross-session delivery notice") ||
+      // 利用者が打ったレビューのスラッシュコマンド（マージの判定が見る）
+      line.includes(REVIEW_COMMAND) ||
       // 権限の判断はほぼすべてのツールの結果に付くので、ブロックされたものだけを読む
       line.includes('"decision":"reject"')
     ) {
@@ -401,7 +403,10 @@ function readRow(line: string, state: TalkState, items: TalkItem[], parsers: Tal
       }
       // ログフィルターで出さないツールとスキルと、一覧に取得できない名前（log.switch で外せない）の呼び出しは、結果を待たない（名前は上で一覧のために取得する）
       // den のツールのうち turn_on・turn_off・record_findings は、一覧のために取得せず、ログフィルターによらずに出す
-      const use = name === null ? denUseOf(block.name, block.input) : shown(name, logFilter) ? toolUseOf(block.name, block.input, meta.cwd) : null;
+      // PR を対象にしたレビューのスキルも、ログフィルターによらずに出す（マージの判定が見る）
+      const use =
+        reviewUseOf(block.name, block.input) ??
+        (name === null ? denUseOf(block.name, block.input) : shown(name, logFilter) ? toolUseOf(block.name, block.input, meta.cwd) : null);
       if (use) using.set(block.id, use);
       if (block.name !== "SendMessage" || sidechain) continue;
       const input = (block.input ?? {}) as { to?: unknown; message?: unknown; summary?: unknown };
@@ -412,7 +417,7 @@ function readRow(line: string, state: TalkState, items: TalkItem[], parsers: Tal
     }
     return;
   }
-  // 作業中に届いたメッセージは、会話の記録に queued_command の添付として残る。user の行で届いたものと同じく検出する
+  // 人格の実行中に届いたメッセージは、会話の記録に queued_command の添付として残る。user の行で届いたものと同じく検出する
   if (row.type === "attachment") {
     if (sidechain) return;
     const attachment = row.attachment;
@@ -507,6 +512,9 @@ function readRow(line: string, state: TalkState, items: TalkItem[], parsers: Tal
   const texts = typeof content === "string" ? [content] : blocks.flatMap((block) => (block.type === "text" && typeof block.text === "string" ? [block.text] : []));
   for (const body of sidechain ? [] : texts) {
     if (body.trimStart().startsWith(DELIVERY_NOTICE)) items.push({ kind: "notice", at, text: clipHead(body, TEXT_BYTES), meta });
+    // 利用者が打ったレビューのスラッシュコマンドは、結果を待たずに、PR のレビューとして出す
+    const review = reviewCommandOf(body);
+    if (review) items.push({ kind: "used", at, id: typeof row.uuid === "string" ? row.uuid : "", use: review, tool: null, failed: false, meta });
   }
 }
 
@@ -679,7 +687,7 @@ const DEN_INPUTS: ReadonlyMap<string, (fields: Fields) => string | null> = new M
       return repo !== null && issueNumber(fields.issue) ? `${repo}#${fields.issue}` : null;
     },
   ],
-  ["set_working", issueSwitchOf("id", "working")],
+  ["set_active", issueSwitchOf("id", "active")],
   [
     "queue_issue",
     (fields: Fields) => {
@@ -709,7 +717,10 @@ const DEN_INPUTS: ReadonlyMap<string, (fields: Fields) => string | null> = new M
   ["edit_repo", editRepoInputOf],
 ]);
 
-/** `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<グループ>」。付けたフィールドだけ。既定のグループ（null と空文字）は `group=null`）。 */
+/**
+ * `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<グループ> merge_branches=<ブランチ,…>」。付けたフィールドだけ。
+ * 既定のグループ（null と空文字）は `group=null`。マージを許すブランチを空にしたときは `merge_branches=`）。
+ */
 function editRepoInputOf(fields: Fields): string | null {
   const name = textOfField(fields.name);
   if (name === null) return null;
@@ -717,6 +728,7 @@ function editRepoInputOf(fields: Fields): string | null {
   for (const key of ["emoji", "display_name"] as const) if (typeof fields[key] === "string") parts.push(`${key}=${fields[key]}`);
   if (fields.group === null || (typeof fields.group === "string" && !fields.group.trim())) parts.push("group=null");
   else if (typeof fields.group === "string") parts.push(`group=${fields.group}`);
+  if (Array.isArray(fields.merge_branches)) parts.push(`merge_branches=${fields.merge_branches.filter((item): item is string => typeof item === "string").join(",")}`);
   return parts.join(" ");
 }
 

@@ -181,6 +181,8 @@ export type PersonaRecord = {
   napDelivered?: string;
   /** 自動のひと眠りの依頼を届けた時刻（`napDelivered` と一緒に持つ）。ひと眠りは、これより後に保存した日記だけを使う。 */
   napDeliveredAt?: number;
+  /** コンソールの「ひと眠り（全員）」で、オフラインのときに取っておいたひと眠りの依頼の時刻。次に手でオンにするか自動復帰で同じセッションを再開したら頼む。連絡係が届けたときと、新しいセッションに替わったときに外す。 */
+  napHeld?: number;
   /**
    * 最後に保存した日記（`den diary`）。手元の日時付きの日記のパス、保存したセッションと時刻、保存したときに決めたひと眠りのきっかけの時刻。
    * `trigger` が null なら、ひと眠りには使えない（保存したとき、利用者の /den:oyasumi も den の声かけもなかった）。
@@ -190,8 +192,6 @@ export type PersonaRecord = {
   diaryAfter?: number;
   /** モデル（`opus` などの別名。`MODELS`）。新しいセッションを起動するときに `--model` で渡す。ないときはプロファイルの既定のモデルで動く。ひと眠りしても続く。 */
   model?: string;
-  /** 自分で書き換えた（`gh pr edit`）PR の URL（小文字）。古い順。マージ権の判定で、自分の PR のマージを止めるのに使う。 */
-  edited: string[];
   /**
    * null はまだ読んでいない。初めて読むときは、今の末尾から記録を検出する。
    * `personas.json` には書かず、`den.db` の表 `transcripts` に持つ（トランスクリプトから検出した記録と 1 つのトランザクションで書く）。起動したときに `den.db` から入れる。
@@ -200,9 +200,9 @@ export type PersonaRecord = {
 };
 
 /** `personas.json` に書くフィールドのうち、省けるもの（ないときは持たない）。 */
-const OPTIONAL_FIELDS = ["sessionAt", "resumed", "napAsked", "meetingQuiet", "napDelivered", "napDeliveredAt", "diary", "diaryAfter", "model"] as const satisfies readonly (keyof PersonaRecord)[];
+const OPTIONAL_FIELDS = ["sessionAt", "resumed", "napAsked", "meetingQuiet", "napDelivered", "napDeliveredAt", "napHeld", "diary", "diaryAfter", "model"] as const satisfies readonly (keyof PersonaRecord)[];
 
-/** `personas.json` の 1 行。今のフィールドだけを読み、欠けたフィールドは既定（グループは既定のプロファイル、手でオフにしていない、書き換えた PR はない）にする。 */
+/** `personas.json` の 1 行。今のフィールドだけを読み、欠けたフィールドは既定（グループは既定のプロファイル、手でオフにしていない）にする。 */
 function recordOf(row: Partial<Record<keyof PersonaRecord, unknown>>): PersonaRecord {
   const record: PersonaRecord = {
     id: row.id as string,
@@ -213,7 +213,6 @@ function recordOf(row: Partial<Record<keyof PersonaRecord, unknown>>): PersonaRe
     offByHand: row.offByHand === true,
     sessionId: (row.sessionId as string | null | undefined) ?? null,
     jobId: (row.jobId as string | null | undefined) ?? null,
-    edited: Array.isArray(row.edited) ? (row.edited as string[]) : [],
     transcript: null,
   };
   for (const key of OPTIONAL_FIELDS) if (row[key] !== undefined) Object.assign(record, { [key]: row[key] });

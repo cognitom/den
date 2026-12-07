@@ -36,8 +36,17 @@ const sharedOf = e => `s:${e.scope === 'repo' ? e.repo ?? '' : ''}`;
 /** メッセージの二人（記録の人格と相手）。 */
 const partiesOf = e => [partyOf(e.persona), partyOf(e.peer, e.peer_name)];
 const pairOf = e => partiesOf(e).sort().join('|');
-/** den の外から届いた talk（homeEvent の受けた形）。 */
-const isInbound = e => isTalk(e) && e.direction === 'received';
+/** 連絡係の名前（src/liaison.ts の LIAISON_NAME と同じ）。 */
+export const LIAISON_NAME = '🦜 連絡係';
+/**
+ * 連絡係から届いたメッセージ（homeEvent の受けた形。送り主が den の人格でなく、名前が連絡係）か（#1103）。
+ * 連絡係のお知らせは受け手の記録の 1 行にし、吹き出しにも、返事のぶら下げの起点や返事にもしない。
+ */
+export const isLiaison = e => isTalk(e) && e.direction === 'received' && (e.from_persona ?? null) === null && e.peer_name === LIAISON_NAME;
+/** 吹き出しにする talk（連絡係から届いたものは除く）。 */
+const isBubble = e => isTalk(e) && !isLiaison(e);
+/** den の外から届いた talk（homeEvent の受けた形。連絡係から届いたものは受け手の記録にするので除く）。 */
+const isInbound = e => isBubble(e) && e.direction === 'received';
 /** 段の人の鍵。den の外から届いた talk は送り主（相手）、リポジトリと全体の記録はその階層、ほかは記録の人格。 */
 const speakerOf = e => (isInbound(e) ? partyOf(e.peer, e.peer_name) : isShared(e) ? sharedOf(e) : partyOf(e.persona));
 
@@ -46,7 +55,7 @@ const speakerOf = e => (isInbound(e) ? partyOf(e.peer, e.peer_name) : isShared(e
  * - { kind: 'sep', key, persona, from, shared, at }: 人格の段。段の人が変わったとき、前の項目から gap 以上あいたときに置く。at は段の中の一番新しい項目の時刻。key は段の中の一番古い項目のもの（上に続けて届いても変わらない）。
  *   den の外から届いた talk は送り主の段にし、from にその talk を置く（persona は null）。
  *   リポジトリと全体の記録（scope が repo・den）は、リポジトリごと・全体の段にし、shared にその記録を置く（persona は null）。ほかは persona が記録の人格で、from と shared は null
- * - { kind: 'ev', key, e }: 記録の行
+ * - { kind: 'ev', key, e }: 記録の行。連絡係から届いたメッセージ（isLiaison）も、受け手の人格の段の記録の行にする
  * - { kind: 'msg', key, e, to }: メッセージの吹き出し。to は送り先の行を出すか（返事をぶら下げた最初の吹き出しは出さない）
  * - { kind: 'th', key, root, items }: 最初の吹き出し（root）の下にぶら下げた返事。直前の msg の続き。items は古い順の { kind: 'msg' | 'ev', e }
  * - { kind: 'q', key, q }: 人格の質問のカード（questions。questions.js の questionItem で描く）。聞いた時刻（asked_at）の位置に、質問した人格の段に置く
@@ -74,7 +83,8 @@ export function buildTimeline(events, { gap = STREAM_GAP, threadGap = THREAD_GAP
     t.pending = [];
   };
   for (const e of asc) {
-    if (isTalk(e)) {
+    // 連絡係から届いたメッセージは、受け手の記録としてほかの記録と同じに扱う
+    if (isBubble(e)) {
       const parties = partiesOf(e);
       const key = pairOf(e);
       const held = open.get(parties[0]);
@@ -126,7 +136,7 @@ export function buildTimeline(events, { gap = STREAM_GAP, threadGap = THREAD_GAP
     // 段の鍵は、段の一番古い塊のもの（新しい項目が段の上に続けて届いても、段の見出しの行を作り直さない。#679）
     sep.key = u.q ? `s${u.q.id}` : `s${u.e.seq}`;
     if (u.q) out.push({ kind: 'q', key: `q${u.q.id.slice(2)}`, q: u.q });
-    else if (!isTalk(u.e)) out.push({ kind: 'ev', key: `e${u.e.seq}`, e: u.e });
+    else if (!isBubble(u.e)) out.push({ kind: 'ev', key: `e${u.e.seq}`, e: u.e });
     else {
       const replies = u.replies ?? [];
       out.push({ kind: 'msg', key: `m${u.e.seq}`, e: u.e, to: !replies.length });

@@ -27,7 +27,7 @@ const PUT_ON_PATH = "den の実行ファイルを PATH の通った場所に置�
 const JUST_BUILD = "bun が PATH にあるシェルで just build（bun をコンテナに入れているなら、例えば polar shim just build）";
 
 export type Check = {
-  /** 項目の種類。`plugin`・`mcp_server`・`dev`・`path`・`binary`（開発中だけ）・`service`・`daemon_version`・`liaison`・`socket`・`parser`・`mcp`・`web`・`repos`・`profiles`・`memory`・`gh`・`rules`。 */
+  /** 項目の種類。`plugin`・`mcp_server`・`dev`・`path`・`binary`（開発中だけ）・`service`・`daemon_version`・`liaison`・`socket`・`parser`・`transcripts`・`mcp`・`web`・`repos`・`profiles`・`memory`・`gh`・`rules`。 */
   kind: string;
   /** 1 行に出す名前。 */
   label: string;
@@ -136,6 +136,7 @@ export async function doctor(options: DoctorOptions): Promise<Check[]> {
   checks.push(blocked(liaisonCheck(daemon), "下"));
   checks.push(await socketCheck(options));
   checks.push(blocked(await parserCheck(options), "上"));
+  checks.push(blocked(await transcriptsCheck(options), "上"));
   checks.push(blocked(await mcpCheck(options, binary), "上"));
   checks.push(blocked(await webCheck(options, daemon), "上"));
   checks.push(...(await repoChecks(options, repos, skipped, reposError)));
@@ -585,6 +586,24 @@ async function parserCheck(options: DoctorOptions): Promise<Check> {
     return { kind: "parser", label, ok: false, detail: "den が解析の状態を返しません", fix: fixCommands(options).rebuild };
   } catch {
     return { kind: "parser", label, ok: false, detail: "den に接続できないのでチェックできません", fix: "上の Unix ソケットのチェックを先に直す" };
+  }
+}
+
+/** 4. 見回りでトランスクリプトを読めていない人格がいないか。`GET /health` の `transcripts` で見る。読めないとマージのフックがレビューを確かめられない。 */
+async function transcriptsCheck(options: DoctorOptions): Promise<Check> {
+  const label = "トランスクリプト";
+  try {
+    const data = (await options.socket("/health")) as { transcripts?: unknown };
+    const rows = data?.transcripts;
+    if (!Array.isArray(rows)) return { kind: "transcripts", label, ok: false, detail: "den が読み込みの状態を返しません", fix: fixCommands(options).rebuild };
+    if (rows.length === 0) return { kind: "transcripts", label, ok: true, detail: "すべての人格で読み込めている" };
+    const text = rows.map((row: { persona?: unknown; error?: unknown; since?: unknown }) => {
+      const since = typeof row.since === "number" ? `（${new Date(row.since).toISOString()} から）` : "";
+      return `${String(row.persona)}: ${String(row.error)}${since}`;
+    });
+    return { kind: "transcripts", label, ok: false, detail: `読み込めない人格があります。${text.join("、")}`, fix: `${fixCommands(options).logs} でログを見て、理由を取り除く（例えばディスクの空きを作る）` };
+  } catch {
+    return { kind: "transcripts", label, ok: false, detail: "den に接続できないのでチェックできません", fix: "上の Unix ソケットのチェックを先に直す" };
   }
 }
 

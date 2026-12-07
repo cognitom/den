@@ -93,8 +93,8 @@ async function route(manager: Manager, request: Request, webOrigin: string | nul
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const { method } = request;
 
-  // `parser` は解析（Worker）が動いているか（`den doctor` が見る）
-  if (method === "GET" && parts[0] === "health" && parts.length === 1) return { ok: true, parser: manager.parserHealth?.() ?? { ok: true } };
+  // `parser` は解析（Worker）が動いているか、`transcripts` はトランスクリプトを読めていない人格と理由（`den doctor` が見る）
+  if (method === "GET" && parts[0] === "health" && parts.length === 1) return { ok: true, parser: manager.parserHealth?.() ?? { ok: true }, transcripts: manager.transcriptFailures?.() ?? [] };
   if (method === "GET" && parts[0] === "repos" && parts.length === 3 && parts[2] === "work") return manager.work(parts[1]!);
   // 連絡係が待つエンドポイント。まだ知らせていないお知らせを返す。`wait` は待つ秒数（既定 0。上限は NOTICES_WAIT_MS）。`gen` は待つコマンドを書いた連絡係のマーク（今の連絡係のものでなければ 410）
   if (method === "GET" && parts[0] === "notices" && parts.length === 1) {

@@ -1,7 +1,9 @@
 /**
- * 人格から利用者への質問を `den.db` の表 `persona_questions` に持つ。番号は den 全体の通し番号で、`#q<番号>`（`#q12`）で指す。
- * 宛先は利用者だけ。状態は `waiting`（答えを待つ）・`answered`（答え済み）・`withdrawn`（取り下げ）。
+ * 人格から利用者への質問・承認・連絡を `den.db` の表 `persona_questions` に持つ。番号は den 全体の通し番号で、`#q<番号>`（`#q12`）で指す。
+ * 宛先は利用者だけ。種類（`kind`）は `question`（質問）・`approval`（承認。答えは「承認」の 1 つだけ）・`notice`（連絡。答えるものがない）。
+ * 状態は `waiting`（答えを待つ。連絡では利用者が片付けるまで残っている）・`answered`（答え済み）・`withdrawn`（取り下げ）。
  * コンソールから答えた答えとコンソールから取り下げたことは、連絡係で人格に届けるまで `delivered_at` を null にしておく（den を起動し直しても届け直す）。
+ * 連絡の取り下げは人格に届けない（取り下げたときに `delivered_at` を埋める）。
  * 答え済みと取り下げは、記録の保持期間で消す（`prune`）。答えを待つ質問は消さない。
  */
 import type { Database } from "bun:sqlite";
@@ -22,8 +24,19 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS persona_questions (
   updated_at INTEGER NOT NULL,
   answered_at INTEGER,
   delivered_at INTEGER,
-  recommend INTEGER
+  recommend INTEGER,
+  kind TEXT NOT NULL DEFAULT 'question'
 )`;
+
+/** 種類。質問・承認・連絡。 */
+export const QUESTION_KINDS = ["question", "approval", "notice"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
+
+/** 承認の、ただ 1 つの選択肢。 */
+export const APPROVE_CHOICE = "承認";
+
+/** 返事を待つ種類（返事待ち・`needs` を決める）。連絡は含めない。 */
+const AWAITS_REPLY = "kind != 'notice'";
 
 /** コンソールから取り下げた質問の理由。 */
 export const USER_WITHDRAWN_REASON = "利用者が取り下げた";
@@ -51,6 +64,7 @@ export const QUESTION_TEXT_MAX = TEXT_MAX;
 export type Question = {
   id: string;
   persona: string;
+  kind: QuestionKind;
   text: string;
   choices: string[];
   /** 人格が勧める選択肢の 1 始まりの番号（なければ null）。選択肢のない質問には付かない。 */
@@ -69,6 +83,7 @@ export type Question = {
 type Row = {
   num: number;
   persona: string;
+  kind: QuestionKind;
   text: string;
   choices: string;
   recommend: number | null;
@@ -89,14 +104,17 @@ export class Questions {
     this.db.exec(PERSONA_INDEX);
   }
 
-  /** 質問を登録し、登録した 1 件を返す。`recommend` は勧める選択肢の 1 始まりの番号か null（`questionRecommend` で確かめたもの）。 */
-  ask(persona: string, text: string, choices: readonly string[], recommend: number | null, at: number): Question {
+  /**
+   * 質問・承認・連絡を登録し、登録した 1 件を返す。`recommend` は勧める選択肢の 1 始まりの番号か null（`questionRecommend` で確かめたもの）。
+   * 選択肢は `questionShape` でそろえたもの（承認は「承認」の 1 つ、連絡は空）。
+   */
+  ask(persona: string, text: string, choices: readonly string[], recommend: number | null, at: number, kind: QuestionKind = "question"): Question {
     const row = this.db
       .query(
-        `INSERT INTO persona_questions (persona, text, choices, recommend, state, created_at, asked_at, updated_at)
-         VALUES ($persona, $text, $choices, $recommend, 'waiting', $at, $at, $at) RETURNING *`,
+        `INSERT INTO persona_questions (persona, kind, text, choices, recommend, state, created_at, asked_at, updated_at)
+         VALUES ($persona, $kind, $text, $choices, $recommend, 'waiting', $at, $at, $at) RETURNING *`,
       )
-      .get({ persona, text, choices: JSON.stringify(choices), recommend, at }) as Row;
+      .get({ persona, kind, text, choices: JSON.stringify(choices), recommend, at }) as Row;
     return toQuestion(row);
   }
 
@@ -111,14 +129,14 @@ export class Questions {
   }
 
   /**
-   * 答えを待つ自分の質問を、文と選択肢と勧める選択肢を置き換えて聞き直す（`recommend` が null なら勧める選択肢を外す）。
+   * 答えを待つ自分の 1 件を、種類と文と選択肢と勧める選択肢を置き換えて聞き直す（`recommend` が null なら勧める選択肢を外す）。
    * `asked_at` と `updated_at` を今にする（ログの新しい位置に移る）。
    */
-  update(num: number, persona: string, text: string, choices: readonly string[], recommend: number | null, at: number): Question {
+  update(num: number, persona: string, text: string, choices: readonly string[], recommend: number | null, at: number, kind: QuestionKind = "question"): Question {
     return this.change(num, persona, () => {
       this.db
-        .query("UPDATE persona_questions SET text = $text, choices = $choices, recommend = $recommend, asked_at = $at, updated_at = $at WHERE num = $num")
-        .run({ num, text, choices: JSON.stringify(choices), recommend, at });
+        .query("UPDATE persona_questions SET kind = $kind, text = $text, choices = $choices, recommend = $recommend, asked_at = $at, updated_at = $at WHERE num = $num")
+        .run({ num, kind, text, choices: JSON.stringify(choices), recommend, at });
     });
   }
 
@@ -130,6 +148,9 @@ export class Questions {
   answer(num: number, persona: string | null, choice: string | number | null, text: string | null, delivered: boolean, at: number): Question {
     if (choice === null && text === null) throw new DenError("invalid", "choice か text のどちらかが要ります");
     return this.change(num, persona, (row) => {
+      if (row.kind === "notice") throw new DenError("invalid", `#q${num} は連絡なので、答えるものがありません`);
+      // 承認は「承認」を選んだときだけ答え済みにする（断られた承認と見分けられるように。断られたら取り下げる）
+      if (row.kind === "approval" && choice === null) throw new DenError("invalid", `#q${num} は承認なので、choice（1 か「承認」）が要ります。断られたら取り下げてください`);
       const choices = JSON.parse(row.choices) as string[];
       let picked: string | null = null;
       if (typeof choice === "number") {
@@ -154,25 +175,34 @@ export class Questions {
     });
   }
 
-  /** コンソールから、答えを待つ質問を利用者が取り下げる（理由は `USER_WITHDRAWN_REASON`）。連絡係で人格に届けたら `markDelivered`。 */
+  /**
+   * コンソールから、答えを待つ 1 件を利用者が取り下げる（理由は `USER_WITHDRAWN_REASON`）。連絡係で人格に届けたら `markDelivered`。
+   * 連絡の取り下げ（片付け）は人格に届けないので、届けたことにしておく。
+   */
   withdrawByUser(num: number, at: number): Question {
-    return this.change(num, null, () => {
+    return this.change(num, null, (row) => {
       this.db
-        .query("UPDATE persona_questions SET state = 'withdrawn', reason = $reason, updated_at = $at, delivered_at = NULL WHERE num = $num")
-        .run({ num, reason: USER_WITHDRAWN_REASON, at });
+        .query("UPDATE persona_questions SET state = 'withdrawn', reason = $reason, updated_at = $at, delivered_at = $delivered WHERE num = $num")
+        .run({ num, reason: USER_WITHDRAWN_REASON, at, delivered: row.kind === "notice" ? at : null });
     });
   }
 
   /**
-   * おいとました人格の、答えを待つ質問を `reason` を付けて取り下げ（届けない）、まだ届けていない答えと取り下げは届けたことにする（もう届けない）。替えた数を返す。
+   * おいとました人格の、答えを待つ質問と承認を `reason` を付けて取り下げ（届けない）、まだ届けていない答えと取り下げは届けたことにする（もう届けない）。替えた数を返す。
+   * 連絡は利用者に見てほしいことなので、取り下げずに `heir`（リポジトリのメイン）に付け替えて残す（コンソールでメインの連絡として出て、利用者が片付けるまで残る）。
+   * `heir` が null（メインがいない）なら、連絡もほかと同じく取り下げる（一覧にいない人格の連絡は、コンソールから片付けられないため）。
    */
-  retirePersona(persona: string, reason: string, at: number): number {
+  retirePersona(persona: string, reason: string, at: number, heir: string | null = null): number {
     return this.db.transaction(() => {
       const dropped = this.db.query(`UPDATE persona_questions SET delivered_at = $at WHERE persona = $persona AND ${UNDELIVERED}`).run({ persona, at }).changes;
+      const moved =
+        heir === null
+          ? 0
+          : this.db.query("UPDATE persona_questions SET persona = $heir, updated_at = $at WHERE persona = $persona AND state = 'waiting' AND kind = 'notice'").run({ persona, heir, at }).changes;
       const withdrawn = this.db
         .query("UPDATE persona_questions SET state = 'withdrawn', reason = $reason, updated_at = $at, delivered_at = $at WHERE persona = $persona AND state = 'waiting'")
         .run({ persona, reason, at }).changes;
-      return withdrawn + dropped;
+      return withdrawn + dropped + moved;
     })();
   }
 
@@ -197,10 +227,15 @@ export class Questions {
     return rows.map(toQuestion);
   }
 
-  /** 人格の答えを待つ質問のうち、一番新しい（最後に聞いた `asked_at` の、同じなら番号の大きい）もの。なければ null。 */
+  /** 全人格の答えを待つ質問・承認・連絡の番号（小さい順）。 */
+  waitingNums(): number[] {
+    return (this.db.query("SELECT num FROM persona_questions WHERE state = 'waiting' ORDER BY num").all() as { num: number }[]).map((row) => row.num);
+  }
+
+  /** 人格の答えを待つ質問と承認のうち（連絡は含めない）、一番新しい（最後に聞いた `asked_at` の、同じなら番号の大きい）もの。なければ null。 */
   latestWaiting(persona: string): Question | null {
     const row = this.db
-      .query("SELECT * FROM persona_questions WHERE persona = $persona AND state = 'waiting' ORDER BY asked_at DESC, num DESC LIMIT 1")
+      .query(`SELECT * FROM persona_questions WHERE persona = $persona AND state = 'waiting' AND ${AWAITS_REPLY} ORDER BY asked_at DESC, num DESC LIMIT 1`)
       .get({ persona }) as Row | null;
     return row === null ? null : toQuestion(row);
   }
@@ -269,6 +304,25 @@ export function questionRecommend(value: unknown, choices: readonly string[]): n
   return value;
 }
 
+/** 種類（`kind`）の引数。省けば（null も）質問。 */
+export function questionKind(value: unknown): QuestionKind {
+  if (value === undefined || value === null) return "question";
+  if (typeof value === "string" && (QUESTION_KINDS as readonly string[]).includes(value)) return value as QuestionKind;
+  throw new DenError("invalid", `kind は ${QUESTION_KINDS.join("・")} のどれかです`);
+}
+
+/**
+ * 種類ごとの選択肢。質問は `choices` のまま。承認は「承認」の 1 つ、連絡は空で、どちらも `choices` と `recommend` を付けたら `invalid`。
+ * `choices` は `questionChoices` で確かめたもの、`recommend` は省いたかどうかだけを見る生の引数。
+ */
+export function kindChoices(kind: QuestionKind, choices: readonly string[], recommend: unknown): string[] {
+  if (kind === "question") return [...choices];
+  const name = kind === "approval" ? "承認" : "連絡";
+  if (choices.length > 0) throw new DenError("invalid", `${name}には choices を付けられません`);
+  if (recommend !== undefined && recommend !== null) throw new DenError("invalid", `${name}には recommend を付けられません`);
+  return kind === "approval" ? [APPROVE_CHOICE] : [];
+}
+
 /** 答えの選択肢の引数。選択肢の文か 1 始まりの番号。省けば（null も）null。 */
 export function answerChoice(value: unknown): string | number | null {
   if (value === undefined || value === null) return null;
@@ -284,6 +338,7 @@ function toQuestion(row: Row): Question {
   return {
     id: `#q${row.num}`,
     persona: row.persona,
+    kind: row.kind ?? "question",
     text: row.text,
     choices: JSON.parse(row.choices) as string[],
     recommend: row.recommend ?? null,

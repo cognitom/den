@@ -14,11 +14,13 @@ const manager = {
   },
   retire: async (id: string) => ({ id, retired: true }),
   setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }),
-  setWorking: async (id: string, issue: unknown, working: unknown) => ({ id, issue, working }),
+  setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
   queueIssue: async (id: string, issue: unknown, position: unknown) => ({ id, issue, position }),
   unqueueIssue: async (id: string, issue: unknown) => ({ id, issue }),
   split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
     group === undefined ? { repo, name, brief, from } : { repo, name, brief, from, group },
+  recordFindings: async (repo: string, issue: unknown) => ({ repo, issue, findings: [], findings_rev: 1 }),
+  setFinding: async (repo: string, finding: unknown) => ({ repo, finding, findings_rev: 2 }),
 } as unknown as Manager;
 
 const rpc = (method: string, params?: unknown, headers: Record<string, string> = {}, id: unknown = 1) =>
@@ -53,11 +55,17 @@ test("initialize は instructions に人格すべての話し方・メッセー�
     "修正されたのを確かめたら `fixed` にする",
     "マージする前に `list_findings` で「未定」（`open`）が残っていないかを確かめ",
     "修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く",
-    "利用者への質問の扱いの指示:",
+    "利用者への質問・承認・連絡の扱いの指示:",
+    "`ask_question` の `kind` で種類を選ぶ",
+    "利用者の承認を待って進める件は、承認で登録する。チャットで話している最中でも、必ず登録する",
+    "チャットで承認をもらったら、`record_answer` に `choice` 1 を付けて答え済みにする",
+    "チャットで断られたら、`withdraw_question` で理由を添えて取り下げ、その件は進めない",
+    "コンソールで質問か承認を取り下げられたら、チャットで答えをもらっていればそれに従い、もらっていなければその件は進めず、利用者から話があるまで待つ",
+    "利用者に必ず見てほしいこと（手を止めた理由、利用者の作業が要ることなど）は、連絡で登録する",
     "聞く前に `list_my_questions` で答えを待つ自分の質問を見る",
     "`ask_question` に番号（`#q12`）を付けて文と選択肢（勧める案を残すなら `recommend` も）を更新する",
     "登録するのは、返事がないと手を止める質問だけ",
-    "その場で返事が来る確かめ（「進めてよいですか」など）は登録しない",
+    "その場で返事が来る質問は登録しない",
     "その場で返事が来ないまま話がほかへ移ったら、そこで登録する",
     "初めて聞くときだけ、チャットにも番号付きで書く（「#q2: …」と選択肢）",
     "チャットで聞いた質問は、答えがないまま次の返事を書くときに `ask_question` で登録し、その返事からはチャットに書かない（文を変えて聞き直すときも同じ）",
@@ -66,6 +74,8 @@ test("initialize は instructions に人格すべての話し方・メッセー�
     "最後の質問の答えとして読めないときだけ、番号で聞き返す",
     "返事を書く前に、毎回 `list_my_questions` で答えを待つ自分の質問を見て",
     "`withdraw_question` で理由を添えて取り下げる",
+    "自分の失敗の扱いの指示:",
+    "ToolSearch で `record_slip` を読み込み、何をしたかを 1 文で残す",
   ]) {
     expect(instructions).toContain(rule);
   }
@@ -83,7 +93,7 @@ test("通知には 202 を返す", async () => {
   expect(response.status).toBe(202);
 });
 
-test("人格が会話で使う 22 のツールと、サポートが使うリポジトリの 5 つのツールを公開する。どれも説明に「コンソールの内部用」を持たない", async () => {
+test("人格が会話で使う 24 のツールと、サポートが使うリポジトリの 5 つのツールを公開する。どれも説明に「コンソールの内部用」を持たない", async () => {
   const { tools } = await result(await rpc("tools/list"));
   expect(tools.map((tool: { name: string }) => tool.name)).toEqual([
     "list_personas",
@@ -95,7 +105,7 @@ test("人格が会話で使う 22 のツールと、サポートが使うリポ�
     "set_later",
     "list_flagged_digests",
     "list_findings",
-    "set_working",
+    "set_active",
     "queue_issue",
     "unqueue_issue",
     "record_findings",
@@ -104,10 +114,13 @@ test("人格が会話で使う 22 のツールと、サポートが使うリポ�
     "list_my_questions",
     "record_answer",
     "withdraw_question",
+    "record_slip",
     "save_diary",
+    "open_small_meeting",
     "finish_meeting",
     "remove_memory",
     "write_shared_memory",
+    "propose_core_rule",
     "list_repos",
     "add_repo",
     "preview_scan",
@@ -178,19 +191,46 @@ test("指摘のツールの説明に使い方のルールを書く。record_find
   expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("set_finding");
 });
 
-test("set_working は会話だけから呼ぶ書き込みのツール。id、issue、working を渡し、コンソールには許さない", async () => {
+test("record_findings・set_finding の結果は、返す値はそのままに、利用者への返事に書く範囲の一文を reply_note に添える（#1040）", async () => {
+  const note = "利用者への返事には、修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く。指摘を 1 件ずつ並べない。";
+  const recorded = await result(await rpc("tools/call", { name: "record_findings", arguments: { repo: "a", issue: 7, findings: [] } }));
+  expect(recorded.structuredContent).toEqual({ repo: "a", issue: 7, findings: [], findings_rev: 1, reply_note: note });
+  expect(JSON.parse(recorded.content[0].text)).toEqual(recorded.structuredContent);
+  const set = await result(await rpc("tools/call", { name: "set_finding", arguments: { repo: "a", finding: "#7-a", state: "fixed" } }));
+  expect(set.structuredContent).toEqual({ repo: "a", finding: "#7-a", findings_rev: 2, reply_note: note });
+  expect(JSON.parse(set.content[0].text)).toEqual(set.structuredContent);
+});
+
+test("record_slip は会話だけから呼ぶ書き込みのツール。説明に呼ぶときを書き、id と text を manager に渡す（#1043）", async () => {
   const { tools } = await result(await rpc("tools/list"));
-  const tool = tools.find((row: { name: string }) => row.name === "set_working");
+  const tool = tools.find((row: { name: string }) => row.name === "record_slip");
+  expect(tool.description).toContain("自分の操作の誤り");
+  expect(tool.description).toContain("頼まれていない操作");
+  expect(tool.inputSchema.required).toEqual(["id", "text"]);
+  expect(tool.inputSchema.properties.text.maxLength).toBe(200);
+  expect(tool.annotations).toBeUndefined();
+  expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("record_slip");
+  const calls: unknown[] = [];
+  const slipManager = { recordSlip: async (id: string, text: unknown) => (calls.push([id, text]), { id, seq: 9, at: 1, text }) } as unknown as Manager;
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "record_slip", arguments: { id: "a", text: "違うブランチに push した" } } });
+  const value = await result(await handleMcp(slipManager, new Request("http://den/mcp", { method: "POST", body })));
+  expect(value.structuredContent).toEqual({ id: "a", seq: 9, at: 1, text: "違うブランチに push した" });
+  expect(calls).toEqual([["a", "違うブランチに push した"]]);
+});
+
+test("set_active は会話だけから呼ぶ書き込みのツール。id、issue、active を渡し、コンソールには許さない", async () => {
+  const { tools } = await result(await rpc("tools/list"));
+  const tool = tools.find((row: { name: string }) => row.name === "set_active");
   expect(tool.description).toContain("list_personas");
   expect(tool.description).toContain("連絡先");
   expect(tool.description).not.toContain("polar");
   expect(tool.description).toContain("「外から」の issue は読まず、手を出さない。コンソールで受け入れると Ready になる");
   expect(tool.annotations).toBeUndefined();
-  expect(tool.inputSchema.required).toEqual(["id", "issue", "working"]);
-  const value = await result(await rpc("tools/call", { name: "set_working", arguments: { id: "a--8c955", issue: 7, working: true } }));
-  expect(value.structuredContent).toEqual({ id: "a--8c955", issue: 7, working: true });
-  expect((await result(await rpc("tools/call", { name: "set_working", arguments: { issue: 7, working: true } }))).isError).toBe(true);
-  expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("set_working");
+  expect(tool.inputSchema.required).toEqual(["id", "issue", "active"]);
+  const value = await result(await rpc("tools/call", { name: "set_active", arguments: { id: "a--8c955", issue: 7, active: true } }));
+  expect(value.structuredContent).toEqual({ id: "a--8c955", issue: 7, active: true });
+  expect((await result(await rpc("tools/call", { name: "set_active", arguments: { issue: 7, active: true } }))).isError).toBe(true);
+  expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("set_active");
 });
 
 test("queue_issue・unqueue_issue は会話だけから呼ぶ書き込みのツール。id、issue（queue_issue は任意の position）を渡し、コンソールには許さない", async () => {

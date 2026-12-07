@@ -27,7 +27,6 @@ const record = (id: string): PersonaRecord => ({
   jobId: "job",
   sessionAt: 1,
   napAsked: { sessionId: "s", day: "2026-11-18" },
-  edited: ["https://github.com/o/a/pull/1"],
   transcript: null,
 });
 
@@ -64,7 +63,8 @@ test("コミットは git init し（.git は 0700）、決まったファイル
   const result = await canon.commit(canonPersonas([record("b"), { ...record("a"), model: "opus" }, record("a--x1y2")]), "den: 2026-11-18");
   expect(result).toEqual({
     committed: true,
-    files: [".gitignore", "repos.json", "filter.md", "filter.toml", "command.switch", "memory.switch", "personas.json", "handoffs/a--x1y2.md", "handoffs/a.md"],
+    // 前の den の memory.switch（共有のメモリのオン・オフ。#1101 でなくした）は入れない
+    files: [".gitignore", "repos.json", "filter.md", "filter.toml", "command.switch", "personas.json", "handoffs/a--x1y2.md", "handoffs/a.md"],
   });
   expect(git.calls[0]).toEqual(["init", "-q"]);
   expect((await stat(join(dir, ".git"))).mode & 0o777).toBe(0o700);
@@ -110,7 +110,20 @@ test("リポジトリごとのメモリ（memory/<短縮名>/ の下のファイ
   expect(git.commits[0]!.files["memory/lib/sub/y.md"]).toBe("y");
 });
 
-test(".gitignore は決まったファイルと handoffs/*.md と memory/<短縮名>/ の下のほかを外す。違っていれば書き直す", async () => {
+test("速報（reports/ の直下の md）を入れる。下のディレクトリと md でないファイルは入れない", async () => {
+  await Bun.write(join(dir, "reports", "2026-11-16-000000-000.md"), "---\nkind: flash\n---\n");
+  await Bun.write(join(dir, "reports", "note.txt"), "外");
+  await Bun.write(join(dir, "reports", "old", "x.md"), "外");
+  expect((await canon.commit([], "den: 1")).files).toEqual([".gitignore", "reports/2026-11-16-000000-000.md"]);
+});
+
+test("カスタムのレポーターの定義（reporters/ の直下の md）を入れる。md でないファイルは入れない", async () => {
+  await Bun.write(join(dir, "reporters", "disk.md"), "---\ninterval: 1h\n---\n");
+  await Bun.write(join(dir, "reporters", "disk.sh"), "外");
+  expect((await canon.commit([], "den: 1")).files).toEqual([".gitignore", "reporters/disk.md"]);
+});
+
+test(".gitignore は決まったファイルと handoffs/*.md と reports/*.md と reporters/*.md と memory/<短縮名>/ の下のほかを外す。違っていれば書き直す", async () => {
   expect(CANON_GITIGNORE.split("\n").filter((line) => line && !line.startsWith("#"))).toEqual([
     "/*",
     "!/.gitignore",
@@ -118,12 +131,17 @@ test(".gitignore は決まったファイルと handoffs/*.md と memory/<短縮
     "!/filter.md",
     "!/filter.toml",
     "!/command.switch",
-    "!/memory.switch",
     "!/log.switch",
     "!/personas.json",
     "!/handoffs/",
     "/handoffs/*",
     "!/handoffs/*.md",
+    "!/reports/",
+    "/reports/*",
+    "!/reports/*.md",
+    "!/reporters/",
+    "/reporters/*",
+    "!/reporters/*.md",
     "!/memory/",
     "/memory/*",
     "!/memory/*/",

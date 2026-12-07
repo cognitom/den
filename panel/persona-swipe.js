@@ -98,6 +98,8 @@ export function createPersonaSwipe(ctx) {
     if (swallow) setSwallow(false);
     if (drag || e.pointerType !== 'touch' || !e.isPrimary || !enabled()) return;
     if (!(e.target.closest && e.target.closest(AREA()))) return;
+    // 答えを待つ連絡のカードは、払うと片付ける（questions.js）。人格を移る払いは始めない
+    if (e.target.closest('.q.notice.wait')) return;
     if (e.clientX < EDGE || e.clientX > window.innerWidth - EDGE) return;
     // z はコンソールを描く倍率（cssZoom）。動かすたびに読むと style の計算が走るので、触れたときに一度だけ読む
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, active: false, panel: null, prev: null, next: null, dx: 0, off: 0, z: cssZoom() };
@@ -190,7 +192,7 @@ export function createPersonaSwipe(ctx) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.repeat) return;
     const t = e.target;
     if (t && (t.closest?.('input, textarea, select') || t.isContentEditable)) return;
-    if (state.phase !== 'ready' || state.sheetOpen || state.retireAsk || state.drawerOpen || state.reposOpen || state.repoDialog || state.storeOpen || state.filterPage || state.meetingOpen || state.supportDialog) return;
+    if (state.phase !== 'ready' || state.sheetOpen || state.retireAsk || state.drawerOpen || state.reposOpen || state.repoDialog || state.storeOpen || state.filterPage || state.meetingOpen || state.reportOpen || state.inboxOpen || state.supportDialog) return;
     e.preventDefault();
     const { prev, next } = ctx.neighbors();
     const to = e.key === 'ArrowUp' ? prev : next;

@@ -147,6 +147,10 @@ export function latestOnly() {
 /** GitHub の owner/repo の形（設定の画面で、打った値を確かめる）。 */
 export const FULL_NAME = /^[^/\s]+\/[^/\s]+$/;
 export const isOn = p => p.state !== 'offline';
+/** 「ひと眠り（全員）」の依頼を den が取っておいているオフラインの人格か（次にオンになったら頼む）。行の時刻の左に月のアイコンを出す。 */
+export const napHeld = p => !!p.nap_held && p.state === 'offline';
+/** 月のアイコンの読み上げ名と、ツールチップ。 */
+export const NAP_HELD_LABEL = '次にオンになったらひと眠りを頼みます';
 /** サポートのリポジトリの名前（src/support.ts の SUPPORT_ID）。ドロワーでは、リポジトリのまとまりに入れず、連絡係の上に 1 行で出す。 */
 export const SUPPORT_REPO = '_support';
 export const isSupport = p => p.repo === SUPPORT_REPO;

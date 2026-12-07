@@ -54,7 +54,7 @@ const serveAt = (proxy: string, host = "den.example.ts.net:7443") => ({ code: 0,
 
 const ok = { code: 0, stdout: "", stderr: "" };
 const rpcLines = (...messages: object[]) => ({ code: 0, stdout: messages.map((message) => `${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`).join(""), stderr: "" });
-const MCP_OK = rpcLines({ id: 1, result: { protocolVersion: "2025-06-18" } }, { id: 2, result: { tools: [{ name: "turn_on" }, { name: "set_working" }] } });
+const MCP_OK = rpcLines({ id: 1, result: { protocolVersion: "2025-06-18" } }, { id: 2, result: { tools: [{ name: "turn_on" }, { name: "set_active" }] } });
 let mcpInput: string | undefined;
 
 /** PATH の den（見つからなければ null）と、動いている den。 */
@@ -130,7 +130,7 @@ beforeEach(async () => {
   version = JSON.stringify({ commit: HEAD.slice(0, 7), built_at: 1 });
   ghCode = 0;
   socketData = { daemon: { build: { commit: HEAD.slice(0, 7), panel: "p" }, liaison: "running", web_origin: "https://den.example.ts.net:7443" }, personas: [persona("den"), persona("lib")] };
-  health = { ok: true, parser: { ok: true } };
+  health = { ok: true, parser: { ok: true }, transcripts: [] };
   mcp = MCP_OK;
   mcpInput = undefined;
   webHost = "den.example.ts.net";
@@ -169,7 +169,7 @@ test("すべて揃っていれば、どの項目も ok", async () => {
   const checks = await doctor(options());
   expect(checks.filter((check) => !check.ok)).toEqual([]);
   expect(checks.map((check) => check.kind)).toEqual([
-    "plugin", "mcp_server", "plugin", "mcp_server", "dev", "path", "binary", "service", "daemon_version", "liaison", "socket", "parser", "mcp", "web", "repos", "profiles", "memory", "gh", "rules",
+    "plugin", "mcp_server", "plugin", "mcp_server", "dev", "path", "binary", "service", "daemon_version", "liaison", "socket", "parser", "transcripts", "mcp", "web", "repos", "profiles", "memory", "gh", "rules",
   ]);
   expect(checks.every((check) => check.fix === undefined)).toBe(true);
 });
@@ -423,6 +423,7 @@ test("Unix ソケット: マイグレーションが止まった den なら要�
   expect(one(checks, "socket")).toMatchObject({ ok: false, detail: "den のマイグレーションが止まっています（人格を起こしていません）", fix: "den のマイグレーションが 0001-x で止まりました。" });
   // den に問うほかの項目は、ソケットの項目を先に直すとだけ出す（入れ直しの直し方は出さない）
   expect(one(checks, "parser")).toMatchObject({ ok: false, detail: "den のマイグレーションが止まっているのでチェックできません", fix: "上の Unix ソケットのチェックを先に直す" });
+  expect(one(checks, "transcripts")).toMatchObject({ ok: false, detail: "den のマイグレーションが止まっているのでチェックできません", fix: "上の Unix ソケットのチェックを先に直す" });
   expect(one(checks, "daemon_version")).toMatchObject({ ok: false, detail: "den のマイグレーションが止まっているのでチェックできません", fix: "下の Unix ソケットのチェックを先に直す" });
 });
 
@@ -433,6 +434,28 @@ test("解析: den の解析（Worker）が動いていなければ要対応。de
   expect(one(await doctor(options()), "parser")).toMatchObject({ ok: false, detail: "den が解析の状態を返しません" });
   socketData = null;
   expect(one(await doctor(options()), "parser")).toMatchObject({ ok: false, detail: "den に接続できないのでチェックできません" });
+});
+
+test("トランスクリプト: 読み込めない人格があれば要対応にし、人格と理由を出す。den に届かない、状態を返さないときも要対応", async () => {
+  expect(one(await doctor(options()), "transcripts")).toMatchObject({ ok: true, detail: "すべての人格で読み込めている" });
+  health = {
+    ok: true,
+    parser: { ok: true },
+    transcripts: [
+      { persona: "den", error: "database or disk is full", since: Date.parse("2026-11-12T01:02:03Z") },
+      { persona: "lib", error: "書けない", since: Date.parse("2026-11-12T04:05:06Z") },
+    ],
+  };
+  const check = one(await doctor(options()), "transcripts");
+  expect(check).toMatchObject({
+    ok: false,
+    detail: "読み込めない人格があります。den: database or disk is full（2026-11-12T01:02:03.000Z から）、lib: 書けない（2026-11-12T04:05:06.000Z から）",
+  });
+  expect(check.fix).toContain("理由を取り除く");
+  health = { ok: true, parser: { ok: true } };
+  expect(one(await doctor(options()), "transcripts")).toMatchObject({ ok: false, detail: "den が読み込みの状態を返しません" });
+  socketData = null;
+  expect(one(await doctor(options()), "transcripts")).toMatchObject({ ok: false, detail: "den に接続できないのでチェックできません" });
 });
 
 test("MCP のエンドポイント: PATH の den mcp が tools/list にツールを返せば ok。den に届かない、答えない、失敗したときは要対応", async () => {

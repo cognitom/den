@@ -1,13 +1,14 @@
-// コンソールのリポジトリの画面。ドロワーの「⚙ 設定」のメニューの「リポジトリ」で、本文の代わりに開く。panel/panel.js から使う。
-// den の repos.json の一覧を出し、追加・スキャン・編集・クローンをする。den のコンソールのツール（list_repos・add_repo・preview_scan・edit_repo・clone_repo）をインターフェースで呼ぶ。
+// コンソールのリポジトリの画面。ドロワーの「⚙ 設定」のメニューの「リポジトリと担当」で、本文の代わりに開く。panel/panel.js から使う。
+// den の repos.json の一覧を出し、追加・スキャン・編集・クローンをする。編集の下には、そのリポジトリのメインと担当（メンバー）を並べ、人格の操作と担当を増やすシートを開く。den のコンソールのツール（list_repos・add_repo・preview_scan・edit_repo・clone_repo）をインターフェースで呼ぶ。
 // 置き方: 1 列の幅では、追加・スキャン・編集を下から出すシートにする。ペインを並べる幅（2 列・3 列）では、編集を一覧の右のペインに、追加とスキャンを真ん中のダイアログにする。
 // 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）と保存とバックアップの画面（setStore）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { $, FULL_NAME, afterNextRender, latestOnly, normRepo, set, settingsFail, state } from './common.js';
-import { FOLDER_SVG, LEFT_SVG, PLUS_SVG, RIGHT_SVG, SEARCH_SVG, tagSvg } from './icons.js';
+import { $, FULL_NAME, NAP_HELD_LABEL, STATE_ACT, STATE_LABEL, afterNextRender, isBusy, label, latestOnly, mainOf, membersOf, napHeld, normRepo, rel, set, settingsFail, state } from './common.js';
+import { FOLDER_SVG, LEFT_SVG, MORE_SVG, PLUS_SVG, RIGHT_SVG, SEARCH_SVG, tagSvg } from './icons.js';
 import { FILTER_LAYERS } from './view-filter.js';
+import { napMoon } from './view-team.js';
 
 /** リポジトリの画面の状態の初めの形。panel.js の store に足す。 */
 export const REPOS_STATE = {
@@ -15,7 +16,7 @@ export const REPOS_STATE = {
   repoList: null, // list_repos の結果 { repos, groups }。まだ読んでいなければ null
   repoListErr: '', // 一覧を読めなかった理由
   repoSel: null, // 編集している項目の短縮名
-  repoDraft: null, // 編集の下書き { emoji, display_name, group }
+  repoDraft: null, // 編集の下書き { emoji, display_name, group, branches }。branches はマージを許すブランチの欄の文（1 行に 1 つ）
   repoSaving: false, repoEditErr: '',
   repoDialog: null, // 開いている追加・スキャン（'add' | 'scan'）
   repoAdd: { repo: '', dir: '', auto: true }, // 追加の下書き。auto の間は、保存先をリポジトリ名から入れる
@@ -26,12 +27,18 @@ export const REPOS_STATE = {
   repoScanBusy: false, repoScanAdding: false, repoScanErr: '',
   repoScanDone: null, // 「追加（n）」の結果 { added: [名前], failed: [{ name, why }] }。「閉じる」を押すか探し直すまで、スキャンを開くたびに出す
   repoCloning: [], // クローンしている項目の短縮名
+  memberMenu: null, // メンバーの行の「⋯」のメニューを開いている人格の id
+  reposMenu: false, // ヘッダーの「⋯」のメニューを開いているか
+  napAllAsk: false, // 「ひと眠り（全員）」の確認を出しているか
+  napAllBusy: false, // ask_nap_all を呼んでいる間
 };
 
 /** 閉じたときに戻す、その場だけのもの。下書き（追加のフィールド、探す場所、スキャンの結果）は残す。 */
-const CLOSED = { repoSel: null, repoDraft: null, repoEditErr: '', repoDialog: null, repoAddErr: '', repoScanErr: '' };
+const CLOSED = { repoSel: null, repoDraft: null, repoEditErr: '', repoDialog: null, repoAddErr: '', repoScanErr: '', memberMenu: null, reposMenu: false, napAllAsk: false };
 
 const arr = v => (Array.isArray(v) ? v : []);
+/** マージを許すブランチの欄（1 行に 1 つ）を、den に送る形にする。前後の空白と空の行と重なりを除く（den の repos.ts と同じ）。 */
+const branchList = text => [...new Set(String(text).split('\n').map(s => s.trim()).filter(Boolean))];
 /** 表示する絵文字。空と、den が使わない ZWJ を含む絵文字は 💻（den の表示と同じ）。 */
 export const emojiOf = r => (!r.emoji || r.emoji.includes('‍') ? '💻' : r.emoji);
 /** 保存先の名前（最後のディレクトリ名）。 */
@@ -48,8 +55,8 @@ export function createViewRepos(ctx) {
   /** 編集を一覧の右のペインに置くか（ペインを並べる幅）。狭い幅では下から出すシート。 */
   const wide = () => state.cols > 1;
   const rowByName = name => (state.repoList ? state.repoList.repos.find(r => r.name === name) ?? null : null);
-  const draftOf = r => ({ emoji: r.emoji, display_name: r.display_name, group: r.group ?? null });
-  const changed = (r, d) => !!r && !!d && (d.emoji.trim() !== r.emoji || d.display_name.trim() !== r.display_name || d.group !== (r.group ?? null));
+  const draftOf = r => ({ emoji: r.emoji, display_name: r.display_name, group: r.group ?? null, branches: arr(r.merge_branches).join('\n') });
+  const changed = (r, d) => !!r && !!d && (d.emoji.trim() !== r.emoji || d.display_name.trim() !== r.display_name || d.group !== (r.group ?? null) || branchList(d.branches).join('\n') !== arr(r.merge_branches).join('\n'));
 
   /* ---------- 開く・閉じる ---------- */
   /**
@@ -57,7 +64,7 @@ export function createViewRepos(ctx) {
    * 重ねたドロワーから開いたときは、ドロワーの項目を画面の項目に置き換える（戻ると、どちらも閉じた形に戻る）。
    */
   function setRepos(open, { record = true } = {}) {
-    // 開いているときに設定のメニューの「リポジトリ」を押したら、メニューと重ねたドロワーだけを閉じる
+    // 開いているときに設定のメニューの「リポジトリと担当」を押したら、メニューと重ねたドロワーだけを閉じる
     if (open && state.reposOpen) {
       if (state.drawerOpen) ctx.setDrawer(false, { record });
       if (state.accountOpen) set({ accountOpen: false });
@@ -78,7 +85,8 @@ export function createViewRepos(ctx) {
     }
     // 保存とバックアップの画面の上に積んでいれば、その項目もまとめて戻る（戻った先で保存とバックアップの画面を開き直さない）
     if (record) ctx.closeByHand(['repos', 'store', 'filter', 'filters', 'logfilter', 'meeting']);
-    set({ reposOpen: false, ...CLOSED });
+    // メンバーの「＋」から開いた担当を増やすシートも一緒に閉じる（戻るで画面だけが閉じても、シートとそのフォーカスの戻り先を残さない）
+    set({ reposOpen: false, ...CLOSED, ...(state.sheetFor ? { sheetOpen: false, ...ctx.closedSplit } : {}) });
   }
 
   /** 一覧を読む。編集している項目が一覧から消えたら、編集を閉じる。 */
@@ -113,14 +121,14 @@ export function createViewRepos(ctx) {
     const r = rowByName(name);
     if (!r) return;
     if (state.repoSel === name && state.repoDraft && wide()) return;
-    set({ repoSel: name, repoDraft: draftOf(r), repoEditErr: '' });
+    set({ repoSel: name, repoDraft: draftOf(r), repoEditErr: '', memberMenu: null });
     if (!wide()) afterNextRender(() => { const s = $('repoSheet'); if (s) s.focus({ preventScroll: true }); });
   }
 
   /** 編集のシートを閉じる。開いた行にフォーカスを戻す。 */
   function closeEdit() {
     const name = state.repoSel;
-    set({ repoSel: null, repoDraft: null, repoEditErr: '' });
+    set({ repoSel: null, repoDraft: null, repoEditErr: '', memberMenu: null });
     afterNextRender(() => { const row = name && document.querySelector(`[data-repo-edit="${CSS.escape(name)}"]`); if (row) row.focus({ preventScroll: true }); });
   }
 
@@ -138,7 +146,7 @@ export function createViewRepos(ctx) {
     if (!changed(r, d)) { if (!wide()) closeEdit(); return; }
     set({ repoSaving: true, repoEditErr: '' });
     try {
-      const row = (await ctx.port.call('edit_repo', { name: r.name, emoji: d.emoji.trim(), display_name: d.display_name.trim(), group: d.group })).payload || {};
+      const row = (await ctx.port.call('edit_repo', { name: r.name, emoji: d.emoji.trim(), display_name: d.display_name.trim(), group: d.group, merge_branches: branchList(d.branches) })).payload || {};
       const next = { ...r, ...row };
       set({ repoSaving: false });
       putRow(next);
@@ -276,7 +284,7 @@ export function createViewRepos(ctx) {
 
   /* ---------- 描画 ---------- */
   /**
-   * リポジトリの画面。上にヘッダーのバー（「‹」と「リポジトリ」、右端に「🛟 サポート」。support.js）、その下に「＋ 追加」「スキャン」と一覧。
+   * リポジトリの画面。上にヘッダーのバー（「‹」と「リポジトリと担当」、右端に「🛟 サポート」（support.js）と、「ひと眠り（全員）」のメニューを開く「⋯」）、その下に「＋ 追加」「スキャン」と一覧。
    * ペインを並べる幅では、一覧の右に編集のペインを置く。
    */
   function reposView() {
@@ -284,8 +292,14 @@ export function createViewRepos(ctx) {
     return html`<div class="rview${wide() ? ' rwide' : ''}" id="repos">
       <div class="rhead" id="reposHead">
         <button type="button" class="iconbtn rback" id="reposBack" data-repos-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
-        <h1 class="rtitle">リポジトリ</h1>
+        <h1 class="rtitle">リポジトリと担当</h1>
         ${ctx.supportButton()}
+        <div class="rhmenu" id="reposMenuBox">
+          <button type="button" class="iconbtn" id="reposMore" data-repos-menu aria-haspopup="menu" aria-expanded="${state.reposMenu}" aria-controls="reposMenu" aria-label="そのほかの操作" title="そのほかの操作">${MORE_SVG}</button>
+          <div class="dmenu pmenu rhmenu-list" id="reposMenu" role="menu" aria-label="そのほかの操作" ?hidden=${!state.reposMenu}>
+            <button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask aria-haspopup="dialog" ?disabled=${state.napAllBusy}>ひと眠り（全員）</button>
+          </div>
+        </div>
       </div>
       <div class="rcols">
         <section class="rlistcol" aria-label="リポジトリの一覧">
@@ -295,7 +309,7 @@ export function createViewRepos(ctx) {
           </div>
           <div class="rlist" id="repoList">${listBody()}</div>
         </section>
-        ${wide() ? html`<section class="reditcol" id="repoPane" aria-label="編集">${sel ? editForm(sel, 'pane') : html`<p class="none rhint">行を押すと、ここで編集できます。</p>`}</section>` : ''}
+        ${wide() ? html`<section class="reditcol" id="repoPane" aria-label="編集">${sel ? html`${editForm(sel, 'pane')}${membersView(sel)}` : html`<p class="none rhint">行を押すと、ここで編集できます。</p>`}</section>` : ''}
       </div>
     </div>`;
   }
@@ -346,6 +360,7 @@ export function createViewRepos(ctx) {
       <div class="field"><span id="repoGroupLabel">グループ（Claude のプロファイル）</span>
         <div class="rchips" role="radiogroup" aria-labelledby="repoGroupLabel">${groups.map(g => html`<button type="button" class="rchip" role="radio" aria-checked="${(g ?? null) === d.group}" data-repo-group="${g ?? ''}" ?disabled=${busy}>${g ?? '既定'}</button>`)}</div>
       </div>
+      <label class="field"><span>マージを許すブランチ</span><textarea id="repoBranches" class="rbranches" rows="${Math.max(1, d.branches.split('\n').length)}" wrap="off" .value=${live(d.branches)} placeholder="空ならすべてのブランチ" autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${busy}></textarea></label>
       <ul class="rinfo" id="repoInfo">
         <li><span class="ricon" role="img" aria-label="GitHub のリポジトリ" title="GitHub のリポジトリ">${tagSvg('github')}</span><span class="rval" data-repo-info="repo">${r.repo}</span></li>
         <li><span class="ricon" role="img" aria-label="保存先" title="保存先">${FOLDER_SVG}</span><span class="rval" data-repo-info="path">${r.path}</span></li>
@@ -358,6 +373,52 @@ export function createViewRepos(ctx) {
         <button type="submit" class="btn primary" id="repoSave" ?disabled=${busy || (where === 'pane' && !dirty)}>${busy ? '保存しています…' : '保存'}</button>
       </div>
     </form>`;
+  }
+
+  /**
+   * 編集の下の「メンバー」の段。編集のペインとシートの幅いっぱいの線で区切り、見出しの右端に「＋」（担当を増やすシートを開く。メインがいなければ出さない）。
+   * 行はメインが先、担当が後（membersOf）。状態の点、名前（メインは「メイン」、担当は担当名）、最終活動、右端に「⋯」。
+   * 行を押しても人格の画面には移らない。「⋯」で、人格のメニューの操作（ひと眠り・オン/オフ・おいとま）だけのメニューを開く。
+   */
+  function membersView(r) {
+    const list = membersOf(r.name);
+    const main = mainOf(r.name);
+    return html`<section class="rmembers" id="repoMembers" aria-labelledby="repoMembersTitle">
+      <div class="rmhead">
+        <h2 id="repoMembersTitle">メンバー</h2>
+        ${main ? html`<button type="button" class="iconbtn rmadd" id="repoMemberAdd" data-member-add="${main.id}" aria-haspopup="dialog" aria-label="担当を増やす" title="担当を増やす">${PLUS_SVG}</button>` : ''}
+      </div>
+      ${list.length
+        ? html`<ul class="rmlist">${repeat(list, p => p.id, memberRow)}</ul>`
+        : html`<p class="none rmnone">人格はまだいません</p>`}
+    </section>`;
+  }
+
+  /** メンバーの行の「⋯」のメニューの項目。人格のメニューと同じく、オンラインなら「ひと眠り」、状態に応じた「オンにする」「オフにする」、オフラインの担当なら「おいとま」（押すと確認を出す）。 */
+  function memberActs(p) {
+    const off = isBusy(p.id);
+    const item = (kind, text) => html`<button type="button" role="menuitem" data-act="${kind}" data-id="${p.id}" ?disabled=${off}>${text}</button>`;
+    const acts = [];
+    if (p.state === 'online') acts.push(item('ask_nap', 'ひと眠り'));
+    const a = STATE_ACT[p.state];
+    if (a) acts.push(item(a.act, a.label));
+    if (p.role && p.state === 'offline') acts.push(html`<button type="button" role="menuitem" data-retire-ask="${p.id}" aria-haspopup="dialog" ?disabled=${off}>おいとま</button>`);
+    return acts;
+  }
+
+  function memberRow(p) {
+    const acts = memberActs(p);
+    const open = state.memberMenu === p.id && acts.length > 0;
+    const name = label(p);
+    return html`<li class="rmrow st-${p.state}">
+      <span class="dot ${p.state}" aria-hidden="true"></span>
+      <span class="rmname">${name}<span class="vhide">${`（${[STATE_LABEL[p.state] || p.state, napHeld(p) ? NAP_HELD_LABEL : ''].filter(Boolean).join('、')}）`}</span></span>
+      <span class="rmtime">${napMoon(p)}${rel(p.last_active)}</span>
+      <div class="rmbox">
+        <button type="button" class="iconbtn rmmore" id="${`member-${p.id}`}" data-member-menu="${p.id}" aria-haspopup="menu" aria-expanded="${open}" aria-controls=${open ? 'memberMenu' : nothing} aria-label="${`${name} の操作`}" title="${`${name} の操作`}" ?disabled=${!acts.length}>${MORE_SVG}</button>
+        ${open ? html`<div class="dmenu pmenu rmmenu" id="memberMenu" role="menu" aria-label="${name}">${acts}</div>` : ''}
+      </div>
+    </li>`;
   }
 
   function addForm() {
@@ -433,14 +494,84 @@ export function createViewRepos(ctx) {
     return !wide() && rowByName(state.repoSel) ? 'edit' : null;
   }
 
+  /* ---------- ひと眠り（全員） ---------- */
+  /**
+   * 「ひと眠り（全員）」で頼む数。now は今すぐ頼む人格（オンラインと接続中）、later は次にオンになったときに頼む人格（オフライン）。
+   * どちらもセッションのある人格だけ。エラーの人格とセッションのない人格には頼まない（den の ask_nap_all と同じ）。
+   */
+  function napAllCounts() {
+    const has = state.personas.filter(p => p.session_id);
+    return { now: has.filter(p => p.state === 'online' || p.state === 'starting').length, later: has.filter(p => p.state === 'offline').length };
+  }
+
+  /** ヘッダーの「⋯」のメニューの「ひと眠り（全員）」。メニューを閉じて確認を出す（確認にフォーカスする）。 */
+  function askNapAll() {
+    if (state.napAllBusy) return;
+    set({ reposMenu: false, napAllAsk: true, memberMenu: null });
+    afterNextRender(() => { const s = $('napAllSheet'); if (s) s.focus({ preventScroll: true }); });
+  }
+
+  /** 確認を閉じ、フォーカスをヘッダーの「⋯」に戻す。 */
+  function closeNapAll() {
+    set({ napAllAsk: false });
+    afterNextRender(() => { const b = $('reposMore'); if (b) b.focus({ preventScroll: true }); });
+  }
+
+  /** 確認の「ひと眠りを頼む」。確認を閉じて ask_nap_all を呼び、頼んだ数を通知に出す。 */
+  async function confirmNapAll() {
+    if (state.napAllBusy || !ctx.port) return;
+    closeNapAll();
+    set({ napAllBusy: true });
+    try {
+      const r = (await ctx.port.call('ask_nap_all', {})).payload || {};
+      const parts = [r.now ? `${r.now} 人にひと眠りの声をかけました` : '', r.later ? `オフの ${r.later} 人には、次にオンになったときに声をかけます` : ''].filter(Boolean);
+      ctx.toast(parts.length ? parts.join('。') : 'ひと眠りを頼める人格はいませんでした');
+    } catch (error) {
+      ctx.toast(ctx.actionFailed(error, 'ひと眠りの声かけ'));
+    } finally {
+      set({ napAllBusy: false });
+    }
+  }
+
+  /**
+   * 「ひと眠り（全員）」の確認。出し方はおいとまの確認と同じ（1 列では下からのシートで上につまみ、ペインを並べる幅では真ん中のダイアログ。後ろを暗くする）。
+   * 見出し「全員にひと眠りを頼みますか」、今すぐ頼む数と、次にオンになったときに頼む数（0 人の行は出さない）。ボタンは「キャンセル」と「ひと眠りを頼む」。
+   */
+  function napAllView() {
+    if (!state.reposOpen || !state.napAllAsk) return nothing;
+    const dlg = wide();
+    const { now, later } = napAllCounts();
+    const lines = [now ? `オンラインの ${now} 人には、今すぐ声をかけます` : '', later ? `オフの ${later} 人には、次にオンになったときに声をかけます` : ''].filter(Boolean);
+    return html`<div class="sheetback" data-nap-all-close></div>
+      <section class="sheet rsheet tsheet${dlg ? ' rdlg' : ''}" id="napAllSheet" role="alertdialog" aria-modal="true" aria-labelledby="napAllTitle" aria-describedby="napAllList" tabindex="-1">
+        ${dlg ? '' : html`<div class="sgrab" aria-hidden="true"></div>`}
+        <h2 class="tth" id="napAllTitle">全員にひと眠りを頼みますか</h2>
+        ${lines.length
+          ? html`<ul class="tlist" id="napAllList">${lines.map(t => html`<li>${t}</li>`)}</ul>`
+          : html`<p class="tlead" id="napAllList">ひと眠りを頼める人格はいません</p>`}
+        <div class="rbtns">
+          <button type="button" class="btn" id="napAllCancel" data-nap-all-close>キャンセル</button>
+          <button type="button" class="btn primary" id="napAllGo" data-nap-all-go ?disabled=${!lines.length || state.napAllBusy}>ひと眠りを頼む</button>
+        </div>
+      </section>`;
+  }
+
+  /**
+   * 追加・スキャン・編集のシートと、「ひと眠り（全員）」の確認。
+   */
+  function repoSheetView() {
+    return html`${editSheetView()}${napAllView()}`;
+  }
+
   /**
    * 追加・スキャン・編集のシート。狭い幅では画面の下から出し（上につまみ）、広い幅の追加・スキャンは真ん中のダイアログにする。後ろを暗くし、押すと閉じる。
    */
-  function repoSheetView() {
+  function editSheetView() {
     const kind = sheetKind();
     if (!kind) return nothing;
     const dlg = wide();
-    const body = kind === 'add' ? addForm() : kind === 'scan' ? scanForm() : editForm(rowByName(state.repoSel), 'sheet');
+    const sel = rowByName(state.repoSel);
+    const body = kind === 'add' ? addForm() : kind === 'scan' ? scanForm() : html`${editForm(sel, 'sheet')}${membersView(sel)}`;
     // 編集には見出しがないので、名前を aria-label で付ける
     const title = { add: 'repoAddTitle', scan: 'repoScanTitle' }[kind];
     const label = kind === 'edit' ? `${repoTitle(rowByName(state.repoSel))} を編集` : null;
@@ -458,10 +589,32 @@ export function createViewRepos(ctx) {
     if (t.closest('[data-repos-open]')) { setRepos(true); return true; }
     if (!state.reposOpen) return false;
     if (t.closest('[data-repos-back]')) { setRepos(false); return true; }
+    // ヘッダーの「⋯」のメニューと、「ひと眠り（全員）」の確認
+    if (t.closest('[data-repos-menu]')) { set({ reposMenu: !state.reposMenu }); return true; }
+    if (t.closest('[data-nap-all-ask]')) { askNapAll(); return true; }
+    if (t.closest('[data-nap-all-close]')) { closeNapAll(); return true; }
+    if (t.closest('[data-nap-all-go]')) { confirmNapAll(); return true; }
     const dlg = t.closest('[data-repo-dialog]');
     if (dlg) { openDialog(dlg.dataset.repoDialog); return true; }
     const cl = t.closest('[data-repo-clone]');
     if (cl) { cloneRepo(cl.dataset.repoClone); return true; }
+    // メンバーの「＋」は、そのリポジトリのメインに担当を増やすシートを開く（view-team.js の setSheet）
+    const ma = t.closest('[data-member-add]');
+    if (ma) { ctx.setSheet(true, { main: ma.dataset.memberAdd }); return true; }
+    // メンバーの行の「⋯」。押した行のメニューを開け閉めする
+    const mm = t.closest('[data-member-menu]');
+    if (mm) { const id = mm.dataset.memberMenu; set({ memberMenu: state.memberMenu === id ? null : id }); return true; }
+    // メニューの項目。メニューを閉じ、フォーカスを「⋯」に戻して、人格の操作を呼ぶ（actions.js の personaAct）。「おいとま」は確認を出す
+    const act = t.closest('#memberMenu [data-act]');
+    if (act) {
+      const id = act.dataset.id;
+      set({ memberMenu: null });
+      afterNextRender(() => { const b = $(`member-${id}`); if (b) b.focus({ preventScroll: true }); });
+      ctx.personaAct(act.dataset.act, id);
+      return true;
+    }
+    const mr = t.closest('#memberMenu [data-retire-ask]');
+    if (mr) { ctx.askRetire(mr.dataset.retireAsk); return true; }
     const ed = t.closest('[data-repo-edit]');
     if (ed) { openEdit(ed.dataset.repoEdit); return true; }
     const g = t.closest('[data-repo-group]');
@@ -481,6 +634,10 @@ export function createViewRepos(ctx) {
     const { id, value } = e.target;
     if (id === 'repoEmoji' || id === 'repoDisplay') {
       if (state.repoDraft) set({ repoDraft: { ...state.repoDraft, [id === 'repoEmoji' ? 'emoji' : 'display_name']: value }, repoEditErr: '' });
+      return true;
+    }
+    if (id === 'repoBranches') {
+      if (state.repoDraft) set({ repoDraft: { ...state.repoDraft, branches: value }, repoEditErr: '' });
       return true;
     }
     if (id === 'repoAddRepo') { addInput('repo', value); return true; }
@@ -508,9 +665,10 @@ export function createViewRepos(ctx) {
     return true;
   }
 
-  /** Esc。追加・スキャン、狭い幅の編集のシートの順に閉じる。閉じたら true。画面そのものは「‹」か戻るで閉じる。 */
+  /** Esc。「ひと眠り（全員）」の確認、追加・スキャン、狭い幅の編集のシートの順に閉じる。閉じたら true。画面そのものは「‹」か戻るで閉じる。 */
   function reposEscape() {
     if (!state.reposOpen) return false;
+    if (state.napAllAsk) { closeNapAll(); return true; }
     if (state.repoDialog) { closeDialog(); return true; }
     if (sheetKind() === 'edit') { closeEdit(); return true; }
     return false;

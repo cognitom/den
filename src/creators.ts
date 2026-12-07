@@ -171,7 +171,7 @@ export type CreatedPull = { repo: string; number: number };
 
 /**
  * 人格が作った PR を `den.db` の表 `pull_creators` に持つ（#786）。作成の記録を足したときに書き、PR が閉じても消さない。
- * 同じ PR に作成の記録が何度あっても、最初の人格を持つ。作業中に入れるかを決めた PR を書き、書いていない PR だけを決める（トランスクリプトを読み直しても入れ直さない）。
+ * 同じ PR に作成の記録が何度あっても、最初の人格を持つ。キューに入れるかを決めた PR を書き、書いていない PR だけを決める（トランスクリプトを読み直しても入れ直さない）。
  */
 export class PullCreators {
   constructor(private readonly db: Database) {
@@ -181,6 +181,12 @@ export class PullCreators {
   /** PR を書いてあるか。 */
   has(pull: CreatedPull): boolean {
     return this.db.query("SELECT 1 FROM pull_creators WHERE repo = $repo AND number = $number").get({ repo: pull.repo, number: pull.number }) !== null;
+  }
+
+  /** リポジトリ（大文字と小文字は区別しない）の PR の番号ごとの、作った人格の id。 */
+  of(repo: string): Map<number, string> {
+    const rows = this.db.query("SELECT number, persona FROM pull_creators WHERE repo = $repo").all({ repo: repo.toLowerCase() }) as Array<{ number: number; persona: string }>;
+    return new Map(rows.map((row) => [row.number, row.persona]));
   }
 
   /** 人格が作った PR を、作成の記録の時刻 `at` で書く。初めて書いたら true（書いてあれば何もせず false）。 */

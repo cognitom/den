@@ -7,6 +7,8 @@
   --mark: #c08a00; --alert-ic: #c76a00; --merged: #8250df; --split: #3d6fb6;
   --crit-code: color-mix(in srgb, var(--crit) 7%, var(--bg)); /* 権限を越えるコマンドのフィールドの地 */
   --q-wait: color-mix(in srgb, var(--accent) 7%, var(--bg)); /* 答えを待つ質問のカードの地。暗い色では選択肢（--surface）と見分けられるよう --accent を 20% 混ぜる */
+  /* 答えを待つ承認（--split の青）と連絡（--warn の黄）のカードの地。暗い色では質問と同じく 20% 混ぜる */
+  --q-ok: color-mix(in srgb, var(--split) 10%, var(--bg)); --q-note: var(--warn-soft);
   /* ドロワーの行をずらして出す、オンラインの人格の電源のボタン。記号の色、地（揺らす間の 2 色）、止めたときのにじみ、揺らすもの（地か記号のにじみ） */
   --pw-on: #1ecb63; --pw-bg: #eef3ef; --pw-bg-hi: #e2f6ea; --pw-still: drop-shadow(0 0 2px rgba(34, 224, 112, .5));
   --pw-bg-anim: pw-breathe; --pw-ic-anim: none;
@@ -41,6 +43,7 @@
     --mark: #f0c040; --alert-ic: #f59a3c; --merged: #a371f7; --split: #6f9fe3;
     --crit-code: color-mix(in srgb, var(--crit) 14%, var(--bg));
     --q-wait: color-mix(in srgb, var(--accent) 20%, var(--bg));
+    --q-ok: color-mix(in srgb, var(--split) 20%, var(--bg)); --q-note: color-mix(in srgb, var(--warn) 20%, var(--bg));
     --pw-on: #5cf59a; --pw-bg: var(--ok-soft); --pw-bg-hi: var(--ok-soft); --pw-still: drop-shadow(0 0 3px #5cf59a) drop-shadow(0 0 9px color-mix(in srgb, #5cf59a 66%, transparent));
     --pw-bg-anim: none; --pw-ic-anim: pw-glow;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
@@ -55,6 +58,7 @@
   --mark: #f0c040; --alert-ic: #f59a3c; --merged: #a371f7; --split: #6f9fe3;
   --crit-code: color-mix(in srgb, var(--crit) 14%, var(--bg));
   --q-wait: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  --q-ok: color-mix(in srgb, var(--split) 20%, var(--bg)); --q-note: color-mix(in srgb, var(--warn) 20%, var(--bg));
   --pw-on: #5cf59a; --pw-bg: var(--ok-soft); --pw-bg-hi: var(--ok-soft); --pw-still: drop-shadow(0 0 3px #5cf59a) drop-shadow(0 0 9px color-mix(in srgb, #5cf59a 66%, transparent));
   --pw-bg-anim: none; --pw-ic-anim: pw-glow;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
@@ -194,10 +198,11 @@ button:focus-visible, input:focus-visible, a:focus-visible, .row:focus-visible, 
 .msg.menuopen { z-index: 3; }
 /* 流れの終わりの近くでメニューを開いている間は、はみ出す分（--flag-room。bubble-press.js が測る）だけ流れの下をあけ、スクロールして見せられるようにする */
 .stream:has(> .msg.menuopen) { padding-bottom: calc(8px + var(--flag-room, 0px)); }
-/* フラグの付いた要約の吹き出しの外側（受けたものは右、送ったものは左）に添える小さな旗。--accent で塗る。吹き出しの下端の角丸の上に置く */
+/* フラグの付いた要約の吹き出しの外側（受けたものは右、送ったものは左）に添える小さなしかめ面。丸を --accent で塗り、目と口を背景色で抜く。吹き出しの下端の角丸の上に置く */
 .bmark { flex: none; display: block; margin-bottom: 6px; color: var(--accent); }
 .bmark svg { display: block; width: 14px; height: 14px; }
 .bmark .f { fill: currentColor; }
+.bmark .k { stroke: var(--bg); }
 .bmiss { flex: none; margin-bottom: 6px; font-size: 12px; color: var(--warn); white-space: nowrap; }
 /* 長押しで出す要約のフラグのメニュー。吹き出しの下に、吹き出しの端（受けたものは左、送ったものは右）に揃えて出す */
 /* 見えている所へスクロールして出すときは、流れの下の余白（下のタブのバーの分）の上に置く。列を並べる幅はバーがないので 16px */
@@ -221,7 +226,7 @@ button:focus-visible, input:focus-visible, a:focus-visible, .row:focus-visible, 
 .stream > .ev + .ev { margin-top: -7px; }
 .stream > .msg + .ev, .stream > .q + .ev { margin-top: 6px; }
 /* 人格から利用者への質問のカード（questions.js）。流れの幅いっぱいで、枠線は引かない。答えを待つカードは薄い茶色、答え済み・取り下げのカードは灰色で塗る */
-.stream > .q { padding: 12px 12px 4px; border-radius: 16px; background: var(--q-wait); }
+.stream > .q { position: relative; padding: 12px 12px 4px; border-radius: 16px; background: var(--q-wait); }
 .stream > .q.done { background: var(--surface-2); }
 .q .qh { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .q.done .qh { color: var(--muted); }
@@ -255,6 +260,19 @@ button:focus-visible, input:focus-visible, a:focus-visible, .row:focus-visible, 
 .q .qans .n { min-width: 0; margin-right: -2px; }
 .q .qans small { display: block; font-size: 13px; color: var(--muted); }
 .q .qwhy { margin: 0 0 10px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+/* 種類（#1069・#1070）。承認は --split の青、連絡は --warn の黄で、答えを待つカードの地と見出しを塗る（答え済みと取り下げは質問と同じ灰色） */
+.stream > .q.approval.wait { background: var(--q-ok); }
+.q.approval.wait .qh { color: var(--split); }
+.stream > .q.notice.wait { padding-bottom: 2px; background: var(--q-note); touch-action: pan-y; }
+.q.notice.wait .qh { color: var(--warn); }
+.q.notice .qt { margin-bottom: 10px; }
+/* 承認の下の段。左に「チャットで答える ↗」、右に幅の広い「承認」 */
+.q .qf.qok { justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.q .qf .ok { flex: 0 0 auto; justify-content: center; width: 40%; min-width: 120px; min-height: 48px; padding: 0 16px; border-radius: 12px; background: var(--split); color: var(--on-accent); font-size: 15px; font-weight: 600; text-decoration: none; }
+.q .qf .ok[aria-disabled="true"] { cursor: default; }
+.q .qf .ok[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .6; }
+/* 払っている間の連絡のカード。指について動かすので、つかんでいる形にする */
+.stream > .q.swiping { cursor: grabbing; -webkit-user-select: none; user-select: none; }
 /* 行を押すと詳細を開く（.evopen）。リンクのある行は、右端の ↗（.ext）だけがリンク */
 .evrow { display: flex; align-items: stretch; min-height: 24px; padding: 0 4px; border-radius: 6px; font-size: 14px; color: var(--muted); }
 .evopen { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
@@ -330,12 +348,14 @@ html.den-flow, html.den-flow body { height: 100%; overflow: hidden; }
 .bper { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; }
 .bpn { flex: 0 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .bpe { position: relative; flex: none; font-size: 20px; }
-/* 返事待ちのマーク。表示中の人格なら見出しの絵文字の右上に、ほかの人格なら「☰」の右上に乗せる。10px の --accent の丸に、バーの地の色で 2px の縁。
+/* 返事待ちのマーク。表示中の人格の見出しの絵文字の右上に乗せる。10px の --accent の丸に、バーの地の色で 2px の縁。
    縁は影で描く（border はコンソールを縮めて描く画面で画素に切り下げられ、細くなる） */
 .await-dot { position: absolute; top: -1px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
-.bmenu .await-dot { top: 9px; right: 9px; }
+/* インボックスの数のバッジ（#1070）。--accent の丸に --on-accent の数。ドロワーの「インボックス」の行では右端に、「☰」では右上に縁を付けて乗せる */
+.ibadge { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.bmenu .mbadge { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
 /* 「☰」の地が変わる間（hover・押している間）は、縁をボタンの地に合わせる */
-.bmenu:hover .await-dot, .bmenu:active .await-dot { box-shadow: 0 0 0 2px var(--surface-2); }
+.bmenu:hover .mbadge, .bmenu:active .mbadge { box-shadow: 0 0 0 2px var(--surface-2); }
 /* 読み上げだけに出す字 */
 .vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bnm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -432,7 +452,7 @@ html.den-flow, html.den-flow body { height: 100%; overflow: hidden; }
 /* 「要検討」「外から」のバッジ。meta 行の頭に置く */
 .wkey { display: inline-flex; align-items: center; gap: 3px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; line-height: 20px; white-space: nowrap; }
 .wkey svg { width: 12px; height: 12px; display: block; flex: none; }
-/* issue に関わっている人格のバッジ。名前の後ろに作業中の手とマージ権の鍵。作業中だけは縁と字が --accent、マージ権があれば --accent の地（.merge） */
+/* issue に関わっている人格のバッジ。名前の後ろに対応中の塗りの旗とマージ権の鍵。対応中だけは縁と字が --accent、マージ権があれば --accent の地（.merge） */
 .wwho { box-sizing: border-box; height: 20px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent); font-size: 12.5px; line-height: 1; white-space: nowrap; }
 .wwho svg { width: 13px; height: 13px; display: block; flex: none; }
 .wwho.merge { background: var(--accent); color: var(--on-accent); }
@@ -481,7 +501,7 @@ html.den-flow, html.den-flow body { height: 100%; overflow: hidden; }
 /* ほかの人格の作業中のまとまりの見出し。「<絵文字> <名前>」と件数（--muted） */
 .work > li.wqhead { display: flex; align-items: baseline; gap: 8px; padding-top: 12px; font-size: 14px; color: var(--fg); }
 .wqc { color: var(--muted); font-variant-numeric: tabular-nums; }
-/* イシューの一覧の上に固定する、表示中の人格の作業中。一覧（スクロールする箱）の外に置く。高さはペインの半分までで、超えたら枠の中をスクロールする。
+/* イシューの一覧の上に固定する、表示中の人格の作業中（見出しは「キュー」）。一覧（スクロールする箱）の外に置く。高さはペインの半分までで、超えたら枠の中をスクロールする。
    見出しの段は枠の上端に止め、折りたたむと見出しの段だけにして issue の番号を横に並べる。下の縁に線と影 */
 .wmine { flex: none; position: relative; z-index: 2; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pr, 0px) 0 var(--pl, 0px); background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 10px -8px rgba(19, 19, 19, .35); }
 .den-flow .logsec > .wmine { margin: 0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl)); }
@@ -646,7 +666,18 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .zhd .ics { height: 22.5px; align-items: center; }
 .zhd .ics svg { width: 15px; height: 15px; }
 .zttl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.zi.danger .zttl { color: var(--crit); font-weight: 700; }
+.zi.danger .zttl, .zhd.danger .zttl { color: var(--crit); font-weight: 700; }
+/*
+ * 1 つのコマンドからできた記録をまとめた項目。見出しの字と、コマンドの全文のうち対応する部分を同じ色でハイライトする（その色を 20% にした地と、同じ色の 2px の下線）。
+ * 色は青・緑・オレンジ・紫の順で、5 つ目からは青に戻る（コンソールが data-c に 0〜3 を付ける）。赤は危険の色なので使わない。ライトとダークで同じ色
+ */
+.zpart { --pc: #2f7fd8; background: color-mix(in srgb, var(--pc) 20%, transparent); border-bottom: 2px solid var(--pc); border-radius: 3px 3px 0 0; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.zpart[data-c="1"] { --pc: #2e9e6a; }
+.zpart[data-c="2"] { --pc: #c9831a; }
+.zpart[data-c="3"] { --pc: #8e6ad8; }
+.zin .zpart { padding: 0; }
+/* まとめた項目の見出しどうしは、項目の行の間（6px）より詰める */
+.zhd + .zhd { margin-top: -2px; }
 .zhw { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .zsub { font-size: 14px; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .zext { flex: none; display: flex; align-items: center; height: 22.5px; margin-left: auto; padding-left: 12px; color: var(--muted); }
@@ -841,10 +872,10 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .dsearch { padding: 8px 12px; border-bottom: 1px solid var(--line); flex: none; }
 .dsearch input { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 0 10px; min-height: 42px; font-size: 16px; }
 /* 人格の一覧。行は一覧の左右の端まで届く全幅にし、下に線を引いて区切る（イシューの一覧の行と同じ作り）。
-   まとまりは、リポジトリの見出し（絵文字と名前。小さな --muted の字）で示す */
+   まとまりは、リポジトリの見出し（絵文字と名前。行の名前と同じ大きさの --muted の字）で示し、見出しの下の行を 12px 字下げする */
 /* 行の重なり（ずらす行と縦線の z-index）は一覧の中に閉じ込め、見出しの段と一番下の段から開くメニューの下にする */
 .dlist { flex: 1 1 auto; overflow-y: auto; padding: 0 0 12px; overscroll-behavior: contain; isolation: isolate; }
-.ghead { display: flex; align-items: center; gap: 8px; height: 44px; padding: 4px 16px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.ghead { display: flex; align-items: center; gap: 8px; height: 44px; padding: 4px 16px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--muted); }
 .ghead .repo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .members { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .members > li { border-bottom: 1px solid var(--line); }
@@ -852,11 +883,15 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .dlist .row .id { font-size: 15px; }
 .dlist .row .sub { font-size: 12.5px; }
 .dlist .row[aria-current="true"] { background: transparent; }
-/* 日記を待っている増やしの行（押せない）。回るアイコンと担当の名前、その下に「<引き継ぎ元> の日記を待っています」の 2 行。アイコンは人格の行の点と同じ位置に置く */
+/* 状態のアイコン（点・自動復帰の輪・回るアイコン）は幅 14px の枠に収め、名前の左端を状態によらずそろえる */
+.dlist .row .dot { margin: 0 3px; }
+/* 日記を待っている増やしの行（押せない）。回るアイコンと担当の名前、その下に「<引き継ぎ元> の日記を待っています」の 2 行。説明の行は名前の左端にそろえる */
 .dlist .row.wait { height: auto; min-height: 52px; padding: 8px 16px; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
 .row.wait .nm { flex: none; }
-.row.wait .zspin { flex: none; width: 10px; height: 10px; margin: 0 -1px; color: var(--accent); }
-.row.wait .sub { padding-left: 15px; overflow: hidden; text-overflow: ellipsis; }
+.row.wait .zspin { flex: none; width: 10px; height: 10px; margin: 0 2px; color: var(--accent); }
+.row.wait .sub { padding-left: 21px; overflow: hidden; text-overflow: ellipsis; }
+/* リポジトリの見出しの下の行は 12px 字下げする */
+.dlist .ghead + .members .row { padding-left: 28px; }
 /* 表示している人格の行は、薄い地と、左端の --accent の縦線（ずらしても動かない）で示す */
 .dsw.cur > .wslide { background: var(--surface-2); }
 .dsw.cur::before { content: ""; position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); pointer-events: none; }
@@ -969,6 +1004,10 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .rfemoji input { padding: 0 6px; text-align: center; font-size: 22px; }
 :is(.redit, .rform) input:disabled, :is(.redit, .rform) input:read-only { color: var(--muted); }
 .field input.mono { font-family: var(--font-mono); font-size: 15px; }
+/* マージを許すブランチ。等幅の字で 1 行に 1 つ。高さは行の数（rows）で決め、つまみは出さない。長い行は折り返さずに横へ送る */
+.field textarea.rbranches { display: block; width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 10px 12px; font-family: var(--font-mono); font-size: 15px; line-height: 24px; resize: none; overflow: hidden; }
+.field textarea.rbranches:focus, .field textarea.rbranches:focus-visible { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.field textarea.rbranches:disabled { color: var(--muted); }
 /* グループの選択肢。選んだものは --fg の地 */
 .rchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rchip { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--fg); font-size: 14px; }
@@ -976,6 +1015,25 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .rchip[aria-checked="true"], .rchip[aria-checked="true"]:hover { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .rchip:disabled { opacity: .55; cursor: default; }
 .rbtns { display: flex; justify-content: flex-end; gap: 8px; }
+/* 編集の下の「メンバー」の段。編集のペインとシートの幅いっぱいの --line の線で区切る（線は左右の余白にかかる。余白の幅は --rmpl・--rmpr）。
+   見出しは --muted の字で、右端に「＋」。行は状態の点・名前・最終活動・「⋯」で、行の間に（余白の内側の）線を引く */
+.rmembers { --rmpl: 20px; --rmpr: max(20px, env(safe-area-inset-right, 0px)); margin: 18px calc(-1 * var(--rmpr)) 0 calc(-1 * var(--rmpl)); padding: 6px var(--rmpr) 0 var(--rmpl); border-top: 1px solid var(--line); }
+.rsheet .rmembers { --rmpl: max(16px, env(safe-area-inset-left, 0px)); --rmpr: max(16px, env(safe-area-inset-right, 0px)); margin-top: 20px; }
+.rmhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.rmhead h2 { margin: 0; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+/* 「＋」と「⋯」は 44px の押せる所の真ん中にアイコンを置き、アイコンが行の線の右端に寄るよう、余白に 10px かける */
+.rmadd { margin-right: -10px; color: var(--fg); }
+.rmlist { list-style: none; margin: 0; padding: 0; }
+.rmrow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding-left: 8px; }
+.rmrow + .rmrow { border-top: 1px solid var(--line); }
+.rmname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.rmtime { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rmbox { position: relative; flex: none; display: flex; margin-right: -10px; }
+.rmmore svg { width: 18px; height: 18px; }
+.rmmore:disabled { opacity: .4; }
+/* 「⋯」のメニュー。ペインとシートの下の縁で切れないよう、「⋯」の真上に開き、右端を揃える */
+.dmenu.rmmenu { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; min-width: 168px; }
+.rmnone { margin: 4px 0 0; }
 .rnote { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
 .rnote.rbusy { margin-top: 0; font-size: 13px; }
 .rbusy .zspin { width: 14px; height: 14px; color: var(--accent); }
@@ -1022,6 +1080,15 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .supbtn[aria-busy="true"] { color: var(--muted); cursor: progress; }
 .supbtn[aria-busy="true"]:hover { background: var(--surface); }
 .supbtn .zspin { width: 14px; height: 14px; color: var(--accent); }
+/* リポジトリの画面のヘッダーのバーの右端の「⋯」（「🛟 サポート」の右）と、そのメニュー（「ひと眠り（全員）」。view-repos.js）。サポートがなくても右端に寄せる */
+.rhmenu { position: relative; z-index: 30; flex: none; display: flex; margin-left: auto; }
+.rhead .supbtn + .rhmenu { margin-left: 0; }
+.rhmenu .iconbtn { color: var(--fg); }
+.rhmenu .iconbtn svg { width: 18px; height: 18px; }
+.dmenu.pmenu.rhmenu-list { left: auto; right: 0; min-width: 200px; }
+/* 「ひと眠り（全員）」の依頼を取っておいているオフラインの人格の、時刻の左の線の月（メンバーの行とドロワーの行。view-team.js の napMoon） */
+.nmoon { display: inline-flex; vertical-align: -2px; margin-right: 6px; }
+.nmoon svg { width: 13px; height: 13px; display: block; }
 /* サポートの紹介のダイアログ（ドロワーのサポートの行。support.js）。1 列も広い幅も真ん中に出し、後ろを暗くする（.sheetback） */
 .supdlg { position: fixed; z-index: 36; top: 50%; left: 50%; width: min(400px, 100vw / var(--z) - 32px); max-height: calc(100vh / var(--z) - 64px); max-height: calc(100dvh / var(--z) - 64px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 20px; border-radius: 16px; background: var(--bg); transform: translate(-50%, -50%); box-shadow: 0 16px 48px rgba(19, 19, 19, .22); animation: rdlg-in .16s ease-out; }
 .supdlg:focus { outline: none; }
@@ -1185,8 +1252,8 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .sswitch.lgfixed:disabled { opacity: 1; cursor: default; }
 .sswitch.lgfixed[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 50%, var(--bg)); }
 /* 会議と共有のメモリの画面（設定のメニューの「会議と共有のメモリ」。view-meeting.js）。保存とバックアップの画面と同じ段と行（.sbody・.ssec・.srow）に、
-   頻度の 4 つに区切ったボタン、次回の右の「今すぐ開く」か回るアイコン、共有のメモリの行（標準フィルターと同じ形の .sfrow。開くアイコン・タイトルと要点・スイッチ）を並べる */
-/* 共有のメモリの見出しの右端に、合計の字数とオンの項目の数 */
+   頻度の 4 つに区切ったボタン、次回の右の「今すぐ開く」か回るアイコン、共有のメモリの行（標準フィルターと同じ形の .sfrow。開くアイコン・タイトルと要点・コアルールの星）を並べる */
+/* 共有のメモリの見出しの右端に、合計の字数と項目の数 */
 #smSec { display: flex; align-items: baseline; gap: 12px; }
 .ssecn { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* メモリの容量。− ・値・＋ を 3 つに区切った枠（頻度と同じ高さ 40px。押す所は幅 44px） */
@@ -1218,7 +1285,9 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 .mtrun .ssub { grid-column: 2; flex: none; }
 /* 共有のメモリの行。要点は 1 行で切る。開いた内容は種類・元の人格・上げた日の 1 行と、本文を --surface-2 の箱に */
 .smd { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sfrow.smrow.off .sftx { opacity: .45; }
+/* 右端の星。★（塗り、--accent）がコアルール、☆（線、--muted）がそれ以外（色は .iconbtn の aria-pressed） */
+.smstar svg { width: 22px; height: 22px; }
+.smstar[aria-busy="true"] { cursor: progress; }
 .smopen { padding: 0 var(--rpr) 14px calc(var(--rpl) + 24px); border-bottom: 1px solid var(--line); background: var(--surface); }
 .smmeta { margin: 0 0 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .smmd { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
@@ -1330,7 +1399,7 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 }
 
 /* ---------- ホーム（home.js。#624） ----------
-   人格をまたいだタイムラインと、着手中の issue の列。ペインを並べる幅では、タイムライン（460px）と issue の列（330px）を横に並べ、画面の幅にはそろえずに横にスクロールする。
+   人格をまたいだタイムラインと、対応中の issue の列。ペインを並べる幅では、タイムライン（460px）と issue の列（330px）を横に並べ、画面の幅にはそろえずに横にスクロールする。
    1 列では、バーの下に選んだ列を 1 つ見せ、下のスイッチ（.hswitch。人格のページの「ログ｜イシュー」と同じ形）で切り替える。
    バーは本文のヘッダーのバーと同じ 56px（--dh-h）で、ドロワーの見出しと下の線をそろえる */
 .hcols { flex: 1 1 0; min-height: 0; height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
@@ -1374,6 +1443,10 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
   .hib { -webkit-app-region: drag; app-region: drag; }
   .hib .hhead { -webkit-app-region: no-drag; app-region: no-drag; }
 }
+/* 新しい記録のバッジ（#1047）。形は人格のログのバッジ（.freshpill）と同じで、タイムラインのバーのすぐ下、列の中央に重ねる。
+   置き場（.hfresh）は高さ 0 の箱で、列の並びを動かさない */
+.hfresh { position: relative; z-index: 3; flex: none; height: 0; }
+.hfresh > .freshpill { position: absolute; top: 12px; bottom: auto; left: 50%; transform: translateX(-50%); }
 /* タイムライン。ログの流れと同じ部品（段、吹き出し、記録の行）で、新しいものを上に並べる */
 .hscroll > .stream.tl { margin: 0; padding: 0 var(--pr) 12px var(--pl); }
 .stream.tl > .sep:first-child { margin-top: 5px; padding-top: 12px; }
@@ -1422,12 +1495,23 @@ html.den-sheet, html.den-sheet body { overflow: hidden; overscroll-behavior-y: c
 a.hpr { -webkit-tap-highlight-color: transparent; }
 a.hpr:active { background: var(--surface-2); }
 .howner { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
-.hpr { margin-top: 12px; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13.5px; color: var(--fg); text-decoration: none; }
-.hpr + .hpr { margin-top: 6px; }
+/* PR の枠（#1022）。左に PR の行を縦に並べ（行の間に線）、右の欄にマージ権のスイッチ。右の欄は枠の高さいっぱいで、スイッチを縦の中ほどに置き、左右の余白をそろえる */
+.hprs { margin-top: 12px; display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.hprl { flex: 1; min-width: 0; }
+.hpr { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 12px; font-size: 13.5px; color: var(--fg); text-decoration: none; }
+.hpr + .hpr { border-top: 1px solid var(--line); }
 .hpr svg { flex: none; width: 15px; height: 15px; }
 /* 番号（「PR #622」）は折り返さない。長いマージ先のバッジ（.wbase）の方を詰める */
 .hpr > span { white-space: nowrap; }
-.hpr.none { color: var(--muted); border-style: dashed; background: none; }
+.hpr.none { color: var(--muted); }
+.hmc { flex: none; display: flex; align-items: center; padding: 0 12px; border-left: 1px solid var(--line); }
+.hmsw .sknob { display: grid; place-items: center; color: var(--muted); }
+.hmsw .sknob svg { width: 14px; height: 14px; }
+.hmsw[aria-checked="true"] .sknob { color: var(--accent); }
+.hmsw[aria-disabled="true"] { cursor: progress; }
+/* オーナーのマージ権が「すべて」。オンのまま薄くし、押せない */
+.hmsw.all { cursor: default; }
+.hmsw[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .55; }
 .hst { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
 .hst.st-merged { color: var(--merged); background: color-mix(in srgb, var(--merged) 14%, var(--surface)); }
 .hst.st-closed, .hst.st-draft { color: var(--muted); background: var(--surface-2); }
@@ -1496,6 +1580,97 @@ a.hpr:active { background: var(--surface-2); }
 .hrow .sub { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dhome > li.cur { background: var(--surface-2); }
 .dhome > li.cur::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--accent); pointer-events: none; }
-/* 着手中の issue を読めなかったときの、スイッチの代わりの通知 */
+/* 対応中の issue を読めなかったときの、スイッチの代わりの通知 */
 .tablist.hfail { align-items: center; gap: 8px; min-height: 54px; padding: 4px 16px; color: var(--muted); font-size: 13px; white-space: normal; }
 .tablist.hfail svg { flex: none; width: 16px; height: 16px; }
+
+/* レポートの画面（ドロワーの「レポート」の行。view-report.js）。本文の代わりに出し（html.den-repos）、ペインを並べる幅（.rpwide）では一覧（360px）の右に中身を並べる。
+   1 列では一覧か中身の 1 つ。一覧と中身はそれぞれの枠の中でスクロールする */
+.hrow button.plink { height: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.rpview.rpwide { flex-direction: row; }
+.rplistcol, .rpdoccol { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.rplistcol { flex: none; width: 360px; }
+.rpdoccol { flex: 1 1 0; border-left: 1px solid var(--line); }
+/* バー。ドロワーを並べているとき（☰ がない）と中身の列は、見出しの左端を一覧の内容の左端にそろえる */
+.rhead.nomenu > .rtitle { margin-left: 12px; }
+.rpt, .rpdt { display: flex; align-items: center; gap: 8px; }
+.rpt { font-weight: 600; }
+.rpdt { font-size: 16px; }
+.rpic { flex: none; display: inline-flex; }
+.rpic svg { width: 18px; height: 18px; }
+/* インボックスの画面（ドロワーの「インボックス」の行。view-inbox.js）。バーの下に、ホームのタイムラインと同じ並び（.stream.tl）で 1 列に並べる */
+/* 見出しはホームの見出し（.hname）と同じ太さ */
+.ibt { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ibscroll > .none { margin: 24px var(--pr) 0 var(--pl); color: var(--muted); font-size: 14px; }
+.ibscroll > .stream.tl { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+/* バーの右端のベル。「通知」のシート（view-notify.js）を開く */
+.ibhead .ibbell { margin-left: auto; color: var(--fg); }
+/* 「通知」のシート。スイッチの行だけを線で区切って並べ、種類の行は少し下げて行頭にカードの見出しと同じアイコンを置く。
+   一番上がオフの間は、種類の行の字を薄くして押せない */
+.nflist { margin: 0; padding: 0; list-style: none; }
+.nfrow { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; }
+.nfrow + .nfrow { border-top: 1px solid var(--line); }
+.nfl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nfkind { padding-left: 16px; }
+.nfic { flex: none; display: inline-flex; color: var(--muted); }
+.nfic svg { width: 18px; height: 18px; }
+.nfoff .nfl, .nfoff .nfic { color: color-mix(in srgb, var(--muted) 70%, var(--bg)); }
+.nfoff .sswitch:disabled { cursor: default; }
+.nfsheet .rbtns { margin-top: 16px; }
+.rprange { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.rpgap { flex: 1 1 auto; }
+/* 月の絞り込み。カレンダーのアイコンと今の選択と「⌄」の、枠の丸いボタン。メニューはボタンの真下に開き、右端をそろえる */
+.rppick { position: relative; flex: none; }
+.rpmbtn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg); font-size: 14px; color: var(--fg); white-space: nowrap; }
+.rpmbtn:hover { background: var(--surface-2); }
+.rpmbtn svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.dmenu.rpmenu { top: calc(100% + 6px); right: 0; z-index: 14; min-width: 224px; max-height: calc(100vh / var(--z) - var(--sat) - var(--dh-h) - 96px); overflow-y: auto; gap: 2px; padding: 6px; border-radius: 16px; box-shadow: var(--shadow-lg); }
+.dmenu.rpmenu button { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--fg); }
+.dmenu.rpmenu button[aria-checked="true"] { background: var(--surface-2); color: var(--accent); }
+.dmenu.rpmenu .ck { flex: none; display: inline-flex; width: 16px; visibility: hidden; }
+.dmenu.rpmenu button[aria-checked="true"] .ck { visibility: visible; }
+.dmenu.rpmenu .ck svg { width: 16px; height: 16px; }
+/* 一覧。1 日を線で区切り、日次のまとめの行（日付・「日次」のバッジ・右端に気にすべき点の数、その下に要約の 1 行目）の下に速報を小さく並べる */
+.rplist { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.rpday { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.rpdaily { width: 100%; display: grid; gap: 2px; margin: 0; padding: 14px var(--rpr) 6px var(--rpl); border: 0; background: transparent; color: var(--fg); font: inherit; text-align: left; }
+button.rpdaily { cursor: pointer; }
+button.rpdaily:hover, .rpdaily[aria-current="true"] { background: var(--surface-2); }
+.rpdaily:focus-visible, .rpflash:focus-visible { outline-offset: -2px; }
+.rpdl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rpdate { font-size: 16px; line-height: 1.5; white-space: nowrap; }
+.rpbadge { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; font-weight: 400; line-height: 20px; color: var(--muted); }
+.rpwarn { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--warn); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.rpwarn svg { width: 14px; height: 14px; }
+.rpsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); }
+.rpflashes { list-style: none; margin: 4px 0 0; padding: 0; }
+.rpflash { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 38px; margin: 0; padding: 0 var(--rpr) 0 calc(var(--rpl) + 2px); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.rpflash:hover, .rpflash[aria-current="true"] { background: var(--surface-2); }
+.rpflash[aria-current="true"] { color: var(--fg); }
+.rpfk { flex: none; font-size: 12.5px; }
+.rpfr { font-variant-numeric: tabular-nums; }
+/* カスタムのレポーターの速報は、「速報」の代わりにレポーターの名前。長い名前は詰めて省く */
+.rpcustom .rpfk { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rpcustom .rpfr { flex: none; }
+.rpmore { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: 2px 0 0 var(--rpl); padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.rpmore:hover { color: var(--fg); }
+.rpmore svg { width: 14px; height: 14px; }
+.rpmonth { margin: 0; padding: 18px var(--rpr) 8px var(--rpl); border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.rpolder { padding-bottom: 12px; }
+/* 中身。列の右端まで伸ばし、本文は 760px までで左寄せ */
+.rpdoc { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px var(--rpr) calc(32px + env(safe-area-inset-bottom, 0px)) var(--rpl); }
+.rpdoc:focus { outline: none; }
+.rpwide .rpdoc { padding-inline: 28px; }
+.rpderr { margin-inline: 0; }
+.rpmd { max-width: 760px; font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.rpmd > :first-child { margin-top: 0; }
+.rpmd p { margin: 0 0 12px; }
+.rpmd h2 { margin: 24px 0 8px; font-size: 16px; line-height: 1.5; }
+.rpmd h3 { margin: 20px 0 6px; font-size: 15px; line-height: 1.5; }
+.rpmd ul, .rpmd ol { margin: 0 0 12px; padding-left: 22px; }
+.rpmd li + li { margin-top: 4px; }
+.rpmd li.deep { margin-left: 20px; }
+.rpmd code { padding: 1px 5px; border-radius: 4px; background: var(--surface-2); font-family: var(--font-mono); font-size: .88em; }
+.rpmd pre { margin: 0 0 12px; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: var(--surface-2); line-height: 1.6; }
+.rpmd pre code { padding: 0; background: none; }
+.rpmd blockquote { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }

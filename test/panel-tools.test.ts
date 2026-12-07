@@ -19,6 +19,7 @@ const manager = {
   requestReview: async (repo: string, issue: unknown) => ({ repo, issue, persona: { id: "a", name: "表示A" } }),
   advanceIssue: async (repo: string, issue: unknown, persona: string) => ({ repo, issue, persona: { id: persona, name: "表示A/担当" }, position: 2 }),
   askNap: async (id: string) => ({ id, name: "表示A" }),
+  askNapAll: async () => ({ now: 2, later: 3 }),
   setModel: async (id: string, model: string | null) => ({ id, model }),
   getIssue: async (repo: string, issue: unknown) => {
     if (issue === 9) throw new DenError("invalid", "#9 は issue ではありません（PR の番号か、ない番号です）");
@@ -28,7 +29,7 @@ const manager = {
   flaggedDigests: async () => ({ digests: [] }),
   timeline: async (before: unknown, limit: unknown) => ({ before: before ?? null, limit: limit ?? null, events: [], more: false, latest: 0 }),
   workingIssues: async () => ({ issues: [] }),
-  listQuestions: async (repo: unknown) => ({ repo, personas: [], questions_rev: {} }),
+  listQuestions: async (repo: unknown, waiting?: unknown) => ({ repo, ...(waiting === undefined ? {} : { waiting }), personas: [], questions_rev: {} }),
   answerQuestion: async (id: unknown, choice: unknown) => ({ id, choice }),
   dismissQuestion: async (id: unknown) => ({ id, dismissed: true }),
   explainCommand: async (persona: string, seq: unknown) => ({ persona: { id: persona, name: "💻 表示A" }, support: { id: "_support", name: "🛟 サポート" }, seq }),
@@ -54,7 +55,12 @@ const manager = {
   listSharedMemory: async () => ({ items: [] }),
   getSharedMemory: async (name: unknown) => ({ name, title: "題", description: "要点", type: "feedback", text: "本文" }),
   deleteSharedMemory: async (name: unknown) => ({ name, lines_removed: 2 }),
-  setSharedMemoryOff: async (name: unknown, off: unknown) => ({ name, off }),
+  setSharedMemoryCore: async (name: unknown, core: unknown) => ({ name, core }),
+  listReports: async (input: object) => ({ input, today: "2026-12-04", months: [], days: [], more: false }),
+  getPush: () => ({ public_key: "B", kinds: null }),
+  setPush: (_subscription: unknown, kinds: unknown) => ({ kinds }),
+  removePush: () => ({ removed: true }),
+  getReport: async (name: unknown) => ({ name, kind: "flash", day: "2026-12-04", text: "# 速報" }),
   work: async (repo: string, closed?: unknown) => {
     if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
     return closed === undefined ? { repo, issues: [], pulls: [] } : { repo, closed, issues: [], pulls: [] };
@@ -82,6 +88,7 @@ const PANEL_ONLY_NAMES = [
   "request_review",
   "advance_issue",
   "ask_nap",
+  "ask_nap_all",
   "set_model",
   "get_issue",
   "list_work",
@@ -91,6 +98,9 @@ const PANEL_ONLY_NAMES = [
   "list_questions",
   "answer_question",
   "dismiss_question",
+  "get_push",
+  "set_push",
+  "remove_push",
   "explain_command",
   "get_backup",
   "connect_backup",
@@ -109,7 +119,9 @@ const PANEL_ONLY_NAMES = [
   "list_shared_memory",
   "get_shared_memory",
   "delete_shared_memory",
-  "set_shared_memory_off",
+  "set_shared_memory_core",
+  "list_reports",
+  "get_report",
 ];
 
 const REPO_TOOL_NAMES = ["list_repos", "add_repo", "preview_scan", "edit_repo", "clone_repo"];
@@ -159,6 +171,7 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["request_review", { repo: "a", issue: 7 }],
     ["advance_issue", { repo: "a", issue: 7, persona: "a" }],
     ["ask_nap", { id: "a" }],
+    ["ask_nap_all", {}],
     ["set_model", { id: "a", model: "opus" }],
     ["get_issue", { repo: "a", issue: 7 }],
     ["list_work", { repo: "a" }],
@@ -168,6 +181,9 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["list_questions", {}],
     ["answer_question", { id: "#q1", choice: 1 }],
     ["dismiss_question", { id: "#q1" }],
+    ["get_push", {}],
+    ["set_push", { subscription: { endpoint: "https://push.example.test/1", keys: { p256dh: "B", auth: "A" } }, kinds: ["question"] }],
+    ["remove_push", { endpoint: "https://push.example.test/1" }],
     ["explain_command", { persona: "a", seq: 1 }],
     ["get_backup", {}],
     ["connect_backup", { repo: "me/den-config", visibility: "private" }],
@@ -186,7 +202,9 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["list_shared_memory", {}],
     ["get_shared_memory", { name: "x" }],
     ["delete_shared_memory", { name: "x" }],
-    ["set_shared_memory_off", { name: "x", off: true }],
+    ["set_shared_memory_core", { name: "x", core: true }],
+    ["list_reports", { month: "2026-12" }],
+    ["get_report", { name: "2026-12-04-01.md" }],
   ];
   for (const [name, args] of calls) {
     expect(listed).not.toContain(name);
@@ -199,7 +217,7 @@ test("callTool はエンドポイントごとに呼べるツールを絞る。MC
   for (const name of PANEL_ONLY_NAMES) {
     await expect(callTool(manager, "mcp", name, { id: "a", repo: "a", issue: 7 })).rejects.toMatchObject({ code: "unknown_tool" });
   }
-  for (const name of ["set_working", "queue_issue", "unqueue_issue", "ask_question", "list_my_questions", "record_answer", "withdraw_question", "save_diary"]) {
+  for (const name of ["set_active", "queue_issue", "unqueue_issue", "ask_question", "list_my_questions", "record_answer", "withdraw_question", "save_diary"]) {
     await expect(callTool(manager, "panel", name, { id: "a", issue: 7, working: true })).rejects.toMatchObject({ code: "unknown_tool" });
   }
   await expect(callTool(manager, "panel", "nope", {})).rejects.toMatchObject({ code: "unknown_tool" });
@@ -214,6 +232,9 @@ test("list_questions は読むだけのツールで repo は任意。answer_ques
   expect(tool("list_questions").annotations).toEqual({ readOnlyHint: true });
   expect(tool("list_questions").inputSchema.required).toBeUndefined();
   expect(await call("list_questions", { repo: "a" })).toEqual({ repo: "a", personas: [], questions_rev: {} });
+  // waiting は任意の真偽値（インボックスは答えを待つものだけを読む）
+  expect(Object.keys(tool("list_questions").inputSchema.properties)).toEqual(["repo", "waiting"]);
+  expect(await call("list_questions", { waiting: true })).toEqual({ repo: undefined, waiting: true, personas: [], questions_rev: {} });
   expect(tool("answer_question").annotations).toBeUndefined();
   expect(tool("answer_question").inputSchema.required).toEqual(["id", "choice"]);
   expect(Object.keys(tool("answer_question").inputSchema.properties)).toEqual(["id", "choice"]);
@@ -325,6 +346,14 @@ test("リポジトリのツール: list_repos・preview_scan は読むだけ。p
   expect(tool("clone_repo").annotations).toBeUndefined();
   expect(await call("clone_repo", { name: "den" })).toEqual({ name: "den", present: true });
   expect((await call("clone_repo", {})).error).toBe("invalid");
+});
+
+test("edit_repo の merge_branches は /api/ からだけ渡し、MCP のエンドポイントからは invalid（人格が自分のマージの制限を外せない。#1089）", async () => {
+  expect(await call("edit_repo", { name: "den", merge_branches: ["main"] })).toEqual({ name: "den", changes: { merge_branches: ["main"] } });
+  const result = (await rpc("tools/call", { name: "edit_repo", arguments: { name: "den", merge_branches: [] } })).result;
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toBe("merge_branches はコンソールからだけ変えられます");
+  expect((await rpc("tools/call", { name: "edit_repo", arguments: { name: "den", emoji: "🦊" } })).result.isError).toBeFalsy();
 });
 
 test("get_issue は読むだけのツール。repo、issue を渡し、/api/get_issue が本文を返す。MCP のエンドポイントの一覧には出さない", async () => {

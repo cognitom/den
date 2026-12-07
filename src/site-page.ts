@@ -57,7 +57,7 @@ const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</
 /**
  * コンソールのページの、人格の id を入れる script の内容。ページの値（window.DEN_WEB: コンソールのパスの頭）も渡す。
  * コンソールは人格を差し替えるときに、この値でアドレスを書く。先頭で大きな画面のマークも付ける（LARGE_SCREEN_SCRIPT）。head に置く。
- * id が null ならコンソールのホーム（人格をまたいだタイムラインと着手中の issue。`/`）。
+ * id が null ならコンソールのホーム（人格をまたいだタイムラインと対応中の issue。`/`）。
  */
 export function panelScript(id: string | null): string {
   const web = { page: PAGE_PATH };
@@ -185,6 +185,9 @@ export const NAVIGATION_LIMIT_MS = 8000;
 /**
  * service worker（/sw.js）。受けるのは GET のページの移動だけ。den のレスポンスが NAVIGATION_LIMIT_MS までに届けばそのまま返し、
  * 届かないか UNREACHABLE のレスポンスなら「つながりません」のページを返す。上限に達した取得は abort して接続を残さない。何もキャッシュしない。
+ * ブラウザの通知（Web Push。src/push.ts）も受けて、人格の名前と文を出す。出したら、通知に載った答えを待つ番号にない質問の通知（答え済み・取り下げ）を閉じる。押したら、開いているコンソール（ログインのページのほか）があれば前に出してインボックスを開かせ
+ * （ページに { den: "inbox" } を送る。panel/view-notify.js）、なければ通知の url（インボックス）を新しく開く。
+ * ブラウザが購読を替えたら（pushsubscriptionchange）、新しい購読を前の購読と同じ種類で den に登録し直し、前の購読を den から外す。
  */
 export const SERVICE_WORKER = `// den の HTTP サーバーの service worker。src/site-page.ts が作る。
 const OFFLINE = ${JSON.stringify(OFFLINE_PAGE)};
@@ -212,6 +215,76 @@ self.addEventListener("fetch", (event) => {
     } finally {
       clearTimeout(timer);
     }
+  })());
+});
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {}
+  const title = typeof data.title === "string" && data.title ? data.title : "den";
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/";
+  const tag = typeof data.tag === "string" ? data.tag : undefined;
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      tag,
+      icon: "/icons/icon-192.png",
+      data: { url },
+    });
+    await closeAnswered(tag, data.waiting);
+  })());
+});
+// 答え済み・取り下げの質問の通知を閉じる。waiting は den が送るときに答えを待つ番号。den がそのとき知っていた番号（受けた通知の番号まで）の
+// うち、waiting にないものだけを閉じる（先に届いた後の質問の通知を、古い一覧で閉じない）
+const questionNum = (tag) => {
+  const m = /^#q(\\d+)$/.exec(typeof tag === "string" ? tag : "");
+  return m ? Number(m[1]) : null;
+};
+const closeAnswered = async (tag, waiting) => {
+  const upto = questionNum(tag);
+  if (upto === null || !Array.isArray(waiting)) return;
+  const open = new Set(waiting);
+  for (const n of await self.registration.getNotifications()) {
+    const num = questionNum(n.tag);
+    if (num !== null && num <= upto && !open.has(num)) n.close();
+  }
+};
+// den のツールを呼ぶ（panel/web-port.js と同じ /api/<ツールの名前>）。失敗は投げる
+const callDen = async (tool, input) => {
+  const response = await fetch("/api/" + tool, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), credentials: "same-origin" });
+  if (!response.ok) throw new Error(tool + ": HTTP " + response.status);
+  return response.json();
+};
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil((async () => {
+    // 前の購読がオンにしていた種類を引き継ぐ。前の購読が分からないか、den から外していれば登録しない
+    const old = event.oldSubscription;
+    if (!old) return;
+    const { public_key: key, kinds } = await callDen("get_push", { endpoint: old.endpoint });
+    if (!kinds) return;
+    const sub = event.newSubscription ?? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    if (sub.endpoint === old.endpoint) return;
+    await callDen("set_push", { subscription: sub.toJSON(), kinds });
+    await callDen("remove_push", { endpoint: old.endpoint });
+  })().catch((e) => console.warn("通知の購読を登録し直せません", e)));
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    // 開いているコンソール（人格の画面なども）を前に出す。ログインのページ（/login で始まる）は選ばない
+    const page = pages.find((c) => {
+      const at = new URL(c.url);
+      return at.origin === self.location.origin && !at.pathname.startsWith("/login") && "focus" in c;
+    });
+    if (page) {
+      await page.focus();
+      page.postMessage({ den: "inbox" });
+      return;
+    }
+    await self.clients.openWindow(url);
   })());
 });
 `;

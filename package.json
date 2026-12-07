@@ -14,12 +14,14 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "@types/web-push": "3.6.4",
     "playwright": "1.61.1",
     "prettier": "3.10.1",
     "typescript": "^5"
   },
   "dependencies": {
     "lit-html": "3.3.3",
-    "unbash": "6.0.4"
+    "unbash": "6.0.4",
+    "web-push": "3.6.7"
   }
 }

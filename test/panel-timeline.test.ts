@@ -1,6 +1,6 @@
 // コンソールのホームのタイムラインの組み立て（panel/timeline.js）。DOM なしで試す。
 import { expect, test } from "bun:test";
-import { buildTimeline, homeEvent, isMessageBody, refParts, THREAD_GAP, urlRef } from "../panel/timeline.js";
+import { buildTimeline, homeEvent, isLiaison, isMessageBody, refParts, THREAD_GAP, urlRef } from "../panel/timeline.js";
 
 test("メッセージの記録は、話した側の人格の記録の形に読み替える（den の外からなら受けた形）。ほかの記録はそのまま", () => {
   const message = { seq: 5, at: 1, kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", persona: null, repo: null, issues: [], from_persona: "a", to_persona: "b", to_name: "💻 b", body: "本文", status: "delivered" };
@@ -96,10 +96,22 @@ test("den の外の相手とのメッセージは、相手の名前で二人を�
 
 test("受けた側だけの talk は、受けた人格ではなく送り主の段に入れる。送り主が替われば段を分ける", () => {
   const got = (persona: string, at: number, extra: Record<string, unknown>) => ev(persona, at, { kind: "talk", tags: ["talk"], direction: "received", ...extra });
-  const items = buildTimeline([ev("a", 0), got("a", 1, { peer_name: "🦜 連絡係" }), got("a", 2, { peer_name: "🦜 連絡係" }), got("b", 3, { peer: "s1", peer_name: "💻 外" }), ev("b", 4)]);
-  expect(shape(items)).toEqual(["sep b", "ev b", "sep ←💻 外", "msg b", "sep ←🦜 連絡係", "msg a (送り先なし)", "th[msg a]", "sep a", "ev a"]);
+  const items = buildTimeline([ev("a", 0), got("a", 1, { peer_name: "💻 外2" }), got("a", 2, { peer_name: "💻 外2" }), got("b", 3, { peer: "s1", peer_name: "💻 外" }), ev("b", 4)]);
+  expect(shape(items)).toEqual(["sep b", "ev b", "sep ←💻 外", "msg b", "sep ←💻 外2", "msg a (送り先なし)", "th[msg a]", "sep a", "ev a"]);
   expect(items[0]).toMatchObject({ persona: "b", from: null });
   expect(items[2]).toMatchObject({ persona: null, from: { peer: "s1" } });
+});
+
+test("連絡係から届いたメッセージは、受け手の段の記録の行にし、返事の起点にも返事にもしない（#1103）", () => {
+  const notice = (persona: string, at: number) => ev(persona, at, { kind: "talk", tags: ["talk"], direction: "received", peer: null, peer_name: "🦜 連絡係", from_persona: null });
+  // 同じ人格へ続けて知らせても、間の記録をぶら下げず、受け手の段に時刻の順に並べる
+  expect(shape(buildTimeline([notice("a", 0), ev("a", 1), notice("a", 2)]))).toEqual(["sep a", "ev a", "ev a", "ev a"]);
+  // ほかの二人の返事の塊を切らない
+  expect(shape(buildTimeline([talk("a", 0, "b"), notice("a", 1), talk("b", 2, "a")]))).toEqual(["sep a", "msg a (送り先なし)", "th[ev a, msg b]"]);
+  expect(isLiaison(notice("a", 0))).toBe(true);
+  // 送り主が den の人格なら、名前が同じでも連絡係ではない
+  expect(isLiaison(homeEvent({ seq: 1, at: 0, kind: "talk", scope: "den", from_persona: "x", from_name: "🦜 連絡係", to_persona: "a" }))).toBe(false);
+  expect(isLiaison(homeEvent({ seq: 1, at: 0, kind: "talk", scope: "den", from_persona: null, from_name: "🦜 連絡係", to_persona: "a" }))).toBe(true);
 });
 
 test("質問のバッジは、聞いた時刻の位置に、質問した人格の段に置く。同じ人格の記録と続けば段を分けない", () => {

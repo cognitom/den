@@ -17,6 +17,28 @@
 	<body>
 		<svg hidden aria-hidden="true" style="display: none">
 			<symbol
+				id="icon-13yszx4"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path fill="none" d="M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-1508h1a"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path fill="currentColor" d="M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z"></path>
+			</symbol>
+			<symbol
 				id="icon-1hooitc"
 				viewBox="0 0 20 20"
 				fill="none"
@@ -73,6 +95,19 @@
 				<rect x="2" y="3" width="12" height="8" rx="1.2"></rect>
 				<path d="M6 13.5h4"></path>
 				<path d="M8 11v2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
 			</symbol>
 			<symbol
 				id="icon-1t0gqd0"
@@ -153,6 +188,18 @@
 				stroke-linecap="round"
 			>
 				<path d="M3 5h14M3 10h14M3 15h14"></path>
+			</symbol>
+			<symbol
+				id="icon-9veuup"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2 9l1.9-5.1a1 1 0 0 1 .9-.65h6.4a1 1 0 0 1 .9.65L14 9v3.75a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path>
+				<path d="M2 9h3.25l.9 1.75h3.7l.9-1.75H14"></path>
 			</symbol>
 			<symbol
 				id="icon-eow220"
@@ -347,14 +394,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -624,7 +693,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -692,14 +761,14 @@
 													<button type="button" class="mtstep" data-meeting-cap="-1" aria-label="減らす">
 														<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg>
 													</button>
-													<output class="mtcapv" id="meetingCapValue" aria-live="polite">5</output>
+													<output class="mtcapv" id="meetingCapValue" aria-live="polite">6</output>
 													<button type="button" class="mtstep" data-meeting-cap="1" aria-label="増やす">
 														<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
 													</button> </span
 											></span>
 										</div>
 									</div>
-									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">259 字 / 4 個</span></h2>
+									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">325 字 / 5 個</span></h2>
 									<div id="smList">
 										<div class="sfrow smrow" data-sm-name="test-first">
 											<button type="button" class="sfhit" data-sm-row="test-first" aria-expanded="true">
@@ -713,13 +782,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="テストは失敗を先に書く"
-												data-sm-switch="test-first"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="テストは失敗を先に書く をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="test-first"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="smopen" id="smOpen-test-first">
@@ -745,13 +814,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="コミットの文は日本語で"
-												data-sm-switch="commit-ja"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="コミットの文は日本語で をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="commit-ja"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="sfrow smrow" data-sm-name="small-pr">
@@ -766,13 +835,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="PR は小さく分ける"
-												data-sm-switch="small-pr"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="PR は小さく分ける をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="small-pr"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="sfrow smrow" data-sm-name="ask-one">
@@ -787,16 +856,16 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="決めてほしいことは 1 つずつ"
-												data-sm-switch="ask-one"
+												class="iconbtn smstar"
+												aria-pressed="true"
+												aria-label="決めてほしいことは 1 つずつ をコアルールにする"
+												title="コアルール"
+												data-sm-core="ask-one"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
 											</button>
 										</div>
-										<div class="sfrow smrow off" data-sm-name="no-force">
+										<div class="sfrow smrow" data-sm-name="no-force">
 											<button type="button" class="sfhit" data-sm-row="no-force" aria-expanded="false">
 												<span class="sfcv" aria-hidden="true"
 													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
@@ -808,19 +877,17 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="false"
-												aria-label="force push はしない"
-												data-sm-switch="no-force"
+												class="iconbtn smstar"
+												aria-pressed="true"
+												aria-label="force push はしない をコアルールにする"
+												title="コアルール"
+												data-sm-core="no-force"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
 											</button>
 										</div>
 									</div>
-									<p class="snote" id="smFoot">
-										オフにすると、各リポジトリの MEMORY.md から外し、次の会議でも上げ直しません。
-									</p>
+									<p class="snote" id="smFoot">★ の項目はコアルールです。</p>
 								</div>
 							</div>
 						</main>
@@ -906,14 +973,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -1183,7 +1272,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -1251,14 +1340,14 @@
 													<button type="button" class="mtstep" data-meeting-cap="-1" aria-label="減らす">
 														<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg>
 													</button>
-													<output class="mtcapv" id="meetingCapValue" aria-live="polite">5</output>
+													<output class="mtcapv" id="meetingCapValue" aria-live="polite">6</output>
 													<button type="button" class="mtstep" data-meeting-cap="1" aria-label="増やす">
 														<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
 													</button> </span
 											></span>
 										</div>
 									</div>
-									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">259 字 / 4 個</span></h2>
+									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">325 字 / 5 個</span></h2>
 									<div id="smList">
 										<div class="sfrow smrow" data-sm-name="test-first">
 											<button type="button" class="sfhit" data-sm-row="test-first" aria-expanded="true">
@@ -1272,13 +1361,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="テストは失敗を先に書く"
-												data-sm-switch="test-first"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="テストは失敗を先に書く をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="test-first"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="smopen" id="smOpen-test-first">
@@ -1304,13 +1393,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="コミットの文は日本語で"
-												data-sm-switch="commit-ja"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="コミットの文は日本語で をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="commit-ja"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="sfrow smrow" data-sm-name="small-pr">
@@ -1325,13 +1414,13 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="PR は小さく分ける"
-												data-sm-switch="small-pr"
+												class="iconbtn smstar"
+												aria-pressed="false"
+												aria-label="PR は小さく分ける をコアルールにする"
+												title="コアルールにする"
+												data-sm-core="small-pr"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
 											</button>
 										</div>
 										<div class="sfrow smrow" data-sm-name="ask-one">
@@ -1346,16 +1435,16 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="true"
-												aria-label="決めてほしいことは 1 つずつ"
-												data-sm-switch="ask-one"
+												class="iconbtn smstar"
+												aria-pressed="true"
+												aria-label="決めてほしいことは 1 つずつ をコアルールにする"
+												title="コアルール"
+												data-sm-core="ask-one"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
 											</button>
 										</div>
-										<div class="sfrow smrow off" data-sm-name="no-force">
+										<div class="sfrow smrow" data-sm-name="no-force">
 											<button type="button" class="sfhit" data-sm-row="no-force" aria-expanded="false">
 												<span class="sfcv" aria-hidden="true"
 													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
@@ -1367,19 +1456,17 @@
 											</button>
 											<button
 												type="button"
-												class="sswitch sfsw"
-												role="switch"
-												aria-checked="false"
-												aria-label="force push はしない"
-												data-sm-switch="no-force"
+												class="iconbtn smstar"
+												aria-pressed="true"
+												aria-label="force push はしない をコアルールにする"
+												title="コアルール"
+												data-sm-core="no-force"
 											>
-												<span class="sknob" aria-hidden="true"></span>
+												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
 											</button>
 										</div>
 									</div>
-									<p class="snote" id="smFoot">
-										オフにすると、各リポジトリの MEMORY.md から外し、次の会議でも上げ直しません。
-									</p>
+									<p class="snote" id="smFoot">★ の項目はコアルールです。</p>
 								</div>
 							</div>
 						</main>

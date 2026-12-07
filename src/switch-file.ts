@@ -1,6 +1,6 @@
 /**
  * オン・オフのファイル（#841）。項目ごとのオン・オフを、設定のディレクトリ（`~/.config/den/`）の直下に同じ形で置く。
- * - `command.switch` は標準フィルターの `:id`（頭の `:` はあってもなくても同じ名前。ほかの 2 つでは外さない）、`memory.switch` は共有のメモリの項目の名前、`log.switch` はログフィルターのツールとスキルの名前。
+ * - `command.switch` は標準フィルターの `:id`（頭の `:` はあってもなくても同じ名前。`log.switch` では外さない）、`log.switch` はログフィルターのツールとスキルの名前。
  * - 1 行に `on <名前>` か `off <名前>`。`#` から後ろと空の行は読まない。同じ名前が 2 行あれば後の行を使う。書いていない名前は既定に従う。
  * - 書き換えは 1 つの名前の行だけを替え、ほかの行とコメントは残す。
  */
@@ -10,7 +10,7 @@ import { DenError } from "./errors.ts";
 import { readOptional, writeAtomic } from "./fs-util.ts";
 
 /** オン・オフのファイルの名前。 */
-export const SWITCH_FILES = { command: "command.switch", memory: "memory.switch", log: "log.switch" } as const;
+export const SWITCH_FILES = { command: "command.switch", log: "log.switch" } as const;
 
 export type Choice = "on" | "off";
 /** 名前ごとの選択。鍵はファイルに書く名前。 */

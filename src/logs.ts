@@ -210,6 +210,46 @@ export async function readFirstTimestamp(path: string): Promise<number | null> {
   }
 }
 
+/**
+ * セッションがターンを終えたか。トランスクリプトの末尾の会話の行（サブエージェントのものを除く `user` か `assistant`）が、返し終えたアシスタントの発言
+ * （`message.stop_reason` が `tool_use` でも null でもない。`talk.ts` の返し終えた行と同じ見方）なら true。読めない・見つからなければ false。
+ */
+export function parseTurnEnded(text: string): boolean {
+  const lines = text.split("\n");
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]!;
+    if (!line.includes('"user"') && !line.includes('"assistant"')) continue;
+    let row: { type?: unknown; isSidechain?: unknown; isMeta?: unknown; message?: { stop_reason?: unknown; content?: unknown } };
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue; // 書き込み途中の行、読み始めの途中の行
+    }
+    if (row.isSidechain === true || (row.type !== "user" && row.type !== "assistant")) continue;
+    // ターンの後に Claude Code が足す、meta やシステムの user 行（`<command-name>`・`<system-reminder>` など）は見ない
+    if (row.type === "user" && (row.isMeta === true || systemText(row.message?.content))) continue;
+    const stop = row.message?.stop_reason;
+    return row.type === "assistant" && stop !== null && stop !== undefined && stop !== "tool_use";
+  }
+  return false;
+}
+
+/** user 行の中身が、`<` で始まるシステムの文だけか（利用者の文やツールの結果ではない）。 */
+function systemText(content: unknown): boolean {
+  const texts =
+    typeof content === "string"
+      ? [content]
+      : Array.isArray(content) && content.every((part) => (part as { type?: unknown })?.type === "text")
+        ? content.map((part) => String((part as { text?: unknown }).text ?? ""))
+        : null;
+  return texts !== null && texts.length > 0 && texts.every((text) => text.trimStart().startsWith("<"));
+}
+
+/** トランスクリプトの末尾を読んで、セッションがターンを終えたか（`parseTurnEnded`）。 */
+export async function readTurnEnded(path: string): Promise<boolean> {
+  return parseTurnEnded((await readTail(path, ACTIVITY_TAIL)) ?? "");
+}
+
 async function fileSize(path: string): Promise<number | null> {
   try {
     return (await stat(path)).size;

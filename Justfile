@@ -32,8 +32,11 @@ test:
 # 版のコミットの短い番号をホストの git から取り、DEN_COMMIT で渡す。追跡しているファイルに変更があれば -dirty を付ける（追跡外のファイルは数えない）。
 # 番号は引数の既定値で取るので、git が失敗すればビルドの前に止まる。シェバンにしない（just が一時ファイルを書けないサンドボックスでも打てるように）。
 # bun をコンテナで動かすときなどに DEN_COMMIT が届かないと、版が dev のまま黙ってビルドされる。渡した番号が dist/den --version に入っていなければ止める（just build '' のように番号を渡さなければ確かめない）。
+# 作業ツリーが main 以外のブランチ（detached HEAD も）なら、ビルドの前に止める。切り替えたまま build・restart すると、マージ前の中身で den が動くため。
+# PR のブランチでビルドしたいとき（担当の確かめなど）は、DEN_BUILD_ANY_BRANCH=1 just build と打てば止めずにビルドする。
 # den をビルドして dist/den を作る。
 build commit=`git describe --always --dirty --abbrev=7 --exclude='*'`:
+    @test "${DEN_BUILD_ANY_BRANCH:-}" = 1 || test "$(git symbolic-ref --short -q HEAD)" = main || { echo "ブランチが main ではない（$(git symbolic-ref --short -q HEAD || echo detached HEAD)）ので、ビルドしません。main に切り替えるか、このブランチでビルドするなら DEN_BUILD_ANY_BRANCH=1 just build" >&2; exit 1; }
     DEN_COMMIT={{quote(commit)}} bun run build
     @test -z {{quote(commit)}} || dist/den --version | grep -qF {{quote('"commit":"' + commit + '"')}} || { echo "dist/den に版の番号（{{commit}}）が入っていません（DEN_COMMIT が bun に届いていない）: $(dist/den --version)" >&2; exit 1; }
 

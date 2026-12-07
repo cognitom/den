@@ -1,9 +1,9 @@
 // 会議と共有のメモリの画面（設定のメニューの「会議と共有のメモリ」。panel/view-meeting.js）を撮って確かめる。shots.mjs から呼ぶ。
 // 見本（デザインキャンバスの「会議と共有の記憶（#645）」の Mt1〜Mt5）の様子を、幅 444px で撮る。画像は meeting-444-<場面>.png。
-//   menu（Mt1。設定のメニュー）・weekly（Mt2。頻度が毎週。メモリの容量いっぱいの見本 Cap1 も）・open（Mt3。項目を開いた）・running（Mt4。会議の間）・manual（Mt5 の頻度。手動で「今すぐ開く」）・off（Mt5。項目をオフにした後）
-//   capacity-under（Cap2。容量を下回っている）・capacity-on（Cap4。容量いっぱいでオフの項目をオンにした）
+//   menu（Mt1。設定のメニュー）・weekly（Mt2。頻度が毎週。メモリの容量いっぱいの見本 Cap1 も）・open（Mt3。項目を開いた）・running（Mt4。会議の間）・manual（Mt5 の頻度。手動で「今すぐ開く」）・core（項目の星を押してコアルールにした後。#1101）
+//   capacity-under（Cap2。容量を下回っている）
 // 1440px（大きな画面。ドロワーを並べたまま右に開く）は weekly（Cap3）だけを、明るい画面と暗い画面（meeting-1440-weekly-dark.png）で撮る。
-// den のコンソールのツール（get_meeting・set_meeting_frequency・step_memory_capacity・open_meeting・list_shared_memory・get_shared_memory・set_shared_memory_off）は、
+// den のコンソールのツール（get_meeting・set_meeting_frequency・step_memory_capacity・open_meeting・list_shared_memory・get_shared_memory・set_shared_memory_core）は、
 // ページの中の代用品の den（fake-den.mjs）の前に、ここの代用品が答える。
 
 /**
@@ -12,7 +12,7 @@
  * 呼んだものは window.__mtCalls に残す。window.__mtFail[tool] があれば、そのツールをその失敗で断る。
  */
 export function fakeMeeting() {
-  const TOOLS = ["get_meeting", "set_meeting_frequency", "step_memory_capacity", "open_meeting", "list_shared_memory", "get_shared_memory", "set_shared_memory_off", "delete_shared_memory"];
+  const TOOLS = ["get_meeting", "set_meeting_frequency", "step_memory_capacity", "open_meeting", "list_shared_memory", "get_shared_memory", "set_shared_memory_core", "delete_shared_memory"];
   window.__mtCalls = [];
   window.__mtFail = {};
   const DAY = 24 * 60 * 60_000;
@@ -57,12 +57,10 @@ export function fakeMeeting() {
       if (!item) throw { code: "tool_error", message: "ありません" };
       return { name: item.name, title: item.title, description: item.description, type: item.type, text: window.__smText[item.name] ?? "" };
     }
-    if (tool === "set_shared_memory_off") {
+    if (tool === "set_shared_memory_core") {
       const item = window.__sm.find((i) => i.name === input.name);
-      // 容量いっぱいのときにオフの項目をオンにすると、den が容量を 1 上げる
-      if (item.off && !input.off && window.__sm.filter((i) => !i.off).length >= m.memory_capacity) m.memory_capacity += 1;
-      item.off = input.off;
-      return { name: item.name, off: item.off, memory_capacity: m.memory_capacity };
+      item.core = input.core;
+      return { name: item.name, core: item.core };
     }
     throw { code: "tool_error", message: `${tool} は使わない` };
   }
@@ -87,27 +85,26 @@ export function fakeMeeting() {
 const MIN = 60_000, D = 24 * 60 * MIN;
 /** 会議の様子。時刻は撮るときの今からのずれ。 */
 export const MEETINGS = {
-  // メモリの容量は、見本の 6 件のうちオンの 5 件でいっぱい
-  weekly: { frequency: "weekly", last_at: -3 * D, next_at: 4 * D, running: null, last_result: { finished_at: -3 * D + 40 * MIN, added: 3, restored: 1, removed: 0 }, memory_capacity: 5 },
-  manual: { frequency: "manual", last_at: -3 * D, next_at: null, running: null, last_result: { finished_at: -3 * D + 40 * MIN, added: 3, restored: 1, removed: 0 }, memory_capacity: 5 },
+  // メモリの容量は、見本の 6 件でいっぱい
+  weekly: { frequency: "weekly", last_at: -3 * D, next_at: 4 * D, running: null, last_result: { finished_at: -3 * D + 40 * MIN, added: 3, restored: 1, removed: 0 }, memory_capacity: 6 },
+  manual: { frequency: "manual", last_at: -3 * D, next_at: null, running: null, last_result: { finished_at: -3 * D + 40 * MIN, added: 3, restored: 1, removed: 0 }, memory_capacity: 6 },
   fresh: { frequency: "manual", last_at: null, next_at: null, running: null, last_result: null, memory_capacity: 80 },
 };
 /** MEMORY.md の行（den の indexLine）の字数。 */
 const indexChars = (i) => [...`- [${i.title}](../_shared/${i.name}.md)${i.description ? ` — ${i.description}` : ""}`].length;
-/** 共有のメモリ（見本の 6 件）。作った時刻の新しい順。 */
+/** 共有のメモリ（見本の 6 件）。作った時刻の新しい順。core はコアルール。 */
 const ITEMS = [
-  { name: "result-first", title: "結果を先に、短く言い切る", description: "返事は結論から書き、決めてほしいことは 1 つにする", type: "feedback", created_at: -3 * D, updated_at: -3 * D, from: { repo: "den", persona: "den--デザイン" }, off: false },
-  { name: "numbered-options", title: "選択肢に番号を付ける", description: "案を並べて聞くときは 1. 2. 3. で", type: "feedback", created_at: -3 * D, updated_at: -3 * D, from: { repo: "den", persona: "den--調査担当" }, off: false },
-  { name: "expand-acronyms", title: "アルファベットの略語は開く", description: "初めて出すときに PAT (personal access token) のように", type: "feedback", created_at: -10 * D, updated_at: -10 * D, from: { repo: "gone-repo", persona: "gone-repo--いない" }, off: false },
-  { name: "phone-first", title: "スマホで読む前提", description: "Android の Claude アプリで読むことが多い。返事は短めに", type: "user", created_at: -10 * D, updated_at: -10 * D, from: null, off: false },
-  { name: "no-disclaimers", title: "確かめていない、を毎回書かない", description: "送信の様子や見張りの断りを返事に書かない", type: "feedback", created_at: -17 * D, updated_at: -17 * D, from: { repo: "den", persona: "den" }, off: true },
-  { name: "markdown-links", title: "URL は Markdown のリンクで", description: "全角の括弧に URL を直付けするとリンクが壊れる", type: null, created_at: -17 * D, updated_at: -17 * D, from: null, off: false },
+  { name: "result-first", title: "結果を先に、短く言い切る", description: "返事は結論から書き、決めてほしいことは 1 つにする", type: "feedback", created_at: -3 * D, updated_at: -3 * D, from: { repo: "den", persona: "den--デザイン" }, core: true },
+  { name: "numbered-options", title: "選択肢に番号を付ける", description: "案を並べて聞くときは 1. 2. 3. で", type: "feedback", created_at: -3 * D, updated_at: -3 * D, from: { repo: "den", persona: "den--調査担当" }, core: false },
+  { name: "expand-acronyms", title: "アルファベットの略語は開く", description: "初めて出すときに PAT (personal access token) のように", type: "feedback", created_at: -10 * D, updated_at: -10 * D, from: { repo: "gone-repo", persona: "gone-repo--いない" }, core: false },
+  { name: "phone-first", title: "スマホで読む前提", description: "Android の Claude アプリで読むことが多い。返事は短めに", type: "user", created_at: -10 * D, updated_at: -10 * D, from: null, core: true },
+  { name: "no-disclaimers", title: "確かめていない、を毎回書かない", description: "送信の様子や見張りの断りを返事に書かない", type: "feedback", created_at: -17 * D, updated_at: -17 * D, from: { repo: "den", persona: "den" }, core: false },
+  { name: "markdown-links", title: "URL は Markdown のリンクで", description: "全角の括弧に URL を直付けするとリンクが壊れる", type: null, created_at: -17 * D, updated_at: -17 * D, from: null, core: false },
 ].map((i) => ({ ...i, index_chars: indexChars(i) }));
-/** 見出しの右端（オンの項目の字数の合計と数）。off は今オフの項目の名前。 */
-const usageOf = (off) => {
-  const on = ITEMS.filter((i) => !off.includes(i.name));
-  return `${on.reduce((sum, i) => sum + i.index_chars, 0).toLocaleString("ja-JP")} 字 / ${on.length} 個`;
-};
+/** 見出しの右端（全部の項目の字数の合計と数）。 */
+const USAGE = `${ITEMS.reduce((sum, i) => sum + i.index_chars, 0).toLocaleString("ja-JP")} 字 / ${ITEMS.length} 個`;
+/** 「重要」の印（icons.js の TAG_PATHS.important）の形。 */
+const STAR_D = "M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z";
 const TEXTS = {
   "result-first": "**返事は結果を先に書き、決めてほしいことは 1 つだけにする。**\n\n**Why:** スマホで読むことが多く、長い前置きは読み飛ばされる。\n\n**How to apply:** 結論 → 理由 1 行 → 選択肢（1. 2. で番号）。",
 };
@@ -241,7 +238,15 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
         usage: text("#smUsage"),
         items: rows.map((r) => r.querySelector(".sft").textContent.trim()),
         descs: rows.map((r) => r.querySelector(".smd")?.textContent.trim() ?? null),
-        offs: rows.map((r) => r.querySelector(".sswitch").getAttribute("aria-checked") === "false"),
+        cores: rows.map((r) => r.querySelector(".smstar")?.getAttribute("aria-pressed") === "true"),
+        // 星の形（★ は塗り、☆ は線）・色・大きさ。iconbtn か
+        stars: rows.map((r) => {
+          const b = r.querySelector(".smstar");
+          const s = b?.querySelector("svg");
+          const p = s?.querySelector("path");
+          return b && s && p ? { iconbtn: b.classList.contains("iconbtn"), d: p.getAttribute("d"), fill: p.getAttribute("fill"), color: getComputedStyle(b).color, size: `${Math.round(s.getBoundingClientRect().width)}x${Math.round(s.getBoundingClientRect().height)}` } : null;
+        }),
+        muted: window.__color("--muted"),
         faded: rows.map((r) => getComputedStyle(r.querySelector(".sftx")).opacity !== "1"),
         oneLine: rows.every((r) => { const d = r.querySelector(".smd"); return !d || d.getBoundingClientRect().height < 24; }),
         expanded: rows.map((r) => r.querySelector(".sfhit").getAttribute("aria-expanded") === "true"),
@@ -262,7 +267,16 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
       if (v.over.length) wrong.push(`${label}: 横スクロール ${v.over.join(", ")}`);
     };
     const TITLES = ITEMS.map((i) => i.title);
-    const FOOT = "オフにすると、各リポジトリの MEMORY.md から外し、次の会議でも上げ直しません。";
+    const FOOT = "★ の項目はコアルールです。";
+    /** 星が、コアルールなら --accent の塗り、ほかは --muted の線で、「重要」の印と同じ形か。大きさ（22px）は小さな画面でだけ見る（大きな画面は 0.875 倍に縮める）。 */
+    const checkStars = (label, v) => {
+      v.stars.forEach((s, n) => {
+        const core = v.cores[n];
+        const want = { iconbtn: true, d: STAR_D, fill: core ? "currentColor" : "none", color: core ? v.accent : v.muted, ...(size.all ? { size: "22x22" } : {}) };
+        const got = s && Object.fromEntries(Object.keys(want).map((k) => [k, s[k]]));
+        if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${label}: ${n + 1} 行目の星が違う ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`);
+      });
+    };
     const DATE_TIME = /^\d{1,2}\/\d{1,2} \d{1,2}:\d{2}$/;
 
     // Mt1: 設定のメニューの「コマンドフィルター」の下に「会議と共有のメモリ」（吹き出しのアイコン）
@@ -270,7 +284,7 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
       await check("メニュー", async () => {
         await openMenu();
         const items = await page.$$eval("#acctmenu > *", (els) => els.map((el) => (el.getAttribute("role") === "separator" ? "--" : el.textContent.trim())));
-        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリ") wrong.push(`メニューの項目が違う: ${items.join()}`);
+        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`メニューの項目が違う: ${items.join()}`);
         const icon = await page.$eval("#openMeeting svg", (s) => ({ size: `${Math.round(s.getBoundingClientRect().width)}x${Math.round(s.getBoundingClientRect().height)}`, path: s.querySelector("path")?.getAttribute("d") ?? null }));
         if (icon.size !== "16x16" || !icon.path?.startsWith("M2.5 4a1 1 0 0 1 1-1h9")) wrong.push(`「会議と共有のメモリ」のアイコンが 16px の吹き出しでない: ${JSON.stringify(icon)}`);
         await shoot("menu");
@@ -282,18 +296,19 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
       });
     }
 
-    // Mt2: 頻度が毎週。前回の日時と結果、次回の目安。共有のメモリはタイトルと要点の 1 行、オフの行は薄く出す
+    // Mt2: 頻度が毎週。前回の日時と結果、次回の目安。共有のメモリはタイトルと要点の 1 行、右端に星（★ がコアルール）。薄く出す行はない
     await check("毎週", async () => {
       await setData("weekly");
       await openMeeting();
       const v = await look();
       expect("毎週", v, {
-        title: "会議と共有のメモリ", secs: ["会議", `共有のメモリ ${usageOf(["no-disclaimers"])}`], segs: ["手動", "毎日", "毎週", "毎月"], freq: "毎週", segDisabled: false, freqOpacity: "1",
+        title: "会議と共有のメモリ", secs: ["会議", `共有のメモリ ${USAGE}`], segs: ["手動", "毎日", "毎週", "毎月"], freq: "毎週", segDisabled: false, freqOpacity: "1",
         lastSub: "足した 3・戻した 1・消した 0", openNow: false, running: null, items: TITLES, descs: ITEMS.map((i) => i.description),
-        offs: ITEMS.map((i) => i.off), faded: ITEMS.map((i) => i.off), oneLine: true, expanded: ITEMS.map(() => false), foot: FOOT, status: false,
+        cores: ITEMS.map((i) => i.core), faded: ITEMS.map(() => false), oneLine: true, expanded: ITEMS.map(() => false), foot: FOOT, status: false,
         // 「会議」の段の最後に「メモリの容量」（− と ＋ は幅 44px、枠は高さ 40px）
-        capName: "メモリの容量", cap: "5", capLast: "meetingCapRow", usage: usageOf(["no-disclaimers"]),
+        capName: "メモリの容量", cap: "6", capLast: "meetingCapRow", usage: USAGE,
       });
+      checkStars("毎週", v);
       // 大きな画面は 0.875 倍に縮めるので、小さな画面でだけ大きさを見る
       if (size.all) expect("毎週", v, { capBox: { height: 40, steps: [44, 44], labels: ["減らす", "増やす"] } });
       if (!DATE_TIME.test(v.last ?? "")) wrong.push(`毎週: 前回が日時でない ${v.last}`);
@@ -317,54 +332,30 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
       await check("メモリの容量", async () => {
         await page.evaluate(() => { window.__mtCalls = []; });
         await page.click('[data-meeting-cap="1"]');
-        await page.waitForFunction(() => document.getElementById("meetingCapValue")?.textContent.trim() === "6");
+        await page.waitForFunction(() => document.getElementById("meetingCapValue")?.textContent.trim() === "7");
         await page.waitForTimeout(150);
         const c = await calls();
         if (JSON.stringify(c) !== JSON.stringify([{ tool: "step_memory_capacity", input: { delta: 1 } }])) wrong.push(`容量を上げる: 呼び出しが違う ${JSON.stringify(c)}`);
         const v = await look();
         // 状態の文や色、警告は出さない（見出しの右端の数は替わらない）
-        expect("容量を上げる", v, { cap: "6", usage: usageOf(["no-disclaimers"]) });
+        expect("容量を上げる", v, { cap: "7", usage: USAGE });
         if (v.toast) wrong.push(`容量を上げる: 知らせを出した ${v.toast}`);
         await shoot("capacity-under");
         // 開き直しても、den の容量のまま
         await openMeeting();
-        expect("容量を開き直す", await look(), { cap: "6" });
+        expect("容量を開き直す", await look(), { cap: "7" });
         await page.click('[data-meeting-cap="-1"]');
-        await page.waitForFunction(() => document.getElementById("meetingCapValue")?.textContent.trim() === "5" && window.__mt.memory_capacity === 5);
+        await page.waitForFunction(() => document.getElementById("meetingCapValue")?.textContent.trim() === "6" && window.__mt.memory_capacity === 6);
       });
 
-      // Cap4: 容量いっぱいのときにオフの項目をオンにすると、断らずにオンにし、容量が 1 上がる。トーストは今のまま
-      await check("容量いっぱいでオンにする", async () => {
-        await page.click('[data-sm-switch="no-disclaimers"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="no-disclaimers"]')?.getAttribute("aria-checked") === "true");
+      // 星を押しても、容量は替わらない（コアルールの項目も容量に数える）
+      await check("星を押しても容量は替わらない", async () => {
+        await page.click('[data-sm-core="no-disclaimers"]');
+        await page.waitForFunction(() => document.querySelector('[data-sm-core="no-disclaimers"]')?.getAttribute("aria-pressed") === "true");
         await page.waitForTimeout(150);
-        const v = await look();
-        expect("容量いっぱいでオンにする", v, { cap: "6", usage: usageOf([]), offs: ITEMS.map(() => false) });
-        if (!/「確かめていない、を毎回書かない」をオンにしました/.test(v.toast ?? "")) wrong.push(`容量いっぱいでオンにする: 知らせが違う ${v.toast}`);
-        await shoot("capacity-on");
-        // 元に戻す（オフにしても容量は下げない）
-        await page.click('[data-sm-switch="no-disclaimers"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="no-disclaimers"]')?.getAttribute("aria-checked") === "false");
-        expect("オフに戻す", await look(), { cap: "6", usage: usageOf(["no-disclaimers"]) });
-      });
-
-      // ＋ の返事を待つ間にオフの項目をオンにしても、den が上げた分を打ち消さない（増減で送る）
-      await check("＋ の間にオンにする", async () => {
-        await page.click('[data-meeting-cap="-1"]');
-        await page.waitForFunction(() => window.__mt.memory_capacity === 5 && document.getElementById("meetingCapValue")?.textContent.trim() === "5");
-        await page.evaluate(() => { window.__capHold = true; window.__mtCalls = []; });
-        await page.click('[data-meeting-cap="1"]');
-        await page.waitForFunction(() => document.getElementById("meetingCapValue")?.textContent.trim() === "6");
-        await page.click('[data-sm-switch="no-disclaimers"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="no-disclaimers"]')?.getAttribute("aria-checked") === "true");
-        await page.evaluate(() => { window.__capHold = false; window.__capRelease(); });
-        await page.waitForTimeout(300);
-        const v = await look();
-        expect("＋ の間にオンにする", v, { cap: "7" });
-        const den = await page.evaluate(() => window.__mt.memory_capacity);
-        if (den !== 7) wrong.push(`＋ の間にオンにする: den の容量が ${den}（7 のはず）`);
-        await page.click('[data-sm-switch="no-disclaimers"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="no-disclaimers"]')?.getAttribute("aria-checked") === "false");
+        expect("星を押しても容量は替わらない", await look(), { cap: "6", usage: USAGE });
+        await page.click('[data-sm-core="no-disclaimers"]');
+        await page.waitForFunction(() => document.querySelector('[data-sm-core="no-disclaimers"]')?.getAttribute("aria-pressed") === "false");
       });
 
       // 返事に容量がなければ、送り続けずにやめて知らせ、読み直す
@@ -377,7 +368,7 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
         const v = await look();
         if (!v.toast) wrong.push("容量のない返事: 知らせを出さない");
         // 読み直した den の容量を出す
-        expect("容量のない返事", v, { cap: "8" });
+        expect("容量のない返事", v, { cap: "7" });
         await page.evaluate(() => { window.__capNoValue = false; });
       });
 
@@ -456,38 +447,44 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
         expect("会議の後", x, { segDisabled: false, openNow: true, lastSub: "足した 2・戻した 0・消した 1" });
       });
 
-      // Mt5: 項目をオフにすると、行を薄くしてスイッチを OFF にし、通知を出す。オンに戻すと戻る
-      await check("オフにする", async () => {
+      // 項目の ☆ を押すと ★ になってコアルールに入り、通知を出す。★ を押すと ☆ に戻って外れる
+      await check("コアルールにする", async () => {
         await page.evaluate(() => { window.__mtCalls = []; });
-        await page.click('[data-sm-switch="numbered-options"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="numbered-options"]')?.getAttribute("aria-checked") === "false");
+        await page.click('[data-sm-core="numbered-options"]');
+        await page.waitForFunction(() => document.querySelector('[data-sm-core="numbered-options"]')?.getAttribute("aria-pressed") === "true");
         await page.waitForTimeout(150);
         const v = await look();
-        const offs = ITEMS.map((i) => i.off || i.name === "numbered-options");
-        expect("オフにする", v, { offs, faded: offs, expanded: ITEMS.map(() => false) });
-        if (!/「選択肢に番号を付ける」をオフにしました/.test(v.toast ?? "")) wrong.push(`オフにする: 知らせが違う ${v.toast}`);
+        const cores = ITEMS.map((i) => i.core || i.name === "numbered-options");
+        expect("コアルールにする", v, { cores, faded: ITEMS.map(() => false), expanded: ITEMS.map(() => false), usage: USAGE });
+        checkStars("コアルールにする", v);
+        if (!/「選択肢に番号を付ける」をコアルールにしました/.test(v.toast ?? "")) wrong.push(`コアルールにする: 知らせが違う ${v.toast}`);
         const c = await calls();
-        if (JSON.stringify(c) !== JSON.stringify([{ tool: "set_shared_memory_off", input: { name: "numbered-options", off: true } }])) wrong.push(`オフにする: 呼び出しが違う ${JSON.stringify(c)}`);
-        await shoot("off");
-        // 開き直しても、den のオフのまま
+        if (JSON.stringify(c) !== JSON.stringify([{ tool: "set_shared_memory_core", input: { name: "numbered-options", core: true } }])) wrong.push(`コアルールにする: 呼び出しが違う ${JSON.stringify(c)}`);
+        await shoot("core");
+        // 開き直しても、den のコアルールのまま
         await openMeeting();
         const w = await look();
-        expect("オフを開き直す", w, { offs });
-        // オンに戻す
+        expect("コアルールを開き直す", w, { cores });
+        // コアルールから外す
         await page.evaluate(() => { window.__mtCalls = []; });
-        await page.click('[data-sm-switch="numbered-options"]');
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="numbered-options"]')?.getAttribute("aria-checked") === "true");
+        await page.click('[data-sm-core="numbered-options"]');
+        await page.waitForFunction(() => document.querySelector('[data-sm-core="numbered-options"]')?.getAttribute("aria-pressed") === "false");
+        await page.waitForTimeout(150);
+        const x = await look();
+        expect("コアルールから外す", x, { cores: ITEMS.map((i) => i.core) });
+        checkStars("コアルールから外す", x);
+        if (!/「選択肢に番号を付ける」をコアルールから外しました/.test(x.toast ?? "")) wrong.push(`コアルールから外す: 知らせが違う ${x.toast}`);
         const c2 = await calls();
-        if (JSON.stringify(c2) !== JSON.stringify([{ tool: "set_shared_memory_off", input: { name: "numbered-options", off: false } }])) wrong.push(`オンに戻す: 呼び出しが違う ${JSON.stringify(c2)}`);
+        if (JSON.stringify(c2) !== JSON.stringify([{ tool: "set_shared_memory_core", input: { name: "numbered-options", core: false } }])) wrong.push(`コアルールから外す: 呼び出しが違う ${JSON.stringify(c2)}`);
       });
 
-      // 断られたら知らせて読み直す（スイッチは den の様子に戻る）
+      // 断られたら知らせて読み直す（星は den の様子に戻る）
       await check("断られた", async () => {
-        await page.evaluate(() => { window.__mtFail = { set_shared_memory_off: { code: "tool_error", message: "書けません" } }; });
-        await page.click('[data-sm-switch="result-first"]');
+        await page.evaluate(() => { window.__mtFail = { set_shared_memory_core: { code: "tool_error", message: "書けません" } }; });
+        await page.click('[data-sm-core="result-first"]');
         await page.waitForTimeout(400);
         const v = await look();
-        if (v.offs[0] !== false) wrong.push("断られた: スイッチが OFF のまま");
+        if (v.cores[0] !== true) wrong.push("断られた: 星が ★ に戻らない");
         if (!/書けません/.test(v.toast ?? "")) wrong.push(`断られた: 知らせが違う ${v.toast}`);
         await page.evaluate(() => { window.__mtFail = {}; });
       });
@@ -539,14 +536,14 @@ export async function meetingShots({ browser, scene, pageOf, addStub, out, width
         await page.evaluate(() => { window.__mtHold = true; });
         await page.click('[data-meeting-freq="daily"]');
         await page.waitForSelector("#meetingFreq[aria-busy]");
-        await page.evaluate(() => { window.__sm[0].off = true; });
+        await page.evaluate(() => { window.__sm[0].core = false; });
         await bumpHome();
         await page.waitForTimeout(200);
         await page.evaluate(() => { window.__mtHold = false; window.__mtRelease(); });
-        await page.waitForFunction(() => document.querySelector('[data-sm-switch="result-first"]')?.getAttribute("aria-checked") === "false", null, { timeout: 3000 });
+        await page.waitForFunction(() => document.querySelector('[data-sm-core="result-first"]')?.getAttribute("aria-pressed") === "false", null, { timeout: 3000 });
         const v = await look();
         expect("替えている間の版", v, { freq: "毎日" });
-        await page.evaluate(() => { window.__sm[0].off = false; });
+        await page.evaluate(() => { window.__sm[0].core = true; });
         await openMeeting();
       });
 

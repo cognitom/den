@@ -1,6 +1,7 @@
-// リポジトリの画面（設定のメニューの「リポジトリ」。panel/view-repos.js）を撮って確かめる。shots.mjs から呼ぶ。
-// 一覧・編集・追加（クローンしている間も）・スキャンの結果・クローンを、幅 360px（スマホ。シート）、883px（Fold を開いた。2 列で、編集は右のペイン、追加とスキャンは真ん中のダイアログ）、
-// 1440px（大きな画面。ドロワーを並べたまま右に開く）で撮る。画像は repos-<幅>-<場面>.png。883px と 1440px の edit は暗い画面でも撮る（repos-<幅>-edit-dark.png）。
+// リポジトリの画面（設定のメニューの「リポジトリと担当」。panel/view-repos.js）を撮って確かめる。shots.mjs から呼ぶ。
+// 一覧・編集・メンバー・追加（クローンしている間も）・スキャンの結果・クローンを、幅 360px（スマホ。シート）、444px（折りたたみ端末を閉じた形。シート）、
+// 883px（Fold を開いた。2 列で、編集は右のペイン、追加とスキャンは真ん中のダイアログ）、1440px（大きな画面。ドロワーを並べたまま右に開く）で撮る。
+// 画像は repos-<幅>-<場面>.png。883px と 1440px の edit と members は暗い画面でも撮る（repos-<幅>-edit-dark.png）。
 // den のコンソールのツール（list_repos・add_repo・preview_scan・edit_repo・clone_repo）は、ページの中の代用品の den（fake-den.mjs）の前に、ここの代用品が答える。
 
 /** 代用品の den の repos.json。見本（デザインキャンバスの「リポジトリの画面」）と同じ顔ぶれ。 */
@@ -57,7 +58,7 @@ export function fakeRepos(seed) {
     if (tool === "edit_repo") {
       const r = repos.find((x) => x.name === input.name);
       if (!r) throw { code: "tool_error", message: `リポジトリが見つかりません: ${input.name}` };
-      for (const key of ["emoji", "display_name", "group"]) if (input[key] !== undefined) r[key] = input[key];
+      for (const key of ["emoji", "display_name", "group", "merge_branches"]) if (input[key] !== undefined) r[key] = input[key];
       return structuredClone(r);
     }
     if (tool === "add_repo") {
@@ -86,14 +87,173 @@ export function fakeRepos(seed) {
   });
 }
 
-/** 撮る幅。883 は Pixel 10 Fold を開いた大きさ（1 倍、2 列）。1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
+/** 撮る幅。444 は見本（キャンバスの「リポジトリと担当」）と同じ折りたたみ端末の閉じた形。883 は Pixel 10 Fold を開いた大きさ（1 倍、2 列）。1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
 const SIZES = [
   { width: 360, height: 800, options: { deviceScaleFactor: 2 }, wide: false, dock: false },
+  { width: 444, height: 970, options: { deviceScaleFactor: 2 }, wide: false, dock: false },
   { width: 883, height: 852, options: { screen: { width: 883, height: 852 }, deviceScaleFactor: 2.438 }, wide: true, dock: false },
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2, hasTouch: false }, wide: true, dock: true },
 ];
 /** 撮る幅の一覧（shots.mjs が幅ごとに分けて同時に撮る）。 */
 export const REPO_WIDTHS = SIZES.map((s) => s.width);
+
+/** 「ひと眠り（全員）」（#1074）を撮る幅。見本（キャンバスの「ひと眠り（全員）」の Na1〜Na6）と同じ 444px と 1440px。 */
+const NAP_ALL_SIZES = SIZES.filter((s) => s.width === 444 || s.width === 1440);
+export const NAP_ALL_WIDTHS = NAP_ALL_SIZES.map((s) => s.width);
+
+/**
+ * リポジトリの画面のヘッダーの「⋯」のメニューの「ひと眠り（全員）」（#1074）を撮って確かめる。画像は nap-all-<幅>-<場面>.png。
+ * menu（見本の Na1・Na4）、confirm（Na5・Na6。狭い幅はシート、広い幅はダイアログ）、members（Na2。取っておいたオフの人格の時刻の左に月）、drawer（Na3。ドロワーの行にも月）。
+ * scene はサポートのいる場面（shots.mjs の liaison-support）。width を渡せば、その幅だけを撮る。
+ */
+export async function napAllShots({ browser, scene, pageOf, addStub, out, width: only }) {
+  let ok = true;
+  for (const size of NAP_ALL_SIZES.filter((s) => only === undefined || s.width === only)) {
+    const { width, height } = size;
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: "light", ...size.options });
+    const page = await context.newPage();
+    const errors = [];
+    const wrong = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await addStub(page, { scope: scene.scope, payloads: scene.payloads, storage: scene.storage, client: scene.client }, () => page.addInitScript(fakeRepos, SEED));
+    await page.goto(pageOf(scene), { waitUntil: "load" });
+    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.evaluate(() => document.fonts.ready);
+    const shoot = async (what) => {
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: `${out}/nap-all-${width}-${what}.png`, animations: "disabled" });
+    };
+    const check = async (label, fn) => {
+      try {
+        await fn();
+      } catch (error) {
+        wrong.push(`${label}: ${error.message.split("\n")[0]}`);
+      }
+    };
+    const openDrawer = async () => {
+      if (await page.evaluate(() => document.documentElement.classList.contains("den-dock"))) return;
+      await page.click("#drawerBtn");
+      await page.waitForSelector(".drawer.open");
+      await page.waitForTimeout(300);
+    };
+    /** セッションのあるオンライン・接続中とオフラインの人格の数（den の ask_nap_all と同じ数え方）と、オフの人格の id。 */
+    const counts = scene.payloads.personas.filter((p) => p.session_id);
+    const now = counts.filter((p) => p.state === "online" || p.state === "starting").length;
+    const later = counts.filter((p) => p.state === "offline");
+
+    await check("開く", async () => {
+      await openDrawer();
+      await page.click("#acctbtn");
+      await page.click("#openRepos");
+      await page.waitForSelector("#repoList .rrow");
+      await page.waitForTimeout(250);
+    });
+
+    // ヘッダーの右端、「🛟 サポート」の右に「⋯」。押すとメニューの項目「ひと眠り（全員）」（アイコンなし）
+    await check("メニュー", async () => {
+      await page.click("#reposMore");
+      await page.waitForSelector("#reposMenu:not([hidden])");
+      const m = await page.evaluate(() => {
+        const more = document.getElementById("reposMore").getBoundingClientRect();
+        const sup = document.getElementById("supportOpen")?.getBoundingClientRect() ?? null;
+        const head = document.getElementById("reposHead").getBoundingClientRect();
+        const menu = document.getElementById("reposMenu").getBoundingClientRect();
+        return {
+          items: [...document.querySelectorAll("#reposMenu [role=menuitem]")].map((b) => `${b.textContent.trim()}:${!!b.querySelector("svg")}`),
+          right: sup ? more.left >= sup.right : null,
+          edge: Math.round(head.right - more.right),
+          expanded: document.getElementById("reposMore").getAttribute("aria-expanded"),
+          inside: menu.right <= innerWidth + 0.5 && menu.top >= more.bottom,
+        };
+      });
+      if (m.items.join() !== "ひと眠り（全員）:false") wrong.push(`メニューの項目が違う: ${m.items.join()}`);
+      if (m.right !== true) wrong.push("「⋯」が「サポート」の右にない");
+      if (m.edge > 16) wrong.push(`「⋯」がヘッダーの右端にない: ${m.edge}`);
+      if (m.expanded !== "true" || !m.inside) wrong.push(`メニューの開き方が違う: ${JSON.stringify(m)}`);
+    });
+    await shoot("menu");
+
+    // 確認: 見出し、今すぐ頼む数と次にオンになったときに頼む数、「キャンセル」「ひと眠りを頼む」。Esc で閉じ、「⋯」にフォーカスを戻す（何も呼ばない）
+    await check("確認", async () => {
+      await page.click("#napAllOpen");
+      await page.waitForSelector("#napAllSheet");
+      await page.waitForTimeout(300);
+      const c = await page.evaluate(() => {
+        const s = document.getElementById("napAllSheet");
+        const r = s.getBoundingClientRect();
+        return {
+          title: document.getElementById("napAllTitle").textContent,
+          lines: [...s.querySelectorAll(".tlist li")].map((li) => li.textContent),
+          buttons: [...s.querySelectorAll(".rbtns .btn")].map((b) => b.textContent.trim()).join(),
+          dlg: s.classList.contains("rdlg"),
+          bottom: Math.round(innerHeight - r.bottom),
+          menu: !!document.querySelector("#reposMenu:not([hidden])"),
+          focused: document.activeElement?.id,
+          inert: document.querySelector(".layout").inert,
+        };
+      });
+      if (c.title !== "全員にひと眠りを頼みますか") wrong.push(`確認の見出しが違う: ${c.title}`);
+      const want = [`オンラインの ${now} 人には、今すぐ声をかけます`, `オフの ${later.length} 人には、次にオンになったときに声をかけます`];
+      if (c.lines.join("|") !== want.join("|")) wrong.push(`確認の数が違う: ${c.lines.join("|")}`);
+      if (c.buttons !== "キャンセル,ひと眠りを頼む") wrong.push(`確認のボタンが違う: ${c.buttons}`);
+      if (size.wide ? !c.dlg : c.dlg || c.bottom !== 0) wrong.push(`確認の出し方が違う（${size.wide ? "ダイアログ" : "シート"}でない）: ${JSON.stringify(c)}`);
+      if (c.menu || c.focused !== "napAllSheet" || !c.inert) wrong.push(`確認を開いた形が違う: ${JSON.stringify(c)}`);
+    });
+    await shoot("confirm");
+    await check("確認を閉じる", async () => {
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#napAllSheet", { state: "detached" });
+      const r = await page.evaluate(() => ({ focused: document.activeElement?.id, called: window.__calls.some((c) => c.tool === "ask_nap_all") }));
+      if (r.focused !== "reposMore" || r.called) wrong.push(`確認を閉じた後の形が違う: ${JSON.stringify(r)}`);
+    });
+
+    // 頼む: ask_nap_all を呼び、頼んだ数を知らせる。取っておいたオフの人格には、メンバーの行とドロワーの行の時刻の左に月（字は出さない）
+    await check("頼む", async () => {
+      await page.click("#reposMore");
+      await page.click("#napAllOpen");
+      await page.waitForSelector("#napAllSheet");
+      await page.click("#napAllGo");
+      await page.waitForSelector("#napAllSheet", { state: "detached" });
+      const toast = await page.waitForSelector("#toasts .toast", { timeout: 5000 }).then((el) => el.textContent()).catch(() => null);
+      if (toast !== `${now} 人にひと眠りの声をかけました。オフの ${later.length} 人には、次にオンになったときに声をかけます`) wrong.push(`頼んだ知らせが違う: ${toast}`);
+      const sent = await page.evaluate(() => window.__calls.filter((c) => c.tool === "ask_nap_all").map((c) => c.input));
+      if (JSON.stringify(sent) !== JSON.stringify([{}])) wrong.push(`ask_nap_all の呼び方が違う: ${JSON.stringify(sent)}`);
+      await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 8000 });
+      await page.click('[data-repo-edit="den"]');
+      await page.waitForSelector("#repoMembers .rmrow");
+      await page.waitForTimeout(300);
+      const rows = await page.$$eval("#repoMembers .rmrow", (els) => els.map((li) => `${li.querySelector(".rmname").textContent.replace(/（[^）]*）$/, "")}:${!!li.querySelector(".rmtime .nmoon svg")}:${li.querySelector(".rmtime").textContent.trim()}`));
+      const moons = rows.filter((r) => r.split(":")[1] === "true").map((r) => r.split(":")[0]);
+      if (moons.join() !== "デザイン,レビュー") wrong.push(`メンバーの月が違う: ${rows.join(" | ")}`);
+    });
+    await shoot("members");
+
+    await check("ドロワー", async () => {
+      if (!size.dock) {
+        if (!size.wide) {
+          await page.keyboard.press("Escape");
+          await page.waitForSelector("#repoSheet", { state: "detached" });
+        }
+        await page.click("#reposBack");
+        await page.waitForSelector("#bhead .bpn");
+        await page.waitForTimeout(300);
+        await openDrawer();
+      }
+      const ids = await page.$$eval("#dlist [data-go]", (els) => els.filter((el) => el.querySelector(".sub .nmoon svg")).map((el) => el.dataset.go));
+      const want = later.filter((p) => !p.role || p.repo === "den").map((p) => p.id);
+      // ドロワーで行を出すのは、メインと、担当のいるリポジトリの担当（全員オフラインのリポジトリはメインだけの畳んだ行で、時刻を出さない）
+      if (!ids.length || ids.some((id) => !later.some((p) => p.id === id))) wrong.push(`ドロワーの月が違う: ${ids.join()}（取っておいた人格: ${want.join()}）`);
+      if (!ids.includes("den--デザイン") || !ids.includes("den--レビュー")) wrong.push(`ドロワーの担当の行に月がない: ${ids.join()}`);
+    });
+    await shoot("drawer");
+
+    const good = errors.length === 0 && wrong.length === 0;
+    if (!good) ok = false;
+    console.log(`${good ? "ok  " : "FAIL"} nap-all ${width}px${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.join("; ")}` : ""}`);
+    await context.close();
+  }
+  return ok;
+}
 
 /** 横にはみ出している要素（ページと、画面の中のスクロールする箱）。 */
 const overflow = (page) => page.evaluate(() => {
@@ -176,7 +336,7 @@ export async function repoShots({ browser, scene, pageOf, addStub, out, width: o
         focused: document.activeElement?.id,
         tools: [...document.querySelectorAll(".rtools .btn")].map((b) => b.textContent.trim()),
       }));
-      if (v.title !== "リポジトリ") wrong.push(`見出しが「リポジトリ」でない: ${v.title}`);
+      if (v.title !== "リポジトリと担当") wrong.push(`見出しが「リポジトリと担当」でない: ${v.title}`);
       if (v.drawerOpen || v.menu) wrong.push("開いてもドロワーかメニューが開いたまま");
       if (v.status) wrong.push("リポジトリの画面でフッター（タブの帯かステータスバー）を出している");
       if (v.pane !== size.wide) wrong.push(`編集の欄が${size.wide ? "ない" : "ある"}`);
@@ -276,8 +436,33 @@ export async function repoShots({ browser, scene, pageOf, addStub, out, width: o
           cur: !!document.querySelector('.rrow.cur [data-repo-edit="momy"]'),
           inert: document.querySelector(".layout").inert,
           input: document.activeElement?.tagName === "INPUT",
+          // マージを許すブランチ（#1089）: グループの段の下、owner/repo と保存先の上。等幅の字の textarea で、空なら 1 行、つまみなし
+          branches: (() => {
+            const ta = box.querySelector("#repoBranches");
+            if (!ta) return null;
+            const field = ta.closest(".field");
+            const cs = getComputedStyle(ta);
+            return {
+              label: field.querySelector("span").textContent.trim(),
+              holder: ta.placeholder,
+              rows: ta.rows,
+              mono: /mono/i.test(cs.fontFamily),
+              resize: cs.resize,
+              before: field.previousElementSibling?.querySelector(".rchips") ? "group" : field.previousElementSibling?.className,
+              after: field.nextElementSibling?.id ?? null,
+              hint: field.querySelectorAll("p, small").length,
+              clipped: ta.scrollHeight - ta.clientHeight,
+            };
+          })(),
         };
       }, root);
+      const b = e.branches;
+      if (!b) wrong.push("マージを許すブランチの欄がない");
+      else {
+        if (b.label !== "マージを許すブランチ" || b.holder !== "空ならすべてのブランチ" || b.hint) wrong.push(`マージを許すブランチの欄の文が違う: ${JSON.stringify(b)}`);
+        if (b.rows !== 1 || !b.mono || b.resize !== "none" || b.clipped > 0) wrong.push(`マージを許すブランチの欄の形が違う: ${JSON.stringify(b)}`);
+        if (b.before !== "group" || b.after !== "repoInfo") wrong.push(`マージを許すブランチの欄が、グループの下・owner/repo の上にない: ${JSON.stringify(b)}`);
+      }
       if (e.input) wrong.push("編集を開いたら入力欄にフォーカスした（キーボードが出る）");
       if (e.heading || !e.first) wrong.push("編集に見出しがあるか、絵文字・表示名の欄から始まらない");
       if (e.info.join() !== "GitHub のリポジトリ:cognitom/momy:true:true,保存先:~/projects/momy:true:true" || e.line !== "solid") wrong.push(`owner/repo と保存先の行が違う: ${e.info.join()} ${e.line}`);
@@ -292,13 +477,24 @@ export async function repoShots({ browser, scene, pageOf, addStub, out, width: o
     });
     await shoot("edit");
     await check("暗い画面", () => shootDark("edit"));
+    // マージを許すブランチ（#1089。見本はキャンバスの「マージを許すブランチ」の Mb2）: 1 行に 1 つ書くと、書いた行の数だけ伸びる
+    await check("マージを許すブランチ", async () => {
+      const one = await page.$eval("#repoBranches", (ta) => ta.getBoundingClientRect().height);
+      await page.fill("#repoBranches", "develop\nrelease/*");
+      await page.waitForTimeout(100);
+      const t = await page.$eval("#repoBranches", (ta) => ({ rows: ta.rows, height: ta.getBoundingClientRect().height, clipped: ta.scrollHeight - ta.clientHeight }));
+      if (t.rows !== 2 || !(t.height > one) || t.clipped > 0) wrong.push(`2 行を書いても伸びない: ${JSON.stringify({ one, ...t })}`);
+      const bad = await overflow(page);
+      if (bad.length) wrong.push(`横スクロール: ${bad.join(", ")}`);
+    });
+    await shoot("edit-branches");
     await check("保存", async () => {
       await page.click('[data-repo-group="library"]');
       await page.click("#repoSave");
       await page.waitForFunction(() => window.__repoCalls.some((c) => c.tool === "edit_repo"));
       await page.waitForTimeout(200);
       const sent = (await calls("edit_repo")).at(-1);
-      if (JSON.stringify(sent) !== JSON.stringify({ name: "momy", emoji: "🌉", display_name: "", group: "library" })) wrong.push(`edit_repo に送ったものが違う: ${JSON.stringify(sent)}`);
+      if (JSON.stringify(sent) !== JSON.stringify({ name: "momy", emoji: "🌉", display_name: "", group: "library", merge_branches: ["develop", "release/*"] })) wrong.push(`edit_repo に送ったものが違う: ${JSON.stringify(sent)}`);
       const s = await page.evaluate(() => ({
         sheet: !!document.getElementById("repoSheet"),
         row: document.querySelector('[data-repo-edit="momy"] .rem').textContent.trim() + (document.querySelector('[data-repo-edit="momy"] .rtag')?.textContent ?? ""),
@@ -315,6 +511,132 @@ export async function repoShots({ browser, scene, pageOf, addStub, out, width: o
         await page.keyboard.press("Escape");
         await page.waitForSelector("#repoSheet", { state: "detached" });
       }
+    });
+
+    // メンバー（#1073。見本はキャンバスの「リポジトリと担当」の Rm1・Rm4）: 編集の「保存」の下に、幅いっぱいの線で区切って「メンバー」と「＋」。
+    // 行はメインが先、担当が後で、状態の点・名前・最終活動・「⋯」。「⋯」で人格の操作だけのメニュー、「＋」で担当を増やすシート。行を押しても人格の画面に移らない
+    await check("メンバー", async () => {
+      // 見本と同じく、保存の通知が消えてから撮る
+      await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 8000 });
+      await page.click('[data-repo-edit="den"]');
+      const root = size.wide ? "#repoPane" : "#repoSheet";
+      await page.waitForSelector(`${root} #repoMembers .rmrow`);
+      await page.waitForTimeout(300);
+      const m = await page.evaluate((root) => {
+        const box = document.querySelector(root);
+        const sec = box.querySelector("#repoMembers");
+        const s = sec.getBoundingClientRect(), b = box.getBoundingClientRect();
+        const save = box.querySelector("#repoSave").getBoundingClientRect();
+        // 大きな画面の倍率（画面の座標と CSS の px の比）
+        const z = b.width / box.offsetWidth;
+        return {
+          after: sec.previousElementSibling?.id ?? null,
+          line: getComputedStyle(sec).borderTopStyle,
+          // 線は編集のペイン（シート）の左右の縁まで（ペインの左の縁の線と、縦のスクロールバーは除く）
+          full: [Math.round(s.left - b.left - box.clientLeft * z), Math.round(b.right - s.right - (box.offsetWidth - box.clientLeft - box.clientWidth) * z)],
+          below: s.top >= save.bottom,
+          title: sec.querySelector("h2").textContent.trim(),
+          add: sec.querySelector("#repoMemberAdd")?.getAttribute("aria-label") ?? null,
+          rows: [...sec.querySelectorAll(".rmrow")].map((li) => `${li.querySelector(".dot").className.replace("dot ", "")}:${li.querySelector(".rmname").textContent.replace(/（[^）]*）$/, "")}:${li.querySelector(".rmtime").textContent}:${!!li.querySelector(".rmmore svg")}`),
+          links: sec.querySelectorAll("a, [data-go]").length,
+        };
+      }, root);
+      if (m.after !== "repoEditForm" || !m.below) wrong.push(`メンバーが編集の下にない: ${JSON.stringify(m)}`);
+      if (m.line !== "solid" || m.full.some((d) => Math.abs(d) > 1)) wrong.push(`メンバーの上の線が幅いっぱいでない: ${m.line} ${m.full.join()}`);
+      if (m.title !== "メンバー" || m.add !== "担当を増やす") wrong.push(`メンバーの見出しか「＋」が違う: ${m.title} ${m.add}`);
+      const want = ["online:メイン:3分前:true", "online:調査担当:20分前:true", "offline:デザイン:3時間前:true", "offline:レビュー:13時間前:true"];
+      if (m.rows.join() !== want.join()) wrong.push(`メンバーの行が違う: ${m.rows.join()}`);
+      if (m.links) wrong.push("メンバーの行に人格の画面へのリンクがある");
+      const bad = await overflow(page);
+      if (bad.length) wrong.push(`横スクロール: ${bad.join(", ")}`);
+    });
+    await shoot("members");
+    await check("メンバーの暗い画面", () => shootDark("members"));
+    /** 行の「⋯」を押して、メニューの項目を返す。 */
+    const memberMenu = async (id) => {
+      await page.click(`[id="member-${id}"]`);
+      await page.waitForSelector("#memberMenu");
+      return page.$$eval("#memberMenu [role=menuitem]", (els) => els.map((el) => el.textContent.trim()).join());
+    };
+    await check("メンバーのメニュー", async () => {
+      const main = await memberMenu("den");
+      if (main !== "ひと眠り,オフにする") wrong.push(`メインの「⋯」のメニューが違う: ${main}`);
+      // ほかの行の「⋯」を押すと、そちらを開き直す
+      const off = await memberMenu("den--デザイン");
+      if (off !== "オンにする,おいとま") wrong.push(`オフラインの担当の「⋯」のメニューが違う: ${off}`);
+      const v = await page.evaluate(() => ({
+        menus: document.querySelectorAll("#memberMenu").length,
+        expanded: document.getElementById("member-den--デザイン").getAttribute("aria-expanded"),
+        // メニューは「⋯」の真上に開き、ペイン（シート）の中に収まる
+        up: document.getElementById("memberMenu").getBoundingClientRect().bottom <= document.getElementById("member-den--デザイン").getBoundingClientRect().top,
+      }));
+      if (v.menus !== 1 || v.expanded !== "true" || !v.up) wrong.push(`「⋯」のメニューの開き方が違う: ${JSON.stringify(v)}`);
+    });
+    await shoot("members-menu");
+    await check("メンバーの操作", async () => {
+      // 「オンにする」は turn_on を呼び、メニューを閉じて「⋯」にフォーカスを戻す。人格の画面には移らない
+      const before = await page.evaluate(() => window.__calls.length);
+      await page.click('#memberMenu [data-act="turn_on"]');
+      await page.waitForFunction((n) => window.__calls.slice(n).some((c) => c.tool === "turn_on"), before);
+      const sent = await page.evaluate((n) => window.__calls.slice(n).filter((c) => c.tool === "turn_on").map((c) => c.input), before);
+      if (JSON.stringify(sent) !== JSON.stringify([{ id: "den--デザイン" }])) wrong.push(`「オンにする」で送ったものが違う: ${JSON.stringify(sent)}`);
+      const a = await page.evaluate(() => ({ menu: !!document.getElementById("memberMenu"), focused: document.activeElement?.id, repos: !!document.getElementById("repos") }));
+      if (a.menu || a.focused !== "member-den--デザイン" || !a.repos) wrong.push(`「オンにする」の後の形が違う: ${JSON.stringify(a)}`);
+      await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 8000 });
+      // 「おいとま」は確認を重ねて出し、Esc で確認だけを閉じて「⋯」にフォーカスを戻す（retire は呼ばない）
+      await memberMenu("den--レビュー");
+      await page.click("#memberMenu [data-retire-ask]");
+      await page.waitForSelector("#retireSheet");
+      const title = await page.textContent("#retireTitle");
+      if (title !== "den/レビュー をおいとましますか") wrong.push(`おいとまの確認の見出しが違う: ${title}`);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#retireSheet", { state: "detached" });
+      const r = await page.evaluate(() => ({ focused: document.activeElement?.id, edit: !!document.querySelector("#repoEditForm"), retire: window.__calls.some((c) => c.tool === "retire") }));
+      if (r.focused !== "member-den--レビュー" || !r.edit || r.retire) wrong.push(`おいとまの確認を閉じた後の形が違う: ${JSON.stringify(r)}`);
+      // 「＋」は den のメインに担当を増やすシートを重ねて開き、Esc でそのシートだけを閉じて「＋」にフォーカスを戻す
+      await page.click("#repoMemberAdd");
+      await page.waitForSelector("#splitSheet #splitForm");
+      const s = await page.evaluate(() => ({ title: document.getElementById("sheetTitle").textContent, focused: document.activeElement?.id }));
+      if (s.title !== "den に担当を増やす" || s.focused !== "splitName") wrong.push(`「＋」で開いたシートが違う: ${JSON.stringify(s)}`);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#splitSheet", { state: "detached" });
+      const c = await page.evaluate(() => ({ focused: document.activeElement?.id, edit: !!document.querySelector("#repoEditForm") }));
+      if (c.focused !== "repoMemberAdd" || !c.edit) wrong.push(`担当を増やすシートを閉じた後の形が違う: ${JSON.stringify(c)}`);
+      if (!size.wide) {
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("#repoSheet", { state: "detached" });
+      }
+    });
+    // 「＋」から開いたシートは、戻るでリポジトリの画面が閉じたら一緒に閉じる（#1076-a）。同じメインのシートなら、書きかけの名前は残す（#1076-c）
+    await check("メンバーの「＋」と戻る", async () => {
+      if (!size.wide) await page.click('[data-repo-edit="den"]');
+      await page.click("#repoMemberAdd");
+      await page.waitForSelector("#splitSheet #splitForm");
+      await page.fill("#splitName", "テスト担当");
+      await page.goBack();
+      await page.waitForSelector("#repos", { state: "detached", timeout: 3000 });
+      await page.waitForTimeout(200);
+      const g = await page.evaluate(() => ({ sheet: !!document.getElementById("splitSheet"), inert: document.querySelector(".layout").inert }));
+      if (g.sheet || g.inert) wrong.push(`戻るでリポジトリの画面を閉じても、担当を増やすシートが残る: ${JSON.stringify(g)}`);
+      // 人格の画面（den のメイン）から開くシートは同じメインなので、書きかけが残る
+      await page.click("#personaPick");
+      await page.click("#pact-split");
+      await page.waitForSelector("#splitSheet #splitForm");
+      const name = await page.inputValue("#splitName");
+      if (name !== "テスト担当") wrong.push(`同じメインのシートで書きかけが消えた: ${name}`);
+      await page.fill("#splitName", "");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#splitSheet", { state: "detached" });
+      // 画面を開き直す（後の場面のため）
+      if (!(await page.evaluate(() => document.documentElement.classList.contains("den-dock")))) {
+        await page.click("#drawerBtn");
+        await page.waitForSelector(".drawer.open");
+        await page.waitForTimeout(300);
+      }
+      await page.click("#acctbtn");
+      await page.click("#openRepos");
+      await page.waitForSelector("#repoList .rrow");
+      await page.waitForTimeout(250);
     });
 
     // 追加: 保存先はリポジトリ名から ~/projects/<名前> を先に入れる。狭い幅は下からのシート、広い幅は真ん中のダイアログ

@@ -12,18 +12,20 @@ import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { format } from "node:util";
 import { chromium } from "playwright";
-import { AWAITING_NEEDS, LARGE_SCREEN, awaitingJumpScenes, awaitingScenes, baseScenes, explainScenes, feedWideScenes, findingsScenes, guideScenes, imageBodies, mockScenes, questionsScenes, recommendScenes, scenes, subagentScenes, touchFirst, wideScenes, workingScenes } from "./scenes.mjs";
+import { AWAITING_NEEDS, LARGE_SCREEN, awaitingJumpScenes, awaitingScenes, baseScenes, explainScenes, feedWideScenes, findingsScenes, guideScenes, imageBodies, inboxScenes, kindsScenes, mockScenes, partsScenes, questionsScenes, recommendScenes, scenes, subagentScenes, touchFirst, wideScenes, workingScenes } from "./scenes.mjs";
 import { fakeTransport } from "./fake-den.mjs";
 import { pressedName } from "./press.mjs";
-import { REPO_WIDTHS, repoShots } from "./shots-repos.mjs";
+import { NAP_ALL_WIDTHS, REPO_WIDTHS, napAllShots, repoShots } from "./shots-repos.mjs";
 import { STORE_WIDTHS, storeShots } from "./shots-store.mjs";
 import { FILTER_WIDTHS, filterShots } from "./shots-filter.mjs";
 import { MEETING_WIDTHS, meetingShots } from "./shots-meeting.mjs";
+import { REPORT_WIDTHS, reportShots } from "./shots-report.mjs";
 import { SUPPORT_RUNS, supportShots } from "./shots-support.mjs";
+import { NOTIFY_WIDTHS, notifyShots } from "./shots-notify.mjs";
 import { HALTS, haltShots } from "./shots-halt.mjs";
 import { guideHome, guideShot } from "./shots-guide.mjs";
 import { MOCK_DIR, checkMockIndex, mockShot, writeMockIndex } from "./shots-mock.mjs";
-import { HOME_CLOSED_SIZES, HOME_OPEN_SIZES, HOME_SIZES, HOME_SUBAGENT_SIZES, HOME_SWIPE_SIZES, HOME_VARIANTS, homeBase, homeClosed, homeLong, homeOpen, homeOutside, homePending, homePulls, homeQuestions, homeShots, homeSubagent, homeSwipe, homeVariant } from "./shots-home.mjs";
+import { HOME_CLOSED_SIZES, HOME_MERGE_SIZES, HOME_OPEN_SIZES, HOME_SIZES, HOME_SUBAGENT_SIZES, HOME_SWIPE_SIZES, HOME_VARIANTS, homeBase, homeClosed, homeKinds, homeLong, homeMerge, homeOpen, homeOutside, homePending, homePulls, homeQuestions, homeShots, homeSubagent, homeSwipe, homeVariant } from "./shots-home.mjs";
 import { sceneAnswer, serveWeb, talkSeq } from "./web-page.mjs";
 import { MODEL_CHOICES, profileModelName } from "../../panel/models.js";
 
@@ -173,14 +175,16 @@ function stub({ scope, payloads, storage, client, folds }) {
       const rev = payloads.daemon.findings_rev?.[input.repo] ?? 0;
       return { repo: input.repo, repo_full: `example/${input.repo}`, issue: input.issue, rounds: rounds.filter((r) => input.pr === undefined || r.pr === input.pr), findings_rev: rev };
     }
-    // 人格から利用者への質問（形は src/manager.ts の listQuestions と同じ）。repo の人格ごとに番号の順
+    // 人格から利用者への質問（形は src/manager.ts の listQuestions と同じ）。repo の人格ごとに番号の順。repo を省けば全リポジトリ、waiting なら答えを待つものだけ
     if (tool === "list_questions") {
-      const qs = payloads.questions ?? [];
-      const personas = payloads.personas.filter((p) => p.repo === input.repo).flatMap((p) => {
+      const qs = (payloads.questions ?? []).filter((q) => !input.waiting || q.state === "waiting");
+      const all = input.repo === undefined;
+      const personas = payloads.personas.filter((p) => all || p.repo === input.repo).flatMap((p) => {
         const questions = qs.filter((q) => q.persona === p.id).sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)));
         return questions.length ? [{ id: p.id, repo: p.repo, questions: structuredClone(questions) }] : [];
       });
-      return { personas, questions_rev: { [input.repo]: payloads.daemon.questions_rev?.[input.repo] ?? 0 } };
+      const revs = payloads.daemon.questions_rev ?? {};
+      return { personas, questions_rev: all ? { ...revs } : { [input.repo]: revs[input.repo] ?? 0 } };
     }
     return { ...payloads, daemon: { ...payloads.daemon, started_at: startedAt }, personas: payloads.personas.map(withMerge) };
   };
@@ -246,8 +250,8 @@ function stub({ scope, payloads, storage, client, folds }) {
     notify();
   };
   // 質問が替わった（人格が record_answer・withdraw_question を呼んだ、コンソールから答えた）。リポジトリの質問のリビジョンを上げ、人格の一覧のリビジョンも上げて知らせる
-  const bumpQuestions = () => {
-    const repo = scope.split("--")[0];
+  // repo は質問した人格のリポジトリ（省くと表示中の人格のリポジトリ）
+  const bumpQuestions = (repo = scope.split("--")[0]) => {
     payloads.daemon = { ...payloads.daemon, questions_rev: { ...payloads.daemon.questions_rev, [repo]: (payloads.daemon.questions_rev?.[repo] ?? 0) + 1 } };
     rev += 1;
     notify();
@@ -269,12 +273,13 @@ function stub({ scope, payloads, storage, client, folds }) {
     const q = payloads.questions.find((x) => x.id === input.id);
     if (!q) throw { code: "not_found", message: `${input.id} の質問はありません` };
     if (q.state !== "waiting") throw { code: "conflict", message: `${input.id} は${q.state === "answered" ? "答え済み" : "取り下げ済み"}です` };
+    if (q.kind === "notice") throw { code: "invalid", message: `${input.id} は連絡なので、答えるものがありません` };
     const choice = typeof input.choice === "number" ? q.choices[input.choice - 1] : input.choice ?? null;
     Object.assign(q, { state: "answered", answer: { choice, text: input.text ?? null }, answered_at: Date.now(), updated_at: Date.now() });
-    const repo = scope.split("--")[0];
+    const repo = q.persona.split("--")[0];
     // window.__answerQuiet を立てている間は、リビジョンを上げずに返す（den の変化の通知が答えのレスポンスより遅れて届く）
     if (window.__answerQuiet) return { repo, question: structuredClone(q), questions_rev: (payloads.daemon.questions_rev?.[repo] ?? 0) + 1 };
-    return { repo, question: structuredClone(q), questions_rev: bumpQuestions() };
+    return { repo, question: structuredClone(q), questions_rev: bumpQuestions(repo) };
   }
   // コンソールから取り下げる（dismiss_question）。理由は「利用者が取り下げた」。答え済み・取り下げは conflict（形は src/manager.ts の dismissQuestion と同じ）
   function dismissQuestion(input) {
@@ -282,7 +287,8 @@ function stub({ scope, payloads, storage, client, folds }) {
     if (!q) throw { code: "not_found", message: `${input.id} の質問はありません` };
     if (q.state !== "waiting") throw { code: "conflict", message: `${input.id} は${q.state === "answered" ? "答え済み" : "取り下げ済み"}です` };
     Object.assign(q, { state: "withdrawn", reason: "利用者が取り下げた", updated_at: Date.now() });
-    return { repo: scope.split("--")[0], question: structuredClone(q), questions_rev: bumpQuestions() };
+    const repo = q.persona.split("--")[0];
+    return { repo, question: structuredClone(q), questions_rev: bumpQuestions(repo) };
   }
   // 日記が届き、den が日記を待っていた担当を起こした（daemon.splits から外し、担当を一覧に足して知らせる。#678）
   window.__splitDone = (id) => {
@@ -386,6 +392,16 @@ function stub({ scope, payloads, storage, client, folds }) {
         rev += 1;
         notify();
         return { id: p.id, name: p.role ? `${p.display_name}/${p.role}` : p.display_name };
+      }
+      // コンソールのひと眠り（全員）（ask_nap_all）。セッションのあるオンラインと接続中の人格には今すぐ頼み、セッションのあるオフラインの人格には取っておく（nap_held）。形は src/manager.ts の askNapAll と同じ
+      if (tool === "ask_nap_all") {
+        const has = payloads.personas.filter((p) => p.session_id);
+        const now = has.filter((p) => p.state === "online" || p.state === "starting").length;
+        const later = has.filter((p) => p.state === "offline");
+        for (const p of later) p.nap_held = true;
+        rev += 1;
+        notify();
+        return { now, later: later.length };
       }
       // 人格のモデルを替える（set_model）。den の側の指定を書き換えて知らせる（次のひと眠りから効くので、状態は変えない）
       if (tool === "set_model") {
@@ -495,11 +511,10 @@ async function footerChecks(page, scene, width, selected) {
       btnShown: !!document.querySelector("#statusbar [data-open-drawer]"),
       // 「☰」にエラーの数を付けない（#449。エラーはドロワーの見出しの「エラー n」で知らせる）
       err: !!document.querySelector("#drawerBtn .berr") || /エラー/.test(document.getElementById("drawerBtn")?.getAttribute("aria-label") ?? ""),
-      // 見出しのバーの「☰」に付ける、ほかの人格の返事待ちの点
+      // 見出しのバーの「☰」には、返事待ちの点を付けない（インボックスの数のバッジに替えた。#1070）
       wait: (() => {
         const btn = document.getElementById("drawerBtn");
-        const dot = btn?.querySelector(".await-dot");
-        return btn ? { dot: !!dot, text: dot?.textContent ?? "", label: btn.getAttribute("aria-label") } : null;
+        return btn ? { dot: !!btn.querySelector(".await-dot"), label: btn.getAttribute("aria-label") } : null;
       })(),
       acct: !!document.querySelector("#statusbar #acctbtn"),
     };
@@ -513,10 +528,8 @@ async function footerChecks(page, scene, width, selected) {
   if (!f.listBoxed) wrong.push("タブの帯が丸い枠でない");
   if (f.btnShown) wrong.push("フッターに一覧ボタンが出ている");
   if (f.err) wrong.push("「☰」にエラーの数が残っている");
-  // ドロワーを並べていない幅では、ほかに返事待ちの人格がいれば「☰」に点を付ける（数は出さない）
-  const wait = scene.payloads.personas.some((p) => p.id !== scene.scope && p.awaiting_reply);
   // 「☰」がない（ドロワーを並べている）場面では確かめない
-  if (f.wait && (f.wait.dot !== wait || f.wait.text !== "" || f.wait.label.includes("返事待ち") !== wait)) wrong.push(`「☰」の返事待ちの点が違う: ${JSON.stringify(f.wait)}（${wait}）`);
+  if (f.wait && (f.wait.dot || f.wait.label.includes("返事待ち"))) wrong.push(`「☰」に返事待ちの点が残っている: ${JSON.stringify(f.wait)}`);
   if (f.acct) wrong.push("フッターにユーザのアイコンが出ている");
   // issue と PR は den が変化の通知で送る。コンソールは読み直さない
   const calls = await page.evaluate(() => window.__calls.filter((c) => c.tool === "list_work" || c.tool === "push:work" || c.tool === "events"));
@@ -721,7 +734,7 @@ async function pickChecks(page, id, label, text) {
 
 /**
  * ドロワーの行の形。行（まとまりの見出しも）は一覧の左右の端まで届く全幅で、下に 1px の --line の線を引く。人格の行は高さ 52px で、字のボタンを置かない。
- * まとまりの見出しは 13px の --muted の字。表示中の行は --surface-2 の地と、左端の 3px の --accent の縦線。
+ * まとまりの見出しは行の名前と同じ 15px の --muted の字。表示中の行は --surface-2 の地と、左端の 3px の --accent の縦線。
  * グループのタグは、名前より先に縮めて「…」で切る（scene.tagCut なら、切れているタグがある）。違う点を返す。
  */
 async function drawerLook(page, scene) {
@@ -739,7 +752,7 @@ async function drawerLook(page, scene) {
       noLine: items.filter((el) => !line(el)).map((el) => el.dataset.swipe ?? el.textContent.trim()),
       heights: [...new Set([...list.querySelectorAll(".dsw .row")].map((row) => row.getBoundingClientRect().height))],
       texts: [...list.querySelectorAll(".dsw .btn, .dsw .act")].length,
-      heads: heads.every((h) => getComputedStyle(h).fontSize === "13px" && getComputedStyle(h).color === window.__color("--muted")),
+      heads: heads.every((h) => getComputedStyle(h).fontSize === "15px" && getComputedStyle(h).color === window.__color("--muted")),
       cur: cur ? { mark: cur.querySelector('.row[aria-current="true"]') !== null, bg: getComputedStyle(cur.querySelector(".wslide")).backgroundColor === window.__color("--surface-2"), bar: bar.content !== "none" && bar.width === "3px" && bar.backgroundColor === window.__color("--accent") && Math.abs(cur.getBoundingClientRect().left - lr.left) < 1 } : null,
       here: !!list.querySelector('.row[aria-current="true"]'),
       // 長いグループ名のタグは「…」で切る。名前より先に縮めるので、名前が切れる行ではタグも切れている
@@ -757,7 +770,7 @@ async function drawerLook(page, scene) {
   if (d.noLine.length) wrong.push(`下に --line の線がない行: ${d.noLine.join(", ")}`);
   if (d.heights.join() !== "52") wrong.push(`行の高さが 52px でない: ${d.heights.join(", ")}`);
   if (d.texts) wrong.push(`人格の行に字のボタンがある: ${d.texts}`);
-  if (!d.heads) wrong.push("まとまりの見出しが 13px の --muted の字でない");
+  if (!d.heads) wrong.push("まとまりの見出しが 15px の --muted の字でない");
   if (d.here && !d.cur) wrong.push("表示中の行に印（.cur）がない");
   if (d.cur && (!d.cur.mark || !d.cur.bg || !d.cur.bar)) wrong.push(`表示中の行が --surface-2 の地と左端の 3px の --accent の線でない: ${JSON.stringify(d.cur)}`);
   return wrong;
@@ -2597,8 +2610,9 @@ async function authorChecks(page, scene) {
 }
 
 /**
- * 立てた人格のバッジ（scene.creators。番号 → 名前）。違う点を返す。バッジは scene.creators の issue（「イシュー」と「要検討」の行）にだけ、
+ * 立てた・出した人格のバッジ（scene.creators。番号 → 名前）。違う点を返す。issue のバッジは「イシュー」と「要検討」の行にだけ、
  * 人格のバッジ（なければ「要検討」のバッジか meta 行の頭）の後、時間の前に出る。後ろに「·」は入れない。
+ * PR のバッジ（#1028）は、issue の下の PR の行と作業中に入った PR の行（固定の枠も）に、人格のバッジ（なければ meta 行の頭）の後、ブランチの前に出る。
  * 人格のバッジと同じピル（高さ 20px、角丸いっぱい、枠 1.5px、字 12.5px）で、枠 --line、字 --muted、地 --surface。読み上げ名は「<名前> が作成」（担当の「 / 」は読み上げない）。
  */
 async function creatorChecks(page, scene) {
@@ -2610,9 +2624,11 @@ async function creatorChecks(page, scene) {
     probe.remove();
     const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
     const out = {};
-    for (const made of document.querySelectorAll(".worksec .wmade")) {
+    for (const made of document.querySelectorAll(":is(.worksec, #wmine) .wmade")) {
       const li = made.closest(".work > li");
-      const key = li.querySelector(".wn").textContent;
+      const row = made.closest(".wrow");
+      const pr = row.classList.contains("pr");
+      const key = row.querySelector(".wn").textContent;
       const s = getComputedStyle(made);
       const prev = made.previousElementSibling;
       const next = made.nextElementSibling;
@@ -2620,10 +2636,13 @@ async function creatorChecks(page, scene) {
       const nm = made.querySelector(".wmn");
       const bad = [
         made.parentElement.matches(".wm") || "meta 行にない",
-        (li.classList.contains("later") || (!li.classList.contains("ext") && !li.classList.contains("queue"))) || `まとまりが違う: ${li.className}`,
-        (!prev || prev.matches(".wwho, .wlater")) || `前が札でない: ${prev?.className}`,
-        // 後ろは同僚の作者、時間（「·」で始めない）、ラベルのどれか
-        (!next || next.matches(".wlabel, .wauth") || (next.tagName === "SPAN" && !next.className && !next.textContent.startsWith("·"))) || `後ろが違う: ${next?.className} ${next?.textContent}`,
+        // issue の行は「イシュー」と「要検討」だけ（作業中の行と固定の枠には出さない）
+        (pr || li.classList.contains("later") || (!li.classList.contains("ext") && !li.classList.contains("queue"))) || `まとまりが違う: ${li.className}`,
+        (!prev || prev.matches(pr ? ".wwho" : ".wwho, .wlater")) || `前が札でない: ${prev?.className}`,
+        // issue の行の後ろは同僚の作者、時間（「·」で始めない）、ラベルのどれか。PR の行の後ろはブランチ
+        (pr
+          ? (!next || next.matches(".wbr"))
+          : (!next || next.matches(".wlabel, .wauth") || (next.tagName === "SPAN" && !next.className && !next.textContent.startsWith("·")))) || `後ろが違う: ${next?.className} ${next?.textContent}`,
         (made.getAttribute("role") === "img" && made.getAttribute("aria-label") === `${name.replace(" / ", " ")} が作成`) || `読み上げ ${made.getAttribute("aria-label")}`,
         !name.includes("undefined") && !name.includes("null") || `名前 ${name}`,
         // 長い名前は meta 行に収め、「…」で切る
@@ -2639,8 +2658,6 @@ async function creatorChecks(page, scene) {
       ].filter((x) => x !== true);
       out[key] = { name, bad, cut: nm.scrollWidth > nm.clientWidth };
     }
-    // 作業中の行には出さない（固定の枠も）
-    if (document.querySelector("#wmine .wmade")) out["#wmine"] = { name: "作業中の枠にある", bad: [] };
     return out;
   });
   const wrong = [];
@@ -2674,17 +2691,17 @@ async function badgeChecks(page, scene) {
       const key = li.querySelector(".wn")?.textContent;
       const all = [...li.querySelectorAll(":scope > .wsw .wwho, :scope > .wrow .wwho")];
       if (!all.length) continue;
-      // バッジごとに「<名前> <アイコン>」。アイコンは作業中の手を ✋、マージ権の鍵を 🔑 で表す
+      // バッジごとに「<名前> <アイコン>」。アイコンは対応中の塗りの旗を 🚩、マージ権の鍵を 🔑 で表す
       badges[key] = all.map((badge) => {
         const svgs = [...badge.querySelectorAll(":scope > svg")];
-        const icons = svgs.map((s) => ({ hand: "✋", key: "🔑" })[s.dataset.icon] ?? "?").join("");
+        const icons = svgs.map((s) => ({ flag: "🚩", key: "🔑" })[s.dataset.icon] ?? "?").join("");
         const name = badge.querySelector(".wwn")?.textContent.trim();
         const merge = icons.includes("🔑");
         const s = getComputedStyle(badge);
         const nm = badge.querySelector(".wwn").getBoundingClientRect();
         const gap = svgs.length ? svgs[0].getBoundingClientRect().left - nm.right : 4;
         const said = `${badge.getAttribute("aria-label")}`;
-        const wantSaid = `: ${[icons.includes("✋") ? "作業中" : "", merge ? "マージ権" : ""].filter(Boolean).join("、")}`;
+        const wantSaid = `: ${[icons.includes("🚩") ? "対応中" : "", merge ? "マージ権" : ""].filter(Boolean).join("、")}`;
         const bad = [
           s.fontSize === "12.5px" || `字 ${s.fontSize}`,
           s.borderTopLeftRadius === "999px" || `角 ${s.borderTopLeftRadius}`,
@@ -2847,7 +2864,7 @@ async function swipeShots(page, scene) {
 
 /**
  * イシューの一覧の上に固定する、表示中の人格の作業中（scene.mine）と、ほかの人格の作業中のまとまり。違う点を返す。
- * 枠は一覧（スクロールする箱）の外、そのすぐ上に置き、一覧をスクロールしても動かない。見出しの段は「✋ 作業中（n）」と右端の「⌃」。
+ * 枠は一覧（スクロールする箱）の外、そのすぐ上に置き、一覧をスクロールしても動かない。見出しの段は、キューのアイコン（プレイリスト）と「キュー（n）」と右端の「⌃」。
  * 行は一覧の行と同じ形で、頭のアイコンの代わりに順番の番号（丸、20px、地 --surface-2、字 --muted）。開いた形を -working に撮る。
  * 見出しの段を押すと折りたたみ（見出しの段だけにし、issue の番号を横に並べる。右端は「⌄」）、-working-folded に撮る。
  * 番号のバッジは、マージ権のある issue（scene.mine.merge）なら地 --accent・字 --on-accent、マージ権がなく着手している issue（scene.mine.hand）は枠 1.5px と字 --accent・地 --surface、
@@ -2871,7 +2888,7 @@ async function mineChecks(page, scene) {
       paneTop: Math.round(pane.getBoundingClientRect().top - el.getBoundingClientRect().bottom),
       head: [...head.querySelectorAll(".wmht, .wmchip")].map((c) => c.textContent).join(" "),
       expanded: head.getAttribute("aria-expanded"),
-      hand: !!head.querySelector(".wmhi svg[data-icon='hand']"),
+      queue: !!head.querySelector(".wmhi svg[data-icon='queue']"),
       chev: getComputedStyle(head.querySelector(".wmchev svg")).transform,
       chevRight: Math.round(el.getBoundingClientRect().right - head.querySelector(".wmchev").getBoundingClientRect().right),
       rows: [...el.querySelectorAll(".wrow .wn")].map((n) => n.textContent),
@@ -2902,7 +2919,7 @@ async function mineChecks(page, scene) {
   if (!s) return ["作業中の枠がない"];
   if (!s.outside || s.paneTop !== 0) wrong.push(`作業中の枠が一覧の外、そのすぐ上にない: ${JSON.stringify(s)}`);
   const ids = want.ids;
-  if (s.head !== `作業中（${ids.length}）` || s.expanded !== "true" || !s.hand) wrong.push(`見出しの段が違う: ${s.head} ${s.expanded} ${s.hand}`);
+  if (s.head !== `キュー（${ids.length}）` || s.expanded !== "true" || !s.queue) wrong.push(`見出しの段が違う: ${s.head} ${s.expanded} ${s.queue}`);
   if (s.chev === "none" || s.chevRight > 20) wrong.push(`見出しの段の右端に「⌃」がない: ${s.chev} ${s.chevRight}`);
   if (s.rows.join() !== want.rows.join()) wrong.push(`作業中の行が違う: ${s.rows.join()}`);
   if (s.pos.join() !== Array.from({ length: s.pos.length }, (_, i) => String(i + 1)).join() || !s.pos.length || !s.posLook) wrong.push(`順番の番号が違う: ${s.pos.join()} ${s.posLook}`);
@@ -2922,7 +2939,7 @@ async function mineChecks(page, scene) {
   await page.waitForTimeout(100);
   s = await look();
   if (s.list || s.expanded !== "false" || s.chips.join(" ") !== ids.join(" ") || s.saved !== "true") wrong.push(`折りたたんだ形が違う: ${JSON.stringify({ list: s.list, expanded: s.expanded, chips: s.chips, saved: s.saved })}`);
-  if (s.head !== `作業中（${ids.length}） ${ids.join(" ")}` || s.chev !== "none") wrong.push(`折りたたんだ見出しの段が違う: ${s.head} ${s.chev}`);
+  if (s.head !== `キュー（${ids.length}） ${ids.join(" ")}` || s.chev !== "none") wrong.push(`折りたたんだ見出しの段が違う: ${s.head} ${s.chev}`);
   const chipWant = ids.map((n) => `${n}:${want.merge.includes(n) ? "merge" : want.hand.includes(n) ? "hand" : "idle"}`);
   if (s.chipLook.join(" ") !== chipWant.join(" ")) wrong.push(`折りたたんだ番号の札の色が違う: ${s.chipLook.join(" ")}（見込み ${chipWant.join(" ")}）`);
   await shoot(page, scene, "working-folded");
@@ -4105,10 +4122,10 @@ async function accountChecks(page, scene) {
   if (!m.inDrawer || !m.onTop) wrong.push("メニューがドロワーの中で一覧の上に重なっていない");
   if (m.gap < 0 || m.gap > 8) wrong.push(`メニューが「設定」の真上にない: ${m.gap}px`);
   if (!m.look) wrong.push("メニューが絞り込みのメニューと同じ見た目でない");
-  if (m.items.join() !== "ログアウト,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリ") wrong.push(`メニューの項目が違う: ${m.items.join()}`);
-  if (m.order.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリ") wrong.push(`「ログアウト」の下に区切りの線がない: ${m.order.join()}`);
+  if (m.items.join() !== "ログアウト,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`メニューの項目が違う: ${m.items.join()}`);
+  if (m.order.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`「ログアウト」の下に区切りの線がない: ${m.order.join()}`);
   if (!m.sep || m.sep.h !== 1 || !m.sep.bg) wrong.push(`区切りの線が 1px の --line でない: ${JSON.stringify(m.sep)}`);
-  if (!m.repos || m.repos.svg !== "16x16" || m.repos.font !== "15px" || m.repos.color !== m.fg) wrong.push(`「リポジトリ」が 16px のアイコン・15px の --fg の字でない: ${JSON.stringify(m.repos)}`);
+  if (!m.repos || m.repos.svg !== "16x16" || m.repos.font !== "15px" || m.repos.color !== m.fg) wrong.push(`「リポジトリと担当」が 16px のアイコン・15px の --fg の字でない: ${JSON.stringify(m.repos)}`);
   if (!m.store || m.store.svg !== "16x16" || m.store.font !== "15px" || m.store.color !== m.fg) wrong.push(`「保存とバックアップ」が 16px のアイコン・15px の --fg の字でない: ${JSON.stringify(m.store)}`);
   if (m.svg !== "16x16" || m.font !== "15px") wrong.push(`項目のアイコンが 16px・字が 15px でない: ${m.svg} ${m.font}`);
   if (m.disabled !== null || m.color !== m.fg || m.opacity?.join() !== "1,1") wrong.push(`「ログアウト」が --fg の押せる形でない: ${m.disabled} ${m.color} ${m.opacity}`);
@@ -6434,7 +6451,9 @@ async function questionsShot(browser, scene, { width, height }) {
   await page.waitForTimeout(300);
   const reads = () => page.evaluate(() => window.__calls.filter((c) => c.tool === "list_questions").map((c) => c.input));
   const firstReads = await reads();
-  if (!firstReads.length || firstReads.some((i) => i.repo !== "den")) wrong.push(`list_questions の読み方が違う（表示中のリポジトリで読む）: ${JSON.stringify(firstReads)}`);
+  // 人格のページは表示中のリポジトリの全件を読み、インボックスには全リポジトリの答えを待つものだけを読む（#1077-k）
+  const kinds = new Set(firstReads.map((i) => JSON.stringify(i)));
+  if (kinds.size !== 2 || !kinds.has(JSON.stringify({ repo: "den" })) || !kinds.has(JSON.stringify({ waiting: true }))) wrong.push(`list_questions の読み方が違う: ${JSON.stringify(firstReads)}`);
   // カードは聞いた時刻の位置で、質問した人格（den）の段に置く（前の段は調査担当の会話なので、den の段を出す）。カードの後の調査担当の会話は、調査担当の段を出し直す。
   // 答え済みで流れの範囲より前の #q11 と、ほかの人格の #q13 は出さない
   const order = await streamOrder(page);
@@ -6702,6 +6721,261 @@ async function recommendShot(browser, scene, { width, height }) {
   await context.close();
 }
 
+/**
+ * 連絡のカード（sel）を、指で横に払う（dx は CSS の px。右なら正）。pointerType が touch の押下を送り、少しずつ動かして離す。
+ * mouse なら、マウスで横になぞる（払いとみなさない）。
+ */
+async function swipeCard(page, sel, dx, pointerType = "touch") {
+  if (pointerType === "mouse") {
+    const box = await page.locator(sel).boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y + i * 0.5);
+    await page.mouse.up();
+    return;
+  }
+  await page.evaluate(async ({ sel, dx }) => {
+    const el = document.querySelector(sel);
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const send = (type, cx, cy) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX: cx, clientY: cy }));
+    send("pointerdown", x, y);
+    for (let i = 1; i <= 8; i++) {
+      send("pointermove", x + (dx * i) / 8, y + i * 0.5);
+      await new Promise((res) => requestAnimationFrame(res));
+    }
+    send("pointerup", x + dx, y + 4);
+  }, { sel, dx });
+}
+
+/** 質問・承認・連絡のカード（sel）の見出しと中身。 */
+const cardLook = (page, sel) =>
+  page.evaluate((sel) => {
+    const li = document.querySelector(sel);
+    if (!li) return null;
+    const text = (el) => el?.textContent.replace(/\s+/g, " ").trim() ?? null;
+    return {
+      head: text(li.querySelector(".qh > span")),
+      choices: li.querySelectorAll(".qch button").length,
+      ok: li.querySelector(".qf .ok")?.getAttribute("aria-label") ?? null,
+      chat: !!li.querySelector(".qf [data-q-chat]"),
+      x: li.querySelector(".qh .qx")?.getAttribute("aria-label") ?? null,
+      ans: text(li.querySelector(".qans")),
+      why: text(li.querySelector(".qwhy")),
+      done: li.classList.contains("done"),
+    };
+  }, sel);
+
+// 承認と連絡のカード（#1069・#1070）。人格のログに、答えを待つ承認・連絡と答え済みの承認が並んだ所（questions-kinds-<明暗>-444-waiting）と、
+// 承認して連絡を払って片付けた後（-done）を撮る。大きな画面（1440×960。ペインを並べる）は撮らずに、連絡にボタンがなく払って片付けられるかを確かめる。
+// just shots questions-kinds で、これだけを撮れる
+for (const scene of kindsScenes) {
+  for (const size of [{ width: 444, height: 970 }, { ...LARGE_SCREEN, wide: true }]) job(scene.name, (browser) => kindsShot(browser, scene, size));
+}
+
+async function kindsShot(browser, scene, { width, height, wide = false }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scene.colorScheme ?? "light", ...(wide ? { screen: LARGE_SCREEN, hasTouch: false } : {}) });
+  await context.addInitScript(colorHelper);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) });
+  await page.goto(pageOf(scene), { waitUntil: "load" });
+  await page.waitForSelector("#flow .stream > li");
+  await page.evaluate(() => document.fonts.ready);
+  const wrong = [];
+  const shot = width === 444 ? (suffix) => shoot(page, scene, suffix) : async () => {};
+  const card = (id) => `#flow .stream > li.q[data-qid="${id}"]`;
+  await page.waitForSelector(card("#q16"), { timeout: 5000 }).catch(() => wrong.push("連絡の札が流れに出ない"));
+  await page.waitForTimeout(300);
+  const order = await streamOrder(page);
+  if (JSON.stringify(order) !== JSON.stringify(scene.order)) wrong.push(`流れの並びが違う: ${JSON.stringify(order)}`);
+  // 承認は右下の幅の広い「承認」と左の「チャットで答える」、連絡は文だけ（番号も ✕ もボタンも出さない）
+  const want = {
+    "#q12": { head: "質問 #q12", choices: 3, ok: null, chat: true, x: "質問 #q12 を取り下げる…", ans: null, why: null, done: false },
+    "#q15": { head: "承認 #q15", choices: 0, ok: "承認 #q15 を承認する", chat: true, x: "承認 #q15 を取り下げる…", ans: null, why: null, done: false },
+    "#q16": { head: "連絡", choices: 0, ok: null, chat: false, x: null, ans: null, why: null, done: false },
+    "#q17": { head: "承認 #q17・承認済み", choices: 0, ok: null, chat: false, x: null, ans: "承認", why: null, done: true },
+    // 人格が取り下げた連絡は「・取り下げ」と理由（「・片付け済み」は利用者が片付けたときだけ）
+    "#q18": { head: "連絡・取り下げ", choices: 0, ok: null, chat: false, x: null, ans: null, why: "取り下げ: CI が空いて結果が出た", done: true },
+  };
+  for (const [id, w] of Object.entries(want)) {
+    const got = await cardLook(page, card(id));
+    if (JSON.stringify(got) !== JSON.stringify(w)) wrong.push(`${id} の札が違う: ${JSON.stringify(got)}`);
+  }
+  // 地の色。質問は --q-wait、承認は --q-ok、連絡は --q-note。「承認」は --split の地
+  const colors = await page.evaluate((ids) => {
+    const bg = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).backgroundColor : null; };
+    return {
+      q: bg(ids[0]) === window.__color("--q-wait"), ok: bg(ids[1]) === window.__color("--q-ok"), note: bg(ids[2]) === window.__color("--q-note"),
+      btn: bg(`${ids[1]} .qf .ok`) === window.__color("--split"),
+      // 承認の「承認」は右、「チャットで答える」は左
+      side: (() => { const f = document.querySelector(`${ids[1]} .qf`); const a = f?.querySelector("[data-q-chat]"), b = f?.querySelector(".ok"); return !!a && !!b && a.getBoundingClientRect().right < b.getBoundingClientRect().left; })(),
+    };
+  }, [card("#q12"), card("#q15"), card("#q16")]);
+  if (Object.values(colors).some((v) => !v)) wrong.push(`札の色か置き方が違う: ${JSON.stringify(colors)}`);
+  await shot("waiting");
+
+  // 「承認」を押すと answer_question を choice 1 で呼び、承認済みになる
+  await page.click(`${card("#q15")} .qf .ok`);
+  await page.waitForSelector(`${card("#q15")}.done`, { timeout: 3000 }).catch(() => wrong.push("承認しても承認済みの札にならない"));
+  // 連絡を右へ払うと dismiss_question を呼んで片付け済みになる（理由は出さない）。人格は移らない
+  await page.locator(card("#q16")).scrollIntoViewIfNeeded();
+  // 連絡のカードには、広い画面でも狭い画面でも、乗ってもボタンを出さない（払って片付ける。#1084）
+  await page.hover(card("#q16"));
+  const btns = await page.evaluate((sel) => document.querySelectorAll(`${sel} button`).length, card("#q16"));
+  if (btns) wrong.push(`連絡のカードにボタンが ${btns} 個ある`);
+  await moveAway(page);
+  // 片付け済みに描き直すまで、払ったカードは隠したまま（元の色で戻って見せない）
+  await page.evaluate((sel) => {
+    const li = document.querySelector(sel);
+    window.__doneShown = null;
+    new MutationObserver(() => { if (window.__doneShown === null && li.classList.contains("done")) window.__doneShown = li.style.opacity; }).observe(li, { attributes: true, attributeFilter: ["class"] });
+  }, card("#q16"));
+  await swipeCard(page, card("#q16"), width * 0.6);
+  await page.waitForSelector(`${card("#q16")}.done`, { timeout: 3000 }).catch(() => wrong.push("払っても片付け済みの札にならない"));
+  await page.waitForTimeout(400);
+  if (new URL(page.url()).pathname !== `/p/${encodeURIComponent(scene.scope)}`) wrong.push(`連絡を払ったら人格を移った: ${page.url()}`);
+  const calls = await page.evaluate(() => window.__calls.filter((c) => c.tool === "answer_question" || c.tool === "dismiss_question").map((c) => [c.tool, c.input]));
+  if (JSON.stringify(calls) !== JSON.stringify([["answer_question", { id: "#q15", choice: 1 }], ["dismiss_question", { id: "#q16" }]])) wrong.push(`呼び方が違う: ${JSON.stringify(calls)}`);
+  const a15 = await cardLook(page, card("#q15")), a16 = await cardLook(page, card("#q16"));
+  if (a15?.head !== "承認 #q15・承認済み" || a15?.ans !== "承認") wrong.push(`承認済みの札が違う: ${JSON.stringify(a15)}`);
+  if (a16?.head !== "連絡・片付け済み" || a16?.why !== null) wrong.push(`片付け済みの札が違う: ${JSON.stringify(a16)}`);
+  const moved = await page.evaluate((sel) => document.querySelector(sel)?.style.transform ?? null, card("#q16"));
+  if (moved) wrong.push(`片付けた札がずれたまま: ${moved}`);
+  const hidden = await page.evaluate(() => window.__doneShown);
+  if (hidden !== "0") wrong.push(`片付け済みに描き直す前に、払った札を元に戻した: ${hidden}`);
+  await shot("done");
+
+  const bad = await overflow(page);
+  const ok = bad.length === 0 && errors.length === 0 && wrong.length === 0;
+  if (!ok) failed = true;
+  console.log(`${ok ? "ok  " : "FAIL"} ${scene.name} ${width}px${bad.length ? ` 横スクロール: ${[...new Set(bad)].join(", ")}` : ""}${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.join("; ")}` : ""}`);
+  await context.close();
+}
+
+// インボックス（#1070）。見本（Ib1〜Ib3）と同じ 444×970 で、ドロワーの行（inbox-<明暗>-444-drawer）、インボックスの画面（inbox-<明暗>-444）、
+// ✕・「承認」・払いで 3 枚とも片付けた後（-empty）を撮る。大きな画面（1440×960。ドロワーを並べ、「☰」はない）でも撮る（連絡のカードにボタンがない。#1084）。
+// 360px は撮らずに確かめる。just shots inbox で、これだけを撮れる
+for (const scene of inboxScenes) {
+  for (const size of [{ width: 444, height: 970 }, { width: 360, height: 800 }, { ...LARGE_SCREEN, wide: true }]) job(scene.name, (browser) => inboxShot(browser, scene, size));
+}
+
+async function inboxShot(browser, scene, { width, height, wide = false }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scene.colorScheme ?? "light", ...(wide ? { screen: LARGE_SCREEN, hasTouch: false } : {}) });
+  await context.addInitScript(colorHelper);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) });
+  await page.goto(pageOf(scene), { waitUntil: "load" });
+  await page.waitForSelector("#bhead .bpn");
+  await page.evaluate(() => document.fonts.ready);
+  const wrong = [];
+  const shot = width === 444 || wide ? (suffix) => shoot(page, scene, suffix) : async () => {};
+  // 数のバッジ。並べた幅では「☰」がないので、ドロワーのインボックスの行で見る
+  const badgeSel = wide ? "#dinbox .ibadge" : "#drawerBtn .ibadge";
+  // 「☰」の右上に、インボックスの数のバッジ（答えを待つ 3 枚）。返事待ちの点は付けない
+  const menu = () => page.evaluate(() => {
+    const b = document.getElementById("drawerBtn");
+    const badge = b?.querySelector(".ibadge");
+    return b ? { badge: badge?.textContent ?? null, label: b.getAttribute("aria-label"), dot: !!b.querySelector(".await-dot"), look: badge ? getComputedStyle(badge).backgroundColor === window.__color("--accent") : null } : null;
+  });
+  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "3", badgeSel, { timeout: 5000 }).catch(() => {});
+  if (!wide) {
+    const m = await menu();
+    if (m?.badge !== "3" || !m.look || m.dot || !m.label.includes("インボックス 3 件")) wrong.push(`「☰」のバッジが違う: ${JSON.stringify(m)}`);
+  }
+
+  // ドロワーの上の行は ホーム → インボックス（数のバッジ）→ レポート。返事待ちの行は承認を待つ polar も含む
+  wrong.push(...(await openDrawer(page)));
+  await page.waitForTimeout(300);
+  const d = await page.evaluate(() => ({
+    top: [...document.querySelectorAll("#dlist .dhome .hrow .id")].map((e) => e.textContent),
+    badge: document.querySelector("#dinbox .ibadge")?.textContent ?? null,
+    wait: [...document.querySelectorAll("#dlist .row[data-go]")].filter((r) => r.querySelector(".sub.await")).map((r) => r.dataset.go),
+  }));
+  if (d.top.slice(0, 3).join() !== "ホーム,インボックス,レポート") wrong.push(`ドロワーの上の行が違う: ${JSON.stringify(d.top)}`);
+  if (d.badge !== "3") wrong.push(`ドロワーのインボックスの数が違う: ${d.badge}`);
+  for (const id of ["polar", "den--バグ"]) if (!d.wait.includes(id)) wrong.push(`返事待ちの行に ${id} がない: ${JSON.stringify(d.wait)}`);
+  await shot("drawer");
+
+  // インボックスを開く。種類を混ぜて新しい順に、人格と時刻の段の下にカード
+  await page.click("#inboxRow");
+  await page.waitForSelector("#inbox #ibStream > li.q", { timeout: 5000 }).catch(() => wrong.push("インボックスの画面が開かない"));
+  await page.waitForTimeout(300);
+  const list = () => page.evaluate(() => [...document.querySelectorAll("#ibStream > li.q")].map((li) => {
+    let sep = li.previousElementSibling;
+    while (sep && !sep.classList.contains("sep")) sep = sep.previousElementSibling;
+    return [li.dataset.qid, sep?.querySelector(".bwho")?.textContent.replace(/\s+/g, "") ?? null];
+  }));
+  const got = await list();
+  const wantList = [["#q35", "🔌api"], ["#q34", "🐧polar"], ["#q33", "🦊den/バグ"]];
+  if (JSON.stringify(got) !== JSON.stringify(wantList)) wrong.push(`インボックスの並びが違う: ${JSON.stringify(got)}`);
+  // 全リポジトリの質問は、答えを待つものだけを読む（答え済み・取り下げを含めて全リポジトリを読むことはない。#1077-k）
+  const reads = await page.evaluate(() => window.__calls.filter((c) => c.tool === "list_questions").map((c) => c.input));
+  if (!reads.some((i) => i.waiting === true) || reads.some((i) => i.repo === undefined && !i.waiting)) wrong.push(`list_questions の読み方が違う: ${JSON.stringify(reads)}`);
+  const head = await page.evaluate(() => ({ title: document.querySelector("#inboxHead h1")?.textContent.trim(), cur: document.querySelector("#dinbox li")?.classList.contains("cur"), url: location.pathname }));
+  if (head.title !== "インボックス" || !head.cur) wrong.push(`インボックスのバーかドロワーの行が違う: ${JSON.stringify(head)}`);
+  const card = (id) => `#ibStream > li.q[data-qid="${id}"]`;
+  // 連絡のカードには、どの幅でも、乗ってもボタンを出さない（払って片付ける。#1084）
+  await page.hover(card("#q35"));
+  const btns = await page.evaluate((sel) => document.querySelectorAll(`${sel} button`).length, card("#q35"));
+  if (btns) wrong.push(`連絡のカードにボタンが ${btns} 個ある`);
+  await shot();
+
+  const gone = (id, what) => page.waitForFunction((sel) => !document.querySelector(sel), card(id), { timeout: 3000 }).catch(() => wrong.push(`${what}しても、インボックスから消えない`));
+  const badgeIs = async (n) => {
+    await page.waitForFunction(({ sel, n }) => (document.querySelector(sel)?.textContent ?? null) === n, { sel: badgeSel, n }, { timeout: 3000 }).catch(async () => wrong.push(`インボックスの数が ${n} にならない: ${JSON.stringify(wide ? await page.evaluate((s) => document.querySelector(s)?.textContent ?? null, badgeSel) : await menu())}`));
+  };
+  // 質問の ✕ を押すと「取り下げる」に広がり、押すと取り下げてインボックスから消える
+  await page.click(`${card("#q33")} .qh .qx`);
+  await page.click(`${card("#q33")} .qh .qwd`);
+  await gone("#q33", "取り下げ");
+  await badgeIs("2");
+  // 承認の「承認」を押すと承認してインボックスから消える
+  await page.click(`${card("#q34")} .qf .ok`);
+  await gone("#q34", "承認");
+  await badgeIs("1");
+  // 連絡は、マウスで横になぞっても片付けない（文を選ぶ）。指で届かないところで離すと戻る。左へ払うと片付けてインボックスから消える
+  await swipeCard(page, card("#q35"), -width * 0.6, "mouse");
+  await page.waitForTimeout(300);
+  if (!(await page.$(card("#q35")))) wrong.push("マウスで横になぞったら、連絡を片付けた");
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await swipeCard(page, card("#q35"), 40);
+  await page.waitForTimeout(300);
+  const back = await page.evaluate((sel) => document.querySelector(sel)?.style.transform ?? "gone", card("#q35"));
+  if (back !== "") wrong.push(`少し払っただけで戻らない: ${back}`);
+  // 最後のカードを片付けた後は、読み直している間も「読み込んでいます…」を挟まず、空の一言を出す
+  await page.evaluate(() => {
+    window.__ibLoading = false;
+    new MutationObserver(() => { if (document.getElementById("inbox")?.textContent.includes("読み込んでいます")) window.__ibLoading = true; }).observe(document.getElementById("view"), { subtree: true, childList: true, characterData: true });
+  });
+  await swipeCard(page, card("#q35"), -width * 0.6);
+  await gone("#q35", "払って片付け");
+  await badgeIs(null);
+  const calls = await page.evaluate(() => window.__calls.filter((c) => c.tool === "answer_question" || c.tool === "dismiss_question").map((c) => [c.tool, c.input]));
+  const wantCalls = [["dismiss_question", { id: "#q33" }], ["answer_question", { id: "#q34", choice: 1 }], ["dismiss_question", { id: "#q35" }]];
+  if (JSON.stringify(calls) !== JSON.stringify(wantCalls)) wrong.push(`呼び方が違う: ${JSON.stringify(calls)}`);
+  const empty = await page.evaluate(() => document.getElementById("ibEmpty")?.textContent ?? null);
+  if (empty !== "答えを待つ質問・承認・連絡はありません") wrong.push(`空のときの一言が違う: ${empty}`);
+  if (await page.evaluate(() => window.__ibLoading)) wrong.push("最後のカードを片付けた後に「読み込んでいます…」が出た");
+  // 見出しはホームの見出しと同じ太さ（600）
+  const weight = await page.evaluate(() => getComputedStyle(document.querySelector("#inboxHead h1")).fontWeight);
+  if (weight !== "600") wrong.push(`見出しの太さが違う: ${weight}`);
+  await shot("empty");
+  // 戻るでインボックスを閉じ、人格のログに戻る
+  await page.goBack();
+  await page.waitForSelector("#inbox", { state: "detached", timeout: 3000 }).catch(() => wrong.push("戻るでインボックスを閉じない"));
+
+  const bad = await overflow(page);
+  const ok = bad.length === 0 && errors.length === 0 && wrong.length === 0;
+  if (!ok) failed = true;
+  console.log(`${ok ? "ok  " : "FAIL"} ${scene.name} ${width}px${bad.length ? ` 横スクロール: ${[...new Set(bad)].join(", ")}` : ""}${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.join("; ")}` : ""}`);
+  await context.close();
+}
+
 // 詳細の Bash のコマンドの解説とコピー（#481）。見本（Ex5・Ex6）と同じ 444×970 で、詳細を開いた所（explain-<明暗>-444-detail）と、
 // コピーした直後（-copied）を撮る。360px は撮らずに確かめる。just shots explain で、これだけを撮れる
 for (const scene of explainScenes) {
@@ -6882,10 +7156,128 @@ async function explainShot(browser, scene, { width, height }) {
   await context.close();
 }
 
+// 1 つのコマンドからできた記録（#1064）。見本（Mc4・Mc5）と同じ 444×970 で、3 件をまとめた項目（zoom-parts-<明暗>-444-detail）と、
+// 5 件をまとめた項目（-five）を撮る。360px は撮らずに確かめる。node test/panel/shots.mjs zoom-parts で、これだけを撮れる
+for (const scene of partsScenes) {
+  for (const size of [{ width: 444, height: 970 }, { width: 360, height: 800 }]) job(scene.name, (browser) => partsShot(browser, scene, size));
+}
+
+/**
+ * 同じコマンドからできた記録を、詳細で 1 つの項目にまとめる（scene.parts）。時刻・コマンドのフィールド・下の段（ツールの名前と「🛟 解説 ↗」）は 1 つで、
+ * 見出し（タグのアイコンと文）を記録の数だけ並べる。見出しの字と、コマンドの全文のうち対応する部分を同じ色（その色を 20% にした地と、同じ色の 2px の下線）にする。
+ * 色は青・緑・オレンジ・紫の順で、5 つ目からは青に戻る。まとめない記録には色を付けない。コピーはコマンドの全文を写す。違う点を返す。
+ */
+async function partsShot(browser, scene, { width, height }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: scene.colorScheme ?? "light" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) });
+  await page.addInitScript(() => {
+    window.__clip = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t) => (window.__clip.push(t), Promise.resolve()) } });
+  });
+  await page.goto(pageOf(scene), { waitUntil: "load" });
+  await page.waitForSelector("#dlist .row", { state: "attached" });
+  await page.evaluate(() => document.fonts.ready);
+  const wrong = [];
+  const shot = width === 444 ? (suffix) => shoot(page, scene, suffix) : async () => {};
+  const x = scene.parts;
+  const item = (seq) => `#zoomScroll li.zi[data-seq="${seq}"]`;
+  await page.$eval(`#flow [data-zoom="${x.row}"]`, (el) => el.click());
+  await zoomReady(page);
+
+  const PALETTE = ["#2f7fd8", "#2e9e6a", "#c9831a", "#8e6ad8"];
+  const got = await page.evaluate(({ groups, alone, palette }) => {
+    // 色の見本。計算した値どうしで比べる
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const look = (hex) => {
+      probe.style.cssText = `background: color-mix(in srgb, ${hex} 20%, transparent); border-bottom: 2px solid ${hex}`;
+      const s = getComputedStyle(probe);
+      return { bg: s.backgroundColor, line: s.borderBottomColor };
+    };
+    const want = palette.map(look);
+    probe.remove();
+    const mark = (el) => {
+      const s = getComputedStyle(el);
+      const c = Number(el.dataset.c);
+      return { text: el.textContent, c, ok: s.backgroundColor === want[c]?.bg && s.borderBottomColor === want[c]?.line && s.borderBottomWidth === "2px" && s.borderBottomStyle === "solid" };
+    };
+    const li = (seq) => document.querySelector(`#zoomScroll li.zi[data-seq="${seq}"]`);
+    return {
+      groups: groups.map((g) => {
+        const it = li(g.seqs[0]);
+        if (!it) return null;
+        return {
+          others: g.seqs.slice(1).filter((seq) => li(seq)).length,
+          seqs: it.dataset.seqs ?? null,
+          times: it.querySelectorAll(".ztime").length,
+          heads: [...it.querySelectorAll(":scope > .zhd")].map((hd) => ({ icon: !!hd.querySelector(".ics svg"), marks: [...hd.querySelectorAll(".zpart")].map(mark), text: hd.textContent.trim() })),
+          code: it.querySelectorAll(".zblk.code").length,
+          text: it.querySelector(".zblk.code .zin")?.textContent ?? null,
+          marks: [...it.querySelectorAll(".zblk.code .zin .zpart")].map(mark),
+          ask: it.querySelectorAll(".zexplain").length,
+          copy: it.querySelectorAll(".zcopy").length,
+          meta: it.querySelector(".zmeta p")?.textContent ?? null,
+        };
+      }),
+      alone: alone.map((seq) => ({ seq, here: !!li(seq), marks: li(seq)?.querySelectorAll(".zpart").length ?? 0 })),
+    };
+  }, { groups: x.groups, alone: x.alone, palette: PALETTE });
+  x.groups.forEach((g, i) => {
+    const s = got.groups[i];
+    const name = `${g.seqs.length} 件の項目`;
+    if (!s) { wrong.push(`${name}がない`); return; }
+    if (s.others) wrong.push(`${name}: まとめた記録を別の項目にも出している`);
+    // 読み足しで key が変わっても同じ項目を探せるよう、まとめた seq を全部持つ（zoomItemOf）
+    if (s.seqs !== g.seqs.join(" ")) wrong.push(`${name}: data-seqs がまとめた記録の seq の並びでない: ${s.seqs}`);
+    if (s.times !== 1 || s.code !== 1 || s.ask !== 1 || s.copy !== 1) wrong.push(`${name}: 時刻・コマンドの欄・解説・コピーが 1 つずつでない ${JSON.stringify(s)}`);
+    if (s.heads.length !== g.seqs.length) wrong.push(`${name}: 見出しが記録の数だけない（${s.heads.length}）`);
+    s.heads.forEach((h, k) => {
+      if (!h.icon || h.marks.length !== 1 || h.marks[0].c !== g.colors[k] || !h.marks[0].ok || h.marks[0].text !== h.text) wrong.push(`${name}: ${k + 1} つ目の見出しが、アイコンと ${g.colors[k]} 番の色でハイライトした文になっていない ${JSON.stringify(h)}`);
+    });
+    if (s.text !== g.command) wrong.push(`${name}: コマンドの全文が違う: ${s.text}`);
+    const pieces = s.marks.map((m) => m.text);
+    if (JSON.stringify(pieces) !== JSON.stringify(g.pieces)) wrong.push(`${name}: ハイライトした部分が違う: ${JSON.stringify(pieces)}`);
+    if (JSON.stringify(s.marks.map((m) => m.c)) !== JSON.stringify(g.colors) || !s.marks.every((m) => m.ok)) wrong.push(`${name}: 部分の色が見出しと合わない ${JSON.stringify(s.marks)}`);
+    if (!s.meta?.startsWith("Bash")) wrong.push(`${name}: 下の段の左がツールの名前で始まらない: ${s.meta}`);
+  });
+  for (const a of got.alone) if (!a.here || a.marks) wrong.push(`まとめない記録がない、または色を付けている: ${JSON.stringify(a)}`);
+
+  // コピーはコマンドの全文を写す
+  const first = x.groups[0];
+  await page.click(`${item(first.seqs[0])} .zcopy`);
+  await page.waitForFunction(() => window.__clip.length > 0, null, { timeout: 3000 }).catch(() => {});
+  const clip = await page.evaluate(() => window.__clip);
+  if (JSON.stringify(clip) !== JSON.stringify([first.command])) wrong.push(`クリップボードに写したものが違う: ${JSON.stringify(clip)}`);
+  await page.waitForFunction((sel) => !document.querySelector(`${sel} .zcopy.ok`), item(first.seqs[0]), { timeout: 3500 }).catch(() => {});
+
+  await page.$eval(item(first.seqs[0]), (li) => li.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(100);
+  await shot("detail");
+  await page.$eval(item(x.groups[1].seqs[0]), (li) => li.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(100);
+  await shot("five");
+  // まとめた記録のうち 2 件目の行を押して開いても、まとめた項目に印を付ける
+  if (!(await backToLog(page))) wrong.push("ログのタブに戻れない");
+  else {
+    await page.$eval(`#flow [data-zoom="${first.seqs[1]}"]`, (el) => el.click());
+    await zoomReady(page);
+    if (!(await page.$eval(item(first.seqs[0]), (li) => li.classList.contains("sel")).catch(() => false))) wrong.push("まとめた記録の行を押して開いても、まとめた項目に印がない");
+  }
+
+  const bad = await overflow(page);
+  const ok = bad.length === 0 && errors.length === 0 && wrong.length === 0;
+  if (!ok) failed = true;
+  console.log(`${ok ? "ok  " : "FAIL"} ${scene.name} ${width}px${bad.length ? ` 横スクロール: ${[...new Set(bad)].join(", ")}` : ""}${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.join("; ")}` : ""}`);
+  await context.close();
+}
+
 /**
  * 返事待ちのマーク（#449）が、返事待ちの人格（wait）と合っているか。違う点を返す。
  * 見出し: 表示中の人格が返事待ちなら、絵文字の右上に点（10px の --accent の丸、バーの地 --bg の 2px の縁）。読み上げ名とツールチップに「返事待ち」。
- * ☰（menu のとき。ドロワーを並べていない間）: 自分のほかに返事待ちがいれば同じ点。数は出さず、エラーの赤い数も付けない。
+ * ☰（menu のとき。ドロワーを並べていない間）: 返事待ちの点は付けない（#1070 でインボックスの数のバッジに替えた。この場面には質問がないのでバッジも出ない）。エラーの赤い数も付けない。
  * 一覧の行: 返事待ちの人格は時刻の代わりに「返事待ち」（--accent）。ほかの行は時刻（--muted）。needs の文はどこにも出さない。
  */
 async function awaitingChecks(page, scene, wait, menu) {
@@ -6922,7 +7314,6 @@ async function awaitingChecks(page, scene, wait, menu) {
     };
   }, AWAITING_NEEDS);
   const self = wait.includes(scene.scope);
-  const others = wait.some((id) => id !== scene.scope);
   const dotWrong = (d) => d.size !== "10px 10px 0px 0px 0px 2px" || !d.look || d.text !== "" || !d.corner;
   if (!!got.head !== self) wrong.push(self ? "表示中の人格が返事待ちなのに、見出しに点がない" : "見出しに返事待ちの点が残っている");
   if (got.head && dotWrong(got.head)) wrong.push(`見出しの点の形が違う: ${JSON.stringify(got.head)}`);
@@ -6932,9 +7323,9 @@ async function awaitingChecks(page, scene, wait, menu) {
   if (menu) {
     if (!got.menu) wrong.push("ドロワーを並べていないのに「☰」がない");
     else {
-      if (!!got.menu.dot !== others) wrong.push(others ? "ほかに返事待ちがいるのに、「☰」に点がない" : "「☰」に返事待ちの点が残っている");
-      if (got.menu.dot && dotWrong(got.menu.dot)) wrong.push(`「☰」の点の形が違う: ${JSON.stringify(got.menu.dot)}`);
-      if (got.menu.label.includes("返事待ち") !== others) wrong.push(`「☰」の読み上げ名が違う: ${got.menu.label}`);
+      // 「☰」には返事待ちの点を付けない（インボックスの数のバッジに替えた。#1070）。この場面には質問がないので、バッジも出さない
+      if (got.menu.dot) wrong.push("「☰」に返事待ちの点が残っている");
+      if (got.menu.label.includes("返事待ち")) wrong.push(`「☰」の読み上げ名が違う: ${got.menu.label}`);
       if (got.menu.err || /エラー|\d/.test(got.menu.label) || got.menu.text) wrong.push(`「☰」に数を出している: ${JSON.stringify(got.menu)}`);
     }
   } else if (got.menu) wrong.push("ドロワーを並べているのに、見出しの帯に「☰」がある");
@@ -6969,16 +7360,6 @@ for (const scene of awaitingScenes) {
     if ((await page.evaluate(() => document.documentElement.classList.contains("den-dock"))) === menu) wrong.push(menu ? "閉じた幅でドロワーを並べている" : "並べた幅でドロワーを並べていない");
     wrong.push(...(await awaitingChecks(page, scene, scene.wait, menu)));
     await shoot(page, scene);
-    // 「☰」の地が変わる間（hover）は、点の縁をボタンの地（--surface-2）に合わせる
-    if (menu && scene.wait.some((id) => id !== scene.scope)) {
-      await page.hover("#drawerBtn");
-      const rim = await page.evaluate(() => {
-        const btn = document.getElementById("drawerBtn");
-        return { bg: getComputedStyle(btn).backgroundColor === window.__color("--surface-2"), rim: getComputedStyle(btn.querySelector(".await-dot")).boxShadow.startsWith(window.__color("--surface-2")) };
-      });
-      if (!rim.bg || !rim.rim) wrong.push(`「☰」の hover で点の縁がボタンの地に合わない: ${JSON.stringify(rim)}`);
-      await moveAway(page);
-    }
     if (menu) {
       wrong.push(...(await openDrawer(page)));
       await page.waitForTimeout(300);
@@ -7017,7 +7398,11 @@ async function awaitingJumpShot(browser, scene, { width, height, tall = false })
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) });
+  const payloads = structuredClone(scene.payloads);
+  const laterId = scene.jumps[1].id;
+  const later = payloads.questions.filter((x) => x.persona === laterId);
+  payloads.questions = payloads.questions.filter((x) => x.persona !== laterId);
+  await addStub(page, { scope: scene.scope, payloads });
   await page.goto(pageOf(scene), { waitUntil: "load" });
   await page.waitForSelector("#flow .stream > li");
   await page.waitForSelector("#dlist .row", { state: "attached" });
@@ -7052,7 +7437,8 @@ async function awaitingJumpShot(browser, scene, { width, height, tall = false })
   // 並べた幅では、イシューの組を選んでいても（ログの列は見えている）、押した後に組を替えない
   if (large) await page.click('.bswitch [data-tab="issues"]');
   for (const [i, { id, q }] of scene.jumps.entries()) {
-    if (i === 1) await page.evaluate(() => { window.__questionsHold = true; });
+    // 質問は全リポジトリの分を読む（#1070）。2 人目（lunch）の質問は、移る直前に届いて読み直しを止めている間に移る（読み終えるまでカードがない）
+    if (i === 1) await page.evaluate((qs) => { window.__questionsHold = true; for (const x of qs) window.__addQuestion(x); }, later);
     await press(id);
     await page.waitForFunction((id) => location.pathname === `/p/${encodeURIComponent(id)}`, id, { timeout: 3000 }).catch(() => wrong.push(`${id} の行を押しても移らない`));
     // 別のリポジトリへ移ったときは、質問を読み終えるまでカードがない。届いたら移る。待っている間にドロワーの中でスクロールしても、待つのをやめない
@@ -7687,7 +8073,7 @@ job("halt-open", async (browser) => {
   await web.close();
 });
 
-// リポジトリの画面（shots-repos.mjs）。360px・883px・1440px の一覧・編集・追加（クローンしている間も）・スキャンの結果。
+// リポジトリの画面（shots-repos.mjs）。360px・444px・883px・1440px の一覧・編集・メンバー・追加（クローンしている間も）・スキャンの結果。
 // 保存とバックアップの画面（shots-store.mjs）。見本の Store0〜7 の 8 つの様子を 360px で、バックアップしている形を 1440px でも撮る。
 // サポートの開き方（shots-support.mjs）。見本の SupOpen1〜7（ダイアログの動いている・オフ・待っている・開けなかった、2 つの画面の右上のボタン）を 360px と 1440px（オフのダイアログは暗い画面も）で撮る。
 // コマンドフィルターの画面（shots-filter.mjs）。見本の Lf1〜Lf4・Lf7（カスタムフィルター）と Sf1〜Sf3（標準フィルター）を 444px で、開いた形と標準フィルターの一覧を 1440px でも撮る。
@@ -7695,6 +8081,10 @@ job("halt-open", async (browser) => {
 // 場面の時刻は読み込んだときに決まるので、並べる順は最後にする（先に撮ると、後の場面の相対時刻がずれる）。場面の名前は repos と store と logfilter と meeting と support
 for (const width of REPO_WIDTHS) job("repos", async (browser) => {
   if (!(await repoShots({ browser, scene: scenes.find((s) => s.name === "normal"), pageOf, addStub, out: OUT, width }))) failed = true;
+});
+// リポジトリの画面のヘッダーの「⋯」の「ひと眠り（全員）」（#1074。shots-repos.mjs の napAllShots）。見本の Na1〜Na6 と同じ 444px と 1440px で撮る。場面の名前は nap-all
+for (const width of NAP_ALL_WIDTHS) job("nap-all", async (browser) => {
+  if (!(await napAllShots({ browser, scene: scenes.find((s) => s.name === "liaison-support"), pageOf, addStub, out: OUT, width }))) failed = true;
 });
 for (const width of STORE_WIDTHS) job("store", async (browser) => {
   if (!(await storeShots({ browser, scene: scenes.find((s) => s.name === "normal"), pageOf, addStub, out: OUT, width }))) failed = true;
@@ -7705,8 +8095,16 @@ for (const width of FILTER_WIDTHS) job("logfilter", async (browser) => {
 for (const width of MEETING_WIDTHS) job("meeting", async (browser) => {
   if (!(await meetingShots({ browser, scene: scenes.find((s) => s.name === "normal"), pageOf, addStub, out: OUT, width }))) failed = true;
 });
+// レポートの画面（shots-report.mjs）。見本の Rp7〜Rp11（一覧・中身・月の絞り込み）を 444px・883px・1440px で撮る。場面の名前は report
+for (const width of REPORT_WIDTHS) job("report", async (browser) => {
+  if (!(await reportShots({ browser, scene: scenes.find((s) => s.name === "normal"), pageOf, addStub, out: OUT, width }))) failed = true;
+});
 for (const run of SUPPORT_RUNS) job("support", async (browser) => {
   if (!(await supportShots({ browser, scene: scenes.find((s) => s.name === "liaison-support"), pageOf, addStub, out: OUT, run }))) failed = true;
+});
+// インボックスの画面のベルから開く「通知」のシート（#1083。shots-notify.mjs）。見本の Wp1〜Wp3（444px のオフ・オン、1440px のダイアログ）を撮る。場面の名前は notify
+for (const width of NOTIFY_WIDTHS) job("notify", async (browser) => {
+  if (!(await notifyShots({ browser, scene: inboxScenes.find((s) => !s.colorScheme), pageOf, addStub, out: OUT, width }))) failed = true;
 });
 // ガイド（docs/guide/）の画像（#677・#689。shots-guide.mjs）。PC の幅（1440px）の明るい画面で guide-<ページ>.png に撮る。場面の名前は guide
 for (const scene of guideScenes) job(scene.name, async (browser) => {
@@ -7741,15 +8139,19 @@ for (const size of HOME_OPEN_SIZES) job("home-open", async (browser) => {
 for (const size of HOME_SIZES) job("home", async (browser) => {
   if (!(await homeLong({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
 });
-// den の外（連絡係、ほかのエージェント）から届いたメッセージの場面（#640）
-for (const size of HOME_SIZES) job("home", async (browser) => {
+// den の外（連絡係、ほかのエージェント）から届いたメッセージの場面（#640。連絡係のメッセージは受け手の段の行。#1103）
+for (const size of HOME_SIZES) job("home-outside", async (browser) => {
   if (!(await homeOutside({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
 });
 // オフラインの人格の記録と、人格の質問のカードの場面（#656）
-for (const size of HOME_SIZES) job("home", async (browser) => {
+for (const size of HOME_SIZES) job("home-questions", async (browser) => {
   if (!(await homeQuestions({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
 });
-// 着手中の後ろに直近に閉じた issue を並べる場面（#657）。着手中 1 件と閉じた 3 件、着手中 0 件と閉じた 3 件
+// 質問・承認・連絡のカードを並べたホーム（#1070。見本は Ib4）
+for (const size of HOME_SIZES) job("home-kinds", async (browser) => {
+  if (!(await homeKinds({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
+});
+// 対応中の後ろに直近に閉じた issue を並べる場面（#657）。対応中 1 件と閉じた 3 件、対応中 0 件と閉じた 3 件
 for (const size of HOME_CLOSED_SIZES) job("home", async (browser) => {
   if (!(await homeClosed({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
 });
@@ -7768,6 +8170,10 @@ for (const size of HOME_SIZES) job("home-pending", async (browser) => {
 // サブエージェントの記録の行頭のマークと、結果の要約の行の場面（#811）。見本はキャンバスのサブエージェントの段の Sa3（444）・Sa4（1440 の暗い画面）
 for (const size of HOME_SUBAGENT_SIZES) job("home-subagent", async (browser) => {
   if (!(await homeSubagent({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
+});
+// issue の列の PR の枠の右に、マージ権を付け外しするスイッチを置く場面（#1022）。見本はキャンバスの「ホームのマージ権」の Hm22〜Hm25・Hm29・Hm30
+for (const size of HOME_MERGE_SIZES) job("home-merge", async (browser) => {
+  if (!(await homeMerge({ browser, origin: SITE.origin, out: OUT, size }))) failed = true;
 });
 
 // --list は、場面の名前を 1 行に 1 つずつ並べた順に出して終える（場面の名前を渡せば、それに合う名前だけ）

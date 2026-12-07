@@ -4,14 +4,17 @@ import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { MERGE_MODES, mergeOf, mergeRec } from './apply.js';
 import {
-  $, KEEP_LABEL, STATE_ACT, STATE_LABEL, afterNextRender, byId, focusSplitName, fullName, gkey, groupName, groupTag, groups, inNamedGroup, isBusy, isOn, label, mainOf, membersOf, multiGroup, named, rel, scopedTo, set, shown, state,
+  $, EMPTY_DRAFT, KEEP_LABEL, NAP_HELD_LABEL, STATE_ACT, STATE_LABEL, afterNextRender, byId, focusSplitName, fullName, gkey, groupName, groupTag, groups, inNamedGroup, isBusy, isOn, label, mainOf, membersOf, multiGroup, named, napHeld, rel, scopedTo, set, shown, state,
 } from './common.js';
-import { CHECK_SVG, CHEVRON_SVG, CLOSE_SVG, DIARY_SVG, KEY_SVG, POWER_SVG } from './icons.js';
+import { CHECK_SVG, CHEVRON_SVG, CLOSE_SVG, DIARY_SVG, KEY_SVG, MOON_SVG, POWER_SVG } from './icons.js';
+
+/** 「ひと眠り（全員）」の依頼を取っておいている人格の、時刻の左の月のアイコン（字は出さない）。そうでなければ何も出さない。 */
+export const napMoon = p => (napHeld(p) ? html`<span class="nmoon" title="${NAP_HELD_LABEL}" aria-hidden="true">${MOON_SVG}</span>` : '');
 
 export function createViewTeam(ctx) {
   /* ---------- 描画: 担当の行 ---------- */
-  /** 行の読み上げ名。名前と、状態・自動復帰・グループ。 */
-  const rowLabel = (p, wait = p.awaiting_reply) => `${fullName(p)}（${[STATE_LABEL[p.state] || '', wait ? '返事待ち' : '', p.caffeinate ? '自動復帰の対象' : '', inNamedGroup(p) ? `グループ ${p.group}` : ''].filter(Boolean).join('、')}）`;
+  /** 行の読み上げ名。名前と、状態・自動復帰・グループ・取っておいたひと眠り。 */
+  const rowLabel = (p, wait = p.awaiting_reply) => `${fullName(p)}（${[STATE_LABEL[p.state] || '', wait ? '返事待ち' : '', p.caffeinate ? '自動復帰の対象' : '', inNamedGroup(p) ? `グループ ${p.group}` : '', napHeld(p) ? NAP_HELD_LABEL : ''].filter(Boolean).join('、')}）`;
   /** 状態の点と名前。 */
   const dot = p => html`<span class="dot ${p.state}${p.caffeinate ? ' keep' : ''}" title=${p.caffeinate ? KEEP_LABEL : nothing} aria-hidden="true"></span>`;
   const dotName = p => html`${dot(p)}<span class="id">${label(p)}</span>`;
@@ -25,13 +28,14 @@ export function createViewTeam(ctx) {
    * opts.support: 連絡係の上に置くサポートの行（点、絵文字と名前。`● 🛟 サポート`）。
    */
   function drawerRow(p, opts = {}) {
-    const here = p.id === scopedTo;
+    // レポートとインボックスの画面を開いている間は、その行を選んだ形にする（view-report.js・view-inbox.js）
+    const here = p.id === scopedTo && !state.reportOpen && !state.inboxOpen;
     const wait = opts.solo ? !!opts.wait : p.awaiting_reply;
     const emojiName = html`<span class="emoji" aria-hidden="true">${p.emoji}</span><span class="id">${p.display_name}</span>`;
     const name = opts.solo ? emojiName : opts.support ? html`${dot(p)}${emojiName}` : dotName(p);
     const row = html`<div class="row ro go st-${p.state}" data-go="${p.id}" aria-current="${here}">
         <span class="nm"><a class="plink" href="${`/p/${encodeURIComponent(p.id)}`}">${name}</a>${groupTag(p)}</span>
-        ${wait ? html`<span class="sub await">返事待ち</span>` : opts.solo ? '' : html`<span class="sub">${rel(p.last_active)}</span>`}
+        ${wait ? html`<span class="sub await">返事待ち</span>` : opts.solo ? '' : html`<span class="sub">${napMoon(p)}${rel(p.last_active)}</span>`}
       </div>`;
     const a = STATE_ACT[p.state];
     const cls = `wsw dsw${here ? ' cur' : ''}${a && state.drawerSwipeOpen === p.id ? ' open' : ''}`;
@@ -181,10 +185,10 @@ export function createViewTeam(ctx) {
   /* ---------- 描画: 担当を増やすシート ---------- */
   /**
    * 担当を増やすシート。画面の下から出し、後ろを暗くする。上にタイトル（「<メインの表示名> に担当を増やす」）と閉じるボタン、その下に担当を増やすフォーム。
-   * フォームは人格の一覧が届いてから出す。
+   * フォームは人格の一覧が届いてから出す。リポジトリと担当の画面のメンバーの「＋」から開いたときは、そのリポジトリのメイン（state.sheetFor）に増やす。
    */
   function sheetView() {
-    const p = state.sheetOpen && scopedTo && shown(scopedTo);
+    const p = state.sheetOpen && (state.sheetFor ? byId(state.sheetFor) : scopedTo && shown(scopedTo));
     if (!p) return nothing;
     const main = mainOf(p.repo) || p;
     const ready = state.phase === 'ready';
@@ -206,27 +210,40 @@ export function createViewTeam(ctx) {
    * 一覧が届く前に開いたときは、いったんシートにフォーカスし、フォームを描いたら名前のフィールドへ移す（nameLater）。
    * 開くときは人格のメニューを閉じ、開いた回の番号（sheetSeq）を進める（送った後に、同じ回のシートかを見分ける）。
    * 閉じるときは送れない理由を消し、グループと引き継ぎ元のメニューも閉じる。書きかけの名前と引き継ぎ元は残す。
+   * main は、リポジトリと担当の画面のメンバーの「＋」から開くときのメインの id（state.sheetFor）。閉じるとフォーカスはその「＋」へ戻す。
+   * 書きかけ（名前と引き継ぎ元）は増やす先のメインごとのもの。前に開いたシートとメインが変わったら空にする（別のリポジトリに持ち越さない。state.splitDraftMain）。
    */
   let nameLater = false;
-  function setSheet(open) {
+  function setSheet(open, { main = null } = {}) {
     if (open === state.sheetOpen) return;
     nameLater = false;
-    set(open ? { sheetOpen: true, sheetSeq: state.sheetSeq + 1, splitErr: '', pickOpen: false, personaOpen: false } : { sheetOpen: false, ...ctx.closedSplit });
+    const back = state.sheetFor ? 'repoMemberAdd' : 'personaPick';
+    if (open) {
+      const cur = scopedTo && shown(scopedTo);
+      const target = main ?? (cur ? (mainOf(cur.repo) || cur).id : null);
+      const fresh = target !== state.splitDraftMain ? { splitDraft: { ...EMPTY_DRAFT }, splitDraftMain: target } : {};
+      set({ sheetOpen: true, sheetFor: main, sheetSeq: state.sheetSeq + 1, splitErr: '', pickOpen: false, personaOpen: false, ...fresh });
+    } else set({ sheetOpen: false, ...ctx.closedSplit });
     afterNextRender(() => {
       const name = open && $('splitName');
       if (open && !name) nameLater = true;
-      const el = open ? name || $('splitSheet') : $('personaPick');
+      const el = open ? name || $('splitSheet') : $(back);
       if (el) el.focus({ preventScroll: true });
     });
   }
 
   /* ---------- 描画: おいとまの確認 ---------- */
-  /** おいとまの確認を出す担当。表示中のオフラインの担当でなければ（一覧から外れた、オンになった、ほかの人格へ移ったなど）null。 */
-  function retireTarget() {
-    const id = state.retireAsk;
-    const p = id && id === scopedTo && shown(id);
+  /**
+   * 確認を出せる担当か（オフラインの担当）。人格の画面では表示中の担当だけ、リポジトリと担当の画面ではメンバーのどの担当でもよい。
+   * 一覧から外れた、オンになった、ほかの人格へ移ったなどで出せなくなったら null。
+   */
+  function retirable(id) {
+    const p = id && (state.reposOpen ? byId(id) : id === scopedTo && shown(id));
     return p && p.role && p.state === 'offline' ? p : null;
   }
+
+  /** おいとまの確認を出す担当（retirable）。 */
+  const retireTarget = () => retirable(state.retireAsk);
 
   /**
    * おいとまの確認。出し方はリポジトリの追加と同じ（1 列では下からのシートで上につまみ、ペインを並べる幅では真ん中のダイアログ。後ろを暗くする）。
@@ -255,24 +272,30 @@ export function createViewTeam(ctx) {
       </section>`;
   }
 
-  /** 確認を閉じたら、ヘッダーのバーの名前の横の「⌄」（人格のメニューを開くボタン）にフォーカスを戻す。 */
-  function focusPick() {
-    afterNextRender(() => { const b = $('personaPick'); if (b) b.focus({ preventScroll: true }); });
+  /**
+   * 確認を閉じたら、メニューを開いたボタンにフォーカスを戻す。人格の画面ではヘッダーのバーの名前の横の「⌄」、
+   * リポジトリと担当の画面ではその担当の行の「⋯」（おいとまして行がなければ、メンバーの「＋」）。
+   */
+  function focusPick(id) {
+    afterNextRender(() => {
+      const b = state.reposOpen ? $(`member-${id}`) || $('repoMemberAdd') : $('personaPick');
+      if (b) b.focus({ preventScroll: true });
+    });
   }
 
-  /** 人格のメニューの「おいとま」を押した。メニューを閉じ、確認を出す（確認にフォーカスする）。 */
+  /** 人格のメニュー（リポジトリと担当の画面では、メンバーの行の「⋯」のメニュー）の「おいとま」を押した。メニューを閉じ、確認を出す（確認にフォーカスする）。 */
   function askRetire(id) {
-    const p = id === scopedTo && shown(id);
-    if (!p || !p.role || p.state !== 'offline' || isBusy(id)) return;
-    set({ retireAsk: id, personaOpen: false, recentOpen: false, modelOpen: false });
+    if (!retirable(id) || isBusy(id)) return;
+    set({ retireAsk: id, personaOpen: false, recentOpen: false, modelOpen: false, memberMenu: null });
     afterNextRender(() => { const s = $('retireSheet'); if (s) s.focus({ preventScroll: true }); });
   }
 
   /** 確認を閉じる（「キャンセル」・後ろの暗い所・Esc）。何も呼ばない。担当を出せなくなって閉じるときは panel.js の render が retireAsk を外すだけで、ここは通らない。 */
   function closeRetire() {
-    if (!state.retireAsk) return;
+    const id = state.retireAsk;
+    if (!id) return;
     set({ retireAsk: null });
-    focusPick();
+    focusPick(id);
   }
 
   /** 確認の「おいとま」。確認を閉じて retire を呼ぶ（結果は通知に出す。actions.js の personaAct）。 */
@@ -280,7 +303,7 @@ export function createViewTeam(ctx) {
     const p = retireTarget();
     if (!p || isBusy(p.id)) return;
     set({ retireAsk: null });
-    focusPick();
+    focusPick(p.id);
     ctx.personaAct('retire', p.id);
   }
 

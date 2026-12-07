@@ -2,14 +2,14 @@
 // - 会議の段: 頻度（手動・毎日・毎週・毎月）を 4 つに区切ったボタンで選び、前回の日時と結果（足した・戻した・消した数）、次回の目安を出す。
 //   頻度が手動のときだけ、次回の行の右に「今すぐ開く」を出す。会議の間は、次回の右に回るアイコンと「開いています」（始まってからの時間）を出し、頻度は押せなくする。
 //   段の最後に「メモリの容量」（#985）。− と ＋ で 1 ずつ替える。
-// - 共有のメモリの段: 項目をタイトル・要点の 1 行で並べ、行ごとに ON/OFF のスイッチ。行を押すとその場で下に開き、種類・元の人格・上げた日と内容を出す。オフの行は薄く出す。
-//   見出しの右端に、オンの項目の MEMORY.md の行の合計の字数と、オンの項目の数を出す。
-// den のコンソールのツール（get_meeting・set_meeting_frequency・step_memory_capacity・open_meeting・list_shared_memory・get_shared_memory・set_shared_memory_off。docs/spec/personas.md の「共有のメモリと会議」）をインターフェースで呼ぶ。
+// - 共有のメモリの段: 項目をタイトル・要点の 1 行で並べ、行の右端にコアルールの星（#1101。★ がコアルール、☆ がそれ以外。押すと切り替わる）。行を押すとその場で下に開き、種類・元の人格・上げた日と内容を出す。
+//   見出しの右端に、項目の MEMORY.md の行の合計の字数と、項目の数を出す。
+// den のコンソールのツール（get_meeting・set_meeting_frequency・step_memory_capacity・open_meeting・list_shared_memory・get_shared_memory・set_shared_memory_core。docs/spec/personas.md の「共有のメモリと会議」）をインターフェースで呼ぶ。
 // 画面を開くたびに get_meeting と list_shared_memory を読み直す。会議の始まりと終わりはホームのリビジョン（人格の一覧のリビジョン）で通知が届くので、開いている間にリビジョンが変わったら読み直す。
 // 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの画面（setRepos・setStore・setLogFilter・setDrawer）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { $, H, MIN, afterNextRender, byId, latestOnly, otherRepoName, set, settingsFail, state } from './common.js';
-import { BULLETS_SVG, CHEVRON_SVG, CLOCK_SVG, LEFT_SVG, MINUS_SVG, PLAY_SVG, PLUS_SVG, RELOAD_SVG, RIGHT_SVG, tagSvg } from './icons.js';
+import { BULLETS_SVG, CHEVRON_SVG, CLOCK_SVG, LEFT_SVG, MINUS_SVG, PLAY_SVG, PLUS_SVG, RELOAD_SVG, RIGHT_SVG, starSvg, tagSvg } from './icons.js';
 import { FILTER_LAYERS } from './view-filter.js';
 
 /** 会議と共有のメモリの画面の状態の初めの形。panel.js の store に足す。 */
@@ -22,7 +22,7 @@ export const MEETING_STATE = {
   smItems: null, // list_shared_memory の items。まだ読んでいなければ null
   smErr: '', // 共有のメモリの一覧を読めなかった理由
   smOpen: null, // 開いた項目の name
-  smBusy: null, // ON/OFF を替えている項目の name
+  smBusy: null, // コアルールの印を替えている項目の name
 };
 
 /** 頻度。den の値と、ボタンの字。 */
@@ -275,27 +275,25 @@ export function createViewMeeting(ctx) {
     });
   }
 
-  /** 項目 name を ON・OFF にする（set_shared_memory_off）。替えている間はスイッチを押せない。断られたら知らせ、一覧を読み直す。 */
-  async function toggleItem(name) {
+  /** 項目 name をコアルールに入れる・外す（set_shared_memory_core）。替えている間は星を押せない。断られたら知らせ、一覧を読み直す。 */
+  async function toggleCore(name) {
     const items = state.smItems;
     const item = items && items.find(i => i.name === name);
     if (!ctx.port || !item || state.smBusy) return;
-    const off = !item.off;
+    const core = !item.core;
     set({ smBusy: name });
-    // 走っている list_shared_memory を古いものにする（替える前の ON/OFF で上書きしない）
+    // 走っている list_shared_memory を古いものにする（替える前の印で上書きしない）
     startList();
     try {
-      const p = (await ctx.port.call('set_shared_memory_off', { name, off })).payload || {};
+      const p = (await ctx.port.call('set_shared_memory_core', { name, core })).payload || {};
       startList();
-      const now = typeof p.off === 'boolean' ? p.off : off;
-      if (state.smItems) set({ smItems: state.smItems.map(i => (i.name === name ? { ...i, off: now } : i)) });
-      // 容量いっぱいでオンにすると、den が容量を 1 上げる
-      if (Number.isFinite(p.memory_capacity) && state.mtData) set({ mtData: { ...state.mtData, memory_capacity: p.memory_capacity } });
+      const now = typeof p.core === 'boolean' ? p.core : core;
+      if (state.smItems) set({ smItems: state.smItems.map(i => (i.name === name ? { ...i, core: now } : i)) });
       set({ smBusy: null });
-      ctx.toast(`「${item.title || name}」を${now ? 'オフ' : 'オン'}にしました`);
+      ctx.toast(`「${item.title || name}」を${now ? 'コアルールにしました' : 'コアルールから外しました'}`);
     } catch (error) {
       set({ smBusy: null });
-      ctx.toast(settingsFail(error, '共有のメモリの切り替え'));
+      ctx.toast(settingsFail(error, 'コアルールの切り替え'));
       loadList();
     }
   }
@@ -386,16 +384,17 @@ export function createViewMeeting(ctx) {
     return html`<div class="smopen" id=${`smOpen-${item.name}`}>${meta.length ? html`<p class="smmeta">${meta.join(' · ')}</p>` : ''}${body}</div>`;
   }
 
-  /** 1 行。左に開くアイコン、タイトルと要点、右に ON/OFF のスイッチ。オフの行は薄く出す。 */
+  /** 1 行。左に開くアイコン、タイトルと要点、右にコアルールの星（★ がコアルール、☆ がそれ以外）。 */
   function itemRow(item) {
     const open = state.smOpen === item.name;
     const title = item.title || item.name;
-    return html`<div class="sfrow smrow${item.off ? ' off' : ''}" data-sm-name=${item.name}>
+    const core = item.core === true;
+    return html`<div class="sfrow smrow" data-sm-name=${item.name}>
         <button type="button" class="sfhit" data-sm-row=${item.name} aria-expanded="${open}">
           <span class="sfcv" aria-hidden="true">${open ? CHEVRON_SVG : RIGHT_SVG}</span>
           <span class="sftx"><span class="sft">${title}</span>${item.description ? html`<span class="smd">${item.description}</span>` : ''}</span>
         </button>
-        <button type="button" class="sswitch sfsw" role="switch" aria-checked="${!item.off}" aria-label=${title} ?disabled=${!!state.smBusy} aria-busy=${state.smBusy === item.name ? 'true' : nothing} data-sm-switch=${item.name}><span class="sknob" aria-hidden="true"></span></button>
+        <button type="button" class="iconbtn smstar" aria-pressed="${core}" aria-label=${`${title} をコアルールにする`} title=${core ? 'コアルール' : 'コアルールにする'} ?disabled=${!!state.smBusy} aria-busy=${state.smBusy === item.name ? 'true' : nothing} data-sm-core=${item.name}>${starSvg(core)}</button>
       </div>${open ? openView(item) : ''}`;
   }
 
@@ -405,11 +404,11 @@ export function createViewMeeting(ctx) {
     const list = !items ? (err ? '' : html`<p class="none rempty">読み込んでいます…</p>`)
       : items.length ? items.map(itemRow)
       : html`<p class="none rempty" id="smEmpty">まだ共有のメモリはありません。会議で上げると、ここに並びます</p>`;
-    // 見出しの右端は、オンの項目の MEMORY.md の行の合計の字数と、オンの項目の数（オフの項目は数えない）
-    const on = items ? items.filter(i => !i.off) : [];
-    const chars = on.reduce((sum, i) => sum + (Number.isFinite(i.index_chars) ? i.index_chars : 0), 0);
-    return html`<h2 class="ssec" id="smSec">共有のメモリ${items ? html`<span class="ssecn" id="smUsage">${chars.toLocaleString('ja-JP')} 字 / ${on.length} 個</span>` : ''}</h2>${err}<div id="smList">${list}</div>
-      <p class="snote" id="smFoot">オフにすると、各リポジトリの MEMORY.md から外し、次の会議でも上げ直しません。</p>`;
+    // 見出しの右端は、項目の MEMORY.md の行の合計の字数と、項目の数
+    const all = items || [];
+    const chars = all.reduce((sum, i) => sum + (Number.isFinite(i.index_chars) ? i.index_chars : 0), 0);
+    return html`<h2 class="ssec" id="smSec">共有のメモリ${items ? html`<span class="ssecn" id="smUsage">${chars.toLocaleString('ja-JP')} 字 / ${all.length} 個</span>` : ''}</h2>${err}<div id="smList">${list}</div>
+      <p class="snote" id="smFoot">★ の項目はコアルールです。</p>`;
   }
 
   /** 会議と共有のメモリの画面。上にヘッダーのバー（「‹」と「会議と共有のメモリ」）、その下に「会議」と「共有のメモリ」の段。 */
@@ -442,8 +441,8 @@ export function createViewMeeting(ctx) {
     if (f) { setFrequency(f.dataset.meetingFreq); return true; }
     const c = t.closest('[data-meeting-cap]');
     if (c) { stepCapacity(Number(c.dataset.meetingCap)); return true; }
-    const sw = t.closest('[data-sm-switch]');
-    if (sw) { toggleItem(sw.dataset.smSwitch); return true; }
+    const star = t.closest('[data-sm-core]');
+    if (star) { toggleCore(star.dataset.smCore); return true; }
     const row = t.closest('[data-sm-row]');
     if (row) { toggleOpen(row.dataset.smRow); return true; }
     return false;

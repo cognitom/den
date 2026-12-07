@@ -20,7 +20,7 @@ export const CANON_FILES = ["repos.json", FILTER_FILES.examples, FILTER_FILES.ru
 /** 手元（git の外）に残す、人格ごとの日時付きの日記の数。 */
 export const HANDOFF_KEEP = 5;
 
-/** 設定の `.gitignore`。決まったファイルと `handoffs/*.md` と `memory/<短縮名>/` の下のファイルのほかは外す。den が持ち、違えば書き直す。 */
+/** 設定の `.gitignore`。決まったファイルと `handoffs/*.md` と `reports/*.md` と `reporters/*.md` と `memory/<短縮名>/` の下のファイルのほかは外す。den が持ち、違えば書き直す。 */
 export const CANON_GITIGNORE = `# den が書く。決まったファイルのほかは git に入れない
 /*
 !/.gitignore
@@ -28,6 +28,12 @@ ${CANON_FILES.map((name) => `!/${name}`).join("\n")}
 !/handoffs/
 /handoffs/*
 !/handoffs/*.md
+!/reports/
+/reports/*
+!/reports/*.md
+!/reporters/
+/reporters/*
+!/reporters/*.md
 !/memory/
 /memory/*
 !/memory/*/
@@ -642,7 +648,15 @@ export class Canon {
       // 直下のファイルはメモリの場所の外
       .filter((path) => path.split("/").length > 2)
       .sort();
-    return [...fixed, ...handoffs, ...memories];
+    // 速報（#1051）とカスタムのレポーターの定義（#1062）は、直下の md だけ
+    const topMarkdown = async (sub: string) =>
+      (await readdir(join(dir, sub), { withFileTypes: true }).catch(() => []))
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+        .map((entry) => `${sub}/${entry.name}`)
+        .sort();
+    const reports = await topMarkdown("reports");
+    const reporters = await topMarkdown("reporters");
+    return [...fixed, ...handoffs, ...reports, ...reporters, ...memories];
   }
 
   /**

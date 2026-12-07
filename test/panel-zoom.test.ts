@@ -1,7 +1,7 @@
 // 詳細のタイムラインの並べ方（panel/zoom.js）。DOM なしで試す。
 import { expect, test } from "bun:test";
 import { ownPairs } from "../panel/pair.js";
-import { ZOOM_OPEN, branchLabel, dayLabel, daysAgo, isNotice, mergeZoom, readAt, talkStatus, trimZoom, webTitle, zoomBuild, zoomQueries, zoomTarget } from "../panel/zoom.js";
+import { ZOOM_OPEN, branchLabel, dayLabel, daysAgo, isNotice, mergeZoom, partColors, readAt, talkStatus, trimZoom, webTitle, zoomBuild, zoomQueries, zoomTarget } from "../panel/zoom.js";
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 10, 12, 0).getTime();
@@ -84,6 +84,41 @@ test("日付の区切りは一番上の項目の前と、それまでで一番�
   expect(zoomBuild([ev(0, NOW - 26 * 60 * MIN), ev(1, NOW - 26 * 60 * MIN)], NOW).items.map((it) => it.key)).toEqual(["d0", "e0", "e1"]);
   expect(daysAgo(NOW - 26 * 60 * MIN, NOW)).toBe(1);
   expect(daysAgo(NOW, NOW)).toBe(0);
+});
+
+test("同じ呼び出しの同じコマンドから続けてできたコマンドのルールの記録は 1 つの項目にまとめ、zoomTarget はまとめた記録のどれでも当たる", () => {
+  const command = "docker logout x; docker pull y";
+  const call = (seq: number, extra: Record<string, unknown> = {}) => ev(seq, NOW, { kind: "command", tool: "Bash", command, tool_use_id: "t1", ...extra });
+  const build = zoomBuild([ev(1, NOW - MIN), call(2), call(3, { kind: "github" }), call(4), ev(5, NOW + MIN), call(6), call(7, { tool_use_id: "t2" }), call(8, { tool_use_id: "t2", command: "other" }), call(9, { tool_use_id: "t2", agent: "a1" })], NOW);
+  const evs = build.items.filter((it) => it.kind === "ev");
+  // 間に別の記録があれば、同じ呼び出しでもまとめない。呼び出し・コマンド・サブエージェントが違えばまとめない
+  expect(evs.map((it) => (it.group ?? [it.e]).map((e) => (e as { seq: number }).seq))).toEqual([[1], [2, 3, 4], [5], [6], [7], [8], [9]]);
+  expect(evs[1]!.key).toBe("e2");
+  expect(zoomTarget(build, 3)).toBe(3);
+  // 止められた操作と会話はまとめない
+  const blocked = (seq: number) => ev(seq, NOW, { kind: "blocked", tool: "Bash", command, tool_use_id: "t3" });
+  expect(shown([blocked(1), blocked(2)])).toEqual([1, 2]);
+});
+
+test("partColors は範囲の分かる記録に、並びの順に青・緑・オレンジ・紫を当て、5 つ目からは青に戻る。同じ範囲は同じ色、重なる範囲と読めない範囲には付けない", () => {
+  const command = "a; b; c; d; e; f";
+  const at = (seq: number, from: unknown, to: unknown) => ({ seq, command, part_from: from, part_to: to });
+  const got = partColors([at(1, 0, 1), at(2, 3, 4), at(3, 6, 7), at(4, 9, 10), at(5, 12, 13), at(6, 12, 13), at(7, null, null), at(8, 15, 99)]);
+  expect(got.spans).toEqual([{ from: 0, to: 1, color: 0 }, { from: 3, to: 4, color: 1 }, { from: 6, to: 7, color: 2 }, { from: 9, to: 10, color: 3 }, { from: 12, to: 13, color: 0 }]);
+  expect([...got.colors]).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 0], [6, 0]]);
+  // 前の範囲と重なる範囲（置き換えの中のコマンド）は外し、その記録の見出しにも色を付けない
+  const nested = partColors([{ seq: 1, command: "ls $(pwd)", part_from: 0, part_to: 9 }, { seq: 2, command: "ls $(pwd)", part_from: 5, part_to: 8 }]);
+  expect(nested.spans).toEqual([{ from: 0, to: 9, color: 0 }]);
+  expect([...nested.colors]).toEqual([[1, 0]]);
+  // 色は外した後に当てる。1 つ目の記録の範囲を外しても、残った範囲は青から始まる
+  const inner = "ls $(pwd); cd x";
+  const dropped = partColors([
+    { seq: 1, command: inner, part_from: 5, part_to: 8 },
+    { seq: 2, command: inner, part_from: 0, part_to: 9 },
+    { seq: 3, command: inner, part_from: 11, part_to: 15 },
+  ]);
+  expect(dropped.spans).toEqual([{ from: 0, to: 9, color: 0 }, { from: 11, to: 15, color: 1 }]);
+  expect([...dropped.colors]).toEqual([[2, 0], [3, 1]]);
 });
 
 test("dayLabel は今日・昨日・今年・それより前で書き分ける", () => {

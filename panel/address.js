@@ -15,7 +15,8 @@ import { readAt } from './zoom.js';
    それ以外の変わり（タブの切り替え、詳細の中心が決まった・動いた、並べた詳細の issue を替えた）は、描き直した後に今のアドレスを置き換える（syncAddress）。
    ホームのタイムラインから人格のページへ移って詳細を開いたとき（1 列）は、移った項目に back: 'home' を載せ、ヘッダーのバーの「‹」も戻るでホームへ戻す（markBackHome）。
    コンソールが作った履歴の項目には { den: { layer, doc } } を載せる。layer は重ねて開いたもの（'drawer'、右からのドロワーの 'side'、'zoom'、イシューの詳細の 'issue'、
-   リポジトリの画面の 'repos'、保存とバックアップの画面の 'store'、コマンドフィルターの画面のカスタムフィルターの 'filter' と標準フィルターの 'filters'、ログフィルターの画面の 'logfilter'、会議と共有のメモリの画面の 'meeting'）、doc はページを開くたびに変わるマーク。
+   リポジトリの画面の 'repos'、保存とバックアップの画面の 'store'、コマンドフィルターの画面のカスタムフィルターの 'filter' と標準フィルターの 'filters'、ログフィルターの画面の 'logfilter'、会議と共有のメモリの画面の 'meeting'、
+   レポートの画面の 'report' と、1 列でその中身に移った 'reportdoc'。2 列に広げても項目は残す。インボックスの画面の 'inbox'）、doc はページを開くたびに変わるマーク。
    人が閉じたとき（closeByHand）は、今の項目がこのページで積んだその層なら戻るで外し（履歴に閉じた層を残さない）、そうでなければアドレスを置き換える。
    戻る・進む（popstate）では、着いた項目のアドレスと層に表示を合わせる（applyEntry）。コンソールが作っていない項目（ハッシュだけが変わったなど）では、人格のほかは変えない。 */
 /** アドレスの issue の番号。正の整数でなければ null。 */
@@ -87,6 +88,8 @@ export function createAddress(ctx) {
   const layerOpen = layer => (layer === 'drawer' ? state.drawerOpen : layer === 'side' ? !!state.side : layer === 'repos' ? state.reposOpen : layer === 'store' ? state.storeOpen
     : layer === 'meeting' ? state.meetingOpen : layer === 'filter' ? state.filterPage === 'custom' : layer === 'filters' ? state.filterPage === 'std'
     : layer === 'logfilter' ? state.filterPage === 'log'
+    : layer === 'report' ? state.reportOpen : layer === 'reportdoc' ? state.reportOpen && (state.cols > 1 || !!state.rpPick)
+    : layer === 'inbox' ? state.inboxOpen
     : layer === 'zoom' ? !!pickedZoom() && detailShown() : layer === 'issue' ? state.cols === 1 && state.tab === 'issue' : false);
 
   /**
@@ -118,7 +121,7 @@ export function createAddress(ctx) {
     const back = d && d.back === 'home' && state.cols === 1 && state.tab === 'detail' ? 'home' : null;
     if (url === location.pathname + location.search && (d ? d.layer ?? null : null) === keep && (d ? d.back ?? null : null) === back) return;
     // 層を残すときは、その下の層（under）も残す
-    history.replaceState({ den: { layer: keep, doc: d ? d.doc : DOC, ...(keep && d && d.under ? { under: d.under } : {}), ...(back ? { back } : {}) } }, '', url + location.hash);
+    history.replaceState({ den: { layer: keep, doc: d ? d.doc : DOC, ...(keep && d && d.under ? { under: d.under } : {}), ...(keep && d && d.pick ? { pick: d.pick } : {}), ...(back ? { back } : {}) } }, '', url + location.hash);
   }
 
   /**
@@ -143,12 +146,14 @@ export function createAddress(ctx) {
    * ドロワーか右からのドロワーを重ねて開いた。同じアドレスで積む。
    * over の層を閉じて代わりに開いたときは、今の項目がその層なら置き換える（閉じた層を履歴に残さない）。
    */
-  function pushLayer(layer, { over = null } = {}) {
+  function pushLayer(layer, { over = null, pick = null } = {}) {
     const here = layerHere();
     if (here === layer) return;
     const url = location.pathname + location.search + location.hash;
-    if (over && here === over) history.replaceState(entry(layer, underHere()), '', url);
-    else history.pushState(entry(layer, here ? [here, ...underHere()] : []), '', url);
+    // pick は、その層で見せているもの（レポートの画面の 1 列の中身なら、選んだレポートの名前）。戻る・進むで着いたら戻す
+    const with_ = e => (pick ? { den: { ...e.den, pick } } : e);
+    if (over && here === over) history.replaceState(with_(entry(layer, underHere())), '', url);
+    else history.pushState(with_(entry(layer, here ? [here, ...underHere()] : [])), '', url);
   }
 
   /**
@@ -280,6 +285,9 @@ export function createAddress(ctx) {
     if (d.layer !== 'store' && state.storeOpen) ctx.setStore(false, { record: false });
     if (!filterPage && state.filterPage) ctx.setLogFilter(null, { record: false });
     if (d.layer !== 'meeting' && state.meetingOpen) ctx.setMeeting(false, { record: false });
+    // レポートとインボックスの画面は、その層か、その上に重ねた層の項目で開き、ほかで閉じる（view-report.js・view-inbox.js）。開くと設定の画面を閉じるので、設定の画面を開くより先に合わせる
+    ctx.inboxEntry(d);
+    ctx.reportEntry(d);
     if (d.layer === 'repos' && !state.reposOpen) ctx.setRepos(true, { record: false });
     if (d.layer === 'store' && !state.storeOpen) ctx.setStore(true, { record: false });
     if (d.layer === 'meeting' && !state.meetingOpen) ctx.setMeeting(true, { record: false });

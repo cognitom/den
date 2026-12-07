@@ -268,6 +268,91 @@ test("service worker は、den のレスポンスが上限（8 秒）までに�
   expect(await isOffline(first)).toBe(true);
 });
 
+/**
+ * service worker に購読の替わり（pushsubscriptionchange）を 1 回渡し、終わるまで待つ。den の /api/ は saved（宛先 → オンにしている種類）で答える。
+ * calls は呼んだツールと引数、subscribed はブラウザに購読し直させたときの引数。
+ */
+async function workerResubscribe(saved: Map<string, string[]>, event: { oldSubscription: unknown; newSubscription: unknown }) {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const calls: [string, Record<string, unknown>][] = [];
+  const subscribed: unknown[] = [];
+  const self = {
+    addEventListener: (type: string, f: (event: unknown) => void) => (handlers[type] = f),
+    registration: { pushManager: { subscribe: async (options: unknown) => (subscribed.push(options), pushSub("https://push.example.test/made")) } },
+  };
+  const fetched = async (url: string, init: RequestInit) => {
+    const tool = url.replace("/api/", "");
+    const input = JSON.parse(String(init.body)) as Record<string, unknown>;
+    calls.push([tool, input]);
+    if (tool === "get_push") return Response.json({ public_key: "KEY", kinds: saved.get(String(input.endpoint)) ?? null });
+    if (tool === "set_push") {
+      const { endpoint } = input.subscription as { endpoint: string };
+      saved.set(endpoint, input.kinds as string[]);
+      return Response.json({ kinds: input.kinds });
+    }
+    if (tool === "remove_push") return Response.json({ removed: saved.delete(String(input.endpoint)) });
+    return Response.json({ error: "unknown_tool" }, { status: 400 });
+  };
+  new Function("self", "fetch", "setTimeout", "clearTimeout", SERVICE_WORKER)(self, fetched, setTimeout, clearTimeout);
+  let waited: Promise<unknown> = Promise.resolve();
+  handlers.pushsubscriptionchange!({ ...event, waitUntil: (p: Promise<unknown>) => (waited = p) });
+  await waited;
+  return { calls, subscribed };
+}
+
+/** ブラウザの購読（PushSubscription）の代わり。 */
+const pushSub = (endpoint: string) => ({ endpoint, toJSON: () => ({ endpoint, keys: { p256dh: "BXyz", auth: "AbC" } }) });
+
+test("service worker は、購読が替わったら新しい購読を前と同じ種類で den に登録し直し、前の購読を外す", async () => {
+  const OLD = "https://push.example.test/old";
+  const NEW = "https://push.example.test/new";
+  // ブラウザが新しい購読を渡したとき
+  const saved = new Map([[OLD, ["question", "notice"]], ["https://push.example.test/other", ["approval"]]]);
+  const { calls, subscribed } = await workerResubscribe(saved, { oldSubscription: pushSub(OLD), newSubscription: pushSub(NEW) });
+  expect(Object.fromEntries(saved)).toEqual({ [NEW]: ["question", "notice"], "https://push.example.test/other": ["approval"] });
+  expect(calls.find(([tool]) => tool === "set_push")![1]).toEqual({ subscription: { endpoint: NEW, keys: { p256dh: "BXyz", auth: "AbC" } }, kinds: ["question", "notice"] });
+  expect(subscribed).toEqual([]);
+  // 新しい購読を渡さなければ、den の鍵で購読し直す
+  const again = new Map([[OLD, ["approval"]]]);
+  const second = await workerResubscribe(again, { oldSubscription: pushSub(OLD), newSubscription: null });
+  expect(Object.fromEntries(again)).toEqual({ "https://push.example.test/made": ["approval"] });
+  expect(second.subscribed).toEqual([{ userVisibleOnly: true, applicationServerKey: "KEY" }]);
+  // den から外していた購読と、前の購読が分からないときは登録しない
+  const off = new Map<string, string[]>();
+  const third = await workerResubscribe(off, { oldSubscription: pushSub(OLD), newSubscription: pushSub(NEW) });
+  expect([off.size, third.calls.map(([tool]) => tool)]).toEqual([0, ["get_push"]]);
+  const unknown = await workerResubscribe(off, { oldSubscription: null, newSubscription: pushSub(NEW) });
+  expect([off.size, unknown.calls]).toEqual([0, []]);
+});
+
+/** service worker に通知（push）を 1 回渡し、終わるまで待つ。shown は出ている通知の tag（出した通知を足し、閉じたものを外す）。 */
+async function workerPush(shown: string[], data: unknown) {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const self = {
+    addEventListener: (type: string, f: (event: unknown) => void) => (handlers[type] = f),
+    registration: {
+      showNotification: async (_title: string, options: { tag?: string }) => {
+        if (options.tag && !shown.includes(options.tag)) shown.push(options.tag);
+      },
+      getNotifications: async () => shown.map((tag) => ({ tag, close: () => shown.splice(shown.indexOf(tag), 1) })),
+    },
+  };
+  new Function("self", "fetch", "setTimeout", "clearTimeout", SERVICE_WORKER)(self, fetch, setTimeout, clearTimeout);
+  let waited: Promise<unknown> = Promise.resolve();
+  handlers.push!({ data: { json: () => data }, waitUntil: (p: Promise<unknown>) => (waited = p) });
+  await waited;
+  return shown;
+}
+
+test("service worker は、新しい通知を受けたら、答え済み・取り下げの質問の通知を閉じる", async () => {
+  const message = { title: "den", body: "文", url: "/?inbox", tag: "#q12", waiting: [3, 12] };
+  // #q2・#q5 は答えを待たないので閉じ、答えを待つ #q3 と、質問でない通知と、den が送ったときに知らなかった #q13 は残す
+  expect((await workerPush(["#q2", "#q3", "#q5", "other", "#q13"], message)).sort()).toEqual(["#q12", "#q13", "#q3", "other"]);
+  // 答えを待つ番号が載っていなければ閉じない
+  const { waiting: _, ...plain } = message;
+  expect((await workerPush(["#q2"], plain)).sort()).toEqual(["#q12", "#q2"]);
+});
+
 test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地はコンソールと同じ色", async () => {
   const manifest = (await (await call("/manifest.webmanifest")).json()) as Record<string, unknown>;
   expect(manifest.theme_color).toBe("#f9f9f7");

@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DenError } from "../src/errors.ts";
-import { githubRepoOf, parseRepos, readReposFile, ReposFile, type RunResult, shortNameOf } from "../src/repos.ts";
+import { githubRepoOf, mergeBranchAllowed, parseRepos, readReposFile, ReposFile, type RunResult, shortNameOf } from "../src/repos.ts";
 
 const json = (repos: unknown[]) => JSON.stringify({ repos });
 const exists = (path: string) => lstat(path).then(() => true, () => false);
@@ -318,10 +318,10 @@ test("一覧: 手元にないものも、保存先があるか（present）と c
   ]));
   const blocked = "ディレクトリでないもの（ファイルかリンク）があります";
   expect(await reposFile().list()).toEqual([
-    { name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", present: true, blocked: null },
-    { name: "b", repo: "o/b", path: "/nowhere/b", emoji: "", display_name: "", group: null, present: false, blocked: null },
-    { name: "c", repo: "o/c", path: "~/p/c", emoji: "", display_name: "", group: null, present: false, blocked },
-    { name: "d", repo: "o/d", path: "~/p/d", emoji: "", display_name: "", group: null, present: false, blocked },
+    { name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], present: true, blocked: null },
+    { name: "b", repo: "o/b", path: "/nowhere/b", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked: null },
+    { name: "c", repo: "o/c", path: "~/p/c", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked },
+    { name: "d", repo: "o/d", path: "~/p/d", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked },
   ]);
   // clone できない形は、clone を呼ばずに同じ理由で conflict
   expect(await error(reposFile().cloneMissing("c"))).toEqual(["conflict", `~/p/c に${blocked}`]);
@@ -352,7 +352,7 @@ test("クローン: 載っている項目の保存先がなければ clone し�
   const files = new ReposFile({ file, home, run, onWrite: () => writes++ });
   await Bun.write(file, json([{ path: "~/p/a", repo: "o/a", name: "a", emoji: "🦊", display_name: "", group: null }]));
   const before = await Bun.file(file).text();
-  expect(await files.cloneMissing("a")).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "", group: null, present: true, blocked: null });
+  expect(await files.cloneMissing("a")).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "", group: null, merge_branches: [], present: true, blocked: null });
   expect(runs).toEqual([["gh", "repo", "clone", "o/a", join(home, "p/a")]]);
   expect(await Bun.file(file).text()).toBe(before);
   expect(writes).toBe(0);
@@ -529,7 +529,7 @@ test("編集: 絵文字・表示名・グループだけを書き換え、保存
   const b = { path: "/srv/b", repo: "o/b", name: "b", emoji: "📚", display_name: "ビー", group: "acme" };
   await Bun.write(file, JSON.stringify({ note: "手で書いた", repos: [{ name: "壊れた項目" }, a, b] }));
   const row = await reposFile().edit("a", { emoji: "🦊", display_name: "エー", group: "acme", path: "/x", name: "z", repo: "x/y" } as never);
-  expect(row).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", present: false, blocked: null });
+  expect(row).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], present: false, blocked: null });
   expect(await written()).toEqual({ note: "手で書いた", repos: [{ name: "壊れた項目" }, { ...a, emoji: "🦊", display_name: "エー", group: "acme" }, b] });
   // 付けた項目だけを変える。空なら既定に戻り、グループは null に戻せる
   expect(await reposFile().edit("a", { display_name: "", group: null })).toMatchObject({ emoji: "🦊", display_name: "", group: null });
@@ -578,6 +578,42 @@ test("編集: 使われていないグループ・形の合わない値・ない
   const custom = new ReposFile({ file, home, run, claudeDir: join(home, "profiles/c") });
   expect((await custom.edit("b", { group: "team" })).group).toBe("team");
   expect((await error(custom.edit("b", { group: "Bad/../x" })))?.[0]).toBe("invalid");
+});
+
+test("マージを許すブランチ: 読み、編集で書き、空にしたら鍵を消す。形の合わない値は書かない。読めない値の項目は飛ばす（#1089）", async () => {
+  const a = { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: null };
+  await Bun.write(file, json([a, { ...a, path: "~/p/b", repo: "o/b", name: "b", merge_branches: ["main", 3] }]));
+  expect((await reposFile().read()).map((repo) => repo.name)).toEqual(["a"]);
+  expect((await reposFile().list())[0]!.merge_branches).toEqual([]);
+  // 前後の空白と空の行と重なりを除く。改行で区切った文字列も受ける
+  expect((await reposFile().edit("a", { merge_branches: [" main ", "", "release/*", "main"] })).merge_branches).toEqual(["main", "release/*"]);
+  expect((await written()).repos[0]).toEqual({ ...a, merge_branches: ["main", "release/*"] });
+  expect((await reposFile().read())[0]!.mergeBranches).toEqual(["main", "release/*"]);
+  expect((await reposFile().edit("a", { merge_branches: "develop\n\n" })).merge_branches).toEqual(["develop"]);
+  const before = await Bun.file(file).text();
+  expect((await error(reposFile().edit("a", { merge_branches: [1] })))?.[0]).toBe("invalid");
+  expect((await error(reposFile().edit("a", { merge_branches: null })))?.[0]).toBe("invalid");
+  // / をまたぐ ** は持たない
+  expect((await error(reposFile().edit("a", { merge_branches: ["main", "release/**"] })))?.[0]).toBe("invalid");
+  expect(await Bun.file(file).text()).toBe(before);
+  // ほかの項目だけを変えても残る
+  await reposFile().edit("a", { emoji: "🦊" });
+  expect((await written()).repos[0]!.merge_branches).toEqual(["develop"]);
+  await reposFile().edit("a", { merge_branches: [] });
+  expect((await written()).repos[0]).toEqual({ ...a, emoji: "🦊" });
+});
+
+test("マージを許すブランチの照合: 空ならどれも許す。* は / を除く 0 字以上に合う（#1089）", () => {
+  expect(mergeBranchAllowed([], "anything")).toBe(true);
+  expect(mergeBranchAllowed(undefined, "anything")).toBe(true);
+  expect(mergeBranchAllowed(["main"], "main")).toBe(true);
+  expect(mergeBranchAllowed(["main"], "main2")).toBe(false);
+  expect(mergeBranchAllowed(["main"], "develop")).toBe(false);
+  expect(mergeBranchAllowed(["release/*"], "release/1.0")).toBe(true);
+  expect(mergeBranchAllowed(["release/*"], "release/1.0/hotfix")).toBe(false);
+  expect(mergeBranchAllowed(["release/*"], "release")).toBe(false);
+  expect(mergeBranchAllowed(["v1.*"], "v1x")).toBe(false); // . は字のとおり
+  expect(mergeBranchAllowed(["*"], "feature")).toBe(true);
 });
 
 test("スキャン: 何も足さなければファイルを作らない", async () => {

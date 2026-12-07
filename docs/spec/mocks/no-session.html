@@ -189,6 +189,19 @@
 				<circle cx="8" cy="8" r="1" fill="currentColor"></circle>
 			</symbol>
 			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
 				id="icon-1t0gqd0"
 				viewBox="0 0 20 20"
 				fill="none"
@@ -198,6 +211,18 @@
 			>
 				<circle cx="9" cy="9" r="5.5"></circle>
 				<path d="M13.2 13.2L17 17"></path>
+			</symbol>
+			<symbol
+				id="icon-1wrk7pn"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3.5 14.5v-12"></path>
+				<path fill="currentColor" d="M3.5 2.5h8l-2 3 2 3h-8"></path>
 			</symbol>
 			<symbol
 				id="icon-1x95kc8"
@@ -260,11 +285,6 @@
 			>
 				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
 			</symbol>
-			<symbol id="icon-77q4hi" viewBox="0 0 16 16" fill="currentColor">
-				<path
-					d="M5 3.6a1.05 1.05 0 0 1 2.1 0V7h.4V2.6a1.05 1.05 0 0 1 2.1 0V7h.4V3.4a1.05 1.05 0 0 1 2.1 0v5.8C12.1 12.2 10.2 14.5 7.6 14.5c-1.7 0-2.8-.8-3.7-2.2L2.3 9.8a1.1 1.1 0 0 1 1.7-1.4L5 9.6z"
-				></path>
-			</symbol>
 			<symbol
 				id="icon-9q2i4j"
 				viewBox="0 0 20 20"
@@ -274,6 +294,18 @@
 				stroke-linecap="round"
 			>
 				<path d="M3 5h14M3 10h14M3 15h14"></path>
+			</symbol>
+			<symbol
+				id="icon-9veuup"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2 9l1.9-5.1a1 1 0 0 1 .9-.65h6.4a1 1 0 0 1 .9.65L14 9v3.75a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path>
+				<path d="M2 9h3.25l.9 1.75h3.7l.9-1.75H14"></path>
 			</symbol>
 			<symbol
 				id="icon-eow220"
@@ -515,14 +547,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -815,7 +869,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -1264,14 +1318,36 @@
 					</div>
 					<div class="dlist" id="dlist">
 						<ul class="members dhome" id="dhome">
-							<li class="" aria-label="ホーム（着手中 0）">
+							<li class="" aria-label="ホーム（対応中 0）">
 								<div class="hrow" data-home="" aria-current="false">
 									<a class="plink"
 										><span class="hic" aria-hidden="true"
 											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
 										><span class="id">ホーム</span></a
 									>
-									<span class="sub">着手中 0</span>
+									<span class="sub">対応中 0</span>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome dib" id="dinbox">
+							<li class="" aria-label="インボックス">
+								<div class="hrow" data-inbox-open="" aria-current="false">
+									<button type="button" class="plink" id="inboxRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-9veuup"></use></svg></span
+										><span class="id">インボックス</span>
+									</button>
+								</div>
+							</li>
+						</ul>
+						<ul class="members dhome drp" id="dreport">
+							<li aria-label="レポート" class="">
+								<div class="hrow" data-report-open="" aria-current="false">
+									<button type="button" class="plink" id="reportRow">
+										<span class="hic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="id">レポート</span>
+									</button>
 								</div>
 							</li>
 						</ul>
@@ -1564,7 +1640,7 @@
 									<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
 								</button>
 								<button type="button" role="menuitem" id="openRepos" data-repos-open="">
-									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリ</span>
+									<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>リポジトリと担当</span>
 								</button>
 							</div>
 						</div>
@@ -1960,9 +2036,9 @@
 																	><span class="wbody"
 																		><span class="wt"><span class="wn">#53</span> 商品の一覧に在庫の数を出す</span
 																		><span class="wm"
-																			><span role="img" class="wwho merge" aria-label="🛒 shop: 作業中、マージ権"
+																			><span role="img" class="wwho merge" aria-label="🛒 shop: 対応中、マージ権"
 																				><span class="wwn" aria-hidden="true">🛒 shop</span
-																				><svg data-icon="hand" aria-hidden="true"><use href="#icon-77q4hi"></use></svg
+																				><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
 																				><svg data-icon="key" aria-hidden="true">
 																					<use href="#icon-k58y0s"></use></svg></span
 																			><span>1時間</span></span
@@ -2061,11 +2137,11 @@
 																	><span class="wbody"
 																		><span class="wt"><span class="wn">#55</span> クーポンの割引を合計に反映する</span
 																		><span class="wm"
-																			><span role="img" class="wwho" aria-label="🛒 調査担当: 作業中"
+																			><span role="img" class="wwho" aria-label="🛒 調査担当: 対応中"
 																				><span class="wwn" aria-hidden="true"
 																					>🛒 <span class="hsep" aria-hidden="true">/</span> 調査担当</span
-																				><svg data-icon="hand" aria-hidden="true">
-																					<use href="#icon-77q4hi"></use></svg></span
+																				><svg data-icon="flag" aria-hidden="true">
+																					<use href="#icon-1wrk7pn"></use></svg></span
 																			><span>3時間</span></span
 																		></span
 																	></button
@@ -2126,11 +2202,11 @@
 																		><span class="wt"
 																			><span class="wn">#99</span><span class="wpr">PR</span> README の誤字を直す</span
 																		><span class="wm"
-																			><span role="img" class="wwho" aria-label="🛒 デザイン: 作業中"
+																			><span role="img" class="wwho" aria-label="🛒 デザイン: 対応中"
 																				><span class="wwn" aria-hidden="true"
 																					>🛒 <span class="hsep" aria-hidden="true">/</span> デザイン</span
-																				><svg data-icon="hand" aria-hidden="true">
-																					<use href="#icon-77q4hi"></use></svg></span
+																				><svg data-icon="flag" aria-hidden="true">
+																					<use href="#icon-1wrk7pn"></use></svg></span
 																			><span class="wbr">fix-typo</span><span>· 25分</span></span
 																		></span
 																	></button
@@ -2206,7 +2282,7 @@
 															class="wswb advance"
 															id="vsw-90"
 															data-advance-act="90"
-															aria-label="#90 を作業中に入れる"
+															aria-label="#90 をキューに入れる"
 														>
 															<svg data-icon="play" aria-hidden="true"><use href="#icon-r1qyr3"></use></svg
 															><span>進める</span>
@@ -2276,7 +2352,7 @@
 															class="wswb advance"
 															id="vsw-91"
 															data-advance-act="91"
-															aria-label="#91 を作業中に入れる"
+															aria-label="#91 をキューに入れる"
 														>
 															<svg data-icon="play" aria-hidden="true"><use href="#icon-r1qyr3"></use></svg
 															><span>進める</span>
@@ -2324,7 +2400,7 @@
 															class="wswb advance"
 															id="vsw-92"
 															data-advance-act="92"
-															aria-label="#92 を作業中に入れる"
+															aria-label="#92 をキューに入れる"
 														>
 															<svg data-icon="play" aria-hidden="true"><use href="#icon-r1qyr3"></use></svg
 															><span>進める</span>

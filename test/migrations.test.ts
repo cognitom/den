@@ -9,10 +9,7 @@ import { BUNDLED } from "../src/migrations-bundled.ts";
 import { BUNDLED_FILE, bundledSource, MIGRATIONS_DIR, migrationIds } from "../src/migrations-pick.ts";
 import { Questions, USER_WITHDRAWN_REASON } from "../src/questions.ts";
 import { currentLogFilter } from "../src/log-filter.ts";
-import { memoryRoot } from "../src/memory.ts";
 import { readOffList } from "../src/rules-cli.ts";
-import { SharedMemory } from "../src/shared-memory.ts";
-import { switchPath } from "../src/switch-file.ts";
 import { BUNDLE_SIZE, haltRequest, haltUrl, type Migration, type MigrationRecord, migrate, MIGRATION_ID, pickBundle, recordFile } from "../src/migrations.ts";
 
 let stateDir: string;
@@ -253,6 +250,67 @@ test("0001-subagent-columns: den.db か events がなければ何もしない（
   db.close();
 });
 
+test("0005-part-columns: 範囲の 2 列のない events の den.db（前の main の形）で起動すると、列を足して ok を残す。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0005 = BUNDLED.find((m) => m.id === "0005-part-columns")!.run;
+  await run0005(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  new Events(file).close();
+  const old = new Database(file);
+  for (const column of ["part_from", "part_to"]) old.exec(`ALTER TABLE events DROP COLUMN ${column}`);
+  old.exec("INSERT INTO events (persona, at, kind, text, tags) VALUES ('a', 1, 'den', '前からある出来事', '[]')");
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0005-part-columns", result: "ok" });
+  const columns = () => {
+    const db = new Database(file);
+    try {
+      return {
+        columns: (db.query("SELECT name FROM pragma_table_info('events') WHERE name IN ('part_from', 'part_to') ORDER BY name").all() as Array<{ name: string }>).map((row) => row.name),
+        kept: (db.query("SELECT text FROM events").all() as Array<{ text: string }>).map((row) => row.text),
+      };
+    } finally {
+      db.close();
+    }
+  };
+  expect(columns()).toEqual({ columns: ["part_from", "part_to"], kept: ["前からある出来事"] });
+  await run0005(context());
+  expect(columns()).toEqual({ columns: ["part_from", "part_to"], kept: ["前からある出来事"] });
+  // 移した den.db に範囲を持つ記録を書ける
+  const events = new Events(file);
+  events.add("a", { at: 2, kind: "command", text: "docker ps を実行", tags: ["docker"], command: "x; docker ps", part_from: 3, part_to: 12 });
+  expect(events.list("a").map((row) => [row.part_from, row.part_to])).toContainEqual([3, 12]);
+  events.close();
+});
+
+test("0006-question-kind: kind のない persona_questions の den.db（前の main の形）で起動すると、列を足して前からある行を質問にする。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0006 = BUNDLED.find((m) => m.id === "0006-question-kind")!.run;
+  await run0006(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  const old = new Database(file, { strict: true });
+  new Questions(old).ask("a", "前からある質問", ["x"], null, 1);
+  old.exec("ALTER TABLE persona_questions DROP COLUMN kind");
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0006-question-kind", result: "ok" });
+  const kinds = () => {
+    const db = new Database(file);
+    try {
+      return db.query("SELECT text, kind FROM persona_questions").all();
+    } finally {
+      db.close();
+    }
+  };
+  expect(kinds()).toEqual([{ text: "前からある質問", kind: "question" }]);
+  await run0006(context());
+  expect(kinds()).toEqual([{ text: "前からある質問", kind: "question" }]);
+  // 移した den.db に連絡を登録できる
+  const db = new Database(file, { strict: true });
+  expect(new Questions(db).ask("a", "見てください", [], null, 2, "notice").kind).toBe("notice");
+  db.close();
+});
+
 test("0002-question-delivered: 前の den が残した取り下げの行（delivered_at が null）を updated_at で届けたことにし、コンソールから届け直さない。ほかの行は替えない。走らせ直しても同じ", async () => {
   const file = join(stateDir, "den.db");
   // 前の main の den の形: 人格が取り下げた行（理由がたまたま「利用者が取り下げた」も）とおいとまの取り下げは delivered_at が null
@@ -350,8 +408,6 @@ test("0004-switch-files: 前の 3 つのファイルを新しい名前と形に�
     for (const old of ["filter.off", "memory/_shared/shared.off", "log.filter"]) expect(await Bun.file(join(config, old)).exists()).toBe(false);
     // 今の den が読むオン・オフが前と同じ
     expect((await readOffList(config))?.ids).toEqual(["elevate", "docker"]);
-    // 一覧は作った時刻の順（同じミリ秒に書いたかで替わる）なので、並びによらず比べる
-    expect(Object.fromEntries((await new SharedMemory(memoryRoot(config), switchPath(config, "memory")).list()).items.map(({ name, off }) => [name, off]))).toEqual({ a: true, b: false });
     expect([...currentLogFilter(config)]).toEqual([["Read", "on"], ["Edit", "off"]]);
   };
   await check();

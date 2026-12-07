@@ -1,13 +1,13 @@
 /**
  * 人格が Bash のツールで GitHub にしたことのうち、マージ権の判定と issue・PR の問い合わせ直しに使うものを読む（記録の表示は `rules.ts` のルール）。
- * `gh pr edit` を、自分で書き換えた PR として覚える。コマンドからは番号とリポジトリだけを持ち、コマンドの残りは持たない。
+ * `gh pr edit` は、コマンドから番号とリポジトリだけを持ち、コマンドの残りは持たない。
  * コマンドを単純なコマンドに分ける読み方（`readCommands`）と、ラッパーの飛ばし方（`commandHead`）もここに置く。
  */
 
 import { type Assignment, type Command, forEachChild, type ParsedScript, parse, type Redirection, type SyntaxNode, type Word, type WordPart } from "unbash";
 
 /**
- * `gh pr edit`。番号がなければ（今のブランチ、ブランチ名）結果の URL から取る。記録にはせず、自分が書き換えた PR として覚える。結果が届くまで読み取り位置と一緒に残す。
+ * `gh pr edit`。番号がなければ（今のブランチ、ブランチ名）結果の URL から取る。結果が届くまで読み取り位置と一緒に残す。
  * `pr` は `gh pr create`。結果の PR の URL の並びを、同じコマンドの作成と編集の順に当てるためだけに持つ。
  * `hidden` はその段の標準出力をファイルに振り向けたか（`SimpleCommand.hidden`）。振り向けた段の URL は結果に出ないので、並びを進めない。
  */
@@ -171,6 +171,49 @@ export function scanMerges(command: string): { merges: MergeCall[]; unclear: boo
   // 読み切れないコマンドは、読めた分に加えて、字に gh と merge があれば止める
   if (!readable && mayMerge(plainText(command))) result.unclear = true;
   return result;
+}
+
+/**
+ * コマンドが `gh pr merge` 1 つだけか。ほかのコマンドとつながず、パイプ・振り向け・置き換え・代入・ラッパー・変数を含まず、オプションが決まった一覧の中にあるもの。
+ * マージ権で通すときに、フックが allow を返してよいかの判定。迷ったら false。
+ */
+export function singleMerge(command: string): boolean {
+  const { commands, readable } = readCommands(command, "$()");
+  if (!readable || commands.length !== 1) return false;
+  const simple = commands[0]!;
+  if (simple.assigned !== 0 || simple.expanded.length || simple.writes.length || simple.piped || simple.captured) return false;
+  // 語の並びがコマンドの字のすべてなら、振り向け・`&`・括弧・コメントなどがない
+  if (command.slice(simple.span[0], simple.span[1]) !== command.trim()) return false;
+  if (simple.words[0] !== "gh" || simple.words.some((word) => word.includes("$"))) return false;
+  if (!knownMergeOptions(simple.words.slice(1))) return false;
+  const scan = scanMerges(command);
+  return !scan.unclear && scan.merges.length === 1;
+}
+
+/**
+ * allow を返してよい `gh pr merge` のオプション（値を取らないもの）。入れないもの: `--body-file`（ファイルを読んで送る）、`--admin`（ブランチ保護を飛ばす）、
+ * `--delete-branch`（作業ツリーのブランチを切り替える）、`--auto`（レビューの後に足したコミットも後でマージされる）。
+ */
+const SINGLE_FLAGS: ReadonlySet<string> = new Set(["--merge", "-m", "--squash", "-s", "--rebase", "-r"]);
+/** allow を返してよい `gh pr merge` のオプション（値を取るもの）。長い名前は `--opt=値` の形も読む。 */
+const SINGLE_VALUES: ReadonlySet<string> = new Set(["--repo", "-R", "--subject", "-t", "--body", "-b", "--match-head-commit"]);
+
+/** `gh` の後ろの語のオプションが、すべて決まった一覧の中にあるか。知らないもの、短いオプションのまとめ書きや値の付け書き、`--` は false。 */
+function knownMergeOptions(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (!arg.startsWith("-")) continue;
+    if (SINGLE_FLAGS.has(arg)) continue;
+    if (SINGLE_VALUES.has(arg)) {
+      if (i + 1 >= args.length) return false;
+      i += 1;
+      continue;
+    }
+    const equals = arg.indexOf("=");
+    if (arg.startsWith("--") && equals > 0 && SINGLE_VALUES.has(arg.slice(0, equals))) continue;
+    return false;
+  }
+  return true;
 }
 
 /** マージ権で読む字か。引用符を外した字（語、または {@link plainText}）に、1 語の `gh` と `merge` があるもの。 */
@@ -436,7 +479,7 @@ export function readCommands(source: string, mark = "", cache = true): ReadResul
   if (!result) {
     const { commands, readable } = entry.base;
     const replace = (word: string) => word.replaceAll(SLOT, mark);
-    result = { readable, commands: commands.map(({ words, assigned, writes, piped, hidden, captured, expanded }) => ({ assigned, words: words.map(replace), writes: writes.map(replace), piped, hidden, captured, expanded })) };
+    result = { readable, commands: commands.map(({ words, assigned, writes, piped, hidden, captured, expanded, span }) => ({ assigned, words: words.map(replace), writes: writes.map(replace), piped, hidden, captured, expanded, span })) };
     entry.results.set(mark, result);
   }
   return result;
@@ -448,8 +491,18 @@ export function readCommands(source: string, mark = "", cache = true): ReadResul
  * `hidden` は標準出力をファイルに振り向けたか（`>/dev/null`・`> file`・`&>`。`2>/dev/null` は入らない）。ツールの結果に、そのコマンドの出力が出ない。
  * `captured` は置き換え（`$( … )`・`` ` … ` ``・`<( … )`）の中のコマンドか。出力は外のコマンドが受け取るので、ツールの結果に出るとは限らない。
  * `expanded` は、置き換え・展開（`$(…)`・`$VAR` など）を含む語の、`words` での位置。語の値からは、展開した後の字が分からない。
+ * `span` は、語（代入・名前・引数）が並ぶコマンドの字の範囲 `[始め, 終わり)`（UTF-16 の位置。振り向けは含めない）。
  */
-export type SimpleCommand = { readonly words: readonly string[]; readonly assigned: number; readonly writes: readonly string[]; readonly piped: boolean; readonly hidden: boolean; readonly captured: boolean; readonly expanded: readonly number[] };
+export type SimpleCommand = {
+  readonly words: readonly string[];
+  readonly assigned: number;
+  readonly writes: readonly string[];
+  readonly piped: boolean;
+  readonly hidden: boolean;
+  readonly captured: boolean;
+  readonly expanded: readonly number[];
+  readonly span: readonly [number, number];
+};
 type ReadResult = { readonly commands: readonly SimpleCommand[]; readonly readable: boolean };
 type LastRead = { source: string; plain: string | null; base: ReadResult | null; results: Map<string, ReadResult> };
 let lastRead: LastRead | null = null;
@@ -542,7 +595,13 @@ function commandWords(command: Command, mark: string, piped: boolean, captured: 
   const writes: string[] = [];
   const expanded: number[] = [];
   let hidden = false;
+  let from = -1;
+  let to = -1;
   const add = (item: Assignment | Redirection | Word) => {
+    if (item.type !== "Redirect") {
+      if (from < 0) from = item.pos;
+      to = item.end;
+    }
     if (item.type === "Word") {
       if (expands(item)) expanded.push(words.length);
       words.push(wordText(item, mark));
@@ -559,7 +618,7 @@ function commandWords(command: Command, mark: string, piped: boolean, captured: 
   const assigned = words.length;
   if (command.name) add(command.name);
   command.suffix.forEach(add);
-  return { words, assigned, writes, piped, hidden, captured, expanded };
+  return { words, assigned, writes, piped, hidden, captured, expanded, span: [Math.max(from, 0), Math.max(to, 0)] };
 }
 
 function assignmentText(assignment: Assignment, mark: string): string {

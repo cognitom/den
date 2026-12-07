@@ -56,7 +56,7 @@ URL のホスト名は、den が開発機の Tailscale の名前（例: `<マシ
 den repos scan ~/projects
 ```
 
-1 つずつ足すなら `den repos add <owner/repo> <ディレクトリ>` です。あとからコンソールの「設定」の「リポジトリ」でも足せます。
+1 つずつ足すなら `den repos add <owner/repo> <ディレクトリ>` です。あとからコンソールの「設定」の「リポジトリと担当」でも足せます。
 
 ## 4. プラグインを入れる
 

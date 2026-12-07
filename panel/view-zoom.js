@@ -7,7 +7,7 @@ import { arr, isEvent, isTalkMessage, patchEdits, patchTitles, peerLabel, newest
 import { $, byId, digestDots, httpUrl, isReturned, isSupport, knownTags, scopedTo, set, shown, state } from './common.js';
 import { CHECK_SVG, CHEVRON_SVG, COPY_SVG, EXT_SVG, REPLY_SVG, subagentMark, tagIcons, tagSvg } from './icons.js';
 import { supportOf } from './support.js';
-import { ZOOM_OPEN, branchLabel, clockOf, mergeZoom, talkStatus, trimZoom, webTitle, zoomBuild, zoomQueries, zoomTarget } from './zoom.js';
+import { ZOOM_OPEN, branchLabel, clockOf, itemEvents, mergeZoom, partColors, talkStatus, trimZoom, webTitle, zoomBuild, zoomQueries, zoomTarget } from './zoom.js';
 
 export function createViewZoom(ctx) {
 
@@ -150,12 +150,25 @@ export function createViewZoom(ctx) {
     if (!t.cut || !el || !t.events.length) return t;
     // 残す一番端の項目。side が 'old' なら新しい側を外すので、残す一番新しい項目
     const edge = side === 'old' ? t.events[t.events.length - 1] : t.events[0];
-    const li = el.querySelector(`.ztl > li.zi[data-seq="${edge.seq}"]`);
+    const li = zoomItemOf(el, edge.seq);
     if (!li) return { events: merged, cut: false };
+    // 端がまとめた項目の途中なら、切る位置を項目の境目に寄せる（項目の記録を全部残す）
+    const seqs = (li.dataset.seqs || li.dataset.seq || '').split(' ').map(Number).filter(Number.isInteger);
+    const events = side === 'old'
+      ? merged.filter(e => e.seq <= Math.max(edge.seq, ...seqs))
+      : merged.filter(e => e.seq >= Math.min(edge.seq, ...seqs));
+    if (events.length >= merged.length) return { events: merged, cut: false };
     const top = li.offsetTop, bottom = li.offsetTop + li.offsetHeight;
     const cut = side === 'old' ? el.scrollHeight - bottom : top;
     const dist = side === 'old' ? el.scrollHeight - el.scrollTop - el.clientHeight : el.scrollTop;
-    return cut < dist ? t : { events: merged, cut: false };
+    return cut < dist ? { events, cut: true } : { events: merged, cut: false };
+  }
+
+  /**
+   * 記録 seq を出している項目の li。まとめた項目は、どの記録の seq でも見つける（data-seqs。key と data-seq は一番古い記録のもので、上に読み足した記録がまとまると変わる）。
+   */
+  function zoomItemOf(el, seq) {
+    return el.querySelector(`.ztl > li.zi[data-seq="${seq}"]`) ?? el.querySelector(`.ztl > li.zi[data-seqs~="${seq}"]`);
   }
 
   /** 見ている位置が、ペインの端（'old' は上、'new' は下）から ZOOM_NEAR より離れているか。 */
@@ -441,7 +454,8 @@ export function createViewZoom(ctx) {
     let to = null;
     if (anchor.bottom) to = el.scrollHeight - el.clientHeight;
     else {
-      const li = el.querySelector(`.ztl > li[data-k="${anchor.k}"]`);
+      // まとめた項目の key は一番古い記録のもので、上に読み足した記録がまとまると変わる。key で見つからなければ、その seq をまとめた項目を探す（flow.js の streamRow）
+      const li = el.querySelector(`.ztl > li[data-k="${anchor.k}"]`) ?? (/^e\d+$/.test(anchor.k) ? zoomItemOf(el, anchor.k.slice(1)) : null);
       if (li) to = li.offsetTop - anchor.off;
     }
     if (to !== null && Math.abs(to - el.scrollTop) >= 1) el.scrollTop = to;
@@ -597,9 +611,13 @@ export function createViewZoom(ctx) {
     if (it.kind === 'day') return html`<li class="zday" data-k="${it.key}">${it.label}</li>`;
     if (it.kind === 'branch') return html`<li class="zbr" data-k="${it.key}">${tagSvg('github')}<span>${branchLabel(it.branch)}</span></li>`;
     const { e } = it;
+    const group = itemEvents(it);
+    // 1 つのコマンドからできた記録をまとめた項目。見出しを記録の数だけ並べ、それぞれの見出しの字とコマンドの対応する部分を同じ色にする
+    const many = group.length > 1;
+    const parts = many ? partColors(group) : null;
     const tags = knownTags(e);
     const talk = e.kind === 'talk' || tags.includes('talk');
-    const danger = tags.includes('danger');
+    const danger = !many && tags.includes('danger');
     const blocks = [];
     if (e.kind === 'blocked' || typeof e.reason === 'string' || typeof e.reason_code === 'string') {
       const why = e.reason || e.category;
@@ -607,7 +625,10 @@ export function createViewZoom(ctx) {
     }
     // 人格が打った Bash のコマンドのフィールドには、右上にコピーを置き、下の段に「🛟 解説 ↗」を置く（ほかのフィールドは対象にしない）
     const bash = e.tool === 'Bash' && typeof e.command === 'string' && !!e.command;
-    if (typeof e.command === 'string' && e.command) blocks.push(zoomBlock(z, `${e.seq}:c`, 'code', e.command, e.kind === 'command', bash));
+    if (typeof e.command === 'string' && e.command) {
+      const text = parts ? partText(e.command, parts.spans) : e.command;
+      blocks.push(zoomBlock(z, `${e.seq}:c`, 'code', text, group.some(x => x.kind === 'command'), bash));
+    }
     // ツールの主な入力は、コマンドと同じフィールドに出す（短い入力も）
     if (typeof e.input === 'string' && e.input) blocks.push(zoomBlock(z, `${e.seq}:i`, 'code', e.input));
     // record_findings で記録した指摘（指摘なしの回は持たないので、フィールドを出さない）
@@ -629,17 +650,44 @@ export function createViewZoom(ctx) {
     ].filter(x => x !== null && x !== undefined && x !== '');
     const ask = bash ? explainButton(e.seq) : '';
     const endsBody = talk && typeof e.body === 'string' && e.body && !meta.length;
-    const cls = ['zi', it.line ? '' : 'nb', e.seq === sel ? 'sel' : '', danger ? 'danger' : '', endsBody ? 'endbody' : ''].filter(Boolean).join(' ');
-    const ext = ctx.extLink(e, persona, 'zext');
-    const head = html`<span class="zttl">${e.kind === 'web' ? webTitle(e.text) : ctx.linked(e.text, persona)}</span>`;
-    // github・pr の記録のタイトルは、見出しのすぐ下に出す（字の左端は見出しの字に揃える）。タイトルがまだなければ出さない
-    const title = (e.kind === 'github' || e.kind === 'pr') && typeof e.title === 'string' && e.title ? ctx.linked(e.title, persona) : '';
-    return html`<li class="${cls}" data-k="${it.key}" data-seq="${e.seq}">
+    const cls = ['zi', it.line ? '' : 'nb', group.some(x => x.seq === sel) ? 'sel' : '', danger ? 'danger' : '', endsBody ? 'endbody' : ''].filter(Boolean).join(' ');
+    const heads = talk
+      ? html`<div class="zhd">${talkTitle(e, build.notices.get(e.seq) ?? null)}${ctx.extLink(e, persona, 'zext')}</div>`
+      : group.map(x => zoomHead(x, persona, many, parts ? parts.colors.get(x.seq) : undefined));
+    // まとめた項目は、まとめた記録の seq を data-seqs に並べる（読み足しで key が変わっても、位置合わせと端の削りで同じ項目を探せる。zoomItemOf）
+    return html`<li class="${cls}" data-k="${it.key}" data-seq="${e.seq}" data-seqs="${many ? group.map(x => x.seq).join(' ') : nothing}">
       <span class="ztime">${clockOf(e.at)}</span>
-      <div class="zhd">${talk ? talkTitle(e, build.notices.get(e.seq) ?? null) : html`${subagentMark(e)}${tagIcons(tags)}${title ? html`<span class="zhw">${head}<span class="zsub">${title}</span></span>` : head}`}${ext}</div>
+      ${heads}
       ${blocks}
       ${ask ? html`<div class="zmeta zask"><p>${meta.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</p>${ask}</div>` : meta.length ? html`<p class="zmeta">${meta.map((x, i) => html`${i ? ' · ' : ''}${x}`)}</p>` : ''}
     </li>`;
+  }
+
+  /**
+   * 会話でない記録の見出し（タグのアイコンと文、github・pr のタイトル、↗）。
+   * まとめた項目（many）では見出しごとに危険の色を付け、color があれば文をその色でハイライトする（コマンドの対応する部分と同じ色）。
+   */
+  function zoomHead(e, persona, many, color) {
+    const tags = knownTags(e);
+    const text = e.kind === 'web' ? webTitle(e.text) : ctx.linked(e.text, persona);
+    const head = html`<span class="zttl">${color === undefined ? text : html`<span class="zpart" data-c="${color}">${text}</span>`}</span>`;
+    // github・pr の記録のタイトルは、見出しのすぐ下に出す（字の左端は見出しの字に揃える）。タイトルがまだなければ出さない
+    const title = (e.kind === 'github' || e.kind === 'pr') && typeof e.title === 'string' && e.title ? ctx.linked(e.title, persona) : '';
+    const cls = many && tags.includes('danger') ? 'zhd danger' : 'zhd';
+    return html`<div class="${cls}">${subagentMark(e)}${tagIcons(tags)}${title ? html`<span class="zhw">${head}<span class="zsub">${title}</span></span>` : head}${ctx.extLink(e, persona, 'zext')}</div>`;
+  }
+
+  /** コマンドの全文のうち、記録を検出した部分（spans。partColors）を、その記録の見出しと同じ色でハイライトする。 */
+  function partText(command, spans) {
+    const out = [];
+    let at = 0;
+    for (const s of spans) {
+      if (s.from > at) out.push(command.slice(at, s.from));
+      out.push(html`<span class="zpart" data-c="${s.color}">${command.slice(s.from, s.to)}</span>`);
+      at = s.to;
+    }
+    if (at < command.length) out.push(command.slice(at));
+    return out;
   }
 
   /**

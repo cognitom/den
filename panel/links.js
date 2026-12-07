@@ -56,7 +56,7 @@ export function createLinks(ctx) {
   }
   /**
    * 番号（`{ repo, number, pr }`。repo が null なら persona のリポジトリ）の行き先 { href, id（den の中なら人格 id、GitHub なら null）, n }。
-   * den のリポジトリなら、その issue（PR ならその PR）を受け持つ人格のイシューの詳細。受け持ちは、ホームではホームの着手中と直近に閉じた issue の列（PR はその issue の PR）から、
+   * den のリポジトリなら、その issue（PR ならその PR）を受け持つ人格のイシューの詳細。受け持ちは、ホームではホームの対応中と直近に閉じた issue の列（PR はその issue の PR）から、
    * 人格のページでは表示中の人格のリポジトリなら表示中の人格の一覧から（受け持ちがいなければ表示中の人格。その場で出す）引き、引けなければリポジトリのメイン。
    * repos.json にないリポジトリと、どこにもない PR（イシューの詳細で出せるとは限らない）は GitHub。リポジトリが分からなければ null。
    */
@@ -70,7 +70,7 @@ export function createLinks(ctx) {
     if (!mine.length) return github;
     let id = null, found = false;
     if (!scopedTo) {
-      // ホーム: 着手中と直近に閉じた issue の列から（人格のページでは読み直さないので、古い列を使わない）
+      // ホーム: 対応中と直近に閉じた issue の列から（人格のページでは読み直さないので、古い列を使わない）
       const key = repo.toLowerCase();
       const item = arr(state.home && state.home.issues).find(i => String(i.repo_full).toLowerCase() === key && (i.issue === n || arr(i.pulls).some(pr => pr.number === n)));
       if (item) found = true;

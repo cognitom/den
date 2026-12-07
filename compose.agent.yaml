@@ -5,6 +5,8 @@ services:
       - .:/app
       - node_modules:/app/node_modules
     working_dir: /app
+    # PID 1 を tini にして、打ったコマンドの孤児を回収させる。
+    init: true
     labels:
       polar.commands: "bun,bunx"
       polar.env: "DEN_COMMIT"
@@ -21,6 +23,8 @@ services:
       - .:/app
       - node_modules:/app/node_modules
     working_dir: /app
+    # PID 1 を tini にして、chrome-headless などの孤児を回収させる。
+    init: true
     # マウントの所有者はホストの構成で変わる。root で動いたときは、撮った画像をマウントの所有者に渡す（ホストの uid で動けば、画像はもとからその uid のもの）。
     labels:
       polar.commands: "node"

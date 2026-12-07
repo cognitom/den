@@ -318,7 +318,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       await check("メニュー", async () => {
         await openMenu();
         const items = await page.$$eval("#acctmenu > *", (els) => els.map((el) => (el.getAttribute("role") === "separator" ? "--" : el.textContent.trim())));
-        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリ") wrong.push(`メニューの項目が違う: ${items.join()}`);
+        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`メニューの項目が違う: ${items.join()}`);
         await shoot("menu");
         await page.keyboard.press("Escape");
         if (await page.$(".drawer.open")) {

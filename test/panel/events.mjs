@@ -79,9 +79,9 @@ function stub({ payloads }) {
   window.__queueSet = (map) => save("__queues", map);
   window.__ownPulls = (map) => save("__ownPulls", map);
   window.__liaison = (v) => save("__liaison", v);
-  // 行（el）の人格のバッジを「<名前> <アイコン>」（作業中の手は ✋、マージ権の鍵は 🔑）の並びで返す。バッジがなければ null
+  // 行（el）の人格のバッジを「<名前> <アイコン>」（対応中の旗は 🚩、マージ権の鍵は 🔑）の並びで返す。バッジがなければ null
   window.__who = (el) => {
-    const all = [...el.querySelectorAll(".wwho")].map((b) => `${b.querySelector(".wwn").textContent.trim()} ${[...b.querySelectorAll(":scope > svg")].map((s) => ({ hand: "✋", key: "🔑" })[s.dataset.icon] ?? "?").join("")}`);
+    const all = [...el.querySelectorAll(".wwho")].map((b) => `${b.querySelector(".wwn").textContent.trim()} ${[...b.querySelectorAll(":scope > svg")].map((s) => ({ flag: "🚩", key: "🔑" })[s.dataset.icon] ?? "?").join("")}`);
     return all.length ? all.join(", ") : null;
   };
   // __closed(n) で、閉じた PR を n 件にする（番号 5000 から小さくなるほど古く、10 分おきに閉じた。番号が 3 で割って 1 余るものはマージせずに閉じた）
@@ -1888,7 +1888,7 @@ async function openMessages({ hold = false, init = {}, events = 200, local = fal
       // 見えているボタン（行の右端から、ずらした幅の内側にあるもの）
       shown: btns.filter((b) => b.getBoundingClientRect().left >= w.querySelector(".wslide").getBoundingClientRect().right - 1).map((b) => b.textContent.trim()),
       accept: (() => { const b = w.querySelector("[data-accept-act]"); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, fg: cs.color, icon: !!b.querySelector("svg") }; })(),
-      badges: [...w.querySelectorAll(".wkey, .wwho")].map((x) => x.classList.contains("wlater") ? "要検討" : x.classList.contains("wext") ? "外から" : `who${x.querySelector("[data-icon='hand']") ? "✋" : ""}${x.querySelector("[data-icon='key']") ? "🔑" : ""}`),
+      badges: [...w.querySelectorAll(".wkey, .wwho")].map((x) => x.classList.contains("wlater") ? "要検討" : x.classList.contains("wext") ? "外から" : `who${x.querySelector("[data-icon='flag']") ? "🚩" : ""}${x.querySelector("[data-icon='key']") ? "🔑" : ""}`),
       meta: w.querySelector(".wm").textContent.replace(/\s+/g, " ").trim(),
       // 行の内容（イシューの詳細に出すボタン）を薄くする
       dim: getComputedStyle(w.querySelector(".wopen")).opacity,
@@ -1905,7 +1905,7 @@ async function openMessages({ hold = false, init = {}, events = 200, local = fal
   let s = await row(6);
   if (s.badges.join() !== "外から" || !/^外からvisitor-6 · \S+$/.test(s.meta) || s.dim !== "0.55" || s.nested.join() !== "p90") wrong.push(`「外から」の行の見た目が違う: ${JSON.stringify(s)}`);
   s = await row(4);
-  if (s.badges.join() !== "要検討,who✋") wrong.push(`「要検討」の行にマージ権の印が出る: ${JSON.stringify(s.badges)}`);
+  if (s.badges.join() !== "要検討,who🚩") wrong.push(`「要検討」の行にマージ権の印が出る: ${JSON.stringify(s.badges)}`);
   if ((await row(1)).badges.join() !== "who🔑") wrong.push(`Ready の行のマージ権の印が違う: ${JSON.stringify((await row(1)).badges)}`);
   // ずらすと、イシュー: 「要検討」と「進める」（208px）。要検討: 「検討」だけ（104px）。外から: 「受け入れ」だけ（104px、--ok の地にチェック）
   await drag(1);
@@ -2033,12 +2033,12 @@ async function openMessages({ hold = false, init = {}, events = 200, local = fal
     const btn = document.getElementById("vsw-1"), cs = getComputedStyle(btn);
     return { open: document.querySelector('.wsw[data-swipe="1"]').classList.contains("open"), label: btn.textContent.trim(), said: btn.getAttribute("aria-label"), icon: btn.querySelector("svg").dataset.icon, bg: cs.backgroundColor, fg: cs.color };
   });
-  if (!b.open || b.label !== "進める" || b.said !== "#1 を作業中に入れる" || b.icon !== "play" || b.bg !== (await rgb("--ok")) || b.fg !== (await rgb("--on-accent"))) wrong.push(`「進める」のボタンが違う: ${JSON.stringify(b)}`);
+  if (!b.open || b.label !== "進める" || b.said !== "#1 をキューに入れる" || b.icon !== "play" || b.bg !== (await rgb("--ok")) || b.fg !== (await rgb("--on-accent"))) wrong.push(`「進める」のボタンが違う: ${JSON.stringify(b)}`);
   // 押すと、レスポンスを待たずに固定の枠の末尾に入る。呼んでいる間は「要検討」「進める」を押せない
   await ap.evaluate(() => window.__laterDelay(300));
   await ap.click(`${SW(1)} [data-advance-act]`);
   let m = await mine();
-  if (!m || m.rows !== "1:i1" || m.head !== "作業中（1）" || (await inPane(1))) wrong.push(`押した直後に枠に入らない: ${JSON.stringify(m)}`);
+  if (!m || m.rows !== "1:i1" || m.head !== "キュー（1）" || (await inPane(1))) wrong.push(`押した直後に枠に入らない: ${JSON.stringify(m)}`);
   if (!(await ap.evaluate(() => document.getElementById("vsw-2").getAttribute("aria-disabled") === "true"))) wrong.push("呼んでいる間にほかの行の「進める」を押せる");
   await busy();
   await ap.evaluate(() => window.__laterDelay(0));
@@ -2149,24 +2149,24 @@ async function openMessages({ hold = false, init = {}, events = 200, local = fal
   await wp.waitForTimeout(200);
   // 固定の枠と一覧の issue の行のバッジ
   const who = () => wp.evaluate(() => Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)])));
-  const want1 = { i1: null, i2: "🦊 den ✋🔑", i3: "🦊 / 調査担当 ✋", i4: null };
+  const want1 = { i1: null, i2: "🦊 den 🚩🔑", i3: "🦊 / 調査担当 🚩", i4: null };
   let got = await who();
   if (JSON.stringify(got) !== JSON.stringify(want1)) wrong.push(`初めの札が違う: ${JSON.stringify(got)}`);
   const said = await wp.evaluate(() => [...document.querySelectorAll(".wwho")].map((b) => b.getAttribute("aria-label")));
-  if (said.join("|") !== "🦊 den: 作業中、マージ権|🦊 調査担当: 作業中") wrong.push(`読み上げが違う: ${said.join("|")}`);
+  if (said.join("|") !== "🦊 den: 対応中、マージ権|🦊 調査担当: 対応中") wrong.push(`読み上げが違う: ${said.join("|")}`);
   // den が #2 の作業を終え、#3 で調査担当の後に宣言し、#4 で作業中を宣言する。リビジョンを上げるとバッジが変わる
   await wp.evaluate(() => { window.__workingSet({ 3: ["den--調査担当", "den"], 4: ["den"] }); window.__rev(5); window.__poll(); });
-  const want2 = { i1: null, i2: "🦊 den 🔑", i3: "🦊 / 調査担当 ✋, 🦊 den ✋", i4: "🦊 den ✋" };
+  const want2 = { i1: null, i2: "🦊 den 🔑", i3: "🦊 / 調査担当 🚩, 🦊 den 🚩", i4: "🦊 den 🚩" };
   await wp.waitForFunction((w) => JSON.stringify(Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)]))) === w, JSON.stringify(want2), { timeout: 3000 })
     .catch(async () => wrong.push(`版が上がった後の札が違う: ${JSON.stringify(await who())}`));
   // マージ権のある人格は、作業中だけの人格より先に並ぶ（宣言の順によらない）
   await wp.evaluate(() => { window.__workingSet({ 2: ["den--調査担当", "den"] }); window.__rev(6); window.__poll(); });
-  const want3 = { i1: null, i2: "🦊 den ✋🔑, 🦊 / 調査担当 ✋", i3: null, i4: null };
+  const want3 = { i1: null, i2: "🦊 den 🚩🔑, 🦊 / 調査担当 🚩", i3: null, i4: null };
   await wp.waitForFunction((w) => JSON.stringify(Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)]))) === w, JSON.stringify(want3), { timeout: 3000 })
     .catch(async () => wrong.push(`マージ権のある人格が先に並ばない: ${JSON.stringify(await who())}`));
   // 人格の一覧にまだいない人格の宣言（担当を増やした直後）は、working の名前でバッジを出す
   await wp.evaluate(() => { window.__workingSet({ 2: ["den--調査担当", "den"], 4: ["den--新入り"] }); window.__rev(7); window.__poll(); });
-  await wp.waitForFunction(() => window.__who(document.querySelector("#wpane .work > li[data-k='i4']")) === "den--新入り ✋", null, { timeout: 3000 })
+  await wp.waitForFunction(() => window.__who(document.querySelector("#wpane .work > li[data-k='i4']")) === "den--新入り 🚩", null, { timeout: 3000 })
     .catch(async () => wrong.push(`一覧にいない人格の札が違う: ${JSON.stringify(await who())}`));
   // ほかの 3 人が #1 のマージ権を持つ。バッジはメインを先に担当の id の順（動いた順によらない）。引き継ぐボタンの読み上げは全員を指す（3 人目からは「ほか n 人」）
   await wp.evaluate(() => {
@@ -3541,11 +3541,11 @@ for (const width of [900, 1200]) {
     if (slow[tool]) await new Promise((r) => setTimeout(r, slow[tool]));
     // issue と PR は問い合わせ済み（イシューのタブに数を出す）
     if (tool === "list_work") return { repo: input.repo, repo_full: `example/${input.repo}`, work_rev: 1, issues_at: Date.now(), pulls_at: Date.now(), issues: [], pulls: [], ...(closedN ? closedPulls(input) : {}) };
-    // ホーム（払ってホームと行き来する確かめの間だけ）。タイムラインは空、着手中の issue は 1 つ（1 列のスイッチに issue の列が出る）
+    // ホーム（払ってホームと行き来する確かめの間だけ）。タイムラインは空、対応中の issue は 1 つ（1 列のスイッチに issue の列が出る）
     if (homeAnswers && tool === "list_timeline") return { events: [], more: false, latest: 0 };
     if (homeAnswers && tool === "list_working_issues") {
       const owner = { id: "den", name: "den" };
-      return { issues: [{ repo: "den", repo_full: "example/den", issue: 618, title: "着手中の issue", url: "https://github.com/example/den/issues/618", owner, working: [{ ...owner, at: Date.now() }], closed_at: null, pulls: [], events: [], events_more: false, questions: [], findings: [] }] };
+      return { issues: [{ repo: "den", repo_full: "example/den", issue: 618, title: "対応中の issue", url: "https://github.com/example/den/issues/618", owner, working: [{ ...owner, at: Date.now() }], closed_at: null, pulls: [], events: [], events_more: false, questions: [], findings: [] }] };
     }
     return base(tool, input);
   };
@@ -4857,7 +4857,7 @@ for (const width of [900, 1200]) {
     // ホームを読んだ後に人格のページへ移っても、番号は古いホームの列（#90 の受け持ちは den/調査担当）ではなく list_work から引く（#672-a）
     await p.goto(`${web.origin}/`, { waitUntil: "load" });
     await p.waitForSelector(`#tlStream a.bwho[href="${q("den", "view=log")}"]`, { timeout: 5000 }).catch(() => wrong.push("ホームのタイムラインに den の段がない"));
-    await p.waitForFunction(() => document.querySelector("#dhome li")?.getAttribute("aria-label")?.includes("着手中"), null, { timeout: 5000 }).catch(() => wrong.push("ホームの issue の列を読まない"));
+    await p.waitForFunction(() => document.querySelector("#dhome li")?.getAttribute("aria-label")?.includes("対応中"), null, { timeout: 5000 }).catch(() => wrong.push("ホームの issue の列を読まない"));
     await p.click(`#tlStream a.bwho[href="${q("den", "view=log")}"]`);
     await p.waitForSelector("#flow .bub .tlref", { timeout: 5000 }).catch(() => wrong.push("den のログに吹き出しの番号がない"));
     await p.waitForTimeout(300);

@@ -152,6 +152,15 @@ export class Findings {
     return [...rounds.values()];
   }
 
+  /** PR のすべての回（どの issue の回も）の指摘の記号（`#<PR>-<label>`）と状態。記号の順。マージの判定が、未定と指摘と採用があるかを見る。 */
+  pullStates(repo: string, pr: number): Array<{ ref: string; state: FindingState }> {
+    const rows = this.db.query("SELECT mark, state FROM review_findings WHERE repo = $repo AND pr = $pr ORDER BY mark").all({ repo: key(repo), pr }) as Array<{
+      mark: number;
+      state: FindingState;
+    }>;
+    return rows.map((row) => ({ ref: `#${pr}-${findingLabel(row.mark)}`, state: row.state }));
+  }
+
   /**
    * `#<number>-<label>` の指摘の状態を替え、指摘のある issue と替えた後の指摘を返す。`number` は PR か、PR のない回の issue。
    * `reason` と `splitTo` は付けた値に置き換える（省けば消す）。見送りには理由が、別 issue には分けた先が要る。分けた先は別 issue のときだけ付けられる。
