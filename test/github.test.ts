@@ -193,6 +193,30 @@ test("マージ権で見るマージは、ブランチの名前、gh pr -R、GH_
   expect(scanMerges("git commit -m 'gh pr merge を止める'")).toEqual({ merges: [], unclear: false, variable: false, moved: false });
 });
 
+test("gh api は、マージするミューテーションか、/merge・/merges で終わるパスがあるときだけ止める", () => {
+  for (const command of [
+    "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation { mergeBranch(input: {base: \"main\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api -X PUT repos/o/b/pulls/3/merge",
+    "gh api repos/o/b/pulls/3/merge",
+    "gh api -X PUT 'repos/o/b/pulls/3/merge?merge_method=squash'",
+    "gh api repos/o/b/merges -f base=main",
+    // ラッパーの中は、読むだけでも止める
+    "sudo gh api repos/o/b/pulls/3 --jq .merged_at",
+    "sh -c 'gh api repos/o/b/pulls/3 --jq .merged_at'",
+  ]) {
+    expect({ command, scan: scanMerges(command) }).toMatchObject({ command, scan: { merges: [], unclear: true } });
+  }
+  for (const command of [
+    "gh api graphql -f query='{ repository(owner: \"o\", name: \"b\") { pullRequests(states:[MERGED], first: 5) { nodes { mergedAt } } } }'",
+    "gh api graphql -f query='{ repository(owner: \"o\", name: \"b\") { merged:pullRequests(states: MERGED) { totalCount } } }'",
+    "gh api repos/o/b/pulls/3 --jq .merged_at",
+  ]) {
+    expect({ command, scan: scanMerges(command) }).toMatchObject({ command, scan: { merges: [], unclear: false } });
+  }
+});
+
 test("マージ権で見るマージは、-R・GH_REPO・PR の番号やブランチに $ を含むものを、変数を含む読めない形にする", () => {
   for (const command of [
     // 実際に止めたコマンド

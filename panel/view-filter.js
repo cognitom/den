@@ -5,7 +5,7 @@
 //   den が読み分けた結果（list_filters）を使い、コンソールは Markdown を読まない。スイッチは command.switch に書く（set_filter_off）。
 // - ログフィルター（'log'。#760）: ツールとスキルの記録を出すかを、1 行ずつ切り替える。設定のメニューの「ログフィルター」で開く。
 //   den の一覧（list_log_filter）を読み、スイッチは log.switch に書く（set_log_filter）。Bash の行は押すとカスタムフィルターの画面に移る。
-// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの画面（setRepos・setStore・setDrawer）は、使うときに ctx から読む。
+// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの画面（setStore・setMeeting・setDrawer）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { $, H, MIN, afterNextRender, latestOnly, set, settingsFail, state } from './common.js';
@@ -173,7 +173,7 @@ export function createViewFilter(ctx) {
   let logScroll = 0;
   /**
    * コマンドフィルターの画面を開け閉めする。page は 'custom'・'std'・null。開くと読み直す。record なら履歴も合わせる（開いたら積み、人が閉じたら戻るで外す。address.js）。
-   * 重ねたドロワー・リポジトリの画面・保存とバックアップの画面から開いたときは、その項目を画面の項目に置き換える。
+   * 重ねたドロワーかほかの設定の画面から開いたときは、その項目を画面の項目に置き換える。
    * 標準フィルターはカスタムフィルターの画面のリンクから、その上に積んで開く（「‹」でカスタムフィルターに戻る）。
    * ログフィルター（'log'）の Bash の行からは、カスタムフィルターをその上に積んで開く（戻るでログフィルターに戻る）。
    */
@@ -186,10 +186,10 @@ export function createViewFilter(ctx) {
     }
     if (page === from) return;
     if (!page) {
-      if (record) ctx.closeByHand([FILTER_LAYERS.std, FILTER_LAYERS.custom, FILTER_LAYERS.log, 'repos', 'store', 'meeting']);
+      if (record) ctx.closeByHand([FILTER_LAYERS.std, FILTER_LAYERS.custom, FILTER_LAYERS.log, 'store', 'meeting']);
       stopPoll();
       customOverLog = false;
-      // ほかの設定の画面（リポジトリ・保存とバックアップ）に置き換わったとき（keep）は、打ちかけを残す（戻ったら続きから書ける）
+      // ほかの画面（保存とバックアップなど）に置き換わったとき（keep）は、打ちかけを残す（戻ったら続きから書ける）
       set({ filterPage: null, ...filterLeft(), ...(keep ? { lfDraft: state.lfDraft } : {}) });
       return;
     }
@@ -211,13 +211,13 @@ export function createViewFilter(ctx) {
     } else if (record && page === 'custom' && from === 'std') {
       if (!ctx.closeByHand(FILTER_LAYERS.std)) ctx.pushLayer(FILTER_LAYERS.custom, { over: FILTER_LAYERS.std });
     } else if (record) {
-      const over = state.drawerOpen ? 'drawer' : state.reposOpen ? 'repos' : state.storeOpen ? 'store' : state.meetingOpen ? 'meeting' : null;
+      const over = state.drawerOpen ? 'drawer' : state.storeOpen ? 'store' : state.meetingOpen ? 'meeting' : null;
       ctx.pushLayer(FILTER_LAYERS[page], { over: from === 'custom' ? null : over });
     }
     if (state.drawerOpen) ctx.setDrawer(false, { record: false });
-    if (state.reposOpen) ctx.setRepos(false, { record: false });
     if (state.storeOpen) ctx.setStore(false, { record: false });
     if (state.meetingOpen) ctx.setMeeting(false, { record: false });
+    ctx.closeRepoSheets();
     // カスタムフィルターと標準フィルターの行き来では、読んだ内容と打ちかけを残す。閉じた形から開くときは、前に読んだ内容を捨てて読み直し、
     // 読み終えるまで入力フィールドを出さない（古い内容に書いて保存し、新しい filter.md を上書きしないように）。打ちかけは閉じるときに捨てるか残すかを決めている
     // ログフィルターとコマンドフィルターの間を移ったときも、移った先は読み直す
@@ -366,7 +366,8 @@ export function createViewFilter(ctx) {
           <textarea id="lfText" class="lfta" .value=${live(text)} aria-label="カスタムフィルター（filter.md）" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft"></textarea>
         </div></div>`;
     }
-    return html`<div class="rview lfview" id="logFilter">
+    // 会議と共有のメモリの画面と同じカードの盤（.sboard）に置き、入力フィールドを幅いっぱいの 1 枚のカードにする
+    return html`<div class="rview lfview sboard" id="logFilter">
       <div class="rhead" id="lfHead">
         <button type="button" class="iconbtn rback" id="lfBack" data-lf-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
         <h1 class="rtitle">コマンドフィルター</h1>
@@ -463,7 +464,7 @@ export function createViewFilter(ctx) {
         else if (exts.length) rows.push(rowView(r, offSet, q, null, false, true));
         for (const [x, xhit] of exts) { rows.push(rowView(x, offSet, q, xhit, offSet.has(r.id))); count++; }
       }
-      // 節の行の束は .scard で包む（ペインを並べる幅では枠、1 列では包みがないのと同じ）
+      // 節の行の束は .scard で包む（カードの盤でカードになる）
       if (rows.length) out.push(html`<h2 class="sfsec">${s.name}</h2><div class="scard">${rows}</div>`);
     }
     return { rows: out, count, q };
@@ -474,8 +475,8 @@ export function createViewFilter(ctx) {
     const d = state.sfData;
     const err = state.sfErr ? html`<div class="rerr" role="alert"><span>${state.sfErr}</span><button type="button" class="btn sm" data-sf-retry>読み直す</button></div>` : '';
     const list = d ? stdList(d) : null;
-    // ペインを並べる幅（swide）では、探すフィールドと節ごとの行の束（.scard）を枠で囲む
-    return html`<div class="rview sfview${state.cols > 1 ? ' swide' : ''}" id="stdFilter">
+    // 会議と共有のメモリの画面と同じカードの盤（.sboard）に置き、節ごとの行の束（.scard）をカードにする
+    return html`<div class="rview sfview sboard" id="stdFilter">
       <div class="rhead" id="sfHead">
         <button type="button" class="iconbtn rback" id="sfBack" data-sf-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
         <h1 class="rtitle">標準フィルター</h1>
@@ -590,7 +591,8 @@ export function createViewFilter(ctx) {
     const d = state.lgData;
     const err = state.lgErr ? html`<div class="rerr" role="alert"><span>${state.lgErr}</span><button type="button" class="btn sm" data-lg-retry>読み直す</button></div>` : '';
     const list = d ? logList(d) : null;
-    return html`<div class="rview sfview lgview${state.cols > 1 ? ' swide' : ''}" id="lgFilter">
+    // 会議と共有のメモリの画面と同じカードの盤（.sboard）に置き、段ごとの行の束（.scard）をカードにする
+    return html`<div class="rview sfview lgview sboard" id="lgFilter">
       <div class="rhead" id="lgHead">
         <button type="button" class="iconbtn rback" id="lgBack" data-lg-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
         <h1 class="rtitle">ログフィルター</h1>

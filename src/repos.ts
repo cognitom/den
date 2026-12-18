@@ -16,12 +16,16 @@ export type Repo = {
   addedAt?: number;
   /** 人格がマージしてよい PR の向き先のブランチ（`*` のワイルドカードを使える。`mergeBranchAllowed`）。持たないか空なら、どのブランチも。 */
   mergeBranches?: string[];
+  /** PR の対象外フォルダ（リポジトリの直下からのパス。`isExcludedFile`）。持たないか空なら、デフォルト（`test` と `tests`）を除く。 */
+  excludedDirs?: string[];
 };
 
 /**
  * `repos.json` の 1 件の形。`path` は `~` から始まる形で書いてよい。
  * `added_at` は登録した時刻（ISO 8601）。追加とスキャンで書く。ないものも読む（それより前に登録したもの）。
  * `merge_branches` はマージを許すブランチ。ないか空なら、どのブランチも。
+ * `excluded_dirs` は対象外フォルダ。ないか空なら、デフォルト（`test` と `tests`）。
+ * `test_dirs` は `excluded_dirs` の前の名前（#1288）。`excluded_dirs` がなければ、その値として読み、項目を書くときに `excluded_dirs` へ移す。
  */
 export type RepoEntry = {
   path: string;
@@ -32,6 +36,8 @@ export type RepoEntry = {
   group: string | null;
   added_at?: string;
   merge_branches?: string[];
+  excluded_dirs?: string[];
+  test_dirs?: string[];
 };
 
 /**
@@ -48,15 +54,26 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * マージを許すブランチの値（文字列の配列か、改行で区切った文字列）を、前後の空白を除き、空と重なりを除いた配列にする。
- * 形が合わないか、`**` を含む値（`/` をまたぐワイルドカードは持たない）があれば null。
- */
-export function mergeBranchesOf(value: unknown): string[] | null {
+/** 文字列の配列か、改行で区切った文字列を、前後の空白を除き、空と重なりを除いた配列にする。形が合わなければ null。 */
+function linesOf(value: unknown): string[] | null {
   const items = typeof value === "string" ? value.split("\n") : Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : null;
-  if (!items) return null;
-  const branches = [...new Set(items.map((item) => item.trim()).filter((item) => item !== ""))];
-  return branches.some((branch) => branch.includes("**")) ? null : branches;
+  return items && [...new Set(items.map((item) => item.trim()).filter((item) => item !== ""))];
+}
+
+/** マージを許すブランチの値を配列にする（`linesOf`）。形が合わないか、`**` を含む値（`/` をまたぐワイルドカードは持たない）があれば null。 */
+export function mergeBranchesOf(value: unknown): string[] | null {
+  const branches = linesOf(value);
+  return !branches || branches.some((branch) => branch.includes("**")) ? null : branches;
+}
+
+/**
+ * 対象外フォルダの値を配列にする（`linesOf`）。先頭の `./` と `/`、末尾の `/` は外す。
+ * 形が合わないか、直下からのフォルダのパスにならない値（直下そのもの、`.` か `..` をはさむもの、`*` を含むもの）があれば null。
+ */
+export function excludedDirsOf(value: unknown): string[] | null {
+  const dirs = linesOf(value)?.map((dir) => dir.replace(/^(\.?\/)+/, "").replace(/\/+$/, ""));
+  if (!dirs || dirs.some((dir) => dir.includes("*") || dir.split("/").some((part) => part === "" || part === "." || part === ".."))) return null;
+  return [...new Set(dirs)];
 }
 
 const DEFAULT_EMOJI = "💻";
@@ -132,12 +149,15 @@ function sameRepo(a: { name: string; path: string; fullName: string }, b: { name
 function repoOf(item: unknown, home: string): Repo | null {
   if (!isObject(item)) return null;
   const { path, repo, name, emoji, display_name: displayName, group, added_at: addedText, merge_branches: branchesValue } = item;
+  const dirsValue = "excluded_dirs" in item ? item.excluded_dirs : item.test_dirs;
   if (typeof path !== "string" || typeof repo !== "string" || typeof name !== "string") return null;
   if (!SHORT_NAME.test(name) || !FULL_NAME.test(repo)) return null;
   if (group != null && (typeof group !== "string" || (group !== "" && !isGroupName(group)))) return null;
   // 読めないマージを許すブランチは、どのブランチも許すと読まずに、項目を飛ばす（人格はそのリポジトリでマージできない）
   const mergeBranches = branchesValue == null ? [] : Array.isArray(branchesValue) ? mergeBranchesOf(branchesValue) : null;
   if (mergeBranches === null) return null;
+  // 読めない対象外フォルダは、項目を飛ばさずにデフォルトとして読む（変化量の数え方が変わるだけ）
+  const excludedDirs = (Array.isArray(dirsValue) && excludedDirsOf(dirsValue)) || [];
   const expanded = expandHome(path, home);
   if (!isAbsolute(expanded)) return null;
   // 読めない時刻は、項目を飛ばさずに時刻のないものとして読む
@@ -151,6 +171,7 @@ function repoOf(item: unknown, home: string): Repo | null {
     group: group || null,
     ...(Number.isFinite(addedAt) ? { addedAt } : {}),
     ...(mergeBranches.length > 0 ? { mergeBranches } : {}),
+    ...(excludedDirs.length > 0 ? { excludedDirs } : {}),
   };
 }
 
@@ -285,6 +306,8 @@ export type RepoRow = {
   group: string | null;
   /** マージを許すブランチ。空ならどのブランチも。 */
   merge_branches: string[];
+  /** 対象外フォルダ。空ならデフォルト（`test` と `tests`）。 */
+  excluded_dirs: string[];
   present: boolean;
   blocked: string | null;
 };
@@ -296,7 +319,7 @@ export type CloningRepo = { name: string; repo: string; path: string };
 type Pending = { name: string; path: string; fullName: string; cloning: boolean };
 
 /** 編集で書き換える項目。省いた項目は変えない。 */
-export type RepoEdit = { emoji?: unknown; display_name?: unknown; group?: unknown; merge_branches?: unknown };
+export type RepoEdit = { emoji?: unknown; display_name?: unknown; group?: unknown; merge_branches?: unknown; excluded_dirs?: unknown };
 
 /**
  * den の設定ファイル `repos.json`。追加とスキャンで足す。書くのは den の中で 1 つずつ（`queue`）。
@@ -551,8 +574,9 @@ export class ReposFile {
   }
 
   /**
-   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・グループ（`group`）・マージを許すブランチ（`merge_branches`）を書き換える。省いた項目は変えない。
-   * マージを許すブランチは、文字列の配列か改行で区切った文字列。空にすると `repos.json` から鍵を消す（どのブランチも許す）。
+   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・グループ（`group`）・マージを許すブランチ（`merge_branches`）・対象外フォルダ（`excluded_dirs`）を書き換える。省いた項目は変えない。
+   * マージを許すブランチと対象外フォルダは、文字列の配列か改行で区切った文字列。空にすると `repos.json` から鍵を消す（どのブランチも許す、デフォルトを除く）。
+   * 項目を書くときは、前の名前の `test_dirs` を `excluded_dirs` に移す。
    * 保存先と短縮名とほかの鍵は変えない。グループは null（既定）か、`repos.json` で使われているグループか、
    * プロファイルのディレクトリ（`<claudeDir>-<グループ>`）があるグループだけ。
    * ない短縮名は `not_found`、形の合わない値は `invalid`。書き換えた後の行を返す。
@@ -575,6 +599,12 @@ export class ReposFile {
         if (parsed === null) throw new DenError("invalid", "merge_branches は文字列の配列で、** は使えません（* は / をまたぎません）");
         branches = parsed;
       }
+      let excludedDirs: string[] | undefined;
+      if (changes.excluded_dirs !== undefined) {
+        const parsed = excludedDirsOf(changes.excluded_dirs);
+        if (parsed === null) throw new DenError("invalid", "対象外フォルダ（excluded_dirs）は、リポジトリの直下からのフォルダのパスで書いてください（* と .. は使えません）");
+        excludedDirs = parsed;
+      }
       const group = groupArg(changes.group);
       const { data, entries, repos, indices } = await this.load();
       const at = repos.findIndex((repo) => repo.name === name);
@@ -590,13 +620,19 @@ export class ReposFile {
         (update.emoji === undefined || update.emoji === written.emoji) &&
         (update.display_name === undefined || update.display_name === written.display_name) &&
         (update.group === undefined || update.group === repos[at]!.group) &&
-        (branches === undefined || branches.join("\n") === (repos[at]!.mergeBranches ?? []).join("\n"));
+        (branches === undefined || branches.join("\n") === (repos[at]!.mergeBranches ?? []).join("\n")) &&
+        (excludedDirs === undefined || excludedDirs.join("\n") === (repos[at]!.excludedDirs ?? []).join("\n"));
       const next = [...entries];
       // 変わらなければ書かない（onWrite も呼ばない）
       if (!same) {
         const entry: Record<string, unknown> = { ...current, ...update };
         if (branches !== undefined && branches.length > 0) entry.merge_branches = branches;
         else if (branches !== undefined) delete entry.merge_branches;
+        // 前の名前の鍵は、読んだ値（repoOf と同じ）を新しい名前に移してから消す
+        const dirs = excludedDirs ?? repos[at]!.excludedDirs ?? [];
+        delete entry.test_dirs;
+        if (dirs.length > 0) entry.excluded_dirs = dirs;
+        else delete entry.excluded_dirs;
         next[index] = entry;
         await this.write(data, next);
       }
@@ -713,7 +749,7 @@ function writtenNames(item: unknown): WrittenNames {
 }
 
 function rowOf(repo: Repo, written: WrittenNames, state: Presence, home: string): RepoRow {
-  return { name: repo.name, repo: repo.fullName, path: tilde(repo.path, home), ...written, group: repo.group, merge_branches: repo.mergeBranches ?? [], ...state };
+  return { name: repo.name, repo: repo.fullName, path: tilde(repo.path, home), ...written, group: repo.group, merge_branches: repo.mergeBranches ?? [], excluded_dirs: repo.excludedDirs ?? [], ...state };
 }
 
 /** 保存先の様子。`present` はディレクトリがあるか。`blocked` は、ないうえに clone もできない理由（ディレクトリでないものがある）。 */

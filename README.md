@@ -1,4 +1,4 @@
-![ホーム。左に人格の一覧、その右に全員のタイムライン、さらに右に手を付けている issue の列が並ぶ](docs/guide/images/guide-home.png)
+![ホーム。左端にレール、その右に全員のタイムライン、さらに右に手を付けている issue の列が並ぶ](docs/guide/images/guide-home.png)
 
 # den
 

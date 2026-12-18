@@ -1,0 +1,1893 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+		/>
+		<title>担当（サブエージェント） — den のモックアップ</title>
+		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="den" />
+		<link rel="stylesheet" href="console.css" />
+	</head>
+	<body>
+		<svg hidden aria-hidden="true" style="display: none">
+			<symbol
+				id="icon-12wk61j"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5l3 3-3 3"></path>
+				<path d="M8 11.5h5"></path>
+			</symbol>
+			<symbol
+				id="icon-1508h1a"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path fill="currentColor" d="M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4l-3.7 2.1.8-4.2L2 6.4l4.2-.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-15x4bel"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path fill="currentColor" d="M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z"></path>
+				<path style="stroke: var(--surface)" d="M8 5v3.5"></path>
+				<path style="stroke: var(--surface)" d="M8 10.8v.2"></path>
+			</symbol>
+			<symbol
+				id="icon-1byuqsq"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="6"></circle>
+				<path d="M6.3 6.3a1.8 1.8 0 1 1 2.5 1.6c-.5.3-.8.6-.8 1.2"></path>
+				<circle cx="8" cy="11.3" r=".4" fill="currentColor"></circle>
+			</symbol>
+			<symbol
+				id="icon-1eqtcfb"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<rect x="2" y="5.5" width="12" height="8" rx="1.2"></rect>
+				<path d="M5.5 5.5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5"></path>
+				<path d="M2 9.25h12"></path>
+			</symbol>
+			<symbol
+				id="icon-1ifer54"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="6" cy="5" r="2.5"></circle>
+				<path d="M1.5 13.25v-1a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v1"></path>
+				<path d="M10.5 2.65a2.5 2.5 0 0 1 0 4.7"></path>
+				<path d="M12.25 9.4a3 3 0 0 1 2.25 2.85v1"></path>
+			</symbol>
+			<symbol
+				id="icon-1jevfd3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path fill="currentColor" d="M8 2.5l6 10.5H2z"></path>
+				<path style="stroke: var(--surface)" d="M8 6.5v3"></path>
+				<path style="stroke: var(--surface)" d="M8 11.3v.2"></path>
+			</symbol>
+			<symbol
+				id="icon-1jwzm18"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<path d="M2.5 8h11"></path>
+				<path d="M8 2.5c1.7 1.6 2.5 3.4 2.5 5.5S9.7 11.9 8 13.5C6.3 11.9 5.5 10.1 5.5 8S6.3 4.1 8 2.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-1o31byl"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol
+				id="icon-1p0hpre"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 3.5h11l-4.3 5v4.2l-2.4 1.2V8.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-1powa7v"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+				></path>
+				<circle cx="12" cy="12" r="3"></circle>
+			</symbol>
+			<symbol
+				id="icon-1q87b4z"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<rect x="2" y="3" width="12" height="8" rx="1.2"></rect>
+				<path d="M6 13.5h4"></path>
+				<path d="M8 11v2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1qkj3pd"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<circle cx="8" cy="8" r="1" fill="currentColor"></circle>
+			</symbol>
+			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1ts6llo"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M8 3v10M3 8h10"></path>
+			</symbol>
+			<symbol
+				id="icon-1x95kc8"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6"></path>
+			</symbol>
+			<symbol
+				id="icon-1z06jq8"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 8a5 5 0 1 1-1.5-3.6"></path>
+				<path d="M13 2.5V5h-2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4bxfyh"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M6.5 3.5H3.5v9h9v-3"></path>
+				<path d="M9 2.5h4.5V7"></path>
+				<path d="M13.5 2.5L7.5 8.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4yv5l7"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 11.5V7.25a4 4 0 0 1 8 0v4.25"></path>
+				<path d="M2.75 11.5h10.5"></path>
+				<path d="M6.75 13.75h2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-5ez9p6"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol
+				id="icon-9q2i4j"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
+			</symbol>
+			<symbol
+				id="icon-dnqp6w"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M8 1v4.5A2.5 2.5 0 0 0 10.5 8H12"></path>
+				<circle cx="14" cy="8" r="1.5" fill="currentColor" stroke="none"></circle>
+			</symbol>
+			<symbol
+				id="icon-g7g1c3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.6A4 4 0 0 0 4.4 6.3 3.1 3.1 0 0 0 4.5 12.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-jlb7cg"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4.5L6 8l-3.5 3.5"></path>
+				<path d="M8 12h5.5"></path>
+			</symbol>
+			<symbol
+				id="icon-k58y0s"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="5.5" cy="10.5" r="3"></circle>
+				<path d="M7.7 8.3L13.5 2.5"></path>
+				<path d="M11 5l1.5 1.5"></path>
+			</symbol>
+			<symbol
+				id="icon-m83nxn"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+				></path>
+			</symbol>
+			<symbol
+				id="icon-prfuga"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 5L8 2.5 13.5 5v6L8 13.5 2.5 11z"></path>
+				<path d="M2.5 5L8 7.5 13.5 5M8 7.5v6"></path>
+			</symbol>
+			<symbol
+				id="icon-rmifa3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 7.5L8 3l5.5 4.5"></path>
+				<path d="M4 6.5V13h8V6.5"></path>
+			</symbol>
+			<symbol
+				id="icon-tkxud5"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="5" cy="3.5" r="1.5"></circle>
+				<circle cx="5" cy="12.5" r="1.5"></circle>
+				<circle cx="11" cy="6" r="1.5"></circle>
+				<path d="M5 5v6"></path>
+				<path d="M11 7.5c0 2-2 2.5-6 3.5"></path>
+			</symbol>
+			<symbol
+				id="icon-uvdsz4"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 6l4 4 4-4"></path>
+			</symbol>
+			<symbol
+				id="icon-vzpcvp"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 6.5A5 5 0 0 0 3.6 5"></path>
+				<path d="M3.5 2.5V5H6"></path>
+				<path d="M3 9.5A5 5 0 0 0 12.4 11"></path>
+				<path d="M12.5 13.5V11H10"></path>
+			</symbol>
+			<symbol
+				id="icon-w0j7ni"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3.5 8.5l3 3 6-7"></path>
+			</symbol>
+			<symbol
+				id="icon-y083fk"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h5"></path>
+				<path d="M7 8h7"></path>
+				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-yyg07j"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.4"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="12" cy="12" r="9"></circle>
+				<circle cx="12" cy="12" r="3.8"></circle>
+				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
+			</symbol>
+		</svg>
+		<div class="mock-n den-one den-flow den-repos">
+			<div class="layout">
+				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
+					<div class="nvsheet">
+						<nav class="nvrail" aria-label="画面">
+							<button
+								type="button"
+								class="nvmenu"
+								data-open-drawer=""
+								aria-controls="navRepos"
+								id="drawerMenu"
+								aria-expanded="false"
+								aria-label="一覧を開く"
+								title="一覧を開く"
+							>
+								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+							</button>
+							<ul class="nvitems">
+								<li>
+									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+										><span class="nvlb">ホーム</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+										><span class="nvlb">通知</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+										><span class="nvlb">リポジトリ</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-label="イシュー">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+										><span class="nvlb">イシュー</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-members" data-nav-view="members" aria-current="page" aria-label="担当">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+										><span class="nvlb">担当</span>
+									</a>
+								</li>
+							</ul>
+							<ul class="nvitems nvlow">
+								<li>
+									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="nvlb">レポート</span>
+									</a>
+								</li>
+							</ul>
+							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
+								<span class="nvic" aria-hidden="true"
+									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+								><span class="nvlb">サポート</span>
+							</button>
+							<div class="dacct" id="dacct">
+								<button
+									type="button"
+									class="setbtn"
+									id="acctbtn"
+									data-account-toggle=""
+									aria-haspopup="menu"
+									aria-controls="acctmenu"
+									aria-expanded="false"
+								>
+									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+								</button>
+								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
+									<button type="button" role="menuitem" id="logout" data-logout="">
+										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+									</button>
+									<div class="pmsep" role="separator"></div>
+									<button type="button" role="menuitem" id="openStore" data-store-open="">
+										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
+									</button>
+									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
+										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
+										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
+										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
+									</button>
+								</div>
+							</div>
+						</nav>
+						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
+							<div class="nvh"><h2>den</h2></div>
+							<div class="dlist" id="dlist">
+								<ul class="nvrepos">
+									<li>
+										<a
+											class="nvrow"
+											data-nav-repo="shop"
+											aria-current="page"
+											aria-label="shop（オンライン 2、オフライン 2）"
+										>
+											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
+											<span class="nvdots" aria-hidden="true"
+												><span class="dot online"></span><span class="dot online"></span
+												><span class="dot offline"></span><span class="dot offline"></span
+											></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+								</ul>
+								<div class="dbuild" id="dbuild">
+									<table aria-label="バージョン">
+										<tbody>
+											<tr>
+												<th scope="row">
+													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+													></span>
+												</th>
+												<td><code>e4f5a6b</code></td>
+												<td>11/7 13:30</td>
+												<td class="rl"></td>
+											</tr>
+											<tr>
+												<th scope="row">
+													<span
+														class="bic"
+														role="img"
+														aria-label="クライアント（このコンソール）"
+														title="クライアント（このコンソール）"
+														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+													></span>
+												</th>
+												<td><code>a1b2c3d</code></td>
+												<td>11/7 14:20</td>
+												<td class="rl">
+													<button
+														type="button"
+														class="rlbtn"
+														id="reloadPanel"
+														data-reload-panel=""
+														aria-label="読み直す"
+														title="読み直す"
+													>
+														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+													</button>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+						</section>
+					</div>
+				</aside>
+				<div class="col">
+					<div class="main">
+						<main id="view" class="view" aria-label="人格">
+							<div class="rshell">
+								<div class="rview" id="repoBody">
+									<div id="mcols" class="mcols one">
+										<section class="mcol" data-col="shop" data-member="shop" aria-label="メイン">
+											<div class="mhead">
+												<button
+													type="button"
+													class="iconbtn bmenu"
+													data-open-drawer=""
+													aria-controls="drawer"
+													id="drawerBtn"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+												</button>
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop"
+															data-persona-toggle="shop"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot online"></span
+															><span class="rtitle ibt" title="shop"
+																><span aria-hidden="true">🛒</span><span class="lname">shop</span
+																><span class="vhide">（オンライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-issues"
+														id="mergePick-shop"
+														data-merge-toggle="shop"
+														aria-expanded="false"
+														aria-label="マージ権（イシュー 2 件）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="mcount">2</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow">
+												<div class="mbody">
+													<ol class="stream">
+														<li class="ev" data-k="e1">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="1">
+																	<span class="ics" role="img" aria-label="den" title="den"
+																		><span class="ic den" title="den"
+																			><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span></span
+																	><span class="evt">同じセッションを再開した</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e2">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="2">
+																	<span class="ics" role="img" aria-label="tool" title="tool"
+																		><span class="ic tool" title="tool"
+																			><svg aria-hidden="true"><use href="#icon-1eqtcfb"></use></svg></span></span
+																	><span class="evt">code-review を使った</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e3">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="3">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="web" title="web"
+																		><span class="ic web" title="web"
+																			><svg aria-hidden="true"><use href="#icon-1jwzm18"></use></svg></span></span
+																	><span class="evt">「redis cache invalidation」を検索</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e4">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="4">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="tool" title="tool"
+																		><span class="ic tool" title="tool"
+																			><svg aria-hidden="true"><use href="#icon-1eqtcfb"></use></svg></span></span
+																	><span class="evt">src/stock.ts を読んだ</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e5">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="5">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="claude" title="claude"
+																		><span class="ic claude" title="claude"
+																			><svg aria-hidden="true"><use href="#icon-1x95kc8"></use></svg></span></span
+																	><span class="evt"
+																		>サブエージェントが返した:
+																		<a class="tlref" data-go-owner="shop" data-go-issue="97">PR #97</a> に 3
+																		件の指摘。重いのは、入荷の取り込みでキャッシュを消していないこと。ほかの 2
+																		件は設定の名前とテストの足りなさ。</span
+																	>
+																</button>
+															</div>
+														</li>
+														<li class="ev link" data-k="e6">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="6">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="github" title="github"
+																		><span class="ic github" title="github"
+																			><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span></span
+																	><span class="evt">fix/57 に push</span></button
+																><a
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="リンクを開く"
+																	class="ext"
+																	href="https://github.com/example/shop/tree/fix/57"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ev" data-k="e7">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="7">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="claude" title="claude"
+																		><span class="ic claude" title="claude"
+																			><svg aria-hidden="true"><use href="#icon-1x95kc8"></use></svg></span></span
+																	><span class="evt">サブエージェントが返した: fix/57 を push した。</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev imp link" data-k="e8">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="8">
+																	<span class="ics" role="img" aria-label="important github" title="important github"
+																		><span class="ic important" title="important"
+																			><svg aria-hidden="true"><use href="#icon-1508h1a"></use></svg></span
+																		><span class="ic github" title="github"
+																			><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span></span
+																	><span class="evt"
+																		><a class="tlref" data-go-owner="shop" data-go-issue="97">PR #97</a> をマージ</span
+																	></button
+																><a class="ext" data-go-owner="shop" data-go-issue="97" aria-label="PR #97 を開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ev imp" data-k="e9">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="9">
+																	<span class="ics" role="img" aria-label="important den" title="important den"
+																		><span class="ic important" title="important"
+																			><svg aria-hidden="true"><use href="#icon-1508h1a"></use></svg></span
+																		><span class="ic den" title="den"
+																			><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span></span
+																	><span class="evt"
+																		>マージ権を OFF
+																		<a class="tlref" data-go-owner="shop" data-go-issue="57">#57</a>（issue
+																		が閉じた）</span
+																	>
+																</button>
+															</div>
+														</li>
+													</ol>
+												</div>
+											</div>
+										</section>
+										<section class="mcol" data-col="shop--調査担当" data-member="shop--調査担当" aria-label="調査担当">
+											<div class="mhead">
+												<button
+													type="button"
+													class="iconbtn bmenu"
+													data-open-drawer=""
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+												</button>
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--調査担当"
+															data-persona-toggle="shop--調査担当"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot online"></span
+															><span class="mname" title="調査担当"
+																>調査担当<span class="vhide">（オンライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--調査担当"
+														data-merge-toggle="shop--調査担当"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow">
+												<div class="mbody"><p class="none">まだ記録がありません。</p></div>
+											</div>
+										</section>
+										<section
+											class="mcol off"
+											data-col="shop--デザイン"
+											data-member="shop--デザイン"
+											aria-label="デザイン"
+										>
+											<div class="mhead">
+												<button
+													type="button"
+													class="iconbtn bmenu"
+													data-open-drawer=""
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+												</button>
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--デザイン"
+															data-persona-toggle="shop--デザイン"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot offline"></span
+															><span class="mname" title="デザイン"
+																>デザイン<span class="vhide">（オフライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--デザイン"
+														data-merge-toggle="shop--デザイン"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow">
+												<div class="mbody"><p class="none">まだ記録がありません。</p></div>
+											</div>
+										</section>
+										<section
+											class="mcol off"
+											data-col="shop--レビュー"
+											data-member="shop--レビュー"
+											aria-label="レビュー"
+										>
+											<div class="mhead">
+												<button
+													type="button"
+													class="iconbtn bmenu"
+													data-open-drawer=""
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+												</button>
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--レビュー"
+															data-persona-toggle="shop--レビュー"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot offline"></span
+															><span class="mname" title="レビュー"
+																>レビュー<span class="vhide">（オフライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--レビュー"
+														data-merge-toggle="shop--レビュー"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow">
+												<div class="mbody"><p class="none">まだ記録がありません。</p></div>
+											</div>
+										</section>
+									</div>
+								</div>
+							</div>
+						</main>
+					</div>
+					<footer class="statusbar" id="statusbar" aria-label="状態">
+						<div class="sb">
+							<div class="tablist hswitch" id="memberTabs">
+								<div class="tabset" role="tablist" aria-label="担当">
+									<button type="button" role="tab" aria-controls="mcols" data-member-tab="shop" aria-selected="true">
+										<span aria-hidden="true" class="dot online"></span
+										><span>メイン<span class="vhide">（オンライン）</span></span></button
+									><button
+										type="button"
+										role="tab"
+										aria-controls="mcols"
+										data-member-tab="shop--調査担当"
+										aria-selected="false"
+									>
+										<span aria-hidden="true" class="dot online"></span
+										><span>調査担当<span class="vhide">（オンライン）</span></span></button
+									><button
+										type="button"
+										role="tab"
+										aria-controls="mcols"
+										data-member-tab="shop--デザイン"
+										aria-selected="false"
+									>
+										<span aria-hidden="true" class="dot offline"></span
+										><span>デザイン<span class="vhide">（オフライン）</span></span></button
+									><button
+										type="button"
+										role="tab"
+										aria-controls="mcols"
+										data-member-tab="shop--レビュー"
+										aria-selected="false"
+									>
+										<span aria-hidden="true" class="dot offline"></span
+										><span>レビュー<span class="vhide">（オフライン）</span></span>
+									</button>
+								</div>
+								<button
+									type="button"
+									class="madd"
+									id="memberAdd"
+									data-split-new=""
+									aria-haspopup="dialog"
+									aria-label="担当を増やす"
+									title="担当を増やす"
+								>
+									<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
+								</button>
+							</div>
+						</div>
+					</footer>
+				</div>
+			</div>
+			<div id="scrim" class="scrim"></div>
+			<div class="toasts" id="toasts" aria-live="polite"></div>
+			<div id="sheetroot"></div>
+		</div>
+		<div class="mock-w den-large den-dock den-flow den-repos">
+			<div class="layout">
+				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
+					<div class="nvsheet">
+						<nav class="nvrail" aria-label="画面">
+							<button
+								type="button"
+								class="nvmenu"
+								data-open-drawer=""
+								aria-controls="navRepos"
+								id="drawerMenu"
+								aria-expanded="true"
+								aria-label="一覧を閉じる"
+								title="一覧を閉じる"
+							>
+								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+							</button>
+							<ul class="nvitems">
+								<li>
+									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+										><span class="nvlb">ホーム</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+										><span class="nvlb">通知</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+										><span class="nvlb">リポジトリ</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-label="イシュー">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+										><span class="nvlb">イシュー</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-members" data-nav-view="members" aria-current="page" aria-label="担当">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+										><span class="nvlb">担当</span>
+									</a>
+								</li>
+							</ul>
+							<ul class="nvitems nvlow">
+								<li>
+									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="nvlb">レポート</span>
+									</a>
+								</li>
+							</ul>
+							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
+								<span class="nvic" aria-hidden="true"
+									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+								><span class="nvlb">サポート</span>
+							</button>
+							<div class="dacct" id="dacct">
+								<button
+									type="button"
+									class="setbtn"
+									id="acctbtn"
+									data-account-toggle=""
+									aria-haspopup="menu"
+									aria-controls="acctmenu"
+									aria-expanded="false"
+								>
+									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+								</button>
+								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
+									<button type="button" role="menuitem" id="logout" data-logout="">
+										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+									</button>
+									<div class="pmsep" role="separator"></div>
+									<button type="button" role="menuitem" id="openStore" data-store-open="">
+										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
+									</button>
+									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
+										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
+										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
+										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
+									</button>
+								</div>
+							</div>
+						</nav>
+						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
+							<div class="nvh">
+								<h2>den</h2>
+								<button
+									type="button"
+									class="iconbtn rcpin"
+									id="reposPin"
+									data-repos-pin=""
+									aria-label="固定する"
+									aria-pressed="true"
+									title="固定を外す"
+								>
+									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+								</button>
+							</div>
+							<div class="dlist" id="dlist">
+								<ul class="nvrepos">
+									<li>
+										<a
+											class="nvrow"
+											data-nav-repo="shop"
+											aria-current="page"
+											aria-label="shop（オンライン 2、オフライン 2）"
+										>
+											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
+											<span class="nvdots" aria-hidden="true"
+												><span class="dot online"></span><span class="dot online"></span
+												><span class="dot offline"></span><span class="dot offline"></span
+											></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+								</ul>
+								<div class="dbuild" id="dbuild">
+									<table aria-label="バージョン">
+										<tbody>
+											<tr>
+												<th scope="row">
+													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+													></span>
+												</th>
+												<td><code>e4f5a6b</code></td>
+												<td>11/7 13:30</td>
+												<td class="rl"></td>
+											</tr>
+											<tr>
+												<th scope="row">
+													<span
+														class="bic"
+														role="img"
+														aria-label="クライアント（このコンソール）"
+														title="クライアント（このコンソール）"
+														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+													></span>
+												</th>
+												<td><code>a1b2c3d</code></td>
+												<td>11/7 14:20</td>
+												<td class="rl">
+													<button
+														type="button"
+														class="rlbtn"
+														id="reloadPanel"
+														data-reload-panel=""
+														aria-label="読み直す"
+														title="読み直す"
+													>
+														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+													</button>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+						</section>
+					</div>
+				</aside>
+				<div class="col">
+					<div class="main">
+						<main id="view" class="view" aria-label="人格">
+							<div class="rshell">
+								<div class="rview" id="repoBody">
+									<div id="mcols" class="mcols pin">
+										<section class="mcol mlog" data-log="shop" aria-label="shop の出来事">
+											<div class="mhead">
+												<h1 class="rtitle ibt"><span aria-hidden="true">🛒</span><span class="lname">shop</span></h1>
+												<div class="bpickwrap" id="feedBox">
+													<button
+														type="button"
+														class="bpick"
+														id="feedPick"
+														data-feed-toggle=""
+														aria-haspopup="menu"
+														aria-controls="feedMenu"
+														aria-expanded="false"
+														aria-label="絞り込み（すべて）"
+													>
+														<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span class="bpl">すべて</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+													<div
+														id="feedMenu"
+														role="menu"
+														aria-label="絞り込み"
+														class="dmenu fmenu feedmenu bmenu-r"
+														hidden=""
+													>
+														<button type="button" role="menuitem" class="fset" id="feedNone" data-feed-preset="none">
+															選択解除
+														</button>
+														<button type="button" role="menuitem" class="fset" id="feedAll" data-feed-preset="all">
+															全選択
+														</button>
+														<div class="pmsep" role="separator"></div>
+														<div class="dmenu-g" role="group" aria-label="タグ">
+															<button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-important"
+																data-feed-tag="important"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic important"
+																	><svg aria-hidden="true"><use href="#icon-1508h1a"></use></svg></span
+																>important</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-alert"
+																data-feed-tag="alert"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic alert"
+																	><svg aria-hidden="true"><use href="#icon-1jevfd3"></use></svg></span
+																>alert</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-danger"
+																data-feed-tag="danger"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic danger"
+																	><svg aria-hidden="true"><use href="#icon-15x4bel"></use></svg></span
+																>danger</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-den"
+																data-feed-tag="den"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic den"
+																	><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+																>den</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-github"
+																data-feed-tag="github"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic github"
+																	><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span
+																>github</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-web"
+																data-feed-tag="web"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic web"
+																	><svg aria-hidden="true"><use href="#icon-1jwzm18"></use></svg></span
+																>web</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-tool"
+																data-feed-tag="tool"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic tool"
+																	><svg aria-hidden="true"><use href="#icon-1eqtcfb"></use></svg></span
+																>tool</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-talk"
+																data-feed-tag="talk"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic talk"
+																	><svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg></span
+																>talk</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-claude"
+																data-feed-tag="claude"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic claude"
+																	><svg aria-hidden="true"><use href="#icon-1x95kc8"></use></svg></span
+																>claude</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-docker"
+																data-feed-tag="docker"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic docker"
+																	><svg aria-hidden="true"><use href="#icon-prfuga"></use></svg></span
+																>docker</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																id="feedTag-shell"
+																data-feed-tag="shell"
+																aria-checked="true"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic shell"
+																	><svg aria-hidden="true"><use href="#icon-12wk61j"></use></svg></span
+																>shell</button
+															><button
+																type="button"
+																role="menuitemcheckbox"
+																class="fq"
+																id="feedTag-question"
+																aria-checked="true"
+																aria-disabled="true"
+																title="質問のカードはいつも出します"
+															>
+																<span class="ck"
+																	><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																><span class="ic"
+																	><svg aria-hidden="true"><use href="#icon-1byuqsq"></use></svg></span
+																>question
+															</button>
+														</div>
+													</div>
+												</div>
+											</div>
+											<div class="mflow" data-mock-scroll="w0">
+												<i
+													class="mock-at"
+													aria-hidden="true"
+													style="
+														position: absolute;
+														top: 17.14285659790039px;
+														left: 0px;
+														width: 1px;
+														height: 1px;
+														scroll-initial-target: nearest;
+														scroll-snap-align: start;
+														pointer-events: none;
+													"
+												></i>
+												<div class="mbody" style="padding-top: 966.411px; padding-bottom: 1009.14px">
+													<p class="none">まだ記録がありません。</p>
+												</div>
+											</div>
+										</section>
+										<section class="mcol" data-col="shop" data-member="shop" aria-label="メイン">
+											<div class="mhead">
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop"
+															data-persona-toggle="shop"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot online"></span
+															><span class="mname" title="メイン">メイン<span class="vhide">（オンライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-issues"
+														id="mergePick-shop"
+														data-merge-toggle="shop"
+														aria-expanded="false"
+														aria-label="マージ権（イシュー 2 件）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="mcount">2</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow" data-mock-scroll="w1">
+												<i
+													class="mock-at"
+													aria-hidden="true"
+													style="
+														position: absolute;
+														top: 17.14285659790039px;
+														left: 0px;
+														width: 1px;
+														height: 1px;
+														scroll-initial-target: nearest;
+														scroll-snap-align: start;
+														pointer-events: none;
+													"
+												></i>
+												<div class="mbody" style="padding-top: 775.997px; padding-bottom: 1009.14px">
+													<ol class="stream">
+														<li class="ev" data-k="e1">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="1">
+																	<span class="ics" role="img" aria-label="den" title="den"
+																		><span class="ic den" title="den"
+																			><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span></span
+																	><span class="evt">同じセッションを再開した</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e2">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="2">
+																	<span class="ics" role="img" aria-label="tool" title="tool"
+																		><span class="ic tool" title="tool"
+																			><svg aria-hidden="true"><use href="#icon-1eqtcfb"></use></svg></span></span
+																	><span class="evt">code-review を使った</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e3">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="3">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="web" title="web"
+																		><span class="ic web" title="web"
+																			><svg aria-hidden="true"><use href="#icon-1jwzm18"></use></svg></span></span
+																	><span class="evt">「redis cache invalidation」を検索</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e4">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="4">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="tool" title="tool"
+																		><span class="ic tool" title="tool"
+																			><svg aria-hidden="true"><use href="#icon-1eqtcfb"></use></svg></span></span
+																	><span class="evt">src/stock.ts を読んだ</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev" data-k="e5">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="5">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="claude" title="claude"
+																		><span class="ic claude" title="claude"
+																			><svg aria-hidden="true"><use href="#icon-1x95kc8"></use></svg></span></span
+																	><span class="evt"
+																		>サブエージェントが返した:
+																		<a class="tlref" data-go-owner="shop" data-go-issue="97">PR #97</a> に 3
+																		件の指摘。重いのは、入荷の取り込みでキャッシュを消していないこと。ほかの 2
+																		件は設定の名前とテストの足りなさ。</span
+																	>
+																</button>
+															</div>
+														</li>
+														<li class="ev link" data-k="e6">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="6">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="github" title="github"
+																		><span class="ic github" title="github"
+																			><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span></span
+																	><span class="evt">fix/57 に push</span></button
+																><a
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="リンクを開く"
+																	class="ext"
+																	href="https://github.com/example/shop/tree/fix/57"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ev" data-k="e7">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="7">
+																	<span
+																		class="submark"
+																		role="img"
+																		aria-label="サブエージェント"
+																		title="サブエージェント"
+																		><svg aria-hidden="true"><use href="#icon-dnqp6w"></use></svg></span
+																	><span class="ics" role="img" aria-label="claude" title="claude"
+																		><span class="ic claude" title="claude"
+																			><svg aria-hidden="true"><use href="#icon-1x95kc8"></use></svg></span></span
+																	><span class="evt">サブエージェントが返した: fix/57 を push した。</span>
+																</button>
+															</div>
+														</li>
+														<li class="ev imp link" data-k="e8">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="8">
+																	<span class="ics" role="img" aria-label="important github" title="important github"
+																		><span class="ic important" title="important"
+																			><svg aria-hidden="true"><use href="#icon-1508h1a"></use></svg></span
+																		><span class="ic github" title="github"
+																			><svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg></span></span
+																	><span class="evt"
+																		><a class="tlref" data-go-owner="shop" data-go-issue="97">PR #97</a> をマージ</span
+																	></button
+																><a class="ext" data-go-owner="shop" data-go-issue="97" aria-label="PR #97 を開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ev imp" data-k="e9">
+															<div class="evrow">
+																<button type="button" class="evopen" data-zoom="9">
+																	<span class="ics" role="img" aria-label="important den" title="important den"
+																		><span class="ic important" title="important"
+																			><svg aria-hidden="true"><use href="#icon-1508h1a"></use></svg></span
+																		><span class="ic den" title="den"
+																			><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span></span
+																	><span class="evt"
+																		>マージ権を OFF
+																		<a class="tlref" data-go-owner="shop" data-go-issue="57">#57</a>（issue
+																		が閉じた）</span
+																	>
+																</button>
+															</div>
+														</li>
+													</ol>
+												</div>
+											</div>
+										</section>
+										<section class="mcol" data-col="shop--調査担当" data-member="shop--調査担当" aria-label="調査担当">
+											<div class="mhead">
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--調査担当"
+															data-persona-toggle="shop--調査担当"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot online"></span
+															><span class="mname" title="調査担当"
+																>調査担当<span class="vhide">（オンライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--調査担当"
+														data-merge-toggle="shop--調査担当"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow" data-mock-scroll="w2">
+												<i
+													class="mock-at"
+													aria-hidden="true"
+													style="
+														position: absolute;
+														top: 17.14285659790039px;
+														left: 0px;
+														width: 1px;
+														height: 1px;
+														scroll-initial-target: nearest;
+														scroll-snap-align: start;
+														pointer-events: none;
+													"
+												></i>
+												<div class="mbody" style="padding-top: 966.411px; padding-bottom: 1009.14px">
+													<p class="none">まだ記録がありません。</p>
+												</div>
+											</div>
+										</section>
+										<section
+											class="mcol off"
+											data-col="shop--デザイン"
+											data-member="shop--デザイン"
+											aria-label="デザイン"
+										>
+											<div class="mhead">
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--デザイン"
+															data-persona-toggle="shop--デザイン"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot offline"></span
+															><span class="mname" title="デザイン"
+																>デザイン<span class="vhide">（オフライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--デザイン"
+														data-merge-toggle="shop--デザイン"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow" data-mock-scroll="w3">
+												<i
+													class="mock-at"
+													aria-hidden="true"
+													style="
+														position: absolute;
+														top: 17.14285659790039px;
+														left: 0px;
+														width: 1px;
+														height: 1px;
+														scroll-initial-target: nearest;
+														scroll-snap-align: start;
+														pointer-events: none;
+													"
+												></i>
+												<div class="mbody" style="padding-top: 966.411px; padding-bottom: 1009.14px">
+													<p class="none">まだ記録がありません。</p>
+												</div>
+											</div>
+										</section>
+										<section
+											class="mcol off"
+											data-col="shop--レビュー"
+											data-member="shop--レビュー"
+											aria-label="レビュー"
+										>
+											<div class="mhead">
+												<div class="bper">
+													<h2 class="bph">
+														<button
+															type="button"
+															class="bpname"
+															aria-haspopup="menu"
+															id="personaPick-shop--レビュー"
+															data-persona-toggle="shop--レビュー"
+															aria-expanded="false"
+														>
+															<span aria-hidden="true" class="dot offline"></span
+															><span class="mname" title="レビュー"
+																>レビュー<span class="vhide">（オフライン）</span></span
+															><span class="bpchev" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+															></span>
+														</button>
+													</h2>
+												</div>
+												<div class="bpickwrap">
+													<button
+														type="button"
+														aria-haspopup="menu"
+														class="bpick mode-none"
+														id="mergePick-shop--レビュー"
+														data-merge-toggle="shop--レビュー"
+														aria-expanded="false"
+														aria-label="マージ権（なし）"
+													>
+														<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+														><span class="bpl">なし</span
+														><span class="bchev"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+														></span>
+													</button>
+												</div>
+											</div>
+											<div class="mflow" data-mock-scroll="w4">
+												<i
+													class="mock-at"
+													aria-hidden="true"
+													style="
+														position: absolute;
+														top: 17.14285659790039px;
+														left: 0px;
+														width: 1px;
+														height: 1px;
+														scroll-initial-target: nearest;
+														scroll-snap-align: start;
+														pointer-events: none;
+													"
+												></i>
+												<div class="mbody" style="padding-top: 966.411px; padding-bottom: 1009.14px">
+													<p class="none">まだ記録がありません。</p>
+												</div>
+											</div>
+										</section>
+										<div class="mtail">
+											<button
+												type="button"
+												class="madd"
+												id="memberAdd"
+												data-split-new=""
+												aria-haspopup="dialog"
+												aria-label="担当を増やす"
+												title="担当を増やす"
+											>
+												<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
+											</button>
+										</div>
+									</div>
+								</div>
+							</div>
+						</main>
+					</div>
+					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
+				</div>
+			</div>
+			<div id="scrim" class="scrim"></div>
+			<div class="toasts" id="toasts" aria-live="polite"></div>
+			<div id="sheetroot"></div>
+		</div>
+		<a
+			class="mock-index"
+			href="index.html"
+			title="モックアップの一覧"
+			style="
+				position: fixed;
+				z-index: 2147483647;
+				right: 2px;
+				bottom: 2px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				background: rgba(127, 127, 127, 0.35);
+				color: #fff;
+				font:
+					11px/1.5 system-ui,
+					sans-serif;
+				text-decoration: none;
+			"
+			>一覧</a
+		>
+	</body>
+</html>

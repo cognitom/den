@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { Events } from "../src/events.ts";
+import { Findings } from "../src/findings.ts";
 import { BUNDLED } from "../src/migrations-bundled.ts";
 import { BUNDLED_FILE, bundledSource, MIGRATIONS_DIR, migrationIds } from "../src/migrations-pick.ts";
 import { Questions, USER_WITHDRAWN_REASON } from "../src/questions.ts";
@@ -308,6 +309,105 @@ test("0006-question-kind: kind のない persona_questions の den.db（前の m
   // 移した den.db に連絡を登録できる
   const db = new Database(file, { strict: true });
   expect(new Questions(db).ask("a", "見てください", [], null, 2, "notice").kind).toBe("notice");
+  db.close();
+});
+
+test("0007-finding-pre-existing: pre_existing のない review_findings の den.db（前の main の形）で起動すると、列を足して前からある行を前からある不具合でないにする。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0007 = BUNDLED.find((m) => m.id === "0007-finding-pre-existing")!.run;
+  await run0007(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  const old = new Database(file, { strict: true });
+  new Findings(old).record("o/a", 9, null, 10, [{ source: "skill", source_name: null, summary: "前からある指摘", scene: null, pre_existing: false }], 1);
+  old.exec("ALTER TABLE review_findings DROP COLUMN pre_existing");
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0007-finding-pre-existing", result: "ok" });
+  const rows = () => {
+    const db = new Database(file);
+    try {
+      return db.query("SELECT summary, pre_existing FROM review_findings").all();
+    } finally {
+      db.close();
+    }
+  };
+  expect(rows()).toEqual([{ summary: "前からある指摘", pre_existing: 0 }]);
+  await run0007(context());
+  expect(rows()).toEqual([{ summary: "前からある指摘", pre_existing: 0 }]);
+  // 移した den.db で、前からある行は前からある不具合でない指摘として読め、新しい指摘に印を付けられる
+  const db = new Database(file, { strict: true });
+  const findings = new Findings(db);
+  expect(findings.pullStates("o/a", 10)).toEqual([{ ref: "#10-a", state: "open", pre_existing: false }]);
+  findings.record("o/a", 9, null, 10, [{ source: "skill", source_name: null, summary: "印", scene: null, pre_existing: true }], 2);
+  expect(findings.pullStates("o/a", 10).map((row) => row.pre_existing)).toEqual([false, true]);
+  db.close();
+});
+
+test("0008-round-recorder: recorded_by・recorded_at のない review_rounds の den.db（前の main の形）で起動すると、列を足して前からある回を記録した人格の分からない回にする。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0008 = BUNDLED.find((m) => m.id === "0008-round-recorder")!.run;
+  await run0008(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  const old = new Database(file, { strict: true });
+  new Findings(old).record("o/a", 9, null, 10, [{ source: "skill", source_name: null, summary: "前からある回", scene: null, pre_existing: false }], 1);
+  old.exec("ALTER TABLE review_rounds DROP COLUMN recorded_by");
+  old.exec("ALTER TABLE review_rounds DROP COLUMN recorded_at");
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0008-round-recorder", result: "ok" });
+  const rows = () => {
+    const db = new Database(file);
+    try {
+      return db.query("SELECT round, recorded_by, recorded_at FROM review_rounds").all();
+    } finally {
+      db.close();
+    }
+  };
+  expect(rows()).toEqual([{ round: 1, recorded_by: null, recorded_at: null }]);
+  await run0008(context());
+  expect(rows()).toEqual([{ round: 1, recorded_by: null, recorded_at: null }]);
+  // 移した den.db で、前からある回は引数を引かずに読め、新しい回には記録した人格を付けて引数を引ける
+  const db = new Database(file, { strict: true });
+  const findings = new Findings(db);
+  const windows: unknown[] = [];
+  const args = () => findings.list("o/a", 9, null, (window) => (windows.push(window), "high 10")).map((round) => round.skill_args);
+  expect(args()).toEqual([null]);
+  findings.record("o/a", 9, null, 10, [], 3);
+  expect(findings.noteRecorder("o/a", 9, 2, "a", 3)).toBe(true);
+  expect(args()).toEqual([null, "high 10"]);
+  expect(windows).toEqual([{ pr: 10, persona: "a", after: null, until: 3 }]);
+  db.close();
+});
+
+test("0009-finding-source-url: source_url のない review_findings の den.db（前の main の形）で起動すると、列を足して前からある行を元の URL のない指摘にする。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0009 = BUNDLED.find((m) => m.id === "0009-finding-source-url")!.run;
+  await run0009(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  const old = new Database(file, { strict: true });
+  new Findings(old).record("o/a", 9, null, 10, [{ source: "skill", source_name: null, summary: "前からある指摘", scene: null, pre_existing: false }], 1);
+  old.exec("DROP INDEX review_findings_source_url");
+  old.exec("ALTER TABLE review_findings DROP COLUMN source_url");
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0009-finding-source-url", result: "ok" });
+  const rows = () => {
+    const db = new Database(file);
+    try {
+      return db.query("SELECT summary, source_url FROM review_findings").all();
+    } finally {
+      db.close();
+    }
+  };
+  expect(rows()).toEqual([{ summary: "前からある指摘", source_url: null }]);
+  await run0009(context());
+  expect(rows()).toEqual([{ summary: "前からある指摘", source_url: null }]);
+  // 移した den.db で、GitHub のレビューを取り込め、同じものは 2 度取り込まない
+  const db = new Database(file, { strict: true });
+  const findings = new Findings(db);
+  const item = { url: "https://github.com/o/a/pull/10#discussion_r1", account: "alice", summary: "取り込む", scene: null };
+  expect(findings.importGithub("o/a", 9, 10, [item], [], 2)?.findings.map((finding) => finding.ref)).toEqual(["#10-b"]);
+  expect(findings.importGithub("o/a", 9, 10, [item], [], 3)).toBeNull();
   db.close();
 });
 

@@ -3,13 +3,16 @@
 //   頻度が手動のときだけ、次回の行の右に「今すぐ開く」を出す。会議の間は、次回の右に回るアイコンと「開いています」（始まってからの時間）を出し、頻度は押せなくする。
 //   段の最後に「メモリの容量」（#985）。− と ＋ で 1 ずつ替える。
 // - 共有のメモリの段: 項目をタイトル・要点の 1 行で並べ、行の右端にコアルールの星（#1101。★ がコアルール、☆ がそれ以外。押すと切り替わる）。行を押すとその場で下に開き、種類・元の人格・上げた日と内容を出す。
-//   見出しの右端に、項目の MEMORY.md の行の合計の字数と、項目の数を出す。
+//   見出しの右端に、項目の MEMORY.md の行の合計の字数と、項目の数を出す（den のルールは数えない）。
+// - den のルールの段（#1304）: den の同梱ルール（list_shared_memory の bundled）を、共有のメモリと同じ形の行で並べる。右端は星の代わりに鍵のアイコンで、星はなく書き換えられない。
+//   行を押すと、共有のメモリと同じくその場で下に本文を開く。den が同梱ルールを返さなければ、段を出さない。
+// 画面はほかの画面と同じカードの盤（地は --ground）に置き、段ごとの行の束を枠のない --card のカードにする。
 // den のコンソールのツール（get_meeting・set_meeting_frequency・step_memory_capacity・open_meeting・list_shared_memory・get_shared_memory・set_shared_memory_core。docs/spec/personas.md の「共有のメモリと会議」）をインターフェースで呼ぶ。
 // 画面を開くたびに get_meeting と list_shared_memory を読み直す。会議の始まりと終わりはホームのリビジョン（人格の一覧のリビジョン）で通知が届くので、開いている間にリビジョンが変わったら読み直す。
-// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの画面（setRepos・setStore・setLogFilter・setDrawer）は、使うときに ctx から読む。
+// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの画面（setStore・setLogFilter・setDrawer）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { $, H, MIN, afterNextRender, byId, latestOnly, otherRepoName, set, settingsFail, state } from './common.js';
-import { BULLETS_SVG, CHEVRON_SVG, CLOCK_SVG, LEFT_SVG, MINUS_SVG, PLAY_SVG, PLUS_SVG, RELOAD_SVG, RIGHT_SVG, starSvg, tagSvg } from './icons.js';
+import { BULLETS_SVG, CHEVRON_SVG, CLOCK_SVG, LEFT_SVG, LOCK_SVG, MINUS_SVG, PLAY_SVG, PLUS_SVG, RELOAD_SVG, RIGHT_SVG, starSvg, tagSvg } from './icons.js';
 import { FILTER_LAYERS } from './view-filter.js';
 
 /** 会議と共有のメモリの画面の状態の初めの形。panel.js の store に足す。 */
@@ -20,8 +23,9 @@ export const MEETING_STATE = {
   mtErr: '', // 会議の様子を読めなかった理由
   mtBusy: null, // 頻度を替えている間は { frequency }（替えた先）、会議を開いている間は { open: true }
   smItems: null, // list_shared_memory の items。まだ読んでいなければ null
+  smRules: [], // list_shared_memory の bundled（den のルール）。返さない den なら空
   smErr: '', // 共有のメモリの一覧を読めなかった理由
-  smOpen: null, // 開いた項目の name
+  smOpen: null, // 開いた項目の key（共有のメモリは name、den のルールは「rule:」と name）
   smBusy: null, // コアルールの印を替えている項目の name
 };
 
@@ -31,6 +35,8 @@ export const FREQUENCIES = [['manual', '手動'], ['daily', '毎日'], ['weekly'
 const CAPACITY_MAX = 999;
 /** 種類（list_shared_memory の type）の字。知らない種類はそのまま出す。 */
 const TYPE_LABEL = { feedback: '指摘', user: '利用者' };
+/** den のルールの行の key の頭。同じ名前の共有のメモリの項目と分ける。 */
+const RULE_KEY = 'rule:';
 /** 画面と、履歴の層の名前（address.js）。 */
 export const MEETING_LAYER = 'meeting';
 
@@ -87,14 +93,14 @@ export function createViewMeeting(ctx) {
     }
     if (open === state.meetingOpen) return;
     if (open) {
-      if (record) ctx.pushLayer(MEETING_LAYER, { over: state.drawerOpen ? 'drawer' : state.reposOpen ? 'repos' : state.storeOpen ? 'store' : state.filterPage ? FILTER_LAYERS[state.filterPage] : null });
+      if (record) ctx.pushLayer(MEETING_LAYER, { over: state.drawerOpen ? 'drawer' : state.storeOpen ? 'store' : state.filterPage ? FILTER_LAYERS[state.filterPage] : null });
       if (state.drawerOpen) ctx.setDrawer(false, { record: false });
-      if (state.reposOpen) ctx.setRepos(false, { record: false });
       if (state.storeOpen) ctx.setStore(false, { record: false });
       if (state.filterPage) ctx.setLogFilter(null, { record: false, keep: true });
+      ctx.closeRepoSheets();
       // 前に開いたときの様子は、読み直すまで出すだけにする（頻度・スイッチ・「今すぐ開く」は押せない）
       capGen += 1;
-      set({ meetingOpen: true, accountOpen: false, mtData: null, mtErr: '', mtCap: 0, smItems: null, smErr: '', smOpen: null });
+      set({ meetingOpen: true, accountOpen: false, mtData: null, mtErr: '', mtCap: 0, smItems: null, smRules: [], smErr: '', smOpen: null });
       bodies.clear();
       // 開くと読み直すので、閉じている間に溜めた読み直しのフラグは外す
       versionsWaiting = false;
@@ -102,7 +108,7 @@ export function createViewMeeting(ctx) {
       afterNextRender(() => { const b = $('meetingBack'); if (b) b.focus({ preventScroll: true }); });
       return;
     }
-    if (record) ctx.closeByHand([MEETING_LAYER, 'repos', 'store', 'filter', 'filters', 'logfilter']);
+    if (record) ctx.closeByHand([MEETING_LAYER, 'store', 'filter', 'filters', 'logfilter']);
     set({ meetingOpen: false, smOpen: null });
   }
 
@@ -135,16 +141,23 @@ export function createViewMeeting(ctx) {
     try {
       const p = (await ctx.port.call('list_shared_memory', {})).payload || {};
       if (!current()) return;
-      const items = Array.isArray(p.items) ? p.items.filter(i => i && typeof i.name === 'string') : [];
-      // 開いた項目が一覧からなくなったら閉じる。書き換わった項目の本文は読み直す
-      for (const [name, b] of bodies) if (!items.some(i => i.name === name && i.updated_at === b.at)) bodies.delete(name);
-      set({ smItems: items, ...(state.smOpen && !items.some(i => i.name === state.smOpen) ? { smOpen: null } : {}) });
-      if (state.smOpen) loadBody(items.find(i => i.name === state.smOpen));
+      const named = list => (Array.isArray(list) ? list.filter(i => i && typeof i.name === 'string') : []);
+      // 行の開閉と本文は key で持つ。den のルールは「rule:」を付け、同じ名前の共有のメモリの項目と取り違えない
+      const items = named(p.items).map(i => ({ ...i, key: i.name }));
+      const rules = named(p.bundled).map(r => ({ ...r, key: `${RULE_KEY}${r.name}` }));
+      const all = [...items, ...rules];
+      // 開いた項目が一覧からなくなったら閉じる。書き換わった項目の本文は読み直す（den のルールは updated_at を持たず、den の版と一緒にしか変わらない）
+      for (const [key, b] of bodies) if (!all.some(i => i.key === key && i.updated_at === b.at)) bodies.delete(key);
+      set({ smItems: items, smRules: rules, ...(state.smOpen && !all.some(i => i.key === state.smOpen) ? { smOpen: null } : {}) });
+      if (state.smOpen) loadBody(itemOf(state.smOpen));
     } catch (error) {
       if (!current()) return;
       set({ smErr: settingsFail(error, '読み込み') });
     }
   }
+
+  /** key の項目（共有のメモリか den のルール）。 */
+  const itemOf = key => [...(state.smItems || []), ...state.smRules].find(i => i.key === key);
 
   /** get_meeting の結果を、知っている形にそろえる。 */
   function meetingOf(p) {
@@ -166,10 +179,10 @@ export function createViewMeeting(ctx) {
   /** 項目の本文を読む（まだ読んでいないか、書き換わったときだけ）。 */
   async function loadBody(item) {
     if (!ctx.port || !item) return;
-    const had = bodies.get(item.name);
+    const had = bodies.get(item.key);
     if (had && had.at === item.updated_at && !had.error) return;
     const mine = { at: item.updated_at, loading: true };
-    bodies.set(item.name, mine);
+    bodies.set(item.key, mine);
     set({});
     let next;
     try {
@@ -179,8 +192,8 @@ export function createViewMeeting(ctx) {
       next = { at: item.updated_at, error: settingsFail(error, '読み込み') };
     }
     // 読んでいる間に閉じて開き直した（読み直した）ら、後の読み込みに任せる
-    if (bodies.get(item.name) !== mine) return;
-    bodies.set(item.name, next);
+    if (bodies.get(item.key) !== mine) return;
+    bodies.set(item.key, next);
     set({});
   }
 
@@ -299,10 +312,10 @@ export function createViewMeeting(ctx) {
   }
 
   /** 行を押した。開いていれば閉じ、閉じていれば開いて本文を読む。 */
-  function toggleOpen(name) {
-    if (state.smOpen === name) return set({ smOpen: null });
-    set({ smOpen: name });
-    loadBody(state.smItems && state.smItems.find(i => i.name === name));
+  function toggleOpen(key) {
+    if (state.smOpen === key) return set({ smOpen: null });
+    set({ smOpen: key });
+    loadBody(itemOf(key));
   }
 
   /* ---------- 描画 ---------- */
@@ -377,24 +390,27 @@ export function createViewMeeting(ctx) {
   /** 開いた項目の内容。種類・元の人格・上げた日の 1 行と、本文。 */
   function openView(item) {
     const meta = [item.type ? TYPE_LABEL[item.type] ?? item.type : null, fromText(item.from) && `${fromText(item.from)} から`, Number.isFinite(item.created_at) ? `${dateOnly(item.created_at)} に上げた` : null].filter(Boolean);
-    const b = bodies.get(item.name);
+    const b = bodies.get(item.key);
     const body = !b || b.loading ? html`<p class="smwait">読み込んでいます…</p>`
       : b.error ? html`<p class="smwait err" role="alert">${b.error}</p>`
       : html`<div class="smmd">${b.text.trim() ? memoryBody(b.text) : html`<p class="smwait">本文はありません</p>`}</div>`;
-    return html`<div class="smopen" id=${`smOpen-${item.name}`}>${meta.length ? html`<p class="smmeta">${meta.join(' · ')}</p>` : ''}${body}</div>`;
+    return html`<div class="smopen" id=${`smOpen-${item.key}`}>${meta.length ? html`<p class="smmeta">${meta.join(' · ')}</p>` : ''}${body}</div>`;
   }
 
-  /** 1 行。左に開くアイコン、タイトルと要点、右にコアルールの星（★ がコアルール、☆ がそれ以外）。 */
-  function itemRow(item) {
-    const open = state.smOpen === item.name;
+  /** 1 行。左に開くアイコン、タイトルと要点、右にコアルールの星（★ がコアルール、☆ がそれ以外）。den のルール（rule）は、星の代わりに鍵のアイコン（押せない）。 */
+  function itemRow(item, rule = false) {
+    const open = state.smOpen === item.key;
     const title = item.title || item.name;
     const core = item.core === true;
-    return html`<div class="sfrow smrow" data-sm-name=${item.name}>
-        <button type="button" class="sfhit" data-sm-row=${item.name} aria-expanded="${open}">
+    const end = rule
+      ? html`<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true">${LOCK_SVG}</span>`
+      : html`<button type="button" class="iconbtn smstar" aria-pressed="${core}" aria-label=${`${title} をコアルールにする`} title=${core ? 'コアルール' : 'コアルールにする'} ?disabled=${!!state.smBusy} aria-busy=${state.smBusy === item.name ? 'true' : nothing} data-sm-core=${item.name}>${starSvg(core)}</button>`;
+    return html`<div class="sfrow smrow" data-sm-name=${item.key}>
+        <button type="button" class="sfhit" data-sm-row=${item.key} aria-expanded="${open}">
           <span class="sfcv" aria-hidden="true">${open ? CHEVRON_SVG : RIGHT_SVG}</span>
           <span class="sftx"><span class="sft">${title}</span>${item.description ? html`<span class="smd">${item.description}</span>` : ''}</span>
         </button>
-        <button type="button" class="iconbtn smstar" aria-pressed="${core}" aria-label=${`${title} をコアルールにする`} title=${core ? 'コアルール' : 'コアルールにする'} ?disabled=${!!state.smBusy} aria-busy=${state.smBusy === item.name ? 'true' : nothing} data-sm-core=${item.name}>${starSvg(core)}</button>
+        ${end}
       </div>${open ? openView(item) : ''}`;
   }
 
@@ -402,19 +418,24 @@ export function createViewMeeting(ctx) {
     const items = state.smItems;
     const err = state.smErr ? html`<div class="rerr" role="alert"><span>${state.smErr}</span><button type="button" class="btn sm" data-sm-retry>読み直す</button></div>` : '';
     const list = !items ? (err ? '' : html`<p class="none rempty">読み込んでいます…</p>`)
-      : items.length ? items.map(itemRow)
+      : items.length ? items.map(i => itemRow(i))
       : html`<p class="none rempty" id="smEmpty">まだ共有のメモリはありません。会議で上げると、ここに並びます</p>`;
-    // 見出しの右端は、項目の MEMORY.md の行の合計の字数と、項目の数
+    // 見出しの右端は、項目の MEMORY.md の行の合計の字数と、項目の数（den のルールは数えない）
     const all = items || [];
     const chars = all.reduce((sum, i) => sum + (Number.isFinite(i.index_chars) ? i.index_chars : 0), 0);
-    return html`<h2 class="ssec" id="smSec">共有のメモリ${items ? html`<span class="ssecn" id="smUsage">${chars.toLocaleString('ja-JP')} 字 / ${all.length} 個</span>` : ''}</h2>${err}<div id="smList">${list}</div>
-      <p class="snote" id="smFoot">★ の項目はコアルールです。</p>`;
+    return html`<h2 class="ssec" id="smSec">共有のメモリ${items ? html`<span class="ssecn" id="smUsage">${chars.toLocaleString('ja-JP')} 字 / ${all.length} 個</span>` : ''}</h2>${err}<div id="smList">${list}</div>`;
   }
 
-  /** 会議と共有のメモリの画面。上にヘッダーのバー（「‹」と「会議と共有のメモリ」）、その下に「会議」と「共有のメモリ」の段。 */
+  /** den のルールの段。共有のメモリと同じ形の行で、右端は鍵のアイコン。見出しに数は出さない。den が返さなければ出さない。 */
+  function rulesSection() {
+    const rules = state.smRules;
+    if (!state.smItems || !rules.length) return '';
+    return html`<h2 class="ssec" id="smRulesSec">den のルール</h2><div id="smRules">${rules.map(r => itemRow(r, true))}</div>`;
+  }
+
+  /** 会議と共有のメモリの画面。上にヘッダーのバー（「‹」と「会議と共有のメモリ」）、その下に「会議」「共有のメモリ」「den のルール」の段。 */
   function meetingView() {
-    // ペインを並べる幅（swide）では、見出しごとの行の束（.scard）を枠で囲む
-    return html`<div class="rview sview mtview${state.cols > 1 ? ' swide' : ''}" id="meeting">
+    return html`<div class="rview sview mtview sboard" id="meeting">
       <div class="rhead" id="meetingHead">
         <button type="button" class="iconbtn rback" id="meetingBack" data-meeting-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
         <h1 class="rtitle">会議と共有のメモリ</h1>
@@ -423,6 +444,7 @@ export function createViewMeeting(ctx) {
         <h2 class="ssec" id="meetingSec">会議</h2>
         ${meetingSection()}
         ${memorySection()}
+        ${rulesSection()}
       </div>
     </div>`;
   }

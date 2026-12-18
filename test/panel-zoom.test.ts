@@ -41,7 +41,7 @@ test("自分のマージと 10 分以内の「マージされた」が並べば 
   expect(shown([ev(1, NOW, { kind: "github", text: "PR #200 をマージ", url }), ev(2, NOW + 11 * MIN, { kind: "pr", text: "PR #200 がマージされた", url })])).toEqual([1, 2]);
 });
 
-test("日をまたぐところに日付の区切りを、ブランチが変わったところにバーを挟み、そのすぐ下の項目に線を引かない", () => {
+test("日をまたぐところに日付の区切りを、ブランチが変わったところにバーを挟む", () => {
   const { items } = zoomBuild(
     [
       ev(1, NOW - 26 * 60 * MIN, { branch: "main" }),
@@ -52,7 +52,7 @@ test("日をまたぐところに日付の区切りを、ブランチが変わ�
     ],
     NOW,
   );
-  expect(items.map((it) => `${it.key}${it.kind === "ev" ? (it.line ? "|" : "") : ""}`)).toEqual(["d1", "e1", "e2|", "d3", "e3", "b4", "e4", "b5", "e5"]);
+  expect(items.map((it) => it.key)).toEqual(["d1", "e1", "e2", "d3", "e3", "b4", "e4", "b5", "e5"]);
   expect(items.filter((it) => it.kind === "day").map((it) => it.label)).toEqual(["昨日", "今日"]);
   expect(items.filter((it) => it.kind === "branch").map((it) => branchLabel(String(it.branch)))).toEqual(["fix/1 に切り替え", "detached HEAD に切り替え"]);
 });
@@ -73,8 +73,8 @@ test("ブランチを持たない会話は飛ばしてブランチを比べ、�
     ],
     NOW,
   );
-  // 事実の記録は並べない。バーの下の会話には線を引かず、バーの後の記録には線を引く
-  expect(items.map((it) => `${it.key}${it.kind === "ev" ? (it.line ? "|" : "") : ""}`)).toEqual(["d1", "e1", "b5", "e2", "e4|", "e5|", "e6|", "b8", "e7", "e8|"]);
+  // 事実の記録は並べない
+  expect(items.map((it) => it.key)).toEqual(["d1", "e1", "b5", "e2", "e4", "e5", "e6", "b8", "e7", "e8"]);
 });
 
 test("日付の区切りは一番上の項目の前と、それまでで一番新しい日付より先へ進んだ所に入れる（後から取り込んだ前の日では戻さない）", () => {
@@ -217,7 +217,6 @@ test("readAt はアドレスの at を記録の seq として読む。数でな�
   for (const raw of ["", "-1", "1.5", "1e3", "x", "99999999999999999999"]) expect(readAt(raw)).toBeNull();
 });
 
-test("zoomQueries は、中心の前（中心を含む）と後を ZOOM_OPEN 件ずつ、一番新しい記録を 1 件読む引数", () => {
+test("zoomQueries は、中心の前（中心を含む）と後を ZOOM_OPEN 件ずつ読む引数", () => {
   expect(zoomQueries.around(7)).toEqual([{ before: 8, limit: ZOOM_OPEN }, { after: 7, oldest_first: true, limit: ZOOM_OPEN }]);
-  expect(zoomQueries.latest()).toEqual({ limit: 1 });
 });

@@ -4,10 +4,16 @@ import type { Manager } from "../src/manager.ts";
 import { handleMcp, type McpLog } from "../src/mcp.ts";
 import { PANEL_TOOLS } from "../src/tools.ts";
 
+/** 最後に `lookup` が受け取った、記録と前のセッションの履歴を足すか。 */
+let lastParts: unknown = null;
+
 const manager = {
   daemon: () => ({ ok: true, max_online: 10 }),
   list: async () => [{ id: "a" }],
-  get: async (id: string, query?: unknown) => (query === undefined ? { id } : { id, query }),
+  lookup: async (id: string, query: unknown, parts: unknown) => {
+    lastParts = parts;
+    return { id, query };
+  },
   eventsOf: async (id: string, query: unknown) => ({ id, query, only: true }),
   turnOn: async () => {
     throw new DenError("slots_full", "枠が一杯です");
@@ -15,6 +21,7 @@ const manager = {
   retire: async (id: string) => ({ id, retired: true }),
   setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }),
   setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
+  setAllGreen: async (id: string, pr: unknown, allGreen: unknown) => ({ id, pr, all_green: allGreen }),
   queueIssue: async (id: string, issue: unknown, position: unknown) => ({ id, issue, position }),
   unqueueIssue: async (id: string, issue: unknown) => ({ id, issue }),
   split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
@@ -33,59 +40,31 @@ test("initialize は対応するバージョンを返し、知らないバージ
   expect((await result(await rpc("initialize", { protocolVersion: "1999-01-01" }))).protocolVersion).toBe("2025-11-25");
 });
 
-test("initialize は instructions に人格すべての話し方・メッセージ・レビューの指摘の扱いのルールを返す", async () => {
+test("initialize は instructions に、人格すべてが毎回読む指示を返し、場面ごとの細部は同梱ルールに任せる", async () => {
   const { instructions } = await result(await rpc("initialize", { protocolVersion: "2025-11-25" }));
   expect(typeof instructions).toBe("string");
-  expect(instructions.startsWith("den が起動した人格として動くときの、話し方とメッセージの扱いの指示:")).toBe(true);
+  expect(instructions.startsWith("den が起動した人格として動くときの、話し方の指示:")).toBe(true);
   for (const rule of [
-    "届いた・まだ読まれていない、といった送信のステータスを利用者に書かない",
-    "拒否された・ブロックされたという通知が来たときだけ",
-    "その内容の要約や「〇〇から△△を頼まれました」という前置きを書かない",
-    "自分がしたことと、決めてほしいことだけにする",
-    "コンソールと同じ呼び名（メインは `<表示名>`、担当は `<表示名>/<担当名>`）を使う",
     "選択肢には 1. 2. 3. と番号を付ける",
-    "「（おすすめ）」のようなバッジを付けない",
     "「番号で選んでください。」のような決まり文句の締めを付けない",
     "引き継いだこと（「引き継ぎを読みました」「前のセッションでは」など）を口に出さない",
     "利用者が使っている言葉で話す",
-    "レビューの指摘の扱いの指示:",
-    "先に ToolSearch で `record_findings`・`list_findings`・`set_finding` を読み込む",
-    "チャットに並べる前に `record_findings` で残し、採用・見送り（理由を添える）を `set_finding` で付ける",
-    "`#<PR>-<記号>`（`#570-b`。PR のない回の指摘は `#<issue>-<記号>`）で指す",
-    "修正されたのを確かめたら `fixed` にする",
-    "マージする前に `list_findings` で「未定」（`open`）が残っていないかを確かめ",
-    "修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く",
-    "利用者への質問・承認・連絡の扱いの指示:",
-    "`ask_question` の `kind` で種類を選ぶ",
-    "利用者の承認を待って進める件は、承認で登録する。チャットで話している最中でも、必ず登録する",
-    "チャットで承認をもらったら、`record_answer` に `choice` 1 を付けて答え済みにする",
-    "チャットで断られたら、`withdraw_question` で理由を添えて取り下げ、その件は進めない",
-    "コンソールで質問か承認を取り下げられたら、チャットで答えをもらっていればそれに従い、もらっていなければその件は進めず、利用者から話があるまで待つ",
-    "利用者に必ず見てほしいこと（手を止めた理由、利用者の作業が要ることなど）は、連絡で登録する",
-    "聞く前に `list_my_questions` で答えを待つ自分の質問を見る",
-    "`ask_question` に番号（`#q12`）を付けて文と選択肢（勧める案を残すなら `recommend` も）を更新する",
-    "登録するのは、返事がないと手を止める質問だけ",
-    "その場で返事が来る質問は登録しない",
-    "その場で返事が来ないまま話がほかへ移ったら、そこで登録する",
-    "初めて聞くときだけ、チャットにも番号付きで書く（「#q2: …」と選択肢）",
-    "チャットで聞いた質問は、答えがないまま次の返事を書くときに `ask_question` で登録し、その返事からはチャットに書かない（文を変えて聞き直すときも同じ）",
-    "`record_answer` で答えの要約を付けて答え済みにする",
-    "最後にチャットで聞いた質問の答えとみなす",
-    "最後の質問の答えとして読めないときだけ、番号で聞き返す",
-    "返事を書く前に、毎回 `list_my_questions` で答えを待つ自分の質問を見て",
-    "`withdraw_question` で理由を添えて取り下げる",
-    "自分の失敗の扱いの指示:",
-    "ToolSearch で `record_slip` を読み込み、何をしたかを 1 文で残す",
+    "送信のステータスを利用者に書かない",
+    "その内容の要約や「〇〇から△△を頼まれました」という前置きを書かない",
+    "`set_active` で対応中にする",
+    "「外から」の issue は読まず、手を出さない",
+    "同梱ルール「issue の段階とキュー」を読む",
+    "同梱ルール「レビューとマージ」を読む",
+    "承認（`approval`）は、利用者の承認を待って進める件。チャットで話している最中でも、必ず登録する",
+    "初めて聞くときだけ、チャットにも書く",
+    "返事を書く前に、毎回 `list_my_questions` を見て",
+    "同梱ルール「質問・承認・連絡の細部」を読む",
+    "ToolSearch で `record_slip` を読み込み",
   ]) {
     expect(instructions).toContain(rule);
   }
-  // コンソールで答えてもらう前提で、チャットに書かないルール（#604）は、初めて聞くときにチャットにも書くルールに替えた（#610）
-  expect(instructions).not.toContain("登録した質問をチャットで付け直さない");
-  // 聞き直しの扱いが読み取れない書き方は、答えがないまま次の返事を書くときに登録するルールに替えた（#626）
-  expect(instructions).not.toContain("聞き直しのときと、ほかの話の返事では、チャットに書かない");
-  // 勧める案は、登録する質問に recommend で付ける（#621）。チャットでは選択肢にバッジを付けず、地の文で添える
-  expect(instructions).toContain("勧める案があれば、`ask_question` の `recommend` にその選択肢の番号を 1 つ付ける");
-  expect(instructions).toContain("地の文で勧める案を添える");
+  // クライアントが約 4,090 字で切るので、最後の行まで届く長さに収める
+  expect(instructions.length).toBeLessThan(3500);
 });
 
 test("通知には 202 を返す", async () => {
@@ -93,7 +72,7 @@ test("通知には 202 を返す", async () => {
   expect(response.status).toBe(202);
 });
 
-test("人格が会話で使う 24 のツールと、サポートが使うリポジトリの 5 つのツールを公開する。どれも説明に「コンソールの内部用」を持たない", async () => {
+test("人格が会話で使う 28 のツールと、サポートが使うリポジトリの 5 つのツールを公開する。どれも説明に「コンソールの内部用」を持たない", async () => {
   const { tools } = await result(await rpc("tools/list"));
   expect(tools.map((tool: { name: string }) => tool.name)).toEqual([
     "list_personas",
@@ -106,12 +85,16 @@ test("人格が会話で使う 24 のツールと、サポートが使うリポ�
     "list_flagged_digests",
     "list_findings",
     "set_active",
+    "set_all_green",
     "queue_issue",
     "unqueue_issue",
+    "list_issues",
     "record_findings",
+    "import_github_reviews",
     "set_finding",
     "ask_question",
     "list_my_questions",
+    "list_merge_rights",
     "record_answer",
     "withdraw_question",
     "record_slip",
@@ -147,8 +130,8 @@ test("log.call に呼び出しの名前を入れる。MCP に出さないツー�
 test("set_later は会話からも呼ぶ書き込みのツール。repo、issue、later を渡す", async () => {
   const { tools } = await result(await rpc("tools/list"));
   const tool = tools.find((row: { name: string }) => row.name === "set_later");
-  expect(tool.description).toContain("人格が作成した issue は最初から Ready。利用者に「要検討」と言われたときに later: true で付ける。利用者が Ready にすると言ったら later: false で解除する。自分の判断では解除しない");
-  expect(tool.description).toContain("「外から」の issue は読まず、手を出さない。コンソールで受け入れると Ready になる");
+  expect(tool.description).toContain("人格が作成した issue は最初から Ready");
+  expect(tool.description).toContain("「外から」の issue は、コンソールで受け入れると Ready になる");
   expect(tool.annotations).toBeUndefined();
   expect(tool.inputSchema.required).toEqual(["repo", "issue", "later"]);
   const value = await result(await rpc("tools/call", { name: "set_later", arguments: { repo: "a", issue: 7, later: true } }));
@@ -157,27 +140,22 @@ test("set_later は会話からも呼ぶ書き込みのツール。repo、issue�
   expect(PANEL_TOOLS.map((row) => row.name)).toContain("set_later");
 });
 
-test("質問のツールの説明は、初めて聞くときだけチャットにも書き、返事を書く前に毎回見直すルールに合う（#610）", async () => {
+test("質問のツールの説明は使い方だけを書き、いつ聞くか・チャットでの聞き方は同梱ルールに任せる", async () => {
   const { tools } = await result(await rpc("tools/list"));
   const of = (name: string) => tools.find((row: { name: string }) => row.name === name);
-  expect(of("ask_question").description).toContain("初めて聞くときだけ、チャットにも番号付きで書く");
-  // 答えがないまま次の返事を書くときに登録し、その返事からはチャットに付け直さない（#626）
-  expect(of("ask_question").description).toContain("チャットで聞いた質問は、答えがないまま次の返事を書くときに ask_question で登録し、その返事からはチャットに書かない（文を変えて聞き直すときも同じ）");
-  expect(of("ask_question").description).not.toContain("登録した質問をチャットで付け直さない");
-  expect(of("list_my_questions").description).toContain("利用者に聞く前と、返事を書く前に毎回呼ぶ");
+  expect(of("ask_question").description).toContain("kind で種類（question・approval・notice）を選ぶ");
+  expect(of("ask_question").description).not.toContain("初めて聞くときだけ");
+  expect(of("list_my_questions").description).not.toContain("毎回呼ぶ");
   expect(of("record_answer").description).toContain("チャットで答えをもらったか、話の流れで答えが出た自分の質問を答え済みにし");
 });
 
-test("指摘のツールの説明に使い方のルールを書く。record_findings・set_finding は会話だけ、list_findings はコンソールにも出す", async () => {
+test("指摘のツールの説明は使い方だけを書く。record_findings・set_finding は会話だけ、list_findings はコンソールにも出す", async () => {
   const { tools } = await result(await rpc("tools/list"));
   const of = (name: string) => tools.find((row: { name: string }) => row.name === name);
-  for (const name of ["record_findings", "list_findings"]) {
-    expect(of(name).description).toContain("レビューの指摘はチャットに並べず");
-    expect(of(name).description).toContain("仕様の向きに関わる指摘と特筆することだけ");
-    expect(of(name).description).toContain("利用者がチャットで言った指摘も記録する");
-  }
   for (const name of ["record_findings", "set_finding", "list_findings"]) {
-    expect(of(name).description).toContain("修正した PR を読み直して修正されていることを確かめてから付ける");
+    expect(of(name).description).toContain("declined（見送り。理由の reason が要る）");
+    expect(of(name).description).not.toContain("チャットに並べず");
+    expect(of(name).description).not.toContain("確かめてから付ける");
   }
   const item = of("record_findings").inputSchema.properties.findings.items.properties;
   expect([item.summary.maxLength, item.scene.maxLength, item.source_name.maxLength]).toEqual([300, 2000, 2000]);
@@ -192,7 +170,7 @@ test("指摘のツールの説明に使い方のルールを書く。record_find
 });
 
 test("record_findings・set_finding の結果は、返す値はそのままに、利用者への返事に書く範囲の一文を reply_note に添える（#1040）", async () => {
-  const note = "利用者への返事には、修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く。指摘を 1 件ずつ並べない。";
+  const note = "利用者への返事には、修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く。指摘を 1 件ずつ並べない。レビューの実況（指摘を仕分けた、担当に送ったなど）は書かない。";
   const recorded = await result(await rpc("tools/call", { name: "record_findings", arguments: { repo: "a", issue: 7, findings: [] } }));
   expect(recorded.structuredContent).toEqual({ repo: "a", issue: 7, findings: [], findings_rev: 1, reply_note: note });
   expect(JSON.parse(recorded.content[0].text)).toEqual(recorded.structuredContent);
@@ -201,11 +179,10 @@ test("record_findings・set_finding の結果は、返す値はそのままに�
   expect(JSON.parse(set.content[0].text)).toEqual(set.structuredContent);
 });
 
-test("record_slip は会話だけから呼ぶ書き込みのツール。説明に呼ぶときを書き、id と text を manager に渡す（#1043）", async () => {
+test("record_slip は会話だけから呼ぶ書き込みのツール。id と text を manager に渡す（#1043）", async () => {
   const { tools } = await result(await rpc("tools/list"));
   const tool = tools.find((row: { name: string }) => row.name === "record_slip");
-  expect(tool.description).toContain("自分の操作の誤り");
-  expect(tool.description).toContain("頼まれていない操作");
+  expect(tool.description).toContain("自分の失敗と頼まれていない操作を、短い文で自分の記録に残し");
   expect(tool.inputSchema.required).toEqual(["id", "text"]);
   expect(tool.inputSchema.properties.text.maxLength).toBe(200);
   expect(tool.annotations).toBeUndefined();
@@ -222,9 +199,8 @@ test("set_active は会話だけから呼ぶ書き込みのツール。id、issu
   const { tools } = await result(await rpc("tools/list"));
   const tool = tools.find((row: { name: string }) => row.name === "set_active");
   expect(tool.description).toContain("list_personas");
-  expect(tool.description).toContain("連絡先");
   expect(tool.description).not.toContain("polar");
-  expect(tool.description).toContain("「外から」の issue は読まず、手を出さない。コンソールで受け入れると Ready になる");
+  expect(tool.description).toContain("「外から」の issue は、コンソールで受け入れると Ready になる");
   expect(tool.annotations).toBeUndefined();
   expect(tool.inputSchema.required).toEqual(["id", "issue", "active"]);
   const value = await result(await rpc("tools/call", { name: "set_active", arguments: { id: "a--8c955", issue: 7, active: true } }));
@@ -233,12 +209,23 @@ test("set_active は会話だけから呼ぶ書き込みのツール。id、issu
   expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("set_active");
 });
 
+test("set_all_green は会話だけから呼ぶ書き込みのツール。id、pr、all_green を渡し、コンソールには許さない（#1147）", async () => {
+  const { tools } = await result(await rpc("tools/list"));
+  const tool = tools.find((row: { name: string }) => row.name === "set_all_green");
+  expect(tool.description).toContain("担当が準備を終えたと判断した PR の印");
+  expect(tool.description).toContain("マージ権とは別の状態");
+  expect(tool.inputSchema.required).toEqual(["id", "pr", "all_green"]);
+  const value = await result(await rpc("tools/call", { name: "set_all_green", arguments: { id: "a", pr: 98, all_green: true } }));
+  expect(value.structuredContent).toEqual({ id: "a", pr: 98, all_green: true });
+  expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("set_all_green");
+});
+
 test("queue_issue・unqueue_issue は会話だけから呼ぶ書き込みのツール。id、issue（queue_issue は任意の position）を渡し、コンソールには許さない", async () => {
   const { tools } = await result(await rpc("tools/list"));
   const queue = tools.find((row: { name: string }) => row.name === "queue_issue");
   expect(queue.inputSchema.required).toEqual(["id", "issue"]);
   expect(Object.keys(queue.inputSchema.properties)).toEqual(["id", "issue", "position"]);
-  expect(queue.description).toContain("「外から」の issue は読まず、手を出さない。コンソールで受け入れると Ready になる");
+  expect(queue.description).toContain("「外から」の issue は、コンソールで受け入れると Ready になる");
   expect(tools.find((row: { name: string }) => row.name === "unqueue_issue").inputSchema.required).toEqual(["id", "issue"]);
   for (const name of ["queue_issue", "unqueue_issue"]) {
     expect(tools.find((row: { name: string }) => row.name === name).annotations).toBeUndefined();
@@ -316,6 +303,20 @@ test("get_persona の sessions_limit は 1 から 100 の整数で、省けば�
   const limit = tools.find((tool: { name: string }) => tool.name === "get_persona").inputSchema.properties.sessions_limit;
   expect(limit.maximum).toBe(100);
   expect(limit.description).toContain("既定 6");
+});
+
+test("get_persona は、記録を絞り込みか件数を付けたときだけ、前のセッションの履歴を sessions_limit を付けたときだけ求める", async () => {
+  const parts = async (args: Record<string, unknown>) => {
+    await result(await rpc("tools/call", { name: "get_persona", arguments: { id: "a", ...args } }));
+    return lastParts;
+  };
+  expect(await parts({})).toEqual({ events: false, sessions: false });
+  expect(await parts({ after: null, limit: null, sessions_limit: null })).toEqual({ events: false, sessions: false });
+  for (const args of [{ limit: 5 }, { after: 3 }, { before: 7 }, { until_at: 1000 }, { oldest_first: false }, { at_order: true }]) {
+    expect(await parts(args)).toEqual({ events: true, sessions: false });
+  }
+  expect(await parts({ sessions_limit: 3 })).toEqual({ events: false, sessions: true });
+  expect(await parts({ limit: 100, sessions_limit: 6 })).toEqual({ events: true, sessions: true });
 });
 
 test("get_persona は at_order を真偽値で渡す", async () => {

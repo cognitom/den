@@ -1,7 +1,7 @@
 // コンソールの保存とバックアップの画面。ドロワーの「⚙ 設定」のメニューの「保存とバックアップ」で、本文の代わりに開く（リポジトリの画面と同じ形）。panel/panel.js から使う。
 // den の設定のディレクトリのローカルの保存先と、GitHub へのバックアップの ON/OFF・バックアップ先・公開範囲・最後のバックアップを出す。
 // den のコンソールのツール（get_backup・connect_backup・set_backup_sync。docs/spec/core.md の「設定とバックアップ」）をインターフェースで呼ぶ。
-// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とリポジトリの画面（setRepos）は、使うときに ctx から読む。
+// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）とほかの設定の画面（setLogFilter・setMeeting）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { $, D, MIN, afterNextRender, githubRepo, latestOnly, rel, set, settingsFail, stamp, state } from './common.js';
@@ -57,7 +57,7 @@ export function createViewStore(ctx) {
   /* ---------- 開く・閉じる ---------- */
   /**
    * 保存とバックアップの画面を開け閉めする。開くと読み直す。record なら履歴も合わせる（開いたら積み、人が閉じたら戻るで外す。address.js）。
-   * 重ねたドロワーかリポジトリの画面から開いたときは、その項目を画面の項目に置き換える（戻ると、どれも閉じた形に戻る）。
+   * 重ねたドロワーかほかの設定の画面から開いたときは、その項目を画面の項目に置き換える（戻ると、どれも閉じた形に戻る）。
    */
   function setStore(open, { record = true } = {}) {
     // 開いているときに設定のメニューの「保存とバックアップ」を押したら、メニューと重ねたドロワーだけを閉じる
@@ -68,11 +68,11 @@ export function createViewStore(ctx) {
     }
     if (open === state.storeOpen) return;
     if (open) {
-      if (record) ctx.pushLayer('store', { over: state.drawerOpen ? 'drawer' : state.reposOpen ? 'repos' : state.filterPage ? FILTER_LAYERS[state.filterPage] : state.meetingOpen ? 'meeting' : null });
+      if (record) ctx.pushLayer('store', { over: state.drawerOpen ? 'drawer' : state.filterPage ? FILTER_LAYERS[state.filterPage] : state.meetingOpen ? 'meeting' : null });
       if (state.drawerOpen) ctx.setDrawer(false, { record: false });
-      if (state.reposOpen) ctx.setRepos(false, { record: false });
       if (state.meetingOpen) ctx.setMeeting(false, { record: false });
       if (state.filterPage) ctx.setLogFilter(null, { record: false, keep: true });
+      ctx.closeRepoSheets();
       // 断られた理由は残す（閉じている間につなぐのが断られたら、開いたときに出す。閉じるときに片付けている）
       // 前に開いたときの様子は、読み直すまで出すだけにする（古い ON/OFF とつなぎ先で ON/OFF を替えない）
       set({ storeOpen: true, accountOpen: false, canonReady: false });
@@ -80,8 +80,8 @@ export function createViewStore(ctx) {
       afterNextRender(() => { const b = $('storeBack'); if (b) b.focus({ preventScroll: true }); });
       return;
     }
-    // リポジトリの画面の上に積んでいれば、その項目もまとめて戻る（戻った先でリポジトリの画面を開き直さない）
-    if (record) ctx.closeByHand(['store', 'repos', 'filter', 'filters', 'logfilter', 'meeting']);
+    // ほかの設定の画面の上に積んでいれば、その項目もまとめて戻る（戻った先でその画面を開き直さない）
+    if (record) ctx.closeByHand(['store', 'filter', 'filters', 'logfilter', 'meeting']);
     set({ storeOpen: false, ...storeLeft() });
   }
 
@@ -211,8 +211,8 @@ export function createViewStore(ctx) {
    * 保存とバックアップの画面。上にヘッダーのバー（「‹」と「保存とバックアップ」、右端に「🛟 サポート」。support.js）、その下に「ローカル」（保存先）と「GitHub」（GitHub にバックアップ・バックアップ先・公開範囲・最後のバックアップ）の段。
    */
   function storeView() {
-    // ペインを並べる幅（swide）では、見出しごとの行の束（.scard）を枠で囲む
-    return html`<div class="rview sview${state.cols > 1 ? ' swide' : ''}" id="store">
+    // 会議と共有のメモリの画面と同じカードの盤（.sboard）に置き、見出しごとの行の束（.scard）をカードにする
+    return html`<div class="rview sview sboard" id="store">
       <div class="rhead" id="storeHead">
         <button type="button" class="iconbtn rback" id="storeBack" data-store-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
         <h1 class="rtitle">保存とバックアップ</h1>

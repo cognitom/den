@@ -52,6 +52,9 @@ const delivered = (from: string, at: number, to: string, hash: string) => {
   received(to, at + 1, from, hash);
 };
 
+/** 人格 1 人だけの、リポジトリのない範囲（書き換えを引く）。 */
+const only = (persona: string) => ({ personas: [persona], repo: null, denSince: null });
+
 /** 人格の並びのメッセージ 1 通ごとの形。`sent_seq`・`received_seq` は、そのメッセージを指す送った側・受けた側の事実の記録。 */
 type View = {
   id: number;
@@ -470,9 +473,48 @@ test("要約は行ごとに 1 回、新しい行から 1 つずつ作る。材�
   expect(first!.digest).toBe("要約: 本文 h1");
   expect(second!.digest).toBe("要約: 本文 h2");
   // 要約を書いたら書き換えで届く（新しいメッセージから書いたので、その順に並ぶ）
-  expect(events.editsSince({ persona: "a", repo: null }, synced)!.map((edit) => edit.seq)).toEqual([messageOf("h2"), messageOf("h1")]);
+  expect(events.teamEditsSince(only("a"), synced)!.map((edit) => edit.seq)).toEqual([messageOf("h2"), messageOf("h1")]);
   await messages.digestPending();
   expect(inputs).toHaveLength(2);
+});
+
+test("返事をしていない依頼: 要約の act が依頼か質問のメッセージを受け、その後に送り主へ送っていなければある（#1249）", async () => {
+  const acts: Record<string, DigestAct> = { "本文 h1": "request", "本文 h2": "report", "本文 h3": "reply", "本文 h4": "question", "本文 h5": "reply", "本文 h6": "request", "本文 h7": "reply", "本文 h8": "reply" };
+  const messages = new Messages(events, async (input) => said(`要約 ${input.body}`, acts[input.body] ?? "report"));
+  const settle = async () => {
+    messages.sync();
+    await messages.digestPending();
+  };
+  // a から b への依頼。要約を作るまでは数えない
+  delivered("a", 100, "b", "h1");
+  messages.sync();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(false);
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(true);
+  // 送った側は数えない。`since` より前に受けたものは数えない
+  expect(events.hasUnrepliedRequest("a", 0)).toBe(false);
+  expect(events.hasUnrepliedRequest("b", 1000)).toBe(false);
+  // ほかの人格（c）への返事や、c からの報告では外れない
+  delivered("b", 200, "c", "h2");
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(true);
+  // 送り主の a に送ったら外れる
+  delivered("b", 300, "a", "h3");
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(false);
+  // 質問も数える
+  delivered("c", 400, "b", "h4");
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(true);
+  delivered("b", 500, "c", "h5");
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(false);
+  // 断られた・届かなかった返事は数えない（#1250-f）
+  delivered("a", 600, "b", "h6");
+  sent("b", 700, "a", "h7", "a にメッセージ（断られた）");
+  sent("b", 800, "a", "h8", "a にメッセージ（届かず）");
+  await settle();
+  expect(events.hasUnrepliedRequest("b", 0)).toBe(true);
 });
 
 test("要約と act は、読むときにメッセージの記録に添える。要約の変化は送り主と宛先の人格の範囲の書き換えにする", async () => {
@@ -488,8 +530,8 @@ test("要約と act は、読むときにメッセージの記録に添える。
   expect(events.talk(seq)).toMatchObject({ digest: "要約 本文 h1", act: "request", flaggable: true });
   expect(events.list({ persona: "b", repo: null }).find((event) => event.seq === seq)).toMatchObject({ digest: "要約 本文 h1" });
   expect(events.editTotal()).toBe(before + 1);
-  for (const persona of ["a", "b"]) expect(events.editsSince({ persona, repo: null }, before)).toEqual([{ seq, rev: before + 1, digest: "要約 本文 h1", act: "request", flagged_at: null, flaggable: true }]);
-  expect(events.editsSince({ persona: "c", repo: null }, before)).toEqual([]);
+  for (const persona of ["a", "b"]) expect(events.teamEditsSince(only(persona), before)).toEqual([{ seq, rev: before + 1, digest: "要約 本文 h1", act: "request", flagged_at: null, flaggable: true }]);
+  expect(events.teamEditsSince(only("c"), before)).toEqual([]);
   // doer と代えたフラグは添えない
   expect(events.talk(seq)).not.toHaveProperty("doer");
   expect(events.talk(seq)).not.toHaveProperty("digest_fallback");
@@ -967,7 +1009,7 @@ test("要約にフラグを付けて 10 秒たったら作り直して差し替�
   const flagged = messages.flag(row!.id, true);
   expect(flagged).toMatchObject({ seq: row!.id, flagged_at: 1_000_000 });
   // フラグを付けると書き換えでコンソールに届く
-  expect(events.editsSince({ persona: "a", repo: null }, (flagged as { rev: number }).rev - 1)).toEqual([expect.objectContaining({ seq: row!.id, flagged_at: 1_000_000, digest: "要約1: 本文 h1" })]);
+  expect(events.teamEditsSince(only("a"), (flagged as { rev: number }).rev - 1)).toEqual([expect.objectContaining({ seq: row!.id, flagged_at: 1_000_000, digest: "要約1: 本文 h1" })]);
   expect(rows(messages, "a")[0]).toMatchObject({ flagged_at: 1_000_000, digest: "要約1: 本文 h1" });
   // 名前は den の人格なら名前の表から、なければメッセージの記録か、相手の側の事実の記録が知った名前
   expect(messages.flaggedList()).toEqual([
@@ -1353,7 +1395,7 @@ test("サブエージェントの結果の要約の記録に、要約のない�
   }
   await messages.digestPending();
   expect(events.pendingReturns(10)).toEqual([]);
-  const summaries = Object.fromEntries((events.editsSince("a", before) ?? []).map((edit) => [edit.seq, edit.summary]));
+  const summaries = Object.fromEntries((events.teamEditsSince(only("a"), before) ?? []).map((edit) => [edit.seq, edit.summary]));
   expect(summaries).toEqual({ [ok.seq]: "要約 報告 A", [ng.seq]: `${"x".repeat(200)}…` });
 });
 

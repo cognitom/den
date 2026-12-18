@@ -135,6 +135,12 @@ export type EventEdit = { seq: number; rev: number } & EventPatch;
  */
 export type EventView = string | { persona: string; repo: string | null };
 
+/**
+ * リポジトリ 1 つ分の記録の範囲（#1149）。`personas`（メンバーの id）の記録、その人格が送った・受けたメッセージの記録、リポジトリ `repo`（`owner/repo`。null ならなし）の記録、
+ * 全体の記録（`denSince` があれば、`at` がそれ以後のもの）。メッセージを指す事実の記録は含めず、届き方（`statusOf`）で見せる。
+ */
+export type TeamView = { personas: readonly string[]; repo: string | null; denSince: number | null };
+
 /** 記録の階層の持ち主。人格の記録は人格の id、リポジトリの記録は `owner/repo`（小文字）、全体の記録はどちらも null。 */
 export type EventOwner = { persona: string | null; repo: string | null };
 
@@ -279,6 +285,7 @@ CREATE INDEX IF NOT EXISTS events_shared ON events (scope, seq) WHERE persona IS
 CREATE INDEX IF NOT EXISTS events_shared_repo ON events (lower(repo), seq) WHERE persona IS NULL AND scope = 'repo';
 DROP INDEX IF EXISTS events_den;
 CREATE INDEX IF NOT EXISTS events_den_at ON events (at, seq) WHERE persona IS NULL AND scope = 'den' AND kind != 'talk';
+CREATE INDEX IF NOT EXISTS events_den_seq ON events (seq) WHERE persona IS NULL AND scope = 'den' AND kind != 'talk';
 CREATE INDEX IF NOT EXISTS events_talk_from ON events (from_persona, seq) WHERE persona IS NULL AND kind = 'talk';
 CREATE INDEX IF NOT EXISTS events_talk_to ON events (to_persona, seq) WHERE persona IS NULL AND kind = 'talk';
 CREATE INDEX IF NOT EXISTS events_talk_from_at ON events (from_persona, at, seq) WHERE persona IS NULL AND kind = 'talk';
@@ -424,6 +431,57 @@ function listQuery(
   return { sql: `SELECT e.*, ${TALK_FIELDS} FROM (${inner}) e LEFT JOIN talk_digests d ON d.seq = e.seq ORDER BY ${outerOrder} LIMIT $limit`, params };
 }
 
+/** 範囲 `view` の書き換えの持ち主の鍵（メンバーとそのメッセージ、リポジトリ、全体）。 */
+const teamKeys = (view: TeamView): string[] => [
+  ...view.personas.flatMap((persona) => [editKey({ persona, repo: null }), talkKey(persona)]),
+  ...(view.repo ? [editKey({ persona: null, repo: view.repo })] : []),
+  editKey({ persona: null, repo: null }),
+];
+
+/**
+ * `Events.team` の問い合わせ。メンバーと階層ごとに索引（`seq` の順）で引き、その並びを SQLite が混ぜながら `limit` 件まで読む。
+ * 先に `seq` だけを決め、残りの列と要約は返す分だけ読む（メンバーの数だけ本文を読まない）。
+ * 二人ともメンバーのメッセージは、送ったほうと受けたほうの両方で引き、UNION が 1 件にする。条件で片方を除くと、
+ * メンバーどうしでだけ話す人格の受けたメッセージを、索引の端まで読み飛ばすことになる。
+ */
+function teamQuery(
+  view: TeamView,
+  denSeq: number | null,
+  { after, before }: Pick<EventsRange, "after" | "before">,
+  limit: number,
+): { sql: string; params: Record<string, string | number> } {
+  const params: Record<string, string | number> = { limit };
+  const range: string[] = [];
+  if (after !== undefined) {
+    range.push("seq > $after");
+    params.after = after;
+  }
+  if (before !== undefined) {
+    range.push("seq < $before");
+    params.before = before;
+  }
+  const parts: Array<{ index: string; where: string }> = [];
+  view.personas.forEach((persona, i) => {
+    params[`p${i}`] = persona;
+    parts.push(
+      { index: "events_persona_seq", where: `persona = $p${i} AND NOT (kind = 'talk' AND message IS NOT NULL)` },
+      { index: "events_talk_from", where: `persona IS NULL AND kind = 'talk' AND from_persona = $p${i}` },
+      { index: "events_talk_to", where: `persona IS NULL AND kind = 'talk' AND to_persona = $p${i}` },
+    );
+  });
+  if (view.repo) {
+    parts.push({ index: "events_shared_repo", where: "persona IS NULL AND scope = 'repo' AND lower(repo) = $scopeRepo" });
+    params.scopeRepo = view.repo.toLowerCase();
+  }
+  parts.push({ index: "events_den_seq", where: `persona IS NULL AND scope = 'den' AND kind != 'talk'${denSeq === null ? "" : " AND seq >= $denSeq"}` });
+  if (denSeq !== null) params.denSeq = denSeq;
+  const inner = parts.map(({ index, where }) => `SELECT seq FROM events INDEXED BY ${index} WHERE ${[where, ...range].join(" AND ")}`).join(" UNION ");
+  return {
+    sql: `SELECT e.*, ${TALK_FIELDS} FROM (${inner} ORDER BY seq DESC LIMIT $limit) s CROSS JOIN events e ON e.seq = s.seq LEFT JOIN talk_digests d ON d.seq = e.seq ORDER BY s.seq DESC`,
+    params,
+  };
+}
+
 type Row = Record<string, string | number | null>;
 
 /**
@@ -436,7 +494,7 @@ export class Events {
   /** 持ち主（`editKey`）ごとの、一番新しい書き換えのリビジョン。リビジョンは den 全体の書き換えの通し番号。 */
   private readonly edits = new Map<string, number>();
   private allEdits = 0;
-  /** 持ち主ごとの、新しい `EDIT_LOG_MAX` 件の書き換え（リビジョン、記録、新しい値）。コンソールに書き換えを送る（`editsSince`）。 */
+  /** 持ち主ごとの、新しい `EDIT_LOG_MAX` 件の書き換え（リビジョン、記録、新しい値）。コンソールに書き換えを送る（`teamEditsSince`）。 */
   private readonly editLog = new Map<string, Array<{ rev: number; seq: number; patch: EventPatch }>>();
   /** 持ち主ごとの、覚えていない書き換えの一番新しいリビジョン（捨てた分と、忘れた分）。 */
   private readonly editFloor = new Map<string, number>();
@@ -724,6 +782,39 @@ export class Events {
   }
 
   /**
+   * リポジトリ 1 つ分の記録を、新しい順（`seq` の大きい順）に `limit` 件まで。`after` はその `seq` より新しいもの、`before` はより古いもの。
+   * 人格の記録は人格の id を添え、ほかは null。`more` は、絞った結果のうち返さなかった古い記録がまだあるか。
+   */
+  team(view: TeamView, range: Pick<EventsRange, "after" | "before">, limit: number): { events: Array<PersonaEvent & { persona: string | null }>; more: boolean } {
+    const { sql, params } = teamQuery(view, this.denSeqFrom(view.denSince), range, limit + 1);
+    const rows = this.db.query(sql).all(params) as Row[];
+    return { events: rows.slice(0, limit).map((row) => ({ ...eventOf(row), persona: ownerOf(row).persona })), more: rows.length > limit };
+  }
+
+  /** `team` の問い合わせの EXPLAIN QUERY PLAN の `detail`（表をなめず、全部を並べ替えないかを確かめる）。 */
+  teamPlan(view: TeamView, range: Pick<EventsRange, "after" | "before">, limit: number): string[] {
+    const { sql, params } = teamQuery(view, this.denSeqFrom(view.denSince), range, limit);
+    return (this.db.query(`EXPLAIN QUERY PLAN ${sql}`).all(params) as Array<{ detail: string }>).map((row) => row.detail);
+  }
+
+  /**
+   * `personas` が送った・受けたメッセージの記録のうち、`seq` が `after` 以前で、`after` より後に事実の記録が付いたもの（新しい順）。
+   * 事実の記録が付くと、届き方が変わるか、分からなかった送り主・宛先の名前・見出しが埋まる（`fillSent`）。書き換えのリビジョンは上がらないので、これで見つける。
+   */
+  talksTouched(personas: readonly string[], after: number): Array<PersonaEvent & { persona: null }> {
+    const rows = this.db
+      .query(
+        `SELECT e.*, ${TALK_FIELDS} FROM events e LEFT JOIN talk_digests d ON d.seq = e.seq
+         WHERE e.seq IN (SELECT f.message FROM events f NOT INDEXED WHERE f.seq > $after AND f.message IS NOT NULL AND f.message <= $after)
+           AND e.persona IS NULL AND e.kind = 'talk'
+           AND (e.from_persona IN (SELECT value FROM json_each($personas)) OR e.to_persona IN (SELECT value FROM json_each($personas)))
+         ORDER BY e.seq DESC`,
+      )
+      .all({ after, personas: JSON.stringify(personas) }) as Row[];
+    return rows.map((row) => ({ ...eventOf(row), persona: null }));
+  }
+
+  /**
    * 記録 `seqs` の issue の手がかり。`seq` ごと。手がかりのない記録は持たない。`persona` は手がかりを書いた人格（リポジトリと全体の記録は null）で、
    * リポジトリのない手がかりはその人格のリポジトリのもの。メッセージの記録には、それを指す事実の記録の手がかり（ブランチ名）も入れる。
    */
@@ -773,13 +864,13 @@ export class Events {
   }
 
   /**
-   * 番号が `numbers` のどれかの手がかりを持つ記録と、ブランチが `branches` のどれかの記録（#724）を、新しい順に `limit` 件まで。人格の id を添える。
+   * 番号が `numbers` のどれかの手がかりを持つ記録と、ブランチが `branches` のどれかの記録（#724）を、新しい順に `limit` 件まで。`before` はその `seq` より古いもの。人格の id を添える。
    * 手がかりのリポジトリが `repo`（大文字と小文字は区別しない）か、リポジトリのない手がかりで人格が `personas` のどれかのもの。
    * ブランチは、人格が `personas` のどれかの記録か、リポジトリが `repo` のリポジトリの記録のもの。
    * 事実の記録の手がかり・ブランチは、指すメッセージの記録のものとして取得し、事実の記録は返さない。
    * 番号が同じでも PR と issue の取り違えはありうるので、結ぶかは呼ぶ側が `linkIssues` で確かめる。
    */
-  referring(repo: string, numbers: readonly number[], personas: readonly string[], limit: number, branches: readonly string[] = []): Array<EventOwner & { event: PersonaEvent }> {
+  referring(repo: string, numbers: readonly number[], personas: readonly string[], limit: number, branches: readonly string[] = [], before?: number): Array<EventOwner & { event: PersonaEvent }> {
     if (numbers.length === 0 && branches.length === 0) return [];
     const rows = this.db
       .query(
@@ -791,9 +882,16 @@ export class Events {
            SELECT CASE WHEN b.kind = 'talk' AND b.message IS NOT NULL THEN b.message ELSE b.seq END FROM events b
            WHERE b.branch IN (SELECT value FROM json_each($branches))
              AND (b.persona IN (SELECT value FROM json_each($personas)) OR (b.persona IS NULL AND b.scope = 'repo' AND lower(b.repo) = $repo))
-         ) AND NOT (e.kind = 'talk' AND e.message IS NOT NULL) ORDER BY e.seq DESC LIMIT $limit`,
+         ) AND NOT (e.kind = 'talk' AND e.message IS NOT NULL) ${before === undefined ? "" : "AND e.seq < $before"} ORDER BY e.seq DESC LIMIT $limit`,
       )
-      .all({ numbers: JSON.stringify(numbers), branches: JSON.stringify(branches), repo: repo.toLowerCase(), personas: JSON.stringify(personas), limit }) as Row[];
+      .all({
+        numbers: JSON.stringify(numbers),
+        branches: JSON.stringify(branches),
+        repo: repo.toLowerCase(),
+        personas: JSON.stringify(personas),
+        limit,
+        ...(before === undefined ? {} : { before }),
+      }) as Row[];
     return rows.map((row) => ({ ...ownerOf(row), event: eventOf(row) }));
   }
 
@@ -860,6 +958,28 @@ export class Events {
   ofKind(kind: EventKind, after: number): Array<{ persona: string; event: PersonaEvent }> {
     const rows = this.db.query("SELECT * FROM events WHERE kind = $kind AND seq > $after ORDER BY seq").all({ kind, after }) as Row[];
     return rows.map((row) => ({ persona: String(row.persona), event: eventOf(row) }));
+  }
+
+  /**
+   * 人格 `persona` が `since` 以後に den の人格から受けたメッセージのうち、要約の `act` が依頼か質問で、受けた後に送り主へメッセージを送っていないものがあるか。
+   * 届かなかった・断られたメッセージは、受けた依頼にも返事にも数えない。要約をまだ作っていないメッセージは数えない（作り終えた後の見回りで数える）。
+   */
+  hasUnrepliedRequest(persona: string, since: number): boolean {
+    const row = this.db
+      .query(
+        `SELECT 1 FROM events m JOIN talk_digests d ON d.seq = m.seq
+         WHERE m.persona IS NULL AND m.kind = 'talk' AND m.to_persona = $persona AND m.from_persona IS NOT NULL AND m.from_persona != $persona
+           AND m.at >= $since AND d.act IN ('request', 'question')
+           AND NOT EXISTS (SELECT 1 FROM events f WHERE f.message = m.seq AND ${failedSql("f")})
+           AND NOT EXISTS (
+             SELECT 1 FROM events r WHERE r.persona IS NULL AND r.kind = 'talk' AND r.from_persona = $persona AND r.to_persona = m.from_persona
+               AND (r.at > m.at OR (r.at = m.at AND r.seq > m.seq))
+               AND NOT EXISTS (SELECT 1 FROM events g WHERE g.message = r.seq AND ${failedSql("g")})
+           )
+         LIMIT 1`,
+      )
+      .get({ persona, since });
+    return row !== null;
   }
 
   /** `seq` が `after` より大きい記録を、階層を問わず `seq` の順に `limit` 件まで（速報の材料。#1051）。表の行のまま返し、null の列は持たない。 */
@@ -1036,14 +1156,13 @@ export class Events {
   }
 
   /**
-   * 範囲 `view` の、書き換えのリビジョンが `rev` より後の書き換え（書き足したタイトル、メッセージの要約）を古い順に。覚えている分（持ち主ごとに新しい `EDIT_LOG_MAX` 件）で出せないとき
-   * （`rev` より後の書き換えを捨てたか、`rev` が今のリビジョンより大きい）は null。
+   * リポジトリ 1 つ分の記録の、書き換えのリビジョンが `rev` より後の書き換え（書き足したタイトル、メッセージの要約）を古い順に。覚えている分（持ち主ごとに新しい `EDIT_LOG_MAX` 件）で出せないとき
+   * （`rev` より後の書き換えを捨てたか、`rev` が今のリビジョンより大きい）は null。`rev` は den 全体の書き換えの数（`editTotal`）と比べる（メンバーが減っても、範囲のリビジョンが戻らない）。
    */
-  editsSince(view: EventView, rev: number): EventEdit[] | null {
-    const now = this.editRev(view);
-    if (rev > now) return null;
-    if (rev === now) return [];
-    const keys = viewKeys(view);
+  teamEditsSince(view: TeamView, rev: number): EventEdit[] | null {
+    if (rev > this.allEdits) return null;
+    if (rev === this.allEdits) return [];
+    const keys = teamKeys(view);
     if (keys.some((key) => (this.editFloor.get(key) ?? 0) > rev)) return null;
     const seen = new Set<number>();
     return keys

@@ -1,6 +1,6 @@
 // コンソールのホームのタイムラインの組み立て（panel/timeline.js）。DOM なしで試す。
 import { expect, test } from "bun:test";
-import { buildTimeline, homeEvent, isLiaison, isMessageBody, refParts, THREAD_GAP, urlRef } from "../panel/timeline.js";
+import { buildTimeline, homeEvent, isLiaison, isMessageBody, refParts, THREAD_GAP, urlRef, withLines } from "../panel/timeline.js";
 
 test("メッセージの記録は、話した側の人格の記録の形に読み替える（den の外からなら受けた形）。ほかの記録はそのまま", () => {
   const message = { seq: 5, at: 1, kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", persona: null, repo: null, issues: [], from_persona: "a", to_persona: "b", to_name: "💻 b", body: "本文", status: "delivered" };
@@ -30,6 +30,67 @@ const shape = (items: any[]) =>
   items.map((it) =>
     it.kind === "sep" ? `sep ${it.from ? `←${it.from.peer_name ?? it.from.peer}` : it.persona}` : it.kind === "th" ? `th[${it.items.map((x: any) => `${x.kind} ${x.e.persona}`).join(", ")}]` : `${it.kind} ${it.e.persona}${it.kind === "msg" && !it.to ? " (送り先なし)" : ""}`,
   );
+
+/** 1970-01-05 の h:m（テストのタイムゾーン）の分。ev・talk の at に渡す。 */
+const clock = (h: number, m: number, day = 5) => new Date(1970, 0, day, h, m).getTime() / MIN;
+/** lines のテストの今。clock の日（1970-01-05）の終わり。 */
+const NOW = clock(23, 59) * MIN;
+/** 点線は「-- 時:分」（日が替わったら日も）、ほかは shape の形。 */
+const lined = (items: any[]) =>
+  items.map((it) => {
+    if (it.kind !== "line") return shape([it])[0];
+    const d = new Date(it.at);
+    return `-- ${it.day ? `${d.getDate()}日 ` : ""}${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  });
+
+test("lines: 時計の 10 分刻みがすぐ上の項目と違う所に、下の項目の時刻の点線を入れる。今日のものなら一番上には入れず、点線の下は段を置き直す", () => {
+  const events = [ev("a", clock(14, 9)), ev("a", clock(14, 10)), ev("a", clock(14, 19)), ev("b", clock(14, 20))];
+  expect(lined(buildTimeline(events, { lines: true, now: NOW }))).toEqual(["sep b", "ev b", "-- 14:19", "sep a", "ev a", "ev a", "-- 14:09", "sep a", "ev a"]);
+  expect(buildTimeline(events).some((it: any) => it.kind === "line")).toBe(false);
+});
+
+test("lines: 日が替わったら日も出す", () => {
+  expect(lined(buildTimeline([ev("a", clock(23, 40, 4)), ev("a", clock(23, 55, 4)), ev("a", clock(0, 5))], { lines: true, now: NOW }))).toEqual(["sep a", "ev a", "-- 4日 23:55", "sep a", "ev a", "-- 23:40", "sep a", "ev a"]);
+});
+
+test("lines: ぶら下げた返事は最初の吹き出しとひとまとまりで、間に点線を入れない", () => {
+  const items = buildTimeline([ev("c", clock(14, 1)), talk("a", clock(14, 5), "b"), talk("b", clock(14, 22), "a"), ev("c", clock(14, 35))], { lines: true, now: NOW });
+  expect(lined(items)).toEqual(["sep c", "ev c", "-- 14:22", "sep a", "msg a (送り先なし)", "th[msg b]", "-- 14:01", "sep c", "ev c"]);
+});
+
+test("lines: 新しい記録が届いても、すでにある点線の鍵・時刻・日と、その下の項目は変わらない", () => {
+  const old = [ev("a", clock(23, 40, 4)), ev("b", clock(23, 55, 4)), ev("b", clock(23, 58, 4))];
+  const below = (items: any[]) => items.flatMap((it, i) => (it.kind === "line" ? [[it, items[i + 2].key]] : []));
+  let before = below(buildTimeline(old, { lines: true, now: clock(23, 59, 4) * MIN }));
+  expect(before.length).toBe(1);
+  const all = [...old];
+  for (const e of [ev("b", clock(23, 59, 4)), ev("a", clock(0, 1)), ev("a", clock(0, 9)), ev("b", clock(0, 10))]) {
+    all.push(e);
+    const after = below(buildTimeline(all, { lines: true, now: e.at }));
+    expect(after.slice(after.length - before.length)).toEqual(before);
+    before = after;
+  }
+  expect(before.length).toBe(3);
+});
+
+test("lines: 一番上の項目が今日のものでなければ、その上にも日付きの点線を入れる。今日の記録が上に届いても、その点線と下の項目は変わらない（#1214-a）", () => {
+  const old = [ev("a", clock(18, 20, 2)), ev("a", clock(18, 31, 2)), ev("b", clock(18, 32, 2))];
+  const before = buildTimeline(old, { lines: true, now: NOW });
+  expect(lined(before)).toEqual(["-- 2日 18:32", "sep b", "ev b", "sep a", "ev a", "-- 18:20", "sep a", "ev a"]);
+  // 同じ人の記録でも、別の人の記録でも、上に足すだけで、前の並びは鍵も中身もそのまま下に残る
+  for (const who of ["a", "b"]) {
+    const after = buildTimeline([...old, ev(who, clock(9, 0))], { lines: true, now: NOW });
+    expect(lined(after).slice(0, 2)).toEqual([`sep ${who}`, `ev ${who}`]);
+    expect(after.slice(2)).toEqual(before);
+  }
+});
+
+test("withLines は、1 つ目の上にも点線を入れる", () => {
+  const at = (h: number, m: number) => ({ kind: "x", at: clock(h, m) * MIN });
+  const show = (items: any[]) => items.map((it) => (it.kind === "line" ? lined([it])[0] : "x"));
+  expect(show(withLines([at(14, 23), at(14, 20), at(14, 18)]))).toEqual(["-- 5日 14:23", "x", "x", "-- 14:18", "x"]);
+  expect(withLines([])).toEqual([]);
+});
 
 test("新しいものを上に、人格が替わるところに段を置く。段の中も新しい順", () => {
   const items = buildTimeline([ev("a", 1), ev("a", 2), ev("b", 3), talk("a", 4, "c")]);

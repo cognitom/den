@@ -1,13 +1,13 @@
-// コンソールの記録の持ち方を確かめる。手元（localStorage）に貯め、den とは seq で差分だけやりとりする。
-// HTTP サーバーのページ（手元の serveWeb）で開き、コンソールの本物のインターフェース（panel/web-port.js）が呼ぶ /api と /api/events に、ページの中の代用品の den が答える（fake-den.mjs）。
-// 代用品の den は after・before・events_range に答え、変化の通知（SSE）で変わった内容を送る。
+// コンソールの動きを確かめる（操作、den とのやりとり、変化の通知）。見た目は shots.mjs で撮る。
+// HTTP サーバーのページ（手元の serveWeb）で開き、コンソールの本物のインターフェース（panel/web-port.js）が呼ぶ /api と /api/events に、ページの中の代用品の den（fake-den.mjs と下の stub）か、serveWeb の answer が答える。
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { fakeTransport } from "./fake-den.mjs";
-import { LARGE_SCREEN, scenes, touchFirst, wideScenes } from "./scenes.mjs";
+import { LARGE_SCREEN, eventsOfTeam, membersScene, normalScene, railScene, recordScene, touchFirst } from "./scenes.mjs";
 import { sceneAnswer, serveWeb } from "./web-page.mjs";
 import { homeData, homeStub } from "./shots-home.mjs";
+import { lineLook, oneLook, tailLook } from "./shots-members.mjs";
 
 /** ページに代用品の den を入れる。先に本物のインターフェースが呼ぶ入口（fakeTransport）を置き、代用品（stub）がそこに den を入れる。 */
 async function addStub(p) {
@@ -16,15 +16,18 @@ async function addStub(p) {
 }
 
 const PANEL = { css: await readFile(resolve("panel/panel.css"), "utf8"), js: await readFile(resolve("dist/panel.js"), "utf8") };
-const NORMAL = scenes.find((s) => s.name === "normal");
+const NORMAL = normalScene;
 // 代用品のインターフェースで開くコンソールのページ。/api には答えるが、代用品のインターフェースは呼ばない
 const SITE = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
-const PAGE = `${SITE.origin}/p/den`;
+// リポジトリの画面のメンバーとイシュー
+const PAGE = `${SITE.origin}/r/den?view=members`;
+const ISSUES = `${SITE.origin}/r/den?view=issues`;
+// メンバーの列の、メインの人格のメニューのボタン（「⌄」）
+const PICK = '[id="personaPick-den"]';
 
 /**
  * ブラウザの中で動く代用品の den。コンソールの本物のインターフェースが呼ぶ /api と /api/events に、ページの中で答える（fake-den.mjs の __installDen）。den の記録は sessionStorage に持ち、ページを読み直しても続く。
- * __add(n) で記録を足し、__lower(n) と __drop(n) で den が手元の記録をもう持っていない場面にし、__poll() で den が変わったことを知らせる（変わった内容を送る）。
- * __hold(true) の間は詳細と記録を送らない（読み直した直後に手元の分だけで描くかを見る）。
+ * __add(n) で記録を足し、__lower(n) で n 件に置き換え、__poll() で den が変わったことを知らせる（変わった内容を送る）。
  */
 function stub({ payloads }) {
   const load = (key, init) => JSON.parse(sessionStorage.getItem(key) ?? JSON.stringify(init));
@@ -34,31 +37,18 @@ function stub({ payloads }) {
     save("__fresh", false);
     save("__calls", []);
   }
-  // イシューのタブのたためる見出し（「要検討」「外から」「イシューなし PR」）は全部開いておく（コンソールが覚えた値は消さない）
-  for (const repo of ["den", "dotfiles"]) if (localStorage.getItem(`den-work-folds:${repo}`) === null) localStorage.setItem(`den-work-folds:${repo}`, JSON.stringify({ later: false, ext: false, loose: false }));
-  const make = (seq) => ({ seq, at: Date.now() - 60_000, kind: "den", text: `出来事 ${seq}`, tags: ["den"] });
-  // seq は den 全体の通し番号。間にほかの人格の記録が 2 件ずつ入るので、この人格の seq は 3 ずつ飛ぶ。件数の上限はない
+  const make = (seq) => ({ seq, at: Date.now() - 60_000, kind: "den", text: `出来事 ${seq}`, tags: ["den"], scope: "persona", persona: "den" });
+  // den の記録。seq は den 全体の通し番号で、間にほかのリポジトリの記録が 2 件ずつ入る形に、3 ずつ飛ばす
   const add = (n) => {
     const den = load("__den", { events: [], seq: 0 });
     for (let i = 0; i < n; i++) den.events.unshift(make((den.seq += 3)));
     save("__den", den);
   };
   window.__add = add;
-  // __lower(n) で、den の記録を全部消し、小さい seq から n 件足す（den の一番新しい seq が手元より小さい）
+  // __lower(n) で、den の記録を全部消し、小さい seq から n 件足す
   window.__lower = (n) => {
     save("__den", { events: [], seq: 0 });
     add(n);
-  };
-  // __drop(n) で、den の記録を全部消し、seq の続きで n 件足す（den の一番古い seq が手元の一番新しい seq より大きい）
-  window.__drop = (n) => {
-    save("__den", { ...load("__den", { events: [], seq: 0 }), events: [] });
-    add(n);
-  };
-  // __hold(true) の間は、den は詳細と記録を送らない（読み直した直後に手元の分だけで描くかを見る）。外すと、止めていた分の差分を送る
-  window.__hold = (on) => {
-    save("__hold", on);
-    if (!on) save("__holdAfter", null);
-    if (!on) window.__poll();
   };
   // __fail(n) で、次の n 回は変化の通知をつなぐのを断る（den に届かない）
   window.__fail = (n) => save("__fail", n);
@@ -71,137 +61,19 @@ function stub({ payloads }) {
   window.__laterFail = (on) => save("__laterFail", on);
   // __externalSet([n, …]) で「外から」の issue を決める。accept_issue で外れる
   window.__externalSet = (list) => save("__external", list);
-  // __freezeWork(true) の間は、list_work が止める前の最後の結果を返す（den の変化が list_work にまだ届いていない）
-  window.__freezeWork = (on) => save("__freezeWork", on);
-  // __workingSet({ issue: [人格の id, …] }) で den の作業中の宣言を決める
-  window.__workingSet = (map) => save("__working", map);
   // __queueSet({ 人格の id: [issue, …] }) で人格ごとの作業中の並び（受け持ち）を決める。advance_issue で末尾に足す
   window.__queueSet = (map) => save("__queues", map);
+  window.__doneHang = (on) => save("__doneHang", on);
+  window.__doneTitle = (title) => save("__doneTitle", title);
+  window.__doneFree = () => { for (const free of (window.__doneStuck ?? []).splice(0)) free(); };
   window.__ownPulls = (map) => save("__ownPulls", map);
   window.__liaison = (v) => save("__liaison", v);
-  // 行（el）の人格のバッジを「<名前> <アイコン>」（対応中の旗は 🚩、マージ権の鍵は 🔑）の並びで返す。バッジがなければ null
-  window.__who = (el) => {
-    const all = [...el.querySelectorAll(".wwho")].map((b) => `${b.querySelector(".wwn").textContent.trim()} ${[...b.querySelectorAll(":scope > svg")].map((s) => ({ flag: "🚩", key: "🔑" })[s.dataset.icon] ?? "?").join("")}`);
-    return all.length ? all.join(", ") : null;
-  };
-  // __closed(n) で、閉じた PR を n 件にする（番号 5000 から小さくなるほど古く、10 分おきに閉じた。番号が 3 で割って 1 余るものはマージせずに閉じた）
-  window.__closed = (n) => { save("__closed", n); save("__closedBase", Date.now()); };
-  // __closedHold(true) の間は、閉じた PR の読み足し（closed_limit を付けた list_work）に答えない
-  window.__closedHold = (on) => save("__closedHold", on);
-  window.__held = () => load("__held", []);
-  const closedAll = () => Array.from({ length: load("__closed", 0) }, (_, i) => ({
-    number: 5000 - i, title: `閉じた PR ${5000 - i}`, state: (5000 - i) % 3 === 1 ? "closed" : "merged", url: `https://github.com/example/den/pull/${5000 - i}`,
-    branch: `fix/${5000 - i}`, closes: [], cross_repository: false, created_at: 0, updated_at: 0, merged_at: null,
-    closed_at: load("__closedBase", 0) - (i + 1) * 600_000,
-  }));
-  // __patchPersona(id, patch) で、その人格の get_persona の答えを変える（見出しのカードの内容を変える）
+  // __patchPersona(id, patch) で、一覧のその人格を変える
   window.__patchPersona = (id, patch) => Object.assign(payloads.personas.find((x) => x.id === id), patch);
-  /*
-   * 会話は、den の記録の並びに入れたメッセージの記録（全体の talk）。m は { id, at, direction（den から見た向き）, peer_name, digest?, flagged_at?, flaggable? }。
-   * 記録には試しの中の番号 msg を持たせ、seq は den の記録の通し番号の続きにする（吹き出しの data-msg は seq。__msgSeq(id) で引く）。
-   */
-  const PEER = "den--調査担当";
-  const talkOf = (m, seq) => {
-    const sent = m.direction === "sent";
-    return {
-      seq, at: m.at, kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", msg: m.id,
-      from_persona: sent ? "den" : PEER, to_persona: sent ? PEER : "den", ...(sent ? { to_name: m.peer_name ?? "den/調査担当" } : { from_name: m.peer_name ?? "den/調査担当" }),
-      body: m.body ?? `本文 ${m.id}`, ...(m.digest == null ? {} : { digest: m.digest }), ...(m.flagged_at == null ? {} : { flagged_at: m.flagged_at }), flaggable: m.flaggable ?? true,
-    };
-  };
-  /** 会話を den の記録に足す。replace なら前の会話を外してから足す。seq は m.seq があればそれ（記録の並びの間に置く）、なければ通し番号の続き。 */
-  const putTalks = (list, replace = true) => {
-    const den = load("__den", { events: [], seq: 0 });
-    const events = replace ? den.events.filter((e) => e.msg === undefined) : den.events;
-    for (const m of list) events.unshift(talkOf(m, m.seq ?? (den.seq += 3)));
-    save("__den", { ...den, events: events.sort((a, b) => b.seq - a.seq) });
-  };
-  window.__msgSeq = (id) => load("__den", { events: [] }).events.find((e) => e.msg === id)?.seq ?? null;
-  // __undelivered(seq) で、メッセージ seq を指す「届かず」の事実の記録を足す（後から届く通知）
-  window.__undelivered = (seq) => {
-    const den = load("__den", { events: [], seq: 0 });
-    den.events.unshift({ seq: (den.seq += 3), at: Date.now(), kind: "talk", text: "💻 den/調査担当 にメッセージ（届かず）", tags: ["talk", "alert"], direction: "sent", peer: PEER, message: seq });
-    save("__den", den);
-  };
-  const talk = (id, at, extra = {}) => ({ id, at, direction: id % 2 ? "received" : "sent", peer_name: "den/調査担当", digest: `会話 ${id}`, ...extra });
-  // __messages(n) で、会話を n 件にする（記録より古い時刻に並べる）
-  window.__messages = (n) => putTalks(Array.from({ length: n }, (_, i) => talk(i + 1, Date.now() - (n - i) * 60_000 - 3_600_000)));
-  // __lateMessage(id) で、会話を 1 件足す（時刻は今）
-  window.__lateMessage = (id) => putTalks([talk(id, Date.now(), { direction: "received", digest: `遅れた会話 ${id}` })], false);
-  // __spread(now, n, step, m, span) で、den の記録を n 件（step おき、一番新しいものは now - step）と、会話を m 件（now - span から span / m おき）にする
-  window.__spread = (now, n, step, m, span, digest = "会話") => {
-    const den = { events: [], seq: 0 };
-    for (let i = 0; i < n; i++) den.events.unshift({ ...make((den.seq += 3)), at: now - (n - i) * step });
-    save("__den", den);
-    putTalks(Array.from({ length: m }, (_, i) => talk(i + 1, now - span + i * (span / m), { digest: `${digest} ${i + 1}` })));
-  };
-  // __editMessage(seq, patch) で、メッセージの記録の要約とフラグを書き換え、書き換えのリビジョン（event_edits）を 1 上げて書き換えを残す（den が要約を作った）。リビジョンを返す
-  window.__editMessage = (seq, patch) => {
-    const den = load("__den", { events: [], seq: 0 });
-    save("__den", {
-      ...den,
-      events: den.events.map((e) => {
-        if (e.seq !== seq) return e;
-        const next = { ...e };
-        for (const [k, v] of Object.entries(patch)) {
-          if (v === null) delete next[k];
-          else next[k] = v;
-        }
-        return next;
-      }),
-    });
-    const rev = load("__edits", 0) + 1;
-    save("__edits", rev);
-    save("__editLog", [...load("__editLog", []), { rev, seq, ...patch }]);
-    return rev;
-  };
-  // __holdAfter(n) で、詳細をあと n 回送ったら止める（__hold(false) で戻す）
-  window.__holdAfter = (n) => save("__holdAfter", n);
-  window.__callDelay = (ms) => save("__callDelay", ms);
-  window.__afterFail = (n) => save("__afterFail", n);
   // __dropPersona(id) で、人格を一覧から外す（おいとました）
   window.__dropPersona = (id) => {
     const i = payloads.personas.findIndex((x) => x.id === id);
     if (i >= 0) payloads.personas.splice(i, 1);
-  };
-  // __zoomData(n) で、den の記録を n 件（1 分おき。一部にリンク先）と、それを指す会話の行を 2 件にする
-  window.__zoomData = (n) => {
-    const now = Date.now();
-    const den = { events: [], seq: 0 };
-    for (let i = 0; i < n; i++) {
-      const e = { ...make((den.seq += 3)), at: now - (n - i) * 60_000 };
-      if (i % 50 === 49) e.url = `https://github.com/example/den/pull/${i}`;
-      den.events.unshift(e);
-    }
-    save("__den", den);
-    const at = (seq) => den.events.find((e) => e.seq === seq).at;
-    // 会話は、その時刻の記録の seq の次に置く
-    putTalks([
-      talk(1, at(n * 3 - 30), { direction: "received", seq: n * 3 - 30 + 1 }),
-      // 2 は作り直せない要約（本文の頭で代えたものなど）。長押ししてもフラグのメニューを出さない
-      talk(2, at(n * 3 - 60), { direction: "sent", flaggable: false, seq: n * 3 - 60 + 1 }),
-    ]);
-  };
-  // __repeat(list) で、den の記録を list（古い順。{ text, rule?, tags?, who?, msg? }）にする。1 分おきで、一番新しいものは 1 分前。
-  // tags は省くと ["shell"]。who はその記録を持つ人格の id（省くと den。ほかの人格の流れには出さない）。msg が真の項目は記録でなく、その時刻の会話の行にする
-  const repeatEvent = (it, seq, at) => ({ seq, at, kind: it.rule ? "command" : "den", text: it.text, tags: it.tags ?? ["shell"], ...(it.rule ? { rule: it.rule } : {}), who: it.who ?? "den" });
-  window.__repeat = (list) => {
-    const now = Date.now();
-    const den = { events: [], seq: 0 };
-    let msgs = 0;
-    list.forEach((it, i) => {
-      const at = now - (list.length - i) * 60_000;
-      // 会話の seq は、直前の記録の seq の次（記録の seq の 3 ずつの並びを変えない）
-      if (it.msg) den.events.unshift(talkOf(talk(++msgs, at, { direction: "received", digest: it.text }), den.seq + 1));
-      else den.events.unshift(repeatEvent(it, (den.seq += 3), at));
-    });
-    save("__den", den);
-  };
-  // __repeatAdd(it) で、den に記録を 1 件足す（時刻は今）
-  window.__repeatAdd = (it) => {
-    const den = load("__den", { events: [], seq: 0 });
-    den.events.unshift(repeatEvent(it, (den.seq += 3), Date.now()));
-    save("__den", den);
   };
   // __hide(true) でコンソールを隠し、__hide(false) で見せる（document.hidden と visibilitychange）
   Object.defineProperty(document, "hidden", { get: () => load("__hidden", false), configurable: true });
@@ -233,37 +105,11 @@ function stub({ payloads }) {
     return rest.length ? { mode: "issues", issues: rest } : { mode: "none", issues: [] };
   };
   const withMerge = (p) => p && { ...p, merge: load("__merges", {})[p.id] ?? p.merge };
-  const detail = (input) => {
-    const den = load("__den", { events: [], seq: 0 });
-    const p = withMerge(payloads.personas.find((x) => x.id === input.id));
-    // who の付いた記録は、その人格のものだけを返す（__repeat）。範囲もその人格の記録で決める。試しの中の会話の番号（msg）は外す
-    const own = den.events.filter((e) => (e.who ?? input.id) === input.id).map(({ who, msg, ...e }) => e);
-    const filtered = own.filter((e) => (input.after === undefined || e.seq > input.after) && (input.before === undefined || e.seq < input.before) && (input.until_at === undefined || e.at <= input.until_at));
-    // oldest_first なら古い順（after の直後から）
-    // at_order なら at の新しい順（同じ at なら seq の大きい順）
-    const matched = input.oldest_first ? filtered.slice().reverse() : input.at_order ? filtered.slice().sort((a, b) => b.at - a.at || b.seq - a.seq) : filtered;
-    const range = { oldest: own.at(-1)?.seq ?? null, newest: own[0]?.seq ?? null };
-    // limit は返す件数（既定 100）
-    const limit = input.limit ?? 100;
-    const page = { events: matched.slice(0, limit), events_more: matched.length > limit, events_range: range, versions: { events: range.newest ?? 0, event_edits: load("__edits", 0) } };
-    // events_only なら、id と記録のフィールドだけ
-    return input.events_only ? { id: p.id, ...page } : { ...p, ...page };
-  };
   // den のリビジョン。events は記録の一番新しい seq、work は __rev。personas は __bump(key) で増やす
   const versions = () => {
     const den = load("__den", { events: [], seq: 0 });
     const v = load("__versions", { started: 1000, personas: 1 });
-    return { started: v.started, personas: v.personas, events: den.events[0]?.seq ?? 0, work: load("__rev", 1), event_edits: load("__edits", 0) };
-  };
-  // __editEvents(seqs, patch, bump) で、den の記録（seqs が null なら全部）を書き換える。bump なら記録の書き換えのリビジョン（event_edits）を 1 上げる（den がタイトルを書き足した）
-  window.__editEvents = (seqs, patch, bump = true) => {
-    const den = load("__den", { events: [], seq: 0 });
-    save("__den", { ...den, events: den.events.map((e) => (seqs === null || seqs.includes(e.seq) ? { ...e, ...patch } : e)) });
-    if (!bump) return;
-    const rev = load("__edits", 0) + 1;
-    save("__edits", rev);
-    // 書き足したタイトルを残す（den は書き換えのリビジョンの後の分を送る）
-    if (patch.title) save("__editLog", [...load("__editLog", []), ...den.events.filter((e) => seqs === null || seqs.includes(e.seq)).map((e) => ({ rev, seq: e.seq, title: patch.title }))]);
+    return { started: v.started, personas: v.personas, events: den.events[0]?.seq ?? 0, work: load("__rev", 1), event_edits: 0 };
   };
   window.__bump = (key) => {
     const v = load("__versions", { started: 1000, personas: 1 });
@@ -272,19 +118,17 @@ function stub({ payloads }) {
   // quiet なら呼び出しに残さない（den が変化の通知で送る内容を読むとき）
   const payloadOf = (tool, input, quiet = false) => {
     if (!quiet) save("__calls", [...calls(), { tool, input }]);
-    if (tool === "get_persona") return detail(input);
-    // イシューのタブもスクロールできる長さにする
+    // 人格のメニューの「近日の記録」が読む。前のセッションはない
+    if (tool === "get_persona") return { ...withMerge(payloads.personas.find((x) => x.id === input.id)), sessions: [] };
     if (tool === "list_work") {
       const marked = load("__later", []);
       const outside = load("__external", []);
-      // __working({ issue の番号: [人格の id, ...] }) で、作業中を宣言している人格（宣言した順）を変える
-      const working = load("__working", {});
       const queues = load("__queues", {});
       const ownerOf = (n) => {
         for (const [id, list] of Object.entries(queues)) if (list.includes(n)) return { owner: { id, name: id.replace("--", "/") }, position: list.indexOf(n) + 1 };
         return { owner: null, position: null };
       };
-      const issues = Array.from({ length: load("__issues", 60) },(_, i) => ({ number: i + 1, title: `issue ${i + 1}`, url: null, labels: [], assignees: [], updated_at: Date.now() - i * 60_000, later: marked.includes(i + 1), external: outside.includes(i + 1), author: outside.includes(i + 1) ? `visitor-${i + 1}` : null, working: (working[i + 1] ?? []).map((id) => ({ id, name: id, at: 0 })), ...ownerOf(i + 1) }));
+      const issues = Array.from({ length: load("__issues", 60) },(_, i) => ({ number: i + 1, title: `issue ${i + 1}`, url: null, labels: [], assignees: [], updated_at: Date.now() - i * 60_000, later: marked.includes(i + 1), external: outside.includes(i + 1), author: outside.includes(i + 1) ? `visitor-${i + 1}` : null, working: [], ...ownerOf(i + 1) }));
       // __closing({ PR の番号: issue の番号 }) で、その issue を閉じる open な PR を足す
       const pulls = Object.entries(load("__closing", {})).map(([pr, n]) => ({
         number: Number(pr), title: `PR ${pr}`, state: "open", url: null, branch: `fix/${pr}`, closes: [{ repo: "example/den", number: n, url: "" }], cross_repository: false, created_at: 0, updated_at: Date.now(), merged_at: null, closed_at: null,
@@ -295,19 +139,17 @@ function stub({ payloads }) {
         const n = Number(pr);
         pulls.push({
           number: n, title: `PR ${pr}`, state: "open", url: null, branch: `feat/${pr}`, closes: [], cross_repository: false, created_at: 0, updated_at: Date.now(), merged_at: null, closed_at: null,
-          working: (working[n] ?? []).map((id) => ({ id, name: id, at: 0 })), trusted, ...ownerOf(n),
+          working: [], trusted, ...ownerOf(n),
         });
       }
-      const work_rev = load("__rev", 1);
-      // 閉じた PR は、closed_limit も closed_before もなければ直近の 3 件、あれば closed_before の手前から closed_limit 件
-      const all = closedAll();
-      const paged = input.closed_limit !== undefined || input.closed_before !== undefined;
-      const rest = all.filter((p) => input.closed_before === undefined || p.closed_at < input.closed_before || (p.closed_at === input.closed_before && p.number < (input.closed_before_number ?? Infinity)));
-      const limit = paged ? input.closed_limit ?? 10 : 3;
-      const result = { repo: "den", repo_full: "example/den", work_rev, issues_at: Date.now(), pulls_at: Date.now(), issues, queues, pulls, closed_pulls: rest.slice(0, limit), closed_more: rest.length > limit };
-      if (load("__freezeWork", false) && load("__lastWork", null)) return load("__lastWork", null);
-      save("__lastWork", result);
-      return result;
+      return { repo: "den", repo_full: "example/den", work_rev: load("__rev", 1), issues_at: Date.now(), pulls_at: Date.now(), issues, queues, pulls };
+    }
+    // リポジトリ 1 つ分の記録。__add・__lower で足した den の記録を返す
+    if (tool === "list_repo_timeline") {
+      const { started, events, event_edits } = versions();
+      const matched = input.repo === "den" ? load("__den", { events: [] }).events.filter((e) => input.before === undefined || e.seq < input.before) : [];
+      const limit = input.limit ?? 100;
+      return { repo: input.repo, events: matched.slice(0, limit), more: matched.length > limit, versions: { started, events, event_edits } };
     }
     // __rev(n) で list_personas の daemon.work_rev（このリポジトリの issue と PR のリビジョン）を変える
     if (tool === "list_personas") {
@@ -315,41 +157,35 @@ function stub({ payloads }) {
       const work_rev = { den: v.work, other: 7 };
       // __liaison(state) で daemon.liaison を決める（null は連絡係を持たない den）。決めなければ載せない
       const liaison = sessionStorage.getItem("__liaison") === null ? {} : { liaison: load("__liaison", null) };
-      return { ...payloads, personas: payloads.personas.map(withMerge), daemon: { ...payloads.daemon, ...liaison, started_at: v.started, work_rev, versions: { personas: v.personas } } };
+      // __rounds（{ issue の番号: 回 }）を決めた試しだけ、レビューの指摘を持つ den にする
+      const findings = window.__rounds ? { findings_rev: { den: 1 } } : {};
+      return { ...payloads, personas: payloads.personas.map(withMerge), daemon: { ...payloads.daemon, ...liaison, ...findings, started_at: v.started, work_rev, versions: { personas: v.personas } } };
     }
+    if (tool === "list_findings") return { repo: input.repo, repo_full: `example/${input.repo}`, issue: input.issue, rounds: window.__rounds?.[input.issue] ?? [], findings_rev: 1 };
+    // 番号で引いたイシュー 1 件。__logs[番号] を決めた試しだけ答え、ほかは not_found
+    if (tool === "get_issue_log") {
+      const item = window.__logs?.[input.issue];
+      if (!item) throw { code: "not_found", message: `#${input.issue} が見つかりません` };
+      const matched = item.events.filter((e) => input.before === undefined || e.seq < input.before);
+      const limit = input.limit ?? 20;
+      return { repo: input.repo, repo_full: `example/${input.repo}`, issue: input.issue, kind: "issue", url: null, owner: null, working: [], closed_at: null, state_reason: null, pull_state: null, draft: false, pulls: [], questions: [], findings: [], ...item, events: matched.slice(0, limit), events_more: matched.length > limit };
+    }
+    // __issueBody(n) を決めた試しでは、get_issue にその答えを返す
+    if (tool === "get_issue" && window.__issueBody) return window.__issueBody(input.issue);
     return payloads;
   };
-  window.__rev = (n) => save("__rev", n);
-  window.__workHold = (on) => save("__workHold", on);
+  window.__rev =(n) => save("__rev", n);
+  window.__homeRev = (v) => save("__homeRev", v);
   // __poll() で、den が変わったことを知らせる（つないでいる変化の通知に、変わった内容だけを送る）
   window.__poll = () => setTimeout(() => window.__push(), 0);
-  // 書き換え（{ rev, seq, title }、{ rev, seq, digest, flagged_at, … }）。__editEvents でタイトルを書き足す・__editMessage で要約とフラグを書き換えると残る
   window.__refuse = (on) => save("__refuse", on);
-  // __forgetEdits() で、書き換えを den が覚えていない形にする（送るときに出せない）
-  window.__forgetEdits = () => save("__editsLost", true);
-  const editsSince = (rev) => {
-    const log = load("__editLog", []);
-    const now = load("__edits", 0);
-    if (rev < 0 || rev > now || load("__editsLost", false)) return null;
-    return log.filter((e) => e.rev > rev);
-  };
-  /** 送り出しが送るか。__hold(true) の間と、__holdAfter(n) で n 回送った後は詳細を送らない。__workHold(true) の間は issue と PR を送らない。 */
-  const allow = (type) => {
-    if (type === "work") return !load("__workHold", false);
-    if (load("__hold", false)) return false;
-    const n = load("__holdAfter", null);
-    if (n === null) return true;
-    if (n <= 0) return false;
-    save("__holdAfter", n - 1);
-    return true;
-  };
   window.__installDen({
     beat: Number(window.DEN_TEST_BEAT) || 300,
     log: (entry) => save("__calls", [...calls(), entry]),
     read: (tool, input) => payloadOf(tool, input, true),
     versions,
-    editsSince,
-    allow,
+    // ホームのリビジョン。__homeRev(v) で変える（決めなければ null のまま）
+    home: () => load("__homeRev", null),
     // __fail(n) で、次の n 回はつなぐのを断る（den に届かない）
     open: () => {
       // __refuse(true) の間は、つなぐのを 4xx で断る（つなぎ直しても通らない失敗）
@@ -368,16 +204,20 @@ function stub({ payloads }) {
   });
   async function call(tool, input) {
     {
-      // __callDelay(ms) の間、get_persona の call（さかのぼり、詳細のタイムライン）を遅らせる
-      if (tool === "get_persona" && load("__callDelay", 0)) await new Promise((r) => setTimeout(r, load("__callDelay", 0)));
-      // __afterFail(n) で、oldest_first を付けた get_persona（詳細の後ろ側）を n 回失敗させる
-      if (tool === "get_persona" && input.oldest_first && load("__afterFail", 0) > 0) {
-        save("__afterFail", load("__afterFail", 0) - 1);
-        throw { code: "upstream_error", message: "届きません" };
+      // 閉じた issue は __doneTitle の 1 件だけ（__doneItems を決めた試しでは、その並び）。__doneHang(true) の間に来た読み込みは固まり、__doneFree() で来たときの答えを返す（遅れて届く）
+      if (tool === "list_closed_issues") {
+        save("__calls", [...calls(), { tool, input }]);
+        const issue = { number: 70, kind: "issue", title: load("__doneTitle", "初め"), closed_at: Date.now() - 60_000, state_reason: "completed", pull_state: null, owner: null, pulls: [] };
+        const answer = { repo: input.repo, repo_full: `example/${input.repo}`, work_rev: load("__rev", 1), issues: window.__doneItems ?? [issue], more: false };
+        if (load("__doneHang", false)) await new Promise((r) => { (window.__doneStuck ??= []).push(r); });
+        return answer;
       }
-      // 止めている間に来た list_work は __held() に積む（__calls には返すときに積む）
-      if (tool === "list_work" && load("__closedHold", false)) save("__held", [...load("__held", []), input]);
-      if (tool === "list_work") while (load("__closedHold", false)) await new Promise((r) => setTimeout(r, 30));
+      // __logHang に番号を入れている間に来た get_issue_log は固まり、__logFree() で来たときの答えを返す（遅れて届く）
+      if (tool === "get_issue_log" && window.__logHang === input.issue) {
+        const answer = structuredClone(payloadOf(tool, input));
+        await new Promise((r) => { window.__logFree = r; });
+        return answer;
+      }
       if (tool === "set_merge") {
         save("__calls", [...calls(), { tool, input }]);
         if (load("__mergeDelay", 0)) await new Promise((r) => setTimeout(r, load("__mergeDelay", 0)));
@@ -427,26 +267,13 @@ function stub({ payloads }) {
         if (load("__laterFail", false)) throw { code: "tool_error", message: "検討を頼めません（試し）" };
         return { repo: "den", repo_full: "example/den", issue: input.issue, persona: { id: "den--w1", name: "den/デザイン" } };
       }
-      // flag_digest はメッセージの記録のフラグを書き換えて書き換えのリビジョンを進め（コンソールには den が変化の通知で送る）、フラグとリビジョンを返す。返るまでの時間と失敗は __laterDelay・__laterFail で決める
-      if (tool === "flag_digest") {
-        save("__calls", [...calls(), { tool, input }]);
-        if (load("__laterDelay", 0)) await new Promise((r) => setTimeout(r, load("__laterDelay", 0)));
-        if (load("__laterFail", false)) throw { code: "tool_error", message: "印を変えられません（試し）" };
-        const flaggedAt = input.flagged ? Date.now() : null;
-        const rev = window.__editMessage(input.message, { flagged_at: flaggedAt });
-        return { message: input.message, flagged: input.flagged, flagged_at: flaggedAt, rev };
-      }
       return payloadOf(tool, input);
     }
   }
 }
 
 const browser = touchFirst(await chromium.launch());
-const context = await browser.newContext({ viewport: { width: 700, height: 800 } });
-const page = await context.newPage();
 const errors = [];
-page.on("pageerror", (error) => errors.push(error.message));
-await addStub(page);
 let failed = false;
 
 function report(name, wrong) {
@@ -455,151 +282,9 @@ function report(name, wrong) {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.splice(0).join("; ")}` : ""}`);
 }
 
-/** 並んでいる記録の seq（文の「出来事 n」から読む）。流れは古い順に上から並ぶので、新しい順に直して返す。 */
-const shown = () => page.$$eval("#flow .stream > .ev .evt", (els) => els.map((el) => Number(el.textContent.replace("出来事 ", ""))).reverse());
-/** den が詳細を送るときに絞った記録（push:persona）と、コンソールが呼んだ get_persona（さかのぼり、詳細のタイムライン）の引数を、呼んだ順に。 */
-const getCalls = async () => (await page.evaluate(() => window.__calls())).filter((c) => c.tool === "get_persona" || c.tool === "push:persona").map((c) => c.input);
-/** コンソールが変化の通知をつないだときのクエリ（持っているリビジョン）。 */
-const opens = async (p = page) => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "events").map((c) => c.input);
-const settle = () => page.waitForTimeout(150);
-/** 流れを一番上まで戻す（古い分を読み足す位置）。 */
-const toTop = () => page.evaluate(() => { document.getElementById("flow").scrollTop = 0; });
-/** 流れの一番下からの距離。 */
-const dist = () => page.evaluate(() => {
-  const el = document.getElementById("flow");
-  return el.scrollHeight - el.scrollTop - el.clientHeight;
-});
-/** from から to まで、step ずつ（新しい順）。den の seq は通し番号なので、この人格では 3 ずつ飛ぶ。 */
-const range = (from, to, step = 3) => Array.from({ length: Math.floor((from - to) / step) + 1 }, (_, i) => from - i * step);
-const same = (a, b) => a.join() === b.join();
-const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("den-events2:den") ?? "[]").map((e) => e.seq));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
-// den は 600 件を作り、全部（seq 3〜1800）を持つ。seq が人格ごとの連番だったころのコンソールが残した、前のキーの記録を置いておく
-await page.goto(PAGE, { waitUntil: "load" });
-await page.evaluate(() => window.__add(600));
-await page.evaluate(() => localStorage.setItem("den-events:den", JSON.stringify([{ seq: 7, at: Date.now(), text: "出来事 7", tags: ["den"], url: null }])));
-await page.reload({ waitUntil: "load" });
-await page.waitForSelector("#flow .stream");
-await settle();
-
-{
-  const wrong = [];
-  const seqs = await shown();
-  if (!same(seqs, range(1800, 1503))) wrong.push(`初めに新しい 100 件を出していない: ${seqs[0]}〜${seqs.at(-1)}（${seqs.length} 件）`);
-  if ((await dist()) >= 2) wrong.push(`開いたときに一番下（最新）を見せていない: ${await dist()}`);
-  const last = await page.$eval("#flow .stream > li:last-child .evt", (el) => el.textContent).catch(() => null);
-  if (last !== "出来事 1800") wrong.push(`一番下が最新の出来事でない: ${last}`);
-  const calls = await getCalls();
-  if (calls[0]?.after !== undefined || calls[0]?.before !== undefined) wrong.push(`手元が空（前のキーは読まない）なのに after か before で絞って送った: ${JSON.stringify(calls[0])}`);
-  const open = (await opens()).at(-1);
-  if (!open || open.events !== undefined || open.id !== "den") wrong.push(`手元が空なのに、つなぐときに出来事の版を伝えた: ${JSON.stringify(open)}`);
-  report("開く: 手元が空なら（前のキー den-events: は読まない）出来事の版を伝えずにつなぎ、den は絞らずに一番新しい出来事を送る", wrong);
-}
-
-{
-  const wrong = [];
-  // 少し上へ戻してから、一番上まで戻し、見えている一番上の項目にマークを付ける。古い分を上に足しても、その項目は画面の同じ高さに残る
-  await page.evaluate(() => { document.getElementById("flow").scrollTop -= 200; });
-  await settle();
-  const before = await page.evaluate(() => {
-    document.getElementById("flow").scrollTop = 0;
-    const li = document.querySelector("#flow .stream > li.ev");
-    li.dataset.mark = "1";
-    return li.getBoundingClientRect().top;
-  });
-  await settle();
-  const after = await page.$eval('#flow [data-mark="1"]', (li) => li.getBoundingClientRect().top).catch(() => null);
-  if ((await shown()).length <= 100) wrong.push("一番上まで戻しても古い分を足さない");
-  if (after === null || Math.abs(after - before) > 1) wrong.push(`古い分を足すと見ている位置がずれる: ${before} → ${after}`);
-  if ((await dist()) < 2) wrong.push("古い分を足したら一番下へ移った");
-  for (let i = 0; i < 10; i++) {
-    await toTop();
-    await settle();
-  }
-  const seqs = await shown();
-  if (!same(seqs, range(1800, 3))) wrong.push(`一番上まで戻しても den の一番古い出来事までさかのぼらない: ${seqs[0]}〜${seqs.at(-1)}（${seqs.length} 件）`);
-  const befores = (await getCalls()).filter((c) => c.before !== undefined).map((c) => c.before);
-  if (!same(befores, [1503, 1203, 903, 603, 303])) wrong.push(`before の付け方が違う: ${befores.join()}`);
-  const kept = await stored();
-  if (!same(kept, range(1800, 303))) wrong.push(`localStorage に新しい 500 件だけを残していない: ${kept[0]}〜${kept.at(-1)}（${kept.length} 件）`);
-  report("流れの一番上まで戻したら before を付けて古い分を上に足し、見ている位置を保つ。500 件を超えても den の一番古い seq（3）まで読む。localStorage には新しい 500 件だけ", wrong);
-}
-
-{
-  const wrong = [];
-  // 一番上の近くで一番下を離れても、流れは動かない。ヘッダーのバーも動かない（畳む形はない）
-  await page.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight; });
-  await settle();
-  const band0 = await page.$eval("#bhead", (el) => el.getBoundingClientRect().bottom);
-  const mark = await page.evaluate(() => {
-    const el = document.getElementById("flow");
-    el.scrollTop = 5;
-    const li = [...el.querySelectorAll(".stream > li.ev")].find((x) => x.getBoundingClientRect().top > el.getBoundingClientRect().top + 400);
-    li.dataset.mark = "2";
-    return li.getBoundingClientRect().top;
-  });
-  await settle();
-  const after = await page.$eval('#flow [data-mark="2"]', (li) => li.getBoundingClientRect().top);
-  if (Math.abs(after - mark) > 1) wrong.push(`一番下を離れると中身が動いた: ${mark} → ${after}`);
-  if ((await page.$eval("#flow", (el) => el.scrollTop)) !== 5) wrong.push("一番下を離れると流れの scrollTop が変わった");
-  if ((await page.$eval("#bhead", (el) => el.getBoundingClientRect().bottom)) !== band0) wrong.push("一番下を離れると見出しの帯が動いた");
-  if (await page.evaluate(() => !!document.querySelector("#loghead, .mini, .phead"))) wrong.push("見出しのカードか畳んだ行が残っている");
-  // 一番下から滑らかにスクロールして上へ戻す。scrollTop を書かず、スクロールは行き先まで続く
-  await page.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight; });
-  await settle();
-  const moving = await page.evaluate(async () => {
-    const el = document.getElementById("flow");
-    const target = el.scrollHeight - el.clientHeight * 4;
-    el.scrollTo({ top: target, behavior: "smooth" });
-    const seen = [];
-    for (let i = 0; i < 60 && Math.abs(el.scrollTop - target) > 1; i++) {
-      await new Promise((r) => requestAnimationFrame(r));
-      seen.push({ top: el.scrollTop });
-    }
-    return { seen, target, end: el.scrollTop };
-  });
-  const tops = moving.seen.map((s) => s.top);
-  if (tops.length < 3) wrong.push("滑らかなスクロールの場面になっていない");
-  if (tops.some((t, i) => i > 0 && t > tops[i - 1])) wrong.push(`スクロールの途中で位置が書き戻された: ${tops.join()}`);
-  if (Math.abs(moving.end - moving.target) > 1) wrong.push(`スクロールが行き先まで続かない: ${moving.end} / ${moving.target}`);
-  await page.evaluate(() => { const el = document.getElementById("flow"); el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); });
-  await page.waitForTimeout(1200);
-  report("一番下を離れても、流れと見出しの帯は動かず、スクロールの途中で位置を書き戻さない", wrong);
-}
-
-{
-  const wrong = [];
-  await page.evaluate(() => window.__add(3));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const seqs = await shown();
-  if (!same(seqs.slice(0, 4), [1809, 1806, 1803, 1800]) || seqs.length !== 603) wrong.push(`差分を足していない: ${seqs.slice(0, 4).join()}（${seqs.length} 件）`);
-  const afters = (await getCalls()).filter((c) => c.after !== undefined).map((c) => c.after);
-  if (afters.at(-1) !== 1800) wrong.push(`den が送ったのが差分でない: ${afters.join()}`);
-  const kept = await stored();
-  if (kept.length !== 500 || kept[0] !== 1809) wrong.push(`localStorage が新しい 500 件でない: ${kept[0]}（${kept.length} 件）`);
-  report("den は送った一番新しい seq より後の差分だけを送り、seq が飛んでいても続き（events_more）がなければ手元に足す", wrong);
-}
-
-{
-  const wrong = [];
-  await page.evaluate(() => window.__hold(true));
-  await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#flow .stream");
-  const seqs = await shown();
-  if (seqs[0] !== 1809 || seqs.length !== 500) wrong.push(`読み直した後に手元の分（500 件）を出していない: ${seqs[0]}（${seqs.length} 件）`);
-  if ((await dist()) >= 2) wrong.push(`読み直した後に一番下（最新）を見せていない: ${await dist()}`);
-  const open = (await opens()).at(-1);
-  if (open?.events !== "1809") wrong.push(`読み直した後につなぐときに、手元の一番新しい seq（1809）を伝えていない: ${JSON.stringify(open)}`);
-  await page.evaluate(() => window.__hold(false));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const last = (await getCalls()).at(-1);
-  if (last?.after !== 1809) wrong.push(`読み直した後に den が送った出来事が、手元の続き（after: 1809）でない: ${JSON.stringify(last)}`);
-  report("リロードしても前に読んだ出来事（新しい 500 件）が残り、den の返事を待たずに出す。つなぐときは手元の一番新しい seq を伝え、den はその続きを送る", wrong);
-}
-
-// 担当を増やすシート。シートの中の操作は追いかけ（6 秒ごとの読み直し）を動かすので、ほかの確かめと分けて別のページで開く
+// 担当を増やすシートと、メインの人格のメニュー。1 人ずつ出す幅の、下のタブの右端の「＋」と、メンバーの列の見出しから開く
 {
   const wrong = [];
   const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
@@ -607,40 +292,40 @@ await settle();
   page.on("pageerror", (error) => errors.push(error.message));
   await addStub(page);
   await page.goto(PAGE, { waitUntil: "load" });
-  await page.waitForSelector("#dlist .row", { state: "attached" });
-  // 流れをスクロールできる長さにする（後ろでスクロールしないことを確かめる）
+  await page.waitForSelector(PICK);
+  // 列をスクロールできる長さにする（後ろでスクロールしないことを確かめる）
+  const FLOW = '[data-col="den"] .mflow';
   await page.evaluate(() => { window.__add(100); window.__poll(); });
-  await page.waitForFunction(() => document.querySelectorAll("#flow .stream > .ev").length >= 50);
+  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} .ev`).length >= 50, FLOW);
   await settle();
   const look = () => page.evaluate(() => ({
     open: !!document.getElementById("splitSheet"),
-    menu: !document.getElementById("personaMenu").hidden,
+    menu: !!document.getElementById("personaMenu"),
     focused: document.activeElement?.id ?? null,
     inert: document.querySelector(".layout").inert,
   }));
-  // ヘッダーのバーの「⌄」で人格のメニューを開き、「担当を増やす」でシートを開く
+  // 下のタブの右端の「＋」でシートを開く
   const openSheet = async () => {
-    await page.click("#personaPick");
-    await page.click("#pact-split");
+    await page.click("#memberAdd");
     await page.waitForSelector("#splitSheet");
   };
   const closed = async (how) => {
     await page.waitForTimeout(50);
     const s = await look();
     if (s.open || s.inert) wrong.push(`${how}で閉じない: ${JSON.stringify(s)}`);
-    else if (s.focused !== "personaPick") wrong.push(`${how}で閉じた後、見出しの帯の「⌄」にフォーカスが戻らない: ${s.focused}`);
+    else if (s.focused !== "memberAdd") wrong.push(`${how}で閉じた後、「＋」にフォーカスが戻らない: ${s.focused}`);
   };
   const calls = async (n) => (await page.evaluate(() => window.__calls())).slice(n).filter((c) => ["turn_off", "turn_on", "split", "retire", "ask_nap"].includes(c.tool));
-  // 人格のメニューの「担当を増やす」で開く。フォームの名前のフィールドにフォーカスし、メニューは閉じ、後ろは押せない
+  // 「＋」で開く。フォームの名前のフィールドにフォーカスし、後ろは押せない
   await openSheet();
   let s = await look();
   if (s.menu || s.focused !== "splitName" || !s.inert) wrong.push(`開いた形が違う: ${JSON.stringify(s)}`);
   // 開いている間は、暗い所の上でホイールを回しても、後ろの流れはスクロールしない
-  const top0 = await page.$eval("#flow", (el) => el.scrollTop);
+  const top0 = await page.$eval(FLOW, (el) => el.scrollTop);
   await page.mouse.move(20, 120);
   await page.mouse.wheel(0, -600);
   await settle();
-  if ((await page.$eval("#flow", (el) => el.scrollTop)) !== top0) wrong.push("シートを開いている間に後ろの流れがスクロールした");
+  if ((await page.$eval(FLOW, (el) => el.scrollTop)) !== top0) wrong.push("シートを開いている間に後ろの流れがスクロールした");
   // ×・暗い所・「キャンセル」・Esc で閉じる
   await page.click("#sheetClose");
   await closed("×");
@@ -691,10 +376,10 @@ await settle();
   await page.evaluate(() => { window.__patchPersona("den", { state: "online" }); window.__poll(); });
   await settle();
   n = (await page.evaluate(() => window.__calls())).length;
-  await page.click("#personaPick");
+  await page.click(PICK);
   const items = await page.$$eval("#personaMenu > [role='menuitem']", (els) => els.map((el) => el.textContent.trim()));
-  // 「モデル」は右に今の指定（指定なしは「既定」）を並べる
-  if (items.join() !== "チャットを開く,近日の記録,モデル既定,ひと眠り,オフにする,担当を増やす") wrong.push(`オンラインのメインの人格のメニューが違う: ${items.join()}`);
+  // 「モデル」は右に今の指定（指定なしは「既定」）、「絞り込み」は右に今の絞り込みを並べる
+  if (items.join() !== "チャットを開く,近日の記録,モデル既定,絞り込みすべて,ひと眠り,オフにする") wrong.push(`オンラインのメインの人格のメニューが違う: ${items.join()}`);
   // 「ひと眠り」は確かめずに ask_nap を呼び、メニューを閉じて知らせる
   await page.click("#pact-ask_nap");
   await page.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some((el) => el.textContent.includes("den に、ひと眠りの声をかけました")), null, { timeout: 5000 }).catch(() => wrong.push("「ひと眠り」を押しても「den に、ひと眠りの声をかけました」と知らせない"));
@@ -703,7 +388,7 @@ await settle();
   if ((await look()).menu) wrong.push("「ひと眠り」を押しても、メニューが閉じない");
   await settle();
   n = (await page.evaluate(() => window.__calls())).length;
-  await page.click("#personaPick");
+  await page.click(PICK);
   await page.click("#pact-turn_off");
   await page.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some((el) => el.textContent.includes("をオフにしました")));
   const own = (await calls(n)).map((c) => `${c.tool} ${JSON.stringify(c.input)}`);
@@ -714,9 +399,9 @@ await settle();
     await page.evaluate((st) => { window.__patchPersona("den", { state: st }); window.__poll(); }, st);
     await settle();
     n = (await page.evaluate(() => window.__calls())).length;
-    await page.click("#personaPick");
+    await page.click(PICK);
     const off = await page.$$eval("#personaMenu > [role='menuitem']", (els) => els.map((el) => el.textContent.trim()));
-    if (off.join() !== "チャットを開く,近日の記録,モデル既定,オンにする,担当を増やす") wrong.push(`${st} のメインの人格のメニューが違う: ${off.join()}`);
+    if (off.join() !== "チャットを開く,近日の記録,モデル既定,絞り込みすべて,オンにする") wrong.push(`${st} のメインの人格のメニューが違う: ${off.join()}`);
     await page.click("#pact-turn_on");
     await page.waitForFunction((k) => window.__calls().length > k, n);
     await settle();
@@ -724,1558 +409,146 @@ await settle();
     if (on.join() !== 'turn_on {"id":"den"}') wrong.push(`${st} の人格のメニューの「オンにする」の呼び方が違う: ${on.join(" / ")}`);
     if ((await look()).menu) wrong.push(`${st} の人格の「オンにする」を押しても、メニューが閉じない`);
   }
-  // 開いたまま表示中の人格が一覧から外れたら（シートを描けない）、閉じた形に戻す。一覧に戻ったら、また「⌄」から開ける
+  // 開いたままリポジトリのメインが一覧から外れたら（シートを描けない）、閉じた形に戻す。一覧に戻ったら、また「＋」から開ける
   await openSheet();
   await page.evaluate(() => { window.__patchPersona("den", { id: "den-gone" }); window.__poll(); });
   await settle();
   s = await page.evaluate(() => ({ open: !!document.getElementById("splitSheet"), inert: document.querySelector(".layout").inert }));
   if (s.open || s.inert) wrong.push(`表示中の人格が一覧から外れても、シートを閉じた形に戻さない: ${JSON.stringify(s)}`);
   await page.evaluate(() => { window.__patchPersona("den-gone", { id: "den" }); window.__poll(); });
-  await page.waitForSelector("#personaPick");
+  await page.waitForSelector(PICK);
   await settle();
   await openSheet();
-  if (!(await look()).open) wrong.push("一覧に戻った後に、「⌄」からシートを開けない");
+  if (!(await look()).open) wrong.push("一覧に戻った後に、「＋」からシートを開けない");
   await page.keyboard.press("Escape");
   await closed("一覧に戻った後の Esc");
   await ctx.close();
-  report("見出しの帯の「⌄」の人格のメニューの「担当を増やす」で担当を増やすシートが開き、×・暗い所・「キャンセル」・Esc・増やせたときに閉じる。開いている間は後ろがスクロールしない。シートの担当を増やすと、人格のメニューのオフにする・オンにする（エラーの人格も）は、今までと同じに呼ぶ。オンラインの人格の「ひと眠り」は確かめずに ask_nap を呼ぶ", wrong);
+  report("メンバーの列: 下のタブの右端の「＋」で担当を増やすシートが開き、×・暗い所・「キャンセル」・Esc・増やせたときに閉じる。開いている間は後ろがスクロールしない。シートの担当を増やすと、人格のメニューのオフにする・オンにする（エラーの人格も）は、今までと同じに呼ぶ。オンラインの人格の「ひと眠り」は確かめずに ask_nap を呼ぶ", wrong);
 }
-
-/** 「ログ」のタブのアイコンが下向きの矢印か。 */
-const logArrow = () => page.$eval("#tab-log svg", (el) => el.innerHTML.includes("M8 3v9.5"));
-const pillCount = () => page.$eval(".freshpill .tn", (el) => el.textContent).catch(() => null);
-const scrollY = () => page.evaluate(() => window.scrollY);
-/** 滑らかなスクロールが流れの一番下に着くのを待つ。3 秒で着かなければ wrong に足す。 */
-async function waitBottom(wrong, what) {
-  try {
-    await page.waitForFunction(() => {
-      const el = document.getElementById("flow");
-      return el.scrollHeight - el.scrollTop - el.clientHeight < 2;
-    }, null, { timeout: 3000 });
-  } catch {
-    wrong.push(`${what}: 3 秒たっても一番下に着かない（${await dist()}）`);
-  }
-  await settle();
-}
-/** 流れを一番下から画面 2 つ分だけ上へ戻す。 */
-const scrollUp = async () => {
-  await page.evaluate(() => {
-    const el = document.getElementById("flow");
-    el.scrollTop = el.scrollHeight - el.clientHeight * 3;
-  });
-  await settle();
-};
-
+// イシューの一覧のマージ権（#1252）。ヘッダーの鍵で設定に入り、キューの行のスイッチで、受け持ちの人格のマージ権に set_merge で付け外しする
 {
   const wrong = [];
-  await page.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight; });
-  await settle();
-  if (await logArrow()) wrong.push("一番下なのにログのタブが矢印");
-  await scrollUp();
-  if (!(await logArrow())) wrong.push("画面 1 つ分より上まで戻してもログのタブが矢印にならない");
-  if (await pillCount() !== null) wrong.push("新しい出来事がないのに札を出した");
-  if ((await scrollY()) !== 0) wrong.push(`流れでなくページがスクロールした: ${await scrollY()}`);
-  await page.click("#tab-log");
-  await waitBottom(wrong, "選んでいるログのタブを押した");
-  if (await logArrow()) wrong.push("一番下へ戻ってもログのタブが家の形に戻らない");
-  report("流れを上へ戻すとログのタブが下向きの矢印になり、押すと一番下へ移って家の形に戻る", wrong);
-}
-
-{
-  const wrong = [];
-  const wpane = (fn) => page.$eval("#wpane", fn);
-  // イシューのタブも、ヘッダーのバーの下で一覧だけをスクロールさせる。一覧は上に余白を取らない
-  await scrollUp();
-  await page.click("#tab-issues");
-  await settle();
-  const pane0 = await page.evaluate(() => {
-    const el = document.getElementById("wpane");
-    return { pad: parseFloat(getComputedStyle(el).paddingTop), gap: Math.round(el.getBoundingClientRect().top - document.getElementById("bhead").getBoundingClientRect().bottom) };
-  });
-  if (pane0.pad !== 0 || pane0.gap !== 0) wrong.push(`一覧が見出しの帯のすぐ下から始まらないか、上に余白がある: ${JSON.stringify(pane0)}`);
-  await page.evaluate(() => { document.getElementById("wpane").scrollTop = window.innerHeight * 2; });
-  await settle();
-  if ((await wpane((el) => el.scrollTop)) < 100 || (await scrollY()) !== 0) wrong.push(`イシューのタブで一覧だけがスクロールしない: ${await wpane((el) => el.scrollTop)} / ${await scrollY()}`);
-  // 選んでいるイシューのタブを押し直しても、一覧は動かない
-  const at0 = await wpane((el) => el.scrollTop);
-  await page.click("#tab-issues");
-  await settle();
-  if ((await wpane((el) => el.scrollTop)) !== at0) wrong.push("選んでいるイシューのタブを押し直すと、一覧が動いた");
-  // 一覧を一番上から離した位置でログのタブに替える
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  await page.click("#tab-log");
-  await settle();
-  if ((await dist()) >= 2) wrong.push(`ログに替えたら一番下（最新）を見せていない: ${await dist()}`);
-  if (await logArrow()) wrong.push("タブを替えて戻ったら、ログをスクロールする前から矢印");
-  if (await pillCount() !== null) wrong.push("ほかのタブにいる間に届いた分で札を出した");
-  // 人のスクロールの操作でない位置の変化と、その後の描き直し（書き換えが届く）では矢印にしない
-  await scrollUp();
-  await page.evaluate(() => window.__editEvents([], {}, true));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await logArrow()) wrong.push("人がスクロールする前の描き直しで矢印になった");
-  await page.mouse.move(200, 600);
-  await page.mouse.wheel(0, -20);
-  await settle();
-  if (!(await logArrow())) wrong.push("流れをホイールでスクロールしても矢印にならない");
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  // 上へ戻した後に届いた記録 1 件
-  if (await pillCount() !== "1") wrong.push(`ログに替えた後に届いた 1 件で札の数が 1 でない: ${await pillCount()}`);
-  await page.click("#tab-log");
-  await waitBottom(wrong, "選んでいるログのタブを押した");
-  // 人が上へ少し動かした位置は、画面の大きさや内容が変わっても動かない
-  await page.evaluate(() => { window.__issues(30); window.__poll(); });
-  await settle();
-  await page.click("#tab-issues");
-  await settle();
-  await page.evaluate(() => { document.getElementById("wpane").scrollTop = 30; });
-  await settle();
-  for (const [what, change] of [
-    ["画面が高くなった", () => page.setViewportSize({ width: 700, height: 900 })],
-    ["画面を戻した", () => page.setViewportSize({ width: 700, height: 800 })],
-    ["中身が増えた", () => page.evaluate(() => { window.__issues(40); window.__poll(); })],
-  ]) {
-    await change();
-    await settle();
-    const top = await wpane((el) => el.scrollTop);
-    if (top !== 30) wrong.push(`人が動かした位置が、${what}ときに動いた: 30 → ${top}`);
-  }
-  // 一覧の途中を見ているときに、上にマージ権の注意のバーが出入りしても、見ている行は画面の同じ高さのまま
-  await page.evaluate(() => { document.getElementById("wpane").scrollTop = 300; });
-  await settle();
-  const markRow = () => page.evaluate(() => {
-    const el = document.getElementById("wpane");
-    const li = [...el.querySelectorAll(".work > li[data-k]")].find((x) => x.getBoundingClientRect().top > el.getBoundingClientRect().top + 100);
-    li.dataset.mark = "m";
-    return li.getBoundingClientRect().top;
-  });
-  const rowAt = () => page.$eval('#wpane [data-mark="m"]', (li) => li.getBoundingClientRect().top);
-  const y0 = await markRow();
-  for (const [what, mode] of [["出た", "all"], ["消えた", "none"]]) {
-    await page.evaluate((mode) => { window.__merge("den", { mode, issues: [] }); window.__poll(); }, mode);
-    await settle();
-    const strip = await page.evaluate(() => !!document.getElementById("mergeNote"));
-    if (strip !== (mode === "all")) wrong.push(`（確かめの用意）マージ権の注意の帯が${what}場面になっていない`);
-    const y = await rowAt();
-    if (Math.abs(y - y0) > 1) wrong.push(`マージ権の注意の帯が${what}ら、見ている行がずれた: ${y0} → ${y}`);
-  }
-  await page.evaluate(() => { window.__issues(60); window.__poll(); });
-  await settle();
-  await page.click("#tab-log");
-  await settle();
-  // バッジや矢印で一番下へ移っている間に記録が届いて流れが伸びても、一番下まで移る
-  await scrollUp();
-  await page.click("#tab-log");
-  await page.evaluate(() => { window.__add(5); window.__poll(); });
-  await page.waitForTimeout(2000);
-  if ((await dist()) >= 2) wrong.push(`一番下へ移る間に流れが伸びたら、一番下に着かない: ${await dist()}`);
-  report("イシューのタブは見出しの帯の下で一覧だけをスクロールさせる。タブを替えたら一番下を見せ、矢印と札を判定し直す。人が動かした一覧の位置は動かさない", wrong);
-}
-
-{
-  const wrong = [];
-  await scrollUp();
-  const before = await dist();
-  await page.evaluate(() => window.__add(2));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const n = await pillCount();
-  if (n !== "2") wrong.push(`上へ戻したまま 2 件届いても札の数が 2 でない: ${n}`);
-  // バッジはフッターのすぐ上の中央
-  const at = await page.evaluate(() => {
-    const pill = document.querySelector(".freshpill").getBoundingClientRect();
-    const bar = document.querySelector("#statusbar .sb").getBoundingClientRect();
-    return { gap: Math.round(bar.top - pill.bottom), center: Math.round(pill.left + pill.width / 2 - (bar.left + bar.width / 2)) };
-  }).catch(() => null);
-  if (!at || at.gap < 0 || at.gap > 16 || Math.abs(at.center) > 1) wrong.push(`札がフッターのすぐ上の中央にない: ${JSON.stringify(at)}`);
-  // 届いた分は下に足すので、見ている位置は動かない（一番下からの距離が届いた分だけ増える）
-  if ((await dist()) <= before) wrong.push(`届いた分で見ている位置が動いた: ${before} → ${await dist()}`);
-  // ドロワーの一番下の段の「設定」からアカウントのメニューを開くと、メニューのどこを押してもメニューに届く（バッジはドロワーの下で、重ならない）。閉じてもバッジは同じ数のまま
-  await page.click("#drawerBtn");
-  await page.waitForSelector(".drawer.open");
-  await page.waitForTimeout(300);
-  await page.click("#acctbtn");
-  await page.waitForSelector("#acctmenu:not([hidden])");
-  const over = await page.evaluate(() => {
-    const menu = document.getElementById("acctmenu");
-    const r = menu.getBoundingClientRect();
-    const points = [[r.left + 4, r.top + r.height / 2], [r.left + r.width / 2, r.top + r.height / 2], [r.right - 4, r.top + r.height / 2]];
-    return { pill: !!document.querySelector(".freshpill"), hits: points.map(([x, y]) => menu.contains(document.elementFromPoint(x, y))) };
-  });
-  if (over.hits.some((h) => !h)) wrong.push(`アカウントのメニューの上に重なるものがある（左・中・右）: ${over.hits.join(",")}`);
-  await page.keyboard.press("Escape");
-  if ((await pillCount()) !== "2") wrong.push(`メニューを閉じても札が同じ数で戻らない: ${await pillCount()}`);
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".drawer:not(.open)", { state: "attached" });
-  await page.waitForTimeout(300);
-  await page.click(".freshpill");
-  await waitBottom(wrong, "札を押した");
-  if (await pillCount() !== null) wrong.push("一番下へ戻っても札が消えない");
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== null) wrong.push("一番下にいるのに札を出した");
-  if ((await dist()) >= 2) wrong.push(`一番下にいるときに届いた分で一番下から離れた: ${await dist()}`);
-  report("上へ戻したまま新しい出来事が届くと、フッターの上に札が出て、押すと一番下へ移り札が消える。一番下にいれば届いた分も見せ続ける。アカウントのメニューを開いている間は札を隠す", wrong);
-}
-
-{
-  const wrong = [];
-  await page.evaluate(() => window.__hold(true));
-  await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#flow .stream");
-  await settle();
-  if ((await dist()) >= 2) wrong.push(`読み直したら一番下を見せていない: ${await dist()}`);
-  if (await logArrow()) wrong.push("読み直した直後から矢印");
-  // 人が上へ戻す
-  await page.mouse.move(200, 600);
-  await page.mouse.wheel(0, -20);
-  await scrollUp();
-  // 変化の通知が切れ、つなぎ直しの 1 回目は断られ、次につながったところで閉じている間の差分が届く
-  await page.evaluate(() => window.__add(2));
-  await page.evaluate(() => { window.__fail(1); window.__sseDrop(); window.__hold(false); });
-  await page.waitForFunction(() => window.__streams() === 1 && document.querySelectorAll("#flow .stream > .ev").length >= 502, null, { timeout: 6000 }).catch(() => wrong.push("つなぎ直した後に、閉じている間の差分が届かない"));
-  await settle();
-  if (await pillCount() !== null) wrong.push(`読み直した後に、閉じている間の差分を新しい出来事に数えた: ${await pillCount()}`);
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== "1") wrong.push(`読み直した後に届いた 1 件で札の数が 1 でない: ${await pillCount()}`);
-  report("読み直したら一番下を見せ、閉じている間の差分を札に数えない（変化の知らせが切れて、つなぎ直しの 1 回目が断られても）", wrong);
-}
-
-{
-  const wrong = [];
-  // 差分が 100 件より多いと、手元を届いた分で置き換える。数えられないので数を出さない
-  // 置き換えて流れが縮み、一番上の近くに入っても、人がスクロールするまでは古い分を読み足さない（バッジは数を出さないまま）
-  // 位置が詰まった scroll（scrollend が来ない）からも、1 秒たてば止まったとみなす
-  await page.waitForTimeout(1100);
-  const befores = async () => (await getCalls()).filter((c) => c.before !== undefined).length;
-  // 置き換えた流れ（100 件）で、見ている会話の行が一番上の近くに来るよう、少し上へ戻しておく
-  await page.$eval("#flow", (el) => { el.scrollTop -= 250; });
-  await page.waitForTimeout(1100);
-  const before0 = await befores();
-  await page.evaluate(() => window.__add(150));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const label = await page.$eval(".freshpill", (el) => el.textContent.trim()).catch(() => null);
-  if (label !== "新しい記録") wrong.push(`差分に抜けがあって置き換えたときの札が違う: ${label}`);
-  const top = await page.$eval("#flow", (el) => el.scrollTop);
-  if (top >= 300) wrong.push(`置き換えた後に流れが一番上の近くに入る場面になっていない: ${top}`);
-  if ((await befores()) !== before0) wrong.push("置き換えた直後に、人がスクロールする前から古い分を読み足した");
-  // 人が上へ戻したら読み足す（一番上に詰まっていれば、上へ戻せるよう、先に少し下へ送る）
-  await page.mouse.move(200, 600);
-  if ((await page.$eval("#flow", (el) => el.scrollTop)) < 20) {
-    await page.mouse.wheel(0, 40);
-    await page.waitForTimeout(100);
-  }
-  await page.mouse.wheel(0, -20);
-  await settle();
-  if ((await befores()) === before0) wrong.push("置き換えた後に人が上へ戻しても、古い分を読み足さない");
-  await page.click(".freshpill");
-  await waitBottom(wrong, "札を押した");
-  report("差分に抜けがあって置き換えたときは、札に数を出さない", wrong);
-}
-
-{
-  const wrong = [];
-  await page.evaluate(() => {
-    const el = document.getElementById("flow");
-    el.scrollTop = el.scrollHeight - el.clientHeight - 3;
-  });
-  await settle();
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== "1") wrong.push(`一番下から 3px 上で届いた 1 件で札の数が 1 でない: ${await pillCount()}（${await dist()}）`);
-  await page.click(".freshpill").catch(() => {});
-  await waitBottom(wrong, "札を押した");
-  report("一番下は流れの下端に着いているときだけ。少しでも上なら届いた分を札に数える", wrong);
-}
-
-{
-  const wrong = [];
-  // den の一番古い seq が手元の一番新しい seq より大きい。届く 5 件は手元に続くように見えるが、足さない
-  await page.evaluate(() => window.__drop(5));
-  const fresh = await page.evaluate(() => JSON.parse(sessionStorage.getItem("__den")).events.map((e) => e.seq));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const seqs = await shown();
-  if (!same(seqs, fresh)) wrong.push(`den にない手元の出来事を残した: ${seqs.slice(0, 7).join()}（${seqs.length} 件。den は ${fresh.join()}）`);
-  const kept = await stored();
-  if (!same(kept, fresh)) wrong.push(`localStorage の古い分を捨てていない: ${kept.slice(0, 7).join()}（${kept.length} 件）`);
-  report("den の一番古い seq が手元の一番新しい seq より大きければ（den が手元の出来事をもう持っていない）、手元を捨てて den が送った出来事で置き換える", wrong);
-}
-
-{
-  const wrong = [];
-  await page.evaluate(() => window.__lower(5));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const seqs = await shown();
-  if (!same(seqs, [15, 12, 9, 6, 3])) wrong.push(`取り直した後の出来事が違う: ${seqs.slice(0, 6).join()}（${seqs.length} 件）`);
-  const last = (await getCalls()).at(-1);
-  if (!last || last.after !== undefined || last.before !== undefined) wrong.push(`den の出来事が送った seq より前で終わっているのに、絞らずに送り直していない: ${JSON.stringify(last)}`);
-  const kept = await stored();
-  if (!same(kept, [15, 12, 9, 6, 3])) wrong.push(`localStorage の古い分を捨てていない: ${kept.slice(0, 6).join()}（${kept.length} 件）`);
-  report("den の一番新しい seq が手元より小さければ（den が手元の出来事をもう持っていない）、den は絞らずに送り直し、盤は手元を捨てて置き換える", wrong);
-}
-
-{
-  const wrong = [];
-  // 記録がまだない人格。会話を並べて、記録がなくても流れを上へ戻せるようにする（seq は前の続き。den は手元の記録をもう持っていない）
-  await page.evaluate(() => window.__drop(0));
-  await page.evaluate(() => window.__messages(40));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if ((await shown()).length) wrong.push(`出来事のない人格にできていない: ${(await shown()).join()}`);
-  await page.mouse.move(200, 600);
-  await page.mouse.wheel(0, -20);
-  await scrollUp();
-  if ((await dist()) < 2) wrong.push("出来事がなくても上へ戻せる場面になっていない");
-  await page.evaluate(() => window.__add(1));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== "1") wrong.push(`出来事のない人格に初めて届いた 1 件で札の数が 1 でない: ${await pillCount()}`);
-  // 上へ戻している間に届いた会話（メッセージの記録）もバッジに数える
-  await page.evaluate(() => window.__lateMessage(41));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== "2") wrong.push(`上へ戻している間に会話が届いても札に数えない: ${await pillCount()}`);
-  await page.click(".freshpill").catch(() => {});
-  await waitBottom(wrong, "札を押した");
-  // 一番下にいる間に届いた会話は数えない
-  await page.evaluate(() => window.__lateMessage(42));
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (await pillCount() !== null) wrong.push(`一番下にいる間に届いた会話で札を出した: ${await pillCount()}`);
-  if (!(await page.evaluate(() => [...document.querySelectorAll("#flow .stream > .msg .bub")].some((b) => b.textContent === "遅れた会話 42")))) wrong.push("一番下にいる間に届いた会話が流れに出ていない");
-  if ((await dist()) >= 2) wrong.push("一番下にいる間に届いた会話で一番下から離れた");
-  // 会話と記録を時刻の順に混ぜる。下から、後で届いた 2 つの会話、その上に届いた記録
-  const tail = await page.$$eval("#flow .stream > li.ev, #flow .stream > li.msg", (lis) => lis.slice(-3).map((li) => li.querySelector(".evt, .bub")?.textContent ?? ""));
-  if (!tail[0]?.startsWith("出来事") || tail[1] !== "遅れた会話 41" || tail[2] !== "遅れた会話 42") wrong.push(`流れの下端が時刻の順でない: ${tail.join(" | ")}`);
-  if (!(await page.evaluate(() => document.querySelectorAll("#flow .stream > .msg").length === 42))) wrong.push("会話がいつも出ていない");
-  report("出来事がまだない人格では、初めて届いた出来事から札に数える。上へ戻している間に届いた会話も数える", wrong);
-}
-
-{
-  const wrong = [];
-  // den が要約を作った・フラグを付けた。書き換え（edits）で吹き出しに出し、会話を読み直さない
-  const seq = await page.evaluate(() => window.__msgSeq(42));
-  const from = (await page.evaluate(() => window.__calls())).length;
-  await page.evaluate((s) => window.__editMessage(s, { digest: "作り直した要約", flagged_at: 5 }), seq);
-  await page.evaluate(() => window.__poll());
-  await settle();
-  const bubs = await page.$$eval("#flow .stream > .msg .bub", (els) => els.map((el) => el.textContent));
-  if (!bubs.includes("作り直した要約")) wrong.push(`書き換えた要約を吹き出しに出していない: ${bubs.slice(-3).join()}`);
-  if (!(await page.$(`#flow .msg:has(.bub[data-msg="${seq}"]) .bmark`))) wrong.push("書き換えた印を出していない");
-  // 要約を作り直し始めた（digest を外した）ら、点を明滅させる
-  await page.evaluate((s) => window.__editMessage(s, { digest: null }), seq);
-  await page.evaluate(() => window.__poll());
-  await settle();
-  if (!(await page.$(`#flow .bub.pending[data-msg="${seq}"]`))) wrong.push("要約を外したのに、作っている印を出していない");
-  const reads = (await page.evaluate(() => window.__calls())).slice(from).filter((c) => c.tool === "get_persona");
-  if (reads.length) wrong.push(`書き換えのために出来事を読み直した: ${reads.length}`);
-  // 送ったメッセージを指す「届かず」の事実の記録が届いたら、その吹き出しに「届かず」を添える。事実の記録は行にしない
-  const sent = await page.evaluate(() => window.__msgSeq(40));
-  const rowsBefore = await page.$$eval("#flow .stream > li.ev", (els) => els.length);
-  await page.evaluate((s) => { window.__undelivered(s); window.__poll(); }, sent);
-  await settle();
-  const miss = await page.$eval(`#flow .msg:has(.bub[data-msg="${sent}"]) .bmiss`, (el) => el.textContent).catch(() => null);
-  if (miss !== "届かず") wrong.push(`届かなかったメッセージに「届かず」を添えていない: ${miss}`);
-  if ((await page.$$eval("#flow .stream > li.ev", (els) => els.length)) !== rowsBefore) wrong.push("事実の出来事を流れの行にした");
-  report("要約と印の書き換えは変化の知らせ（edits）で届き、吹き出しに当てる。会話を読み直さない。届かなかったメッセージには「届かず」を添える", wrong);
-}
-
-{
-  const wrong = [];
-  const all = () => page.evaluate(() => window.__calls());
-  /** den が変わったことを 1 回知らせ、その間に den が issue と PR を送った回数と、コンソールが list_work を読んだ回数。 */
-  const pollDelta = async () => {
-    const from = (await all()).length;
-    await page.evaluate(() => window.__poll());
-    await settle();
-    const got = (await all()).slice(from);
-    return { pushed: got.filter((c) => c.tool === "push:work").length, read: got.filter((c) => c.tool === "list_work").length };
-  };
-  await pollDelta();
-  // 変わらなければ、den は送らず、コンソールも読まない
-  const same = await pollDelta();
-  if (same.pushed || same.read) wrong.push(`issue と PR が変わらないのに送ったか読んだ: ${JSON.stringify(same)}`);
-  await page.evaluate(() => window.__rev(2));
-  // リビジョンが変わったら、den が今の issue と PR を 1 回だけ送る。コンソールは読み直さない
-  const changed = await pollDelta();
-  if (changed.pushed !== 1 || changed.read) wrong.push(`issue と PR の版が変わったときの届き方が違う: ${JSON.stringify(changed)}`);
-  const quiet = await pollDelta();
-  if (quiet.pushed || quiet.read) wrong.push(`同じ版で、もう一度送ったか読んだ: ${JSON.stringify(quiet)}`);
-  report("issue と PR が変わったら、den が今の issue と PR を 1 回だけ送り、盤は list_work を読み直さない", wrong);
-}
-
-/*
- * 会話の場面を、別のページで開く。den の記録は 200 件（1 分おき）、会話（メッセージの記録）は 30 分前から 40 件。
- * 会話は記録の並びの新しい側に入るので、開くと会話 40 件と記録 60 件が届く。
- */
-const MSG_IN = 40, EV_IN = 60;
-/** 場面を開く。events は den の記録の数。local が true なら、den の記録を全部、手元（localStorage）に置いてから開く。 */
-async function openMessages({ hold = false, init = {}, events = 200, local = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await p.addInitScript((v) => { for (const [k, x] of Object.entries(v)) window[k] = x; }, init);
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  if (hold) await p.evaluate(() => window.__hold(true));
-  const low = await p.evaluate(({ events, local }) => {
-    const now = Date.now();
-    window.__spread(now, events, 60_000, 40, 30 * 60_000);
-    const den = JSON.parse(sessionStorage.getItem("__den"));
-    if (local) localStorage.setItem("den-events2:den", JSON.stringify(den.events));
-    else localStorage.removeItem("den-events2:den");
-    return local ? den.events.at(-1).at : now - 100 * 60_000;
-  }, { events, local });
-  // 場面を作る前に開いたときの呼び出しは数えない（読み直したページで消す）
-  await p.evaluate(() => sessionStorage.setItem("__fresh", "true"));
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow");
-  await p.waitForTimeout(300);
-  const bubbles =() => p.$$eval("#flow .stream > .msg .bub", (els) => els.map((el) => el.textContent));
-  const top = async () => {
-    await p.evaluate(() => { document.getElementById("flow").scrollTop = 0; });
-    await p.waitForTimeout(400);
-  };
-  const pill = () => p.$eval(".freshpill .tn", (el) => el.textContent).catch(() => null);
-  return { ctx, p, low, bubbles, top, pill };
-}
-
-{
-  const wrong = [];
-  const m = await openMessages();
-  const peers = () => m.p.$$eval("#flow .stream > .sep.who", (els) => els.length);
-  const evs = () => m.p.$$eval("#flow .stream > .ev", (els) => els.length);
-  const pressed = () => m.p.$$eval("#feedMenu .seg [aria-checked=true]", (els) => els.map((el) => el.textContent).join());
-  if ((await m.bubbles()).length !== MSG_IN || !(await peers())) wrong.push(`初めの「すべて」で吹き出しと相手の段を出していない: ${(await m.bubbles()).length} ${await peers()}`);
-  await m.p.click("#feedPick");
-  await m.p.click("#feedTag-talk");
-  if ((await m.bubbles()).length || await peers()) wrong.push(`talk を外しても吹き出しか相手の段が残る: ${(await m.bubbles()).length} ${await peers()}`);
-  if ((await evs()) !== EV_IN) wrong.push(`talk を外したら出来事が変わった: ${await evs()}`);
-  await m.p.click("#feedTag-talk");
-  if ((await m.bubbles()).length !== MSG_IN || !(await peers())) wrong.push(`talk を選び直しても吹き出しと相手の段が戻らない: ${(await m.bubbles()).length} ${await peers()}`);
-  if ((await pressed()) !== "すべて") wrong.push(`talk を選び直しても「すべて」に戻らない: ${await pressed()}`);
-  await m.p.click("#feedMain");
-  if ((await pressed()) !== "重要" || (await m.bubbles()).length || await peers()) wrong.push(`「重要」で吹き出しか相手の段が出る: ${await pressed()} ${(await m.bubbles()).length} ${await peers()}`);
-  if ((await evs()) !== EV_IN) wrong.push(`「重要」で den の出来事が出ない: ${await evs()}`);
-  await m.p.keyboard.press("Escape");
-  // 一番下を離れている間に会話が届いても、吹き出しを出していなければバッジに数えない。talk を選ぶと数える
-  await m.p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight / 2; });
-  await m.p.waitForTimeout(400);
-  await m.p.evaluate(() => { window.__lateMessage(5000); window.__poll(); });
-  await m.p.waitForTimeout(400);
-  if (await m.pill() !== null) wrong.push(`吹き出しを出していないのに会話を札に数えた: ${await m.pill()}`);
-  await m.p.click("#feedPick");
-  await m.p.click("#feedTag-talk");
-  await m.p.keyboard.press("Escape");
-  if (await m.pill() !== "1") wrong.push(`talk を選んだ後に、届いた会話を札に数えていない: ${await m.pill()}`);
-  // talk だけを選ぶと吹き出しだけが出る。talk も外すと、隠したものがあるので「選んだタグの記録はありません」
-  const none = () => m.p.$eval("#flow > .none", (el) => el.textContent).catch(() => null);
-  await m.p.click("#feedPick");
-  await m.p.click("#feedAll");
-  for (const t of ["important", "alert", "danger", "den", "github", "web", "tool", "claude", "docker", "shell"]) await m.p.click(`#feedTag-${t}`);
-  if ((await evs()) || !(await m.bubbles()).length) wrong.push(`talk だけを選んだときに吹き出しだけを出していない: ${await evs()} ${(await m.bubbles()).length}`);
-  await m.p.click("#feedTag-talk");
-  if ((await none()) !== "選んだタグの記録はありません") wrong.push(`何も選ばないときの文が違う: ${await none()}`);
-  report("talk で会話の吹き出しと相手の段を出し入れし、「重要」では出さない。札は、吹き出しを出しているときだけ会話を数える。隠したものがあれば「選んだタグの記録はありません」", wrong);
-  await m.ctx.close();
-}
-
-// イシューのタブの閉じた PR。直近の 3 件を一覧の上に出し、人が上へスクロールして端に近づいたら 10 件ずつ読み足す
-{
-  const wrong = [];
-  const cctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const cp = await cctx.newPage();
-  cp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(cp);
-  await cp.goto(PAGE, { waitUntil: "load" });
-  await cp.evaluate(() => { window.__add(5); window.__closed(25); localStorage.setItem("den-tab", "issues"); });
-  // ペインのないアドレスで開き直す（アドレスのペインは保存したタブより優先する）
-  await cp.goto(PAGE, { waitUntil: "load" });
-  await cp.waitForSelector("#wpane .work > li[data-k^='c']");
-  await cp.waitForTimeout(300);
-  const look = () => cp.evaluate(() => {
-    const el = document.getElementById("wpane");
-    // 一覧の上端（ヘッダーのバーの下端）
-    const tier = el.getBoundingClientRect().top;
-    const mark = el.querySelector(".wolder");
-    const rows = [...el.querySelectorAll(".work > li")];
-    return {
-      top: el.scrollTop,
-      closed: rows.filter((li) => li.dataset.k.startsWith("c")).map((li) => Number(li.dataset.k.slice(1))),
-      firstOpen: rows.findIndex((li) => !li.dataset.k.startsWith("c")),
-      // マークの下端の、一覧の上端からの高さ（0 以下なら一覧の上に隠れている）
-      mark: mark ? Math.round(mark.getBoundingClientRect().bottom - tier) : null,
-      tier: Math.round(tier),
-    };
-  });
-  const closedCalls = async () => (await cp.evaluate(() => window.__calls())).filter((c) => c.tool === "list_work" && c.input.closed_limit !== undefined).map((c) => c.input);
-  /** 行 k の画面上の高さ。 */
-  const yOf = (k) => cp.evaluate((k) => document.querySelector(`#wpane li[data-k="${k}"]`).getBoundingClientRect().top, k);
-  const range = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => to + i);
-
-  // 開いたときは一番上から。閉じた PR の 3 件（古いものが上）、そのすぐ下に今の一覧。
-  // 一番上は、一番古い閉じた PR の行が一覧の上端（ヘッダーのバーの下端）に来る位置。マークはその上に隠れる
-  let s = await look();
-  /** 行 k の、一覧の上端からの高さ。 */
-  const belowHead = (k) => cp.evaluate((k) => {
-    const tier = document.getElementById("wpane").getBoundingClientRect().top;
-    return Math.round(document.querySelector(`#wpane li[data-k="${k}"]`).getBoundingClientRect().top - tier);
-  }, k);
-  // 初めの位置で、直近の閉じた PR の一番古い行（#4998）が見える高さ（タブを替えて戻ったときも、この高さから見せる）
-  const yStart = await belowHead("c4998");
-  // 一番上の位置（読み足す前）
-  const rest0 = s.top;
-  if (s.closed.join() !== "4998,4999,5000") wrong.push(`閉じた PR の 3 件を古い順に並べていない: ${s.closed.join()}`);
-  if (s.firstOpen !== 3) wrong.push(`閉じた PR のすぐ下に今の一覧が続かない: ${s.firstOpen}`);
-  if (s.mark === null || s.mark > 0) wrong.push(`「前を読み込んでいます」の印が一覧の上に隠れていない: ${s.mark}`);
-  if (Math.abs(yStart) > 1 || rest0 <= 0) wrong.push(`開いたときに、一番古い閉じた PR の行が見出しの帯のすぐ下にない: ${yStart}（位置 ${rest0}）`);
-  const kinds = await cp.evaluate(() => [...document.querySelectorAll("#wpane li[data-k^='c'] .wrow")].map((a) => `${a.querySelector(".wic").classList[1]}:${[...a.querySelectorAll(".wm > span")].map((x) => x.textContent).join(" ")}:${a.querySelector(":scope > a.ext")?.getAttribute("href")}`));
-  if (!/^merged:fix\/4998 · マージ · \d+分:https:\/\/github.com\/example\/den\/pull\/4998$/.test(kinds[0]) || !/^closed:fix\/4999 · 閉じた · \d+分:/.test(kinds[1])) wrong.push(`閉じた PR の行の形が違う: ${kinds.join(" | ")}`);
-  if (await cp.$("#wpane li[data-k^='c'] .wsw")) wrong.push("閉じた PR の行をずらせる");
-  // 開いた位置のままでは読み足さない
-  await cp.waitForTimeout(300);
-  if ((await closedCalls()).length) wrong.push(`上へスクロールする前に読み足した: ${JSON.stringify(await closedCalls())}`);
-
-  /** 人が上の端の近くまでスクロールしたら 10 件読み足し、見ていた行は画面の同じ高さのまま。 */
-  const scrollUpTo = async (to, want, what) => {
-    const k = await cp.evaluate((to) => {
-      const el = document.getElementById("wpane");
-      el.scrollTop = to;
-      const head = el.getBoundingClientRect().top;
-      return [...el.querySelectorAll(".work > li")].find((li) => li.getBoundingClientRect().top > head).dataset.k;
-    }, to);
-    const y = await yOf(k);
-    await cp.waitForFunction((n) => document.querySelectorAll("#wpane li[data-k^='c']").length === n, want, { timeout: 3000 }).catch(() => {});
-    await cp.waitForTimeout(200);
-    const got = await look();
-    if (got.closed.join() !== range(5000, 5000 - want + 1).join()) wrong.push(`${what}: 読み足した閉じた PR が違う: ${got.closed.join()}`);
-    const y2 = await yOf(k);
-    if (Math.abs(y2 - y) > 1) wrong.push(`${what}: 読み足したら見ていた行（${k}）が動いた: ${y} → ${y2}`);
-    return got;
-  };
-  // 1 回目は、上へスクロールして読み始めた後、一覧をちょうど一番上の位置に戻したところへ結果が届く。
-  // 一番上へ戻さず、見ていた行の位置を保つ。端から離れるので、続けて読まない
-  await cp.evaluate(() => window.__closedHold(true));
-  await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-  await cp.waitForTimeout(200);
-  // 上へスクロールすると、隠れていたマークが一覧の上から出てくる
-  const up = await cp.evaluate(() => {
-    const m = document.querySelector("#wpane .wolder").getBoundingClientRect();
-    return Math.round(m.top - document.getElementById("wpane").getBoundingClientRect().top);
-  });
-  if (up < 0) wrong.push(`上へスクロールしても印が一覧の上から出てこない: ${up}`);
-  await cp.evaluate((to) => { document.getElementById("wpane").scrollTop = to; }, rest0);
-  await cp.waitForTimeout(200);
-  if ((await look()).top !== rest0) wrong.push(`一番上の位置に戻せていない（確かめる場面になっていない）: ${(await look()).top}`);
-  const yRest = await yOf("c4998");
-  await cp.evaluate(() => window.__closedHold(false));
-  await cp.waitForFunction(() => document.querySelectorAll("#wpane li[data-k^='c']").length === 13, null, { timeout: 3000 }).catch(() => {});
-  await cp.waitForTimeout(1500);
-  s = await look();
-  if (s.closed.join() !== range(5000, 4988).join()) wrong.push(`一番上で届いた読み足しが違う: ${s.closed.join()}`);
-  if (Math.abs((await yOf("c4998")) - yRest) > 1) wrong.push(`一番上で読み足しが届いたら、見ていた行が動いた: ${yRest} → ${await yOf("c4998")}`);
-  let calls = await closedCalls();
-  const base = await cp.evaluate(() => JSON.parse(sessionStorage.getItem("__closedBase")));
-  if (calls.length !== 1 || calls[0].closed_limit !== 10 || calls[0].closed_before !== base - 3 * 600_000 || calls[0].closed_before_number !== 4998) wrong.push(`読み足しの引数が違う: ${JSON.stringify(calls)}`);
-  // 端から離れたら、それ以上は読まない
-  await cp.waitForTimeout(300);
-  if ((await closedCalls()).length !== 1) wrong.push(`端から離れたのに続けて読み足した: ${(await closedCalls()).length}`);
-  if (s.mark === null) wrong.push("続きがあるのに印を消した");
-  // 読み足している途中もマークを出し続ける
-  await cp.evaluate(() => window.__closedHold(true));
-  await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 100; });
-  await cp.waitForTimeout(300);
-  if ((await look()).mark === null) wrong.push("読み足している途中に印がない");
-  await cp.evaluate(() => window.__closedHold(false));
-  await cp.waitForFunction(() => document.querySelectorAll("#wpane li[data-k^='c']").length === 23, null, { timeout: 3000 }).catch(() => {});
-  await cp.waitForTimeout(200);
-  if ((await look()).closed.length !== 23) wrong.push(`2 回目の読み足しが届いていない: ${(await look()).closed.length}`);
-  // 最後の 2 件を読んだら、続きがないのでマークを消す。位置は動かない
-  s = await scrollUpTo(100, 25, "最後");
-  if (s.mark !== null) wrong.push("続きがなくなっても印を消さない");
-  calls = await closedCalls();
-  await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-  await cp.waitForTimeout(400);
-  if ((await closedCalls()).length !== calls.length) wrong.push("続きがないのに読み足した");
-  if ((await look()).top !== 0) wrong.push(`印を消した後の一番上が 0 でない: ${JSON.stringify(await look())}`);
-  report("イシューのタブ: 閉じた PR の 3 件を一覧の上に古い順に並べ、開いたときは一番上（一番古い閉じた PR が見出しの帯のすぐ下に来て、印が隠れる位置）から見せる。上へスクロールすると印が見える。人が上の端に近づくと 10 件ずつ読み足して位置を動かさず、続きがなくなると印を消す", wrong);
-
-  // 読み足した後にログのタブへ移ってイシューのタブへ戻ると、読み足した分を残したまま、直近の 3 件が見える初めの位置から見せる
-  wrong.length = 0;
-  {
-    /** ログのタブへ移り、イシューのタブへ戻る。 */
-    const backToIssues = async () => {
-      await cp.click("#tab-log");
-      await cp.waitForTimeout(200);
-      await cp.click("#tab-issues");
-      await cp.waitForSelector("#wpane .work > li[data-k^='c']");
-      await cp.waitForTimeout(300);
-    };
-    /** 初めの位置か。読み足した閉じた PR（新しいほうから n 件）を残し、直近の閉じた PR の一番古い行（#4998）を、開いたときと同じ高さに見せる。 */
-    const atStart = async (n, what) => {
-      const s = await look();
-      if (s.closed.join() !== range(5000, 5000 - n + 1).join()) wrong.push(`${what}: 読み足した閉じた PR を残していない: ${s.closed.join()}`);
-      const y = await belowHead("c4998");
-      if (Math.abs(y - yStart) > 1) wrong.push(`${what}: 直近の 3 件が見える初めの位置から見せない（#4998 の高さ ${y}、初めは ${yStart}）`);
-      return s;
-    };
-    /** 上へスクロールすると、残した読み足し分（#4997）を読み直さずにすぐ見せる（スクロールしたその場で見える）。 */
-    const keptAbove = async (what) => {
-      const seen = await cp.evaluate(() => {
-        const el = document.getElementById("wpane");
-        el.scrollTop -= 150;
-        const r = document.querySelector('#wpane li[data-k="c4997"]')?.getBoundingClientRect();
-        return !!r && r.bottom > el.getBoundingClientRect().top && r.top < el.getBoundingClientRect().bottom;
-      });
-      if (!seen) wrong.push(`${what}: 上へスクロールしても、残した読み足し分（#4997）がすぐ見えない`);
-      await cp.waitForTimeout(300);
-    };
-    /** 止めている間に来た、閉じた PR の読み足し（closed_limit 付きの list_work）。 */
-    const heldCalls = async () => (await cp.evaluate(() => window.__held())).filter((c) => c.closed_limit !== undefined);
-
-    // 25 件（続きなし）まで読み足して戻る
-    await backToIssues();
-    await atStart(25, "25 件まで読み足して戻った後");
-    calls = await closedCalls();
-    await keptAbove("25 件まで読み足して戻った後");
-    if ((await closedCalls()).length !== calls.length) wrong.push("続きがないのに読み足した（戻った後）");
-
-    // 読み直して直近の 3 件から始め、13 件まで読み足して戻る
-    await cp.reload({ waitUntil: "load" });
-    await cp.waitForSelector("#wpane .work > li[data-k^='c']");
-    await cp.waitForTimeout(300);
-    if ((await look()).closed.length !== 3 || (await look()).top !== rest0) wrong.push(`読み直した後に直近の 3 件の一番上から始まらない（確かめる場面になっていない）: ${JSON.stringify(await look())}`);
-    let had = (await closedCalls()).length;
-    await cp.evaluate(() => window.__closedHold(true));
-    await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-    await cp.waitForTimeout(200);
-    await cp.evaluate((to) => { document.getElementById("wpane").scrollTop = to; }, rest0);
-    await cp.waitForTimeout(200);
-    await cp.evaluate(() => window.__closedHold(false));
-    await cp.waitForFunction(() => document.querySelectorAll("#wpane li[data-k^='c']").length === 13, null, { timeout: 3000 }).catch(() => {});
-    await cp.waitForTimeout(500);
-    if ((await look()).closed.length !== 13 || (await closedCalls()).length !== had + 1) wrong.push(`13 件まで読み足せない（確かめる場面になっていない）: ${(await look()).closed.length}`);
-    await backToIssues();
-    await atStart(13, "13 件まで読み足して戻った後");
-    // 戻った位置のままでは読み足さない
-    calls = await closedCalls();
-    await cp.waitForTimeout(300);
-    if ((await closedCalls()).length !== calls.length) wrong.push("戻った位置のまま読み足した");
-    await keptAbove("13 件まで読み足して戻った後");
-    if ((await closedCalls()).length !== calls.length) wrong.push("上へスクロールして残した分を見せるときに、上の端から遠いのに読み足した");
-    // その先は、上の端に近づいたら残した分の続き（#4988 の手前）から読み足す
-    had = (await closedCalls()).length;
-    await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-    await cp.waitForFunction(() => document.querySelectorAll("#wpane li[data-k^='c']").length === 23, null, { timeout: 3000 }).catch(() => {});
-    await cp.waitForTimeout(500);
-    if ((await look()).closed.join() !== range(5000, 4978).join()) wrong.push(`上の端に近づいても、残した分の続きを読み足さない: ${(await look()).closed.join()}`);
-    let more = (await closedCalls()).slice(had);
-    if (!more.length || more[0].closed_before_number !== 4988 || more[0].closed_before !== base - 13 * 600_000) wrong.push(`残した分の続きから読み足さない: ${JSON.stringify(more)}`);
-
-    // 読み足している途中にタブを替えて戻ったら、読み足した分は戻った一覧に足す（位置は動かさない）。前の読み足しが返るまでは次を読まない
-    await backToIssues();
-    const s23 = await atStart(23, "23 件まで読み足して戻った後");
-    await cp.evaluate(() => { sessionStorage.setItem("__held", "[]"); window.__closedHold(true); });
-    await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-    const started = await cp.waitForFunction(() => window.__held().some((c) => c.closed_limit !== undefined), null, { timeout: 3000 }).then(() => true, () => false);
-    if (!started || (await heldCalls()).length !== 1) wrong.push(`タブを替える前に読み足しが始まらない（確かめる場面になっていない）: ${(await heldCalls()).length}`);
-    await backToIssues();
-    await atStart(23, "読み足している途中に替えて戻った後");
-    await cp.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-    await cp.waitForTimeout(300);
-    if ((await heldCalls()).length !== 1) wrong.push(`前の読み足しが返る前に次を読んだ: ${(await heldCalls()).length}`);
-    await cp.evaluate((top) => { document.getElementById("wpane").scrollTop = top; }, s23.top);
-    await cp.waitForTimeout(300);
-    const y = await yOf("c4998");
-    await cp.evaluate(() => window.__closedHold(false));
-    await cp.waitForFunction(() => document.querySelectorAll("#wpane li[data-k^='c']").length === 25, null, { timeout: 3000 }).catch(() => {});
-    await cp.waitForTimeout(500);
-    if ((await look()).closed.join() !== range(5000, 4976).join()) wrong.push(`替える前に始めた読み足しの結果を足さない: ${(await look()).closed.join()}`);
-    if (Math.abs((await yOf("c4998")) - y) > 1) wrong.push(`替える前に始めた読み足しが届いたら、見ていた行が動いた: ${y} → ${await yOf("c4998")}`);
-    more = (await heldCalls());
-    if (more.length !== 1 || more[0].closed_before_number !== 4978) wrong.push(`替える前に始めた読み足しの引数が違う: ${JSON.stringify(more)}`);
-  }
-  report("イシューのタブ: 閉じた PR を読み足した後にタブを替えて戻ると、読み足した分を残して直近の 3 件が見える初めの位置から見せ、上へスクロールすると残した分をすぐ見せ、その先を読み足す", wrong);
-  await cctx.close();
-}
-// イシューのタブのマージ権。作業中の行を左へずらすと右にボタンが出て、押すと受け持ちの人格に set_merge を呼ぶ
-{
-  const wrong = [];
-  // #1〜#8 は den の作業中（一番上に固定した枠）。8 行が枠に収まる高さにする
-  const sctx = await browser.newContext({ viewport: { width: 360, height: 1100 } });
+  // #1〜#8 は den のキュー、#9 は調査担当のキュー、#10 はイシュー。全部が画面に収まる高さにする
+  const sctx = await browser.newContext({ viewport: { width: 360, height: 1500 } });
   const sp = await sctx.newPage();
   sp.on("pageerror", (error) => errors.push(error.message));
   await addStub(sp);
-  await sp.goto(PAGE, { waitUntil: "load" });
+  await sp.goto(ISSUES, { waitUntil: "load" });
   // 調査担当が #3 を持つ
-  await sp.evaluate(() => { window.__issues(8); window.__queueSet({ den: [1, 2, 3, 4, 5, 6, 7, 8] }); window.__merge("den--調査担当", { mode: "issues", issues: [3] }); localStorage.setItem("den-tab", "issues"); });
-  await sp.goto(PAGE, { waitUntil: "load" });
-  await sp.waitForSelector("#wmine .wsw[data-swipe='8']");
+  await sp.evaluate(() => { window.__issues(10); window.__queueSet({ den: [1, 2, 3, 4, 5, 6, 7, 8], "den--調査担当": [9] }); window.__merge("den--調査担当", { mode: "issues", issues: [3] }); });
+  await sp.goto(ISSUES, { waitUntil: "load" });
+  await sp.waitForSelector("#repoIssues [data-issue='10']");
   await sp.waitForTimeout(200);
-  const SW = (n) => `#wmine .wsw[data-swipe="${n}"]`;
-  /** ボタン 1 つ（104px）を超える量。 */
-  const PAST_HALF = 150;
-  /** 行 n を左へ dx だけずらして離す（マウス）。 */
-  const drag = async (n, dx) => {
-    const box = await sp.locator(`${SW(n)} > .wslide`).boundingBox();
-    const y = box.y + box.height / 2, x = box.x + box.width - 20;
-    await sp.mouse.move(x, y);
-    await sp.mouse.down();
-    const steps = 6;
-    for (let i = 1; i <= steps; i++) await sp.mouse.move(x - (dx * i) / steps, y);
-    await sp.mouse.up();
-    await sp.waitForTimeout(260);
-  };
+  const LI = (n) => `#repoIssues li:has([data-issue="${n}"])`;
+  const SWT = (n) => `${LI(n)} [role="switch"]`;
   const row = (n) => sp.evaluate((sel) => {
-    const w = document.querySelector(sel);
-    const b = w.querySelector(".wswb[data-swipe-act]");
-    const badge = window.__who(w);
-    return {
-      open: w.classList.contains("open"),
-      shift: Math.round(w.querySelector(".wslide").getBoundingClientRect().left - w.getBoundingClientRect().left),
-      style: w.querySelector(".wslide").getAttribute("style") ?? "",
-      kind: ["add", "remove", "take"].find((k) => b.classList.contains(k)),
-      label: b.textContent.trim(),
-      disabled: b.getAttribute("aria-disabled") === "true",
-      badge,
-    };
-  }, SW(n));
-  // 1 列のイシューのタブでは、マージ権はヘッダーのバーの「⚿ なし ⌄」のメニュー（閉じていても項目は描いてある）
-  const mode = () => sp.evaluate(() => document.querySelector("#mergeMenu [aria-checked='true']")?.dataset.mergeMode);
+    const li = document.querySelector(sel);
+    const b = li.querySelector('[role="switch"]');
+    return { on: b?.getAttribute("aria-checked") ?? null, disabled: b?.getAttribute("aria-disabled") === "true", key: li.querySelectorAll(".wwho.merge").length, inert: li.inert, link: !!li.querySelector("a.ext") };
+  }, LI(n));
+  // den の側の、メインのマージ権の今の値
+  const mode = () => sp.evaluate(() => JSON.parse(sessionStorage.getItem("__merges")).den?.mode ?? "none");
   const merges = async () => (await sp.evaluate(() => window.__calls())).filter((c) => c.tool === "set_merge").map((c) => c.input);
-  const settleSwipe = () => sp.waitForFunction(() => !document.querySelector(".wswb[aria-busy='true']") && !document.querySelector("#mergePick[aria-busy], .mseg[aria-busy]"));
+  const settle = () => sp.waitForFunction(() => !document.querySelector("#repoIssues [role='switch'][aria-busy='true']"));
+  const press = async (n) => { await sp.click(SWT(n)); await settle(); await sp.waitForTimeout(100); };
 
-  // バッジ: ほかの担当（調査担当）が持つ #3 は「🦊 / 調査担当 🔑」
+  // ふだんは、誰かが持つ行に鍵のバッジ。行のスイッチはない
   let s = await row(3);
-  if (s.badge !== "🦊 / 調査担当 🔑") wrong.push(`ほかの担当の札が違う: ${s.badge}`);
-  // 半分に届かずに離すと戻る（ずらしている間の style も消える）
-  await drag(1, 40);
-  s = await row(1);
-  if (s.open || s.shift !== 0 || s.style) wrong.push(`半分に届かずに離しても戻らない: ${JSON.stringify(s)}`);
-  // 半分を超えて離すと開いたまま止まり、右に「マージ権」のボタンだけが出る
-  await drag(1, PAST_HALF);
-  s = await row(1);
-  if (!s.open || s.shift !== -104) wrong.push(`ずらしても開かない: ${JSON.stringify(s)}`);
-  if (s.kind !== "add" || s.label !== "マージ権") wrong.push(`誰も持っていない issue のボタンが違う: ${s.kind} ${s.label}`);
-  // 縦に動かしたときは、ずらさない（離すのは行の外。行の中で離すと、行を押したことになってイシューの詳細に替わる）
-  {
-    const box = await sp.locator(`${SW(4)} > .wslide`).boundingBox();
-    await sp.mouse.move(box.x + box.width - 20, box.y + 5);
-    await sp.mouse.down();
-    await sp.mouse.move(box.x + box.width - 26, box.y + box.height + 30, { steps: 4 });
-    await sp.mouse.up();
-    await sp.waitForTimeout(100);
-    if ((await row(4)).open || (await row(4)).style) wrong.push("縦に動かしても行をずらした");
-  }
-  // ほかの行を開くと、開いていた行は戻る
-  await drag(2, PAST_HALF);
-  if ((await row(1)).open || !(await row(2)).open) wrong.push(`ほかの行を開いても前の行が戻らない: ${(await row(1)).open} ${(await row(2)).open}`);
-
-  // 「なし」から付ける: その issue だけの「イシュー」にする。押している間はボタンを押せず、終わったら行を戻す
-  await sp.evaluate(() => window.__mergeDelay(300));
-  await sp.click(`${SW(2)} .wswb[data-swipe-act]`);
-  s = await row(2);
-  if (!s.disabled) wrong.push("押している間にボタンを押せる");
-  // 押している間は、ほかの行のボタンと、マージ権のメニューの項目も押せない
-  const lockedNow = await sp.evaluate(() => ({
-    rows: [...document.querySelectorAll("#wmine .wswb[data-swipe-act]")].every((b) => b.getAttribute("aria-disabled") === "true"),
-    modes: [...document.querySelectorAll("#mergeMenu [data-merge-mode]")].every((b) => b.getAttribute("aria-disabled") === "true"),
-  }));
-  if (!lockedNow.rows || !lockedNow.modes) wrong.push(`押している間に、ほかの行のボタンか切り替えを押せる: ${JSON.stringify(lockedNow)}`);
-  await settleSwipe();
-  s = await row(2);
-  if (JSON.stringify(await merges()) !== JSON.stringify([{ id: "den", add_issue: 2 }])) wrong.push(`「なし」から付けたときの送り方が違う: ${JSON.stringify(await merges())}`);
-  if (s.open || s.disabled || s.badge !== "🦊 den 🔑") wrong.push(`付けた後の行が違う: ${JSON.stringify(s)}`);
-  if ((await mode()) !== "issues") wrong.push(`付けた後の切り替えが「イシュー」でない: ${await mode()}`);
-  await sp.evaluate(() => window.__mergeDelay(0));
-  // 持っている issue は「外す」。0 件になったら「なし」に戻る
-  await drag(2, PAST_HALF);
-  s = await row(2);
-  if (s.kind !== "remove" || s.label !== "外す") wrong.push(`この人格の issue のボタンが違う: ${s.kind} ${s.label}`);
-  await sp.click(`${SW(2)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", remove_issue: 2 })) wrong.push(`外すときの送り方が違う: ${JSON.stringify((await merges()).at(-1))}`);
-  if ((await row(2)).badge !== null || (await mode()) !== "none") wrong.push(`外した後に札が残るか「なし」に戻らない: ${(await row(2)).badge} ${await mode()}`);
-  // ほかの担当の issue は「引き継ぐ」。自分に足してから、相手から外す
-  await drag(3, PAST_HALF);
+  if (s.key !== 1 || s.on !== null || (await row(1)).key) wrong.push(`ふだんの行の鍵かスイッチが違う: ${JSON.stringify(s)}`);
+  // 鍵で設定に入る。キューの行（ほかの人格のキューも）にスイッチ、ほかの行は押せない。鍵のバッジと ↗ は出さない
+  await sp.click("#mergeEdit");
+  await sp.waitForSelector("#mergeEditDone");
+  if ((await sp.evaluate(() => document.activeElement?.id)) !== "mergeEditDone") wrong.push("設定に入った後のフォーカスが「完了」にない");
   s = await row(3);
-  if (s.kind !== "take" || s.label !== "引き継ぐ") wrong.push(`ほかの担当の issue のボタンが違う: ${s.kind} ${s.label}`);
+  if (s.on !== "false" || s.key || s.link) wrong.push(`設定中の、ほかの担当が持つ行が違う: ${JSON.stringify(s)}`);
+  if ((await row(9)).on !== "false" || !(await row(10)).inert || (await row(10)).on !== null) wrong.push(`設定中のほかのキューかイシューの行が違う: ${JSON.stringify([await row(9), await row(10)])}`);
+  // 「なし」から付ける: その issue だけの「イシュー」にする。押している間は押せない
+  await sp.evaluate(() => window.__mergeDelay(300));
+  await sp.click(SWT(2));
+  if (!(await row(2)).disabled) wrong.push("押している間にスイッチを押せる");
+  await settle();
+  await sp.waitForTimeout(100);
+  if (JSON.stringify(await merges()) !== JSON.stringify([{ id: "den", add_issue: 2 }])) wrong.push(`「なし」から付けたときの送り方が違う: ${JSON.stringify(await merges())}`);
+  if ((await row(2)).on !== "true" || (await mode()) !== "issues") wrong.push(`付けた後のスイッチか切り替えが違う: ${JSON.stringify(await row(2))} ${await mode()}`);
+  await sp.evaluate(() => window.__mergeDelay(0));
+  // もう一度押すと外す。0 件になったら「なし」に戻る
+  await press(2);
+  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", remove_issue: 2 })) wrong.push(`外すときの送り方が違う: ${JSON.stringify((await merges()).at(-1))}`);
+  if ((await row(2)).on !== "false" || (await mode()) !== "none") wrong.push(`外した後にスイッチが残るか「なし」に戻らない: ${(await row(2)).on} ${await mode()}`);
+  // ほかの担当が持つ issue も、受け持ちの人格に足すだけ（相手からは外さない）
   const before = (await merges()).length;
-  await sp.click(`${SW(3)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  const took = (await merges()).slice(before);
-  if (JSON.stringify(took) !== JSON.stringify([{ id: "den", add_issue: 3 }, { id: "den--調査担当", remove_issue: 3 }])) wrong.push(`引き継ぐときの送り方が違う: ${JSON.stringify(took)}`);
-  if ((await row(3)).badge !== "🦊 den 🔑" || (await row(3)).open) wrong.push(`引き継いだ後の行が違う: ${JSON.stringify(await row(3))}`);
-  if (JSON.stringify(await sp.evaluate(() => JSON.parse(sessionStorage.getItem("__merges"))["den--調査担当"].mode)) !== '"none"') wrong.push("引き継いだ後も相手に残っている");
-  // 持っている issue がほかにもあれば、外しても「イシュー」のまま。足し外しは den の今の値に対して行う（コンソールの知らない #9 を消さない）
-  await sp.evaluate(() => window.__merge("den", { mode: "issues", issues: [3, 9] }));
-  await drag(5, PAST_HALF);
-  await sp.click(`${SW(5)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", add_issue: 5 })) wrong.push(`「イシュー」に足すときの送り方が違う: ${JSON.stringify((await merges()).at(-1))}`);
-  await drag(5, PAST_HALF);
-  await sp.click(`${SW(5)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  const kept = await sp.evaluate(() => JSON.parse(sessionStorage.getItem("__merges")).den);
-  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", remove_issue: 5 }) || kept.mode !== "issues" || kept.issues.join() !== "3,9") wrong.push(`ほかに残るときの外し方が違う: ${JSON.stringify((await merges()).at(-1))} ${JSON.stringify(kept)}`);
-  if ((await mode()) !== "issues") wrong.push(`ほかに残るのに「イシュー」でなくなった: ${await mode()}`);
-  // 「すべて」から付けると、その 1 件だけの「イシュー」に変わる。「すべて」の人格の issue にはバッジを付けない
+  await press(3);
+  if (JSON.stringify((await merges()).slice(before)) !== JSON.stringify([{ id: "den", add_issue: 3 }])) wrong.push(`ほかの担当が持つ issue の送り方が違う: ${JSON.stringify((await merges()).slice(before))}`);
+  // ほかの人格のキューの行は、その人格のマージ権
+  await press(9);
+  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den--調査担当", add_issue: 9 })) wrong.push(`ほかの人格のキューの送り方が違う: ${JSON.stringify((await merges()).at(-1))}`);
+  // 「すべて」の人格の行は、オンで押せない
   await sp.evaluate(() => { window.__merge("den", { mode: "all", issues: [] }); window.__poll(); });
-  await sp.waitForFunction(() => document.querySelector("#mergeMenu [aria-checked='true']")?.dataset.mergeMode === "all");
-  if (await sp.$(".wwho")) wrong.push("「すべて」の人格の issue に札を付けた");
-  await drag(6, PAST_HALF);
-  if ((await row(6)).kind !== "add") wrong.push(`「すべて」のときのボタンが「マージ権」でない: ${(await row(6)).kind}`);
-  await sp.click(`${SW(6)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  const fromAll = await sp.evaluate(() => JSON.parse(sessionStorage.getItem("__merges")).den);
-  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", add_issue: 6 }) || fromAll.mode !== "issues" || fromAll.issues.join() !== "6") wrong.push(`「すべて」から付けたときが違う: ${JSON.stringify((await merges()).at(-1))} ${JSON.stringify(fromAll)}`);
-  if ((await mode()) !== "issues") wrong.push(`「すべて」から付けた後の切り替えが「イシュー」でない: ${await mode()}`);
-  // 失敗したら通知だけを出し（イシューのペインの見出しの下には出さない）、バッジは今の値のまま。行は戻す
-  await sp.evaluate(() => window.__mergeFail(true));
-  await drag(7, PAST_HALF);
-  await sp.click(`${SW(7)} .wswb[data-swipe-act]`);
-  await settleSwipe();
+  await sp.waitForFunction((sel) => document.querySelector(sel)?.getAttribute("aria-checked") === "true", SWT(6), { timeout: 2000 }).catch(() => {});
+  s = await row(6);
+  if (s.on !== "true" || !s.disabled) wrong.push(`「すべて」の行のスイッチが違う: ${JSON.stringify(s)}`);
+  // 失敗したら通知を出し、スイッチは今の値のまま
+  await sp.evaluate(() => { window.__merge("den", { mode: "issues", issues: [] }); window.__mergeFail(true); window.__poll(); });
+  await sp.waitForFunction((sel) => document.querySelector(sel)?.getAttribute("aria-disabled") !== "true", SWT(7), { timeout: 2000 }).catch(() => {});
+  await press(7);
   await sp.waitForSelector("#toasts .toast", { timeout: 2000 }).catch(() => wrong.push("失敗しても知らせを出さない"));
-  s = await row(7);
-  if (s.badge !== null || s.open) wrong.push(`失敗した後の行が違う: ${JSON.stringify(s)}`);
-  if ((await mode()) !== "issues" || (await row(6)).badge !== "🦊 den 🔑") wrong.push("失敗した後にマージ権が今の値のままでない");
-  if (await sp.$(".merr")) wrong.push("ずらしたボタンの失敗を、イシューの面の見出しの下にも出した");
-  // 引き継ぐで相手から外すのに失敗したら、自分には足したまま、「#8 は 🦊 調査担当 にも残っています」と知らせる
-  await sp.evaluate(() => { window.__mergeFail("den--調査担当"); window.__merge("den--調査担当", { mode: "issues", issues: [8] }); window.__poll(); });
-  await sp.waitForFunction(() => document.querySelector('#wmine .wsw[data-swipe="8"] .wswb.take'));
-  const toastsBefore = await sp.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent));
-  await drag(8, PAST_HALF);
-  const tb = (await merges()).length;
-  await sp.click(`${SW(8)} .wswb[data-swipe-act]`);
-  await settleSwipe();
-  const tried = (await merges()).slice(tb);
-  if (JSON.stringify(tried) !== JSON.stringify([{ id: "den", add_issue: 8 }, { id: "den--調査担当", remove_issue: 8 }])) wrong.push(`引き継ぎに失敗したときの送り方が違う: ${JSON.stringify(tried)}`);
-  await sp.waitForFunction((was) => [...document.querySelectorAll("#toasts .toast")].some((t) => !was.includes(t.textContent) && t.textContent === "#8 は 🦊 調査担当 にも残っています"), toastsBefore, { timeout: 2000 })
-    .catch(async () => wrong.push(`相手から外せなかった知らせが違う: ${JSON.stringify(await sp.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent)))}`));
-  // 両方に残るので、バッジも両方に出す（表示中の人格が先）
-  if ((await row(8)).badge !== "🦊 den 🔑, 🦊 / 調査担当 🔑") wrong.push(`相手から外せなくても、自分には足したままにする: ${(await row(8)).badge}`);
+  if ((await row(7)).on !== "false") wrong.push(`失敗した後のスイッチが違う: ${JSON.stringify(await row(7))}`);
   await sp.evaluate(() => window.__mergeFail(false));
-  // ずらした直後でも、その行を押せば（次の pointerdown で捨てるフラグを消す）開いた行が戻る
-  await drag(1, PAST_HALF);
-  await sp.click(`${SW(1)} > .wslide`);
-  await sp.waitForTimeout(260);
-  if ((await row(1)).open) wrong.push("ずらした直後に開いた行を押しても戻らない");
-  // キー（Tab）でボタンにフォーカスが来たら開き、フォーカスが行から外れたら閉じる。
-  // 手前の行（イシューの詳細に出すボタン）にはスクリプトでフォーカスを置き、Tab で移る（この一覧の行には ↗ のリンクがないので、次はこの行のマージ権のボタン）。
-  // 初めはマウスで触った後なので、置いたフォーカスは :focus-visible にならず、行は開かない
-  const tabToMerge = async (n, check) => {
-    await sp.focus(`${SW(n - 1)} [data-issue]`);
-    await sp.waitForTimeout(50);
-    if (check && (await row(n - 1)).open) wrong.push("マウスで触った後にスクリプトで置いた（:focus-visible でない）フォーカスで行が開いた");
-    await sp.keyboard.press("Tab");
-    await sp.waitForTimeout(50);
-    if ((await sp.evaluate(() => document.activeElement?.id)) !== `msw-${n}`) wrong.push(`Tab でマージ権のボタンに移らない: ${await sp.evaluate(() => document.activeElement?.id)}`);
-  };
-  await tabToMerge(4, true);
-  if (!(await row(4)).open) wrong.push("キーでボタンにフォーカスしても行が開かない");
-  await sp.evaluate(() => document.activeElement.blur());
-  await sp.waitForTimeout(50);
-  if ((await row(4)).open) wrong.push("フォーカスが行から外れても閉じない");
-  // キーで押したときは、終わった後も行を開いたままにし、フォーカスは新しい内容のボタンに残る
-  await tabToMerge(4);
-  await sp.keyboard.press("Enter");
-  await settleSwipe();
-  await sp.waitForTimeout(50);
-  s = await row(4);
-  const kf = await sp.evaluate(() => document.activeElement?.id);
-  if (!s.open || s.kind !== "remove" || kf !== "msw-4") wrong.push(`キーで押した後の行かフォーカスが違う: ${JSON.stringify(s)} ${kf}`);
-  if (JSON.stringify((await merges()).at(-1)) !== JSON.stringify({ id: "den", add_issue: 4 })) wrong.push(`キーで押したときの送り方が違う: ${JSON.stringify((await merges()).at(-1))}`);
-  report("イシューのタブ: 作業中の行を左へずらすとマージ権のボタンが出る（半分に届かないと戻る、ほかの行を開くと戻る、フォーカスで開いて外れると閉じる）。「マージ権」「外す」「引き継ぐ」が set_merge の add_issue・remove_issue を正しく呼び（引き継ぐは自分に足してから相手から外す）、「なし」「すべて」から付けると「イシュー」に変わり、0 件で「なし」に戻る。失敗は知らせだけに出し、相手から外せなければ両方に残ると知らせる", wrong);
-
-  // タッチ（pointerType: touch）でずらす。横に動かすとずらし、縦に動かすと一覧をスクロールする
-  const twrong = [];
-  const tctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
-  const tp = await tctx.newPage();
-  tp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(tp);
-  await tp.goto(PAGE, { waitUntil: "load" });
-  // #2 は調査担当の作業中（一覧の中の、ほかの人格のまとまり）。ずらすとマージ権のボタンが出る
-  await tp.evaluate(() => { window.__issues(20); window.__queueSet({ "den--調査担当": [2] }); localStorage.setItem("den-tab", "issues"); });
-  await tp.goto(PAGE, { waitUntil: "load" });
-  await tp.waitForSelector("#wpane .wsw[data-swipe='20']");
-  await tp.waitForTimeout(200);
-  await tp.evaluate(() => {
-    window.__ptypes = [];
-    document.addEventListener("pointermove", (e) => window.__ptypes.push(e.pointerType), true);
-  });
-  const cdp = await tctx.newCDPSession(tp);
-  const touch = async (n, dx, dy) => {
-    const box = await tp.locator(`#wpane .wsw[data-swipe="${n}"] > .wslide`).boundingBox();
-    const x = box.x + box.width - 30, y = box.y + box.height / 2;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - (dx * i) / 8, y: y - (dy * i) / 8 }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await tp.waitForTimeout(300);
-  };
-  const topen = (n) => tp.evaluate((n) => document.querySelector(`#wpane .wsw[data-swipe="${n}"]`).classList.contains("open"), n);
-  await touch(2, PAST_HALF, 0);
-  if (!(await topen(2))) twrong.push("指で横にずらしても開かない");
-  if (!(await tp.evaluate(() => window.__ptypes.includes("touch")))) twrong.push("pointerType が touch でない");
-  await touch(3, 30, 0);
-  if (await topen(3)) twrong.push("指で半分に届かずに離しても戻らない");
-  await touch(3, PAST_HALF, 0);
-  if (!(await topen(3)) || (await topen(2))) twrong.push("指でほかの行を開いても前の行が戻らない");
-  // 縦に動かすとブラウザがスクロールを引き取り（pointercancel）、行はずらさない。行の touch-action は縦のスクロールを許す（pan-y）。
-  // ヘッドレスの Chromium は合成した指の動きで実際にはスクロールしないので、スクロールの量は見ない
-  await tp.evaluate(() => {
-    window.__cancels = 0;
-    document.addEventListener("pointercancel", () => window.__cancels++, true);
-  });
-  await touch(5, 4, -160);
-  if (await topen(5)) twrong.push("指で縦に動かしても行をずらした");
-  if (!(await tp.evaluate(() => window.__cancels))) twrong.push("指で縦に動かしても、ブラウザがスクロールを引き取らない（pointercancel が来ない）");
-  if ((await tp.evaluate(() => getComputedStyle(document.querySelector("#wpane .wslide")).touchAction)) !== "pan-y") twrong.push("行の touch-action が pan-y でない");
-  if (await tp.evaluate(() => [...document.querySelectorAll("#wpane .wslide")].some((s) => s.getAttribute("style")))) twrong.push("ずらし終えても行の style が残る");
-  // 指でずらしてマージ権を付けると、行は閉じ、押したボタンのフォーカスも外れる。ウィンドウを離れて戻っても（blur と focus）、行は開かない
-  await touch(2, PAST_HALF, 0);
-  await tp.evaluate(() => {
-    window.__btnfocus = 0;
-    document.addEventListener("focusin", (e) => { if (e.target.id === "msw-2") window.__btnfocus++; }, true);
-  });
-  await tp.tap(`#wpane .wsw[data-swipe="2"] .wswb[data-swipe-act]`);
-  await tp.waitForFunction(() => !document.querySelector("#wpane .wswb[aria-busy='true']"));
-  await tp.waitForTimeout(300);
-  const tapped = await tp.evaluate(() => ({ btnfocus: window.__btnfocus, focused: document.activeElement?.id ?? null, inRow: !!document.activeElement?.closest(".wsw"), open: document.querySelector('#wpane .wsw[data-swipe="2"]').classList.contains("open") }));
-  if (!tapped.btnfocus) twrong.push(`（確かめの用意）指で押してもボタンにフォーカスが来ない: ${JSON.stringify(tapped)}`);
-  if (tapped.open) twrong.push(`指で押してマージ権を付けた後に行が閉じない: ${JSON.stringify(tapped)}`);
-  if (tapped.inRow) twrong.push(`指で押してマージ権を付けた後も、行のボタンにフォーカスが残る: ${JSON.stringify(tapped)}`);
-  // ヘッドレスの Chromium ではウィンドウのフォーカスが本当には動かないので、ウィンドウを離れて戻ったときにブラウザが出すイベントを同じ順に出す。
-  // 戻ったときは、フォーカスのある要素に focus と focusin が来る
-  await tp.evaluate(() => {
-    const b = document.activeElement;
-    b.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
-    b.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
-    window.dispatchEvent(new FocusEvent("blur"));
-  });
-  await tp.waitForTimeout(100);
-  await tp.evaluate(() => {
-    const b = document.activeElement;
-    window.dispatchEvent(new FocusEvent("focus"));
-    b.dispatchEvent(new FocusEvent("focus", { relatedTarget: null }));
-    b.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: null }));
-  });
-  await tp.waitForTimeout(300);
-  const back = await tp.evaluate(() => ({ open: document.querySelector('#wpane .wsw[data-swipe="2"]').classList.contains("open") }));
-  if (back.open) twrong.push("指で押してマージ権を付けた後、窓を離れて戻ると行が開いた");
-  report("イシューのタブ: 指（pointerType: touch）で横に動かすと行をずらし、半分に届かなければ戻し、ほかの行を開くと前の行を戻す。縦に動かすと一覧をスクロールする。指で押してマージ権を付けた後、窓を離れて戻っても行は開かない", twrong);
-  await tctx.close();
+  // 「完了」で戻る。鍵のバッジと ↗ が戻り、行を押せる
+  await sp.click("#mergeEditDone");
+  await sp.waitForSelector("#mergeEdit");
+  s = await row(10);
+  if (s.inert || s.on !== null || (await row(3)).key !== 1) wrong.push(`「完了」の後の行が違う: ${JSON.stringify([s, await row(3)])}`);
+  // 「外から」のシートの項目に進むで着いたら、設定を終える（シートを重ねない）
+  await sp.evaluate(() => { window.__externalSet([10]); window.__poll(); });
+  await sp.waitForSelector("#extOpen");
+  await sp.click("#extOpen");
+  await sp.waitForSelector("#extSheet");
+  await sp.goBack();
+  await sp.waitForSelector("#extSheet", { state: "detached" });
+  await sp.click("#mergeEdit");
+  await sp.waitForSelector("#mergeEditDone");
+  await sp.goForward();
+  await sp.waitForSelector("#extSheet");
+  await sp.waitForTimeout(100);
+  if (await sp.$("#mergeEditDone")) wrong.push("進むで「外から」のシートに着いても、マージ権の設定が続く");
+  report("イシューの一覧: ヘッダーの鍵でマージ権の設定に入り、キューの行のスイッチが受け持ちの人格の set_merge の add_issue・remove_issue を呼ぶ（「なし」から付けると「イシュー」、0 件で「なし」、ほかの担当からは外さない）。ほかの行は押せず、「すべて」はオンで押せず、失敗は知らせに出す。「完了」で戻り、進むで「外から」のシートに着いたときも終える", wrong);
   await sctx.close();
 }
 
-// イシューのタブの「要検討」。行をずらして「要検討」を押すと一覧の下のまとまりへ移る。入れ子の PR も一緒に動く。要検討の行の「検討」は request_review を呼び、行はそのまま
-{
-  const wrong = [];
-  const lctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const lp = await lctx.newPage();
-  lp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(lp);
-  await lp.goto(PAGE, { waitUntil: "load" });
-  // #4 にフラグがあり、PR #90 が #2 を閉じる
-  await lp.evaluate(() => { window.__issues(5); window.__laterSet([4]); window.__closing({ 90: 2 }); localStorage.setItem("den-tab", "issues"); });
-  await lp.goto(PAGE, { waitUntil: "load" });
-  await lp.waitForSelector("#wpane .wsw[data-swipe='5']");
-  await lp.waitForTimeout(200);
-  const SW = (n) => `#wpane .wsw[data-swipe="${n}"]`;
-  const drag = async (n) => {
-    const box = await lp.locator(`${SW(n)} > .wslide`).boundingBox();
-    const y = box.y + box.height / 2, x = box.x + box.width - 20;
-    await lp.mouse.move(x, y);
-    await lp.mouse.down();
-    for (let i = 1; i <= 6; i++) await lp.mouse.move(x - (150 * i) / 6, y);
-    await lp.mouse.up();
-    await lp.waitForTimeout(260);
-  };
-  /** 一覧の行の並び。フラグのある行には * を付ける。見出しは「later:<文>」。 */
-  const look = () => lp.evaluate(() => [...document.querySelectorAll("#wpane .work > li")].map((li) => li.dataset.k === "later" ? `later:${li.textContent.trim()}` : `${li.dataset.k}${li.classList.contains("later") ? "*" : ""}`).join(" "));
-  const row = (n) => lp.evaluate((sel) => {
-    const w = document.querySelector(sel);
-    const b = w.querySelector("[data-later-act], [data-review-act]");
-    const cs = getComputedStyle(b);
-    return {
-      open: w.classList.contains("open"),
-      shift: Math.round(w.querySelector(".wslide").getBoundingClientRect().left - w.getBoundingClientRect().left),
-      kind: ["later", "review"].find((k) => b.classList.contains(k)),
-      label: b.textContent.trim(),
-      said: b.getAttribute("aria-label"),
-      colors: { bg: cs.backgroundColor, fg: cs.color },
-      disabled: b.getAttribute("aria-disabled") === "true",
-      badges: [...w.querySelectorAll(".wkey, .wwho")].map((x) => (x.classList.contains("wlater") ? "要検討" : "who")),
-      // 行の内容（イシューの詳細に出すボタン）を薄くする
-      dim: getComputedStyle(w.querySelector(".wopen")).opacity,
-      slide: getComputedStyle(w.querySelector(".wslide")).opacity,
-      nested: [...w.closest("li").querySelectorAll(".wprs > li")].map((li) => li.dataset.k),
-    };
-  }, SW(n));
-  const callsOf = async (tool) => (await lp.evaluate(() => window.__calls())).filter((c) => c.tool === tool).map((c) => c.input);
-  const laters = () => callsOf("set_later");
-  const settle = () => lp.waitForFunction(() => !document.querySelector("#wpane [data-later-act][aria-busy='true'], #wpane [data-review-act][aria-busy='true']"));
-  /** 通知に text が出るのを待つ。出なければ wrong に積む。 */
-  const toastSays = (text, what) => lp.waitForFunction((t) => [...document.querySelectorAll("#toasts .toast")].some((x) => x.textContent === t), text, { timeout: 2000 })
-    .catch(async () => wrong.push(`${what}: ${JSON.stringify(await lp.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent)))}`));
-  /** den のフラグを list にして、コンソールに送る（Ready に戻すのは人格の set_later(false)）。 */
-  const denLater = async (list, rev) => {
-    await lp.evaluate(([l, r]) => { window.__laterSet(l); window.__rev(r); window.__poll(); }, [list, rev]);
-    await lp.waitForTimeout(300);
-  };
-  const rgb = (name) => lp.evaluate((v) => { const d = document.createElement("div"); d.style.color = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
-
-  // フラグのある #4 は、見出し「要検討（1）」の下にまとめ、バッジを出す（内容は薄くしない）
-  let order = await look();
-  if (order !== "now i1 i2 i3 i5 later:要検討（1） i4*") wrong.push(`初めの並びが違う: ${order}`);
-  let s = await row(4);
-  if (s.badges.join() !== "要検討" || s.dim !== "1" || s.slide !== "1") wrong.push(`印のある行の見た目が違う: ${JSON.stringify(s)}`);
-  if ((await row(1)).badges.length || (await row(1)).dim !== "1") wrong.push(`印のない行に札が出るか薄い: ${JSON.stringify(await row(1))}`);
-  if ((await row(2)).nested.join() !== "p90") wrong.push(`#2 の下に PR #90 がない: ${(await row(2)).nested.join()}`);
-  // ずらすと 2 つのボタン（合わせて 208px）が出る。フラグがなければ「要検討」（--warn-soft の地に --warn の字）
-  await drag(2);
-  s = await row(2);
-  if (!s.open || s.shift !== -208 || s.kind !== "later" || s.label !== "要検討" || s.said !== "#2 を要検討にする") wrong.push(`ずらした行のボタンが違う: ${JSON.stringify(s)}`);
-  if (s.colors.bg !== (await rgb("--warn-soft")) || s.colors.fg !== (await rgb("--warn"))) wrong.push(`「要検討」の色が違う: ${JSON.stringify(s.colors)}`);
-  // 「要検討」を押すと、レスポンスを待たずに下のまとまりへ移り（入れ子の PR も一緒に）、押している間はボタンを押せない
-  await lp.evaluate(() => window.__laterDelay(300));
-  await lp.click(`${SW(2)} [data-later-act]`);
-  order = await look();
-  if (order !== "now i1 i3 i5 later:要検討（2） i2* i4*") wrong.push(`「要検討」を押した直後の並びが違う: ${order}`);
-  if (!(await row(2)).disabled) wrong.push("押している間に「要検討」の行のボタンを押せる");
-  await settle();
-  await lp.waitForTimeout(100);
-  if (JSON.stringify(await laters()) !== JSON.stringify([{ repo: "den", issue: 2, later: true }])) wrong.push(`set_later の送り方が違う: ${JSON.stringify(await laters())}`);
-  s = await row(2);
-  order = await look();
-  if (order !== "now i1 i3 i5 later:要検討（2） i2* i4*" || s.open || s.badges.join() !== "要検討" || s.nested.join() !== "p90") wrong.push(`「要検討」の後が違う: ${order} ${JSON.stringify(s)}`);
-  if (await lp.evaluate(() => !!document.activeElement?.closest(".wsw"))) wrong.push(`マウスで「要検討」を押した後も、行のボタンにフォーカスが残る: ${await lp.evaluate(() => document.activeElement?.id)}`);
-  // フラグがあれば「検討」（--warn の地に --on-accent の字）だけ。押すと request_review を呼び、行はそのまま。頼んだ人格を知らせる
-  await drag(2);
-  s = await row(2);
-  if (!s.open || s.shift !== -104 || s.kind !== "review" || s.label !== "検討" || s.said !== "#2 の検討を頼む") wrong.push(`印のある行のボタンが違う: ${JSON.stringify(s)}`);
-  if (s.colors.bg !== (await rgb("--warn")) || s.colors.fg !== (await rgb("--on-accent"))) wrong.push(`「検討」の色が違う: ${JSON.stringify(s.colors)}`);
-  await lp.click(`${SW(2)} [data-review-act]`);
-  if (!(await row(4)).disabled) wrong.push("「検討」を押している間に、ほかの行のボタンを押せる");
-  await settle();
-  await lp.waitForTimeout(100);
-  if (JSON.stringify(await callsOf("request_review")) !== JSON.stringify([{ repo: "den", issue: 2 }])) wrong.push(`request_review の送り方が違う: ${JSON.stringify(await callsOf("request_review"))}`);
-  await toastSays("#2 の検討を den/デザイン に頼みました", "頼んだ知らせが違う");
-  s = await row(2);
-  if ((order = await look()) !== "now i1 i3 i5 later:要検討（2） i2* i4*" || s.open || (await laters()).length !== 1) wrong.push(`「検討」の後が違う: ${order} ${JSON.stringify(s)}`);
-  if (await lp.evaluate(() => !!document.activeElement?.closest(".wsw"))) wrong.push("マウスで「検討」を押した後も、行のボタンにフォーカスが残る");
-  // 頼めなければ理由を知らせる
-  await lp.evaluate(() => window.__laterFail(true));
-  await drag(4);
-  await lp.click(`${SW(4)} [data-review-act]`);
-  await settle();
-  await toastSays("検討を頼めません（試し）", "頼めなかった知らせが違う");
-  if ((order = await look()) !== "now i1 i3 i5 later:要検討（2） i2* i4*" || (await row(4)).open) wrong.push(`頼めなかった後が違う: ${order} ${JSON.stringify(await row(4))}`);
-  await lp.evaluate(() => window.__laterFail(false));
-  await lp.evaluate(() => window.__laterDelay(0));
-  // 人格が Ready にしたら（den が送る）元の位置へ戻り、まとまりが空になれば見出しもなくなる
-  await denLater([4], 10);
-  if ((order = await look()) !== "now i1 i2 i3 i5 later:要検討（1） i4*") wrong.push(`Ready に戻った後の並びが違う: ${order}`);
-  await denLater([], 11);
-  if ((order = await look()) !== "now i1 i2 i3 i4 i5") wrong.push(`まとまりが空になっても見出しが残る: ${order}`);
-  // 呼んでいる間に別の行を開いたら、終わってもその行は開いたまま
-  await lp.evaluate(() => window.__laterDelay(400));
-  await drag(1);
-  await lp.click(`${SW(1)} [data-later-act]`);
-  await drag(5);
-  await settle();
-  await lp.waitForTimeout(100);
-  if (!(await row(5)).open || (await row(1)).open) wrong.push(`呼んでいる間に開いた別の行が、終わったら閉じた: ${(await row(5)).open} ${(await row(1)).open}`);
-  await lp.evaluate(() => window.__laterDelay(0));
-  await denLater([], 20);
-  if ((order = await look()) !== "now i1 i2 i3 i4 i5") wrong.push(`Ready に戻した後の並びが違う: ${order}`);
-  // 失敗したら元に戻し、通知を出す
-  await lp.evaluate(() => window.__laterFail(true));
-  await drag(1);
-  await lp.click(`${SW(1)} [data-later-act]`);
-  await settle();
-  await toastSays("「要検討」を変えられません（試し）", "失敗しても知らせを出さない");
-  if ((order = await look()) !== "now i1 i2 i3 i4 i5" || (await row(1)).open) wrong.push(`失敗した後が違う: ${order} ${JSON.stringify(await row(1))}`);
-  await lp.evaluate(() => window.__laterFail(false));
-  // キーで押したときは、フォーカスを同じ位置の「検討」に置かない（行のリンクに置き、リンクのない行では行の外へ出す）。続けて Enter を押しても頼まない。終わったら行を閉じる
-  const reviews = (await callsOf("request_review")).length;
-  /** フォーカスが #n の行のボタンにあるか。 */
-  const onButton = (n) => lp.evaluate((sel) => !!document.activeElement?.closest(`${sel} > .wswb`), SW(n));
-  await lp.evaluate(() => window.__laterDelay(300));
-  await lp.focus(`${SW(3)} [data-later-act]`);
-  await lp.keyboard.press("Enter");
-  await lp.waitForTimeout(100);
-  const mid = { button: await onButton(3), order: await look() };
-  if (mid.button || mid.order !== "now i1 i2 i4 i5 later:要検討（1） i3*") wrong.push(`キーで押して移る間が違う: ${JSON.stringify(mid)}`);
-  await lp.keyboard.press("Enter");
-  // 呼んでいる間は「検討」を押しても頼まない
-  await lp.evaluate(() => document.getElementById("rsw-3").click());
-  await settle();
-  await lp.evaluate(() => window.__laterDelay(0));
-  await lp.waitForTimeout(100);
-  await lp.keyboard.press("Enter");
-  await lp.waitForTimeout(100);
-  s = await row(3);
-  if ((order = await look()) !== "now i1 i2 i4 i5 later:要検討（1） i3*" || s.open || s.kind !== "review" || (await onButton(3))) wrong.push(`キーで押した後が違う: ${order} ${JSON.stringify(s)} ${await lp.evaluate(() => document.activeElement?.id)}`);
-  if ((await callsOf("request_review")).length !== reviews) wrong.push("キーで「要検討」を押す間か後に、検討を頼んだ");
-  // キーで「検討」を押したときは、行を開いたままにし、フォーカスを残す
-  await lp.focus(`${SW(3)} [data-review-act]`);
-  await lp.keyboard.press("Enter");
-  await settle();
-  await lp.waitForTimeout(100);
-  const focused = await lp.evaluate(() => document.activeElement?.id);
-  if (!(await row(3)).open || focused !== "rsw-3" || JSON.stringify((await callsOf("request_review")).at(-1)) !== JSON.stringify({ repo: "den", issue: 3 })) wrong.push(`キーで「検討」を押した後が違う: ${(await row(3)).open} ${focused}`);
-  // Tab で行の外へ出たら閉じる
-  for (let i = 0; i < 6 && (await lp.evaluate((sel) => document.querySelector(sel).contains(document.activeElement), SW(3))); i++) await lp.keyboard.press("Tab");
-  await lp.waitForTimeout(50);
-  if ((await row(3)).open) wrong.push("キーで押した後に Tab で行の外へ出ても閉じない");
-  report("イシューのタブ: 「要検討」の印のある issue を見出し「要検討（n）」の下にまとめ、札を出す（薄くしない）。ずらして「要検討」を押すと一覧の下へ移る（入れ子の PR も一緒に）。要検討の行の「検討」で request_review を呼び、行はそのまま、頼んだ人格を知らせる。失敗したら戻して知らせる", wrong);
-  await lctx.close();
-}
-
-// イシューのタブの「外から」。「要検討」の下に見出し「外から（n）」でまとめ、ずらすと「受け入れ」だけが出る。押すと accept_issue を呼び、Ready へ移る
-{
-  const wrong = [];
-  const xctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const xp = await xctx.newPage();
-  xp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(xp);
-  await xp.goto(PAGE, { waitUntil: "load" });
-  // #3 と #6 が「外から」、#4 に「要検討」のフラグ。den が #1・#4・#6 のマージ権を持ち、#4 で作業中。PR #90 が #6 を閉じる
-  await xp.evaluate(() => {
-    window.__issues(6);
-    window.__laterSet([4]);
-    window.__externalSet([3, 6]);
-    window.__merge("den", { mode: "issues", issues: [1, 4, 6] });
-    window.__workingSet({ 4: ["den"] });
-    window.__closing({ 90: 6 });
-    localStorage.setItem("den-tab", "issues");
-  });
-  await xp.goto(PAGE, { waitUntil: "load" });
-  await xp.waitForSelector("#wpane .wsw[data-swipe='6']");
-  await xp.waitForTimeout(200);
-  const SW = (n) => `#wpane .wsw[data-swipe="${n}"]`;
-  const drag = async (n) => {
-    const box = await xp.locator(`${SW(n)} > .wslide`).boundingBox();
-    const y = box.y + box.height / 2, x = box.x + box.width - 20;
-    await xp.mouse.move(x, y);
-    await xp.mouse.down();
-    for (let i = 1; i <= 6; i++) await xp.mouse.move(x - (150 * i) / 6, y);
-    await xp.mouse.up();
-    await xp.waitForTimeout(260);
-  };
-  /** 一覧の行の並び。見出しは「head:<文>」、まとまりの行には「*」（要検討）か「+」（外から）を付ける。 */
-  const look = () => xp.evaluate(() => [...document.querySelectorAll("#wpane .work > li")].map((li) => li.classList.contains("whead") ? `head:${li.textContent.trim()}` : `${li.dataset.k}${li.classList.contains("later") ? "*" : li.classList.contains("ext") ? "+" : ""}`).join(" "));
-  const row = (n) => xp.evaluate((sel) => {
-    const w = document.querySelector(sel);
-    const btns = [...w.querySelectorAll(":scope > .wswb")];
-    return {
-      open: w.classList.contains("open"),
-      shift: Math.round(w.querySelector(".wslide").getBoundingClientRect().left - w.getBoundingClientRect().left),
-      buttons: btns.map((b) => b.textContent.trim()),
-      // 見えているボタン（行の右端から、ずらした幅の内側にあるもの）
-      shown: btns.filter((b) => b.getBoundingClientRect().left >= w.querySelector(".wslide").getBoundingClientRect().right - 1).map((b) => b.textContent.trim()),
-      accept: (() => { const b = w.querySelector("[data-accept-act]"); if (!b) return null; const cs = getComputedStyle(b); return { bg: cs.backgroundColor, fg: cs.color, icon: !!b.querySelector("svg") }; })(),
-      badges: [...w.querySelectorAll(".wkey, .wwho")].map((x) => x.classList.contains("wlater") ? "要検討" : x.classList.contains("wext") ? "外から" : `who${x.querySelector("[data-icon='flag']") ? "🚩" : ""}${x.querySelector("[data-icon='key']") ? "🔑" : ""}`),
-      meta: w.querySelector(".wm").textContent.replace(/\s+/g, " ").trim(),
-      // 行の内容（イシューの詳細に出すボタン）を薄くする
-      dim: getComputedStyle(w.querySelector(".wopen")).opacity,
-      nested: [...w.closest("li").querySelectorAll(".wprs > li")].map((li) => li.dataset.k),
-    };
-  }, SW(n));
-  const ok = await xp.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ok").trim());
-  const accepts = async () => (await xp.evaluate(() => window.__calls())).filter((c) => c.tool === "accept_issue").map((c) => c.input);
-  const settle = () => xp.waitForFunction(() => !document.querySelector("#wpane [data-accept-act][aria-busy='true'], #wpane [data-later-act][aria-busy='true']"));
-
-  // 並びは Ready・「要検討（1）」「外から（2）」。「外から」の行はバッジと立てた人と時間を並べ、薄くし、マージ権のマークを出さない（入れ子の PR も一緒）
-  let order = await look();
-  if (order !== "head:イシュー（3） i1 i2 i5 head:要検討（1） i4* head:外から（2） i3+ i6+") wrong.push(`初めの並びが違う: ${order}`);
-  let s = await row(6);
-  if (s.badges.join() !== "外から" || !/^外からvisitor-6 · \S+$/.test(s.meta) || s.dim !== "0.55" || s.nested.join() !== "p90") wrong.push(`「外から」の行の見た目が違う: ${JSON.stringify(s)}`);
-  s = await row(4);
-  if (s.badges.join() !== "要検討,who🚩") wrong.push(`「要検討」の行にマージ権の印が出る: ${JSON.stringify(s.badges)}`);
-  if ((await row(1)).badges.join() !== "who🔑") wrong.push(`Ready の行のマージ権の印が違う: ${JSON.stringify((await row(1)).badges)}`);
-  // ずらすと、イシュー: 「要検討」と「進める」（208px）。要検討: 「検討」だけ（104px）。外から: 「受け入れ」だけ（104px、--ok の地にチェック）
-  await drag(1);
-  s = await row(1);
-  if (!s.open || s.shift !== -208 || s.shown.join() !== "要検討,進める") wrong.push(`「イシュー」の行のボタンが違う: ${JSON.stringify(s)}`);
-  await drag(4);
-  s = await row(4);
-  if (!s.open || s.shift !== -104 || s.buttons.join() !== "検討" || s.shown.join() !== "検討") wrong.push(`「要検討」の行のボタンが違う: ${JSON.stringify(s)}`);
-  await drag(3);
-  s = await row(3);
-  if (!s.open || s.shift !== -104 || s.buttons.join() !== "受け入れ" || s.shown.join() !== "受け入れ") wrong.push(`「外から」の行のボタンが違う: ${JSON.stringify(s)}`);
-  const okRgb = await xp.evaluate((c) => { const d = document.createElement("div"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, ok);
-  if (!s.accept || s.accept.bg !== okRgb || s.accept.fg !== "rgb(255, 255, 255)" || !s.accept.icon) wrong.push(`「受け入れ」の色が違う: ${JSON.stringify(s.accept)} ${okRgb}`);
-  // 「受け入れ」を押すと、レスポンスを待たずに Ready へ移り、accept_issue を呼ぶ
-  await xp.evaluate(() => window.__laterDelay(300));
-  await xp.click(`${SW(3)} [data-accept-act]`);
-  order = await look();
-  if (order !== "head:イシュー（4） i1 i2 i3 i5 head:要検討（1） i4* head:外から（1） i6+") wrong.push(`「受け入れ」を押した直後の並びが違う: ${order}`);
-  await settle();
-  await xp.evaluate(() => window.__laterDelay(0));
-  await xp.waitForTimeout(150);
-  if (JSON.stringify(await accepts()) !== JSON.stringify([{ repo: "den", issue: 3 }])) wrong.push(`accept_issue の送り方が違う: ${JSON.stringify(await accepts())}`);
-  order = await look();
-  s = await row(3);
-  if (order !== "head:イシュー（4） i1 i2 i3 i5 head:要検討（1） i4* head:外から（1） i6+" || s.open || s.badges.length || s.dim !== "1") wrong.push(`「受け入れ」の後が違う: ${order} ${JSON.stringify(s)}`);
-  await drag(3);
-  if ((await row(3)).shown.join() !== "要検討,進める") wrong.push(`受け入れた行のボタンが違う: ${JSON.stringify(await row(3))}`);
-  // 入れ子の PR ごと移り、まとまりが空になれば見出しもなくなる
-  await drag(6);
-  await xp.click(`${SW(6)} [data-accept-act]`);
-  await settle();
-  await xp.waitForTimeout(150);
-  if ((order = await look()) !== "head:イシュー（5） i1 i2 i3 i5 i6 head:要検討（1） i4*" || (await row(6)).nested.join() !== "p90") wrong.push(`入れ子の PR ごと移らないか、見出しが残る: ${order} ${JSON.stringify(await row(6))}`);
-  // 失敗したら「外から」に戻し、通知を出す
-  await xp.evaluate(() => { window.__externalSet([2]); window.__laterFail(true); window.__rev(99); window.__poll(); });
-  await xp.waitForFunction(() => document.querySelector('#wpane li[data-k="i2"]')?.classList.contains("ext"), null, { timeout: 5000 }).catch(() => wrong.push("「外から」にした #2 が出ない"));
-  await drag(2);
-  await xp.click(`${SW(2)} [data-accept-act]`);
-  await settle();
-  await xp.waitForSelector("#toasts .toast", { timeout: 2000 }).catch(() => wrong.push("失敗しても知らせを出さない"));
-  if ((order = await look()) !== "head:イシュー（4） i1 i3 i5 i6 head:要検討（1） i4* head:外から（1） i2+") wrong.push(`失敗した後の並びが違う: ${order}`);
-  await xp.evaluate(() => window.__laterFail(false));
-  // キーで押したときは、Ready へ移った行を開いたままにし、フォーカスは「要検討」のボタンに置く
-  await xp.focus(`${SW(2)} [data-accept-act]`);
-  await xp.keyboard.press("Enter");
-  await settle();
-  await xp.waitForTimeout(150);
-  const focused = await xp.evaluate(() => document.activeElement?.id);
-  if ((order = await look()) !== "head:イシュー（5） i1 i2 i3 i5 i6 head:要検討（1） i4*" || !(await row(2)).open || focused !== "lsw-2") wrong.push(`キーで受け入れた後が違う: ${order} ${(await row(2)).open} ${focused}`);
-  await xp.evaluate(() => document.activeElement?.blur());
-  // 受け入れが list_work に届く前（list_work ではまだ「外から」）に「要検討」を押すと、「外から」へ跳ね戻らずに「要検討」へ移る
-  await xp.evaluate(() => { window.__externalSet([5]); window.__rev(120); window.__poll(); });
-  await xp.waitForFunction(() => document.querySelector('#wpane li[data-k="i5"]')?.classList.contains("ext"), null, { timeout: 5000 }).catch(() => wrong.push("「外から」にした #5 が出ない"));
-  await xp.waitForTimeout(200);
-  await xp.evaluate(() => window.__freezeWork(true));
-  await drag(5);
-  await xp.click(`${SW(5)} [data-accept-act]`);
-  await settle();
-  await xp.waitForTimeout(300);
-  if ((order = await look()) !== "head:イシュー（5） i1 i2 i3 i5 i6 head:要検討（1） i4*") wrong.push(`list_work が止まっている間に受け入れた後の並びが違う: ${order}`);
-  await drag(5);
-  await xp.click(`${SW(5)} [data-later-act]`);
-  await settle();
-  await xp.waitForTimeout(300);
-  if ((order = await look()) !== "head:イシュー（4） i1 i2 i3 i6 head:要検討（2） i4* i5*") wrong.push(`受け入れが list_work に届く前に「要検討」を押した後の並びが違う: ${order}`);
-  // list_work が追いついても「要検討」のまま
-  await xp.evaluate(() => { window.__freezeWork(false); window.__poll(); });
-  await xp.waitForTimeout(500);
-  if ((order = await look()) !== "head:イシュー（4） i1 i2 i3 i6 head:要検討（2） i4* i5*") wrong.push(`list_work が追いついた後の並びが違う: ${order}`);
-  report("イシューのタブ: 「外から」の issue を「要検討」の下の見出し「外から（n）」にまとめ、札と立てた人を出して薄くする。ずらすとイシュー・要検討・外からでボタンが分かれ、「受け入れ」で accept_issue を呼んで「イシュー」へ移る。「要検討」「外から」の行にはマージ権の印とボタンを出さない", wrong);
-  await xctx.close();
-}
-
-// イシューのタブの作業中。イシューの行をずらして「進める」を押すと advance_issue を呼び、一番上の固定の枠（表示中の人格の作業中）の末尾に入る。
-// 枠は一覧をスクロールしても動かず、見出しの段で折りたたみ、折りたたんだかを覚える。ほかの人格の作業中は一覧の中に人格ごとにまとめ、マージ権は受け持ちの人格に付ける
-{
-  const wrong = [];
-  const actx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const ap = await actx.newPage();
-  ap.on("pageerror", (error) => errors.push(error.message));
-  await addStub(ap);
-  await ap.goto(PAGE, { waitUntil: "load" });
-  // #30 は調査担当の作業中
-  await ap.evaluate(() => { window.__issues(30); window.__queueSet({ "den--調査担当": [30] }); localStorage.setItem("den-tab", "issues"); });
-  await ap.goto(PAGE, { waitUntil: "load" });
-  await ap.waitForSelector("#wpane .wsw[data-swipe='29']");
-  await ap.waitForTimeout(200);
-  const SW = (n) => `.wsw[data-swipe="${n}"]`;
-  const drag = async (n, dx = 150) => {
-    await ap.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "center" }), `${SW(n)} > .wslide`);
-    await ap.waitForTimeout(100);
-    const box = await ap.locator(`${SW(n)} > .wslide`).boundingBox();
-    const y = box.y + box.height / 2, x = box.x + box.width - 20;
-    await ap.mouse.move(x, y);
-    await ap.mouse.down();
-    for (let i = 1; i <= 6; i++) await ap.mouse.move(x - (dx * i) / 6, y);
-    await ap.mouse.up();
-    await ap.waitForTimeout(260);
-  };
-  /** 固定の枠。見出しの段の文、行（番号と順番）、折りたたんだときの番号のバッジ。枠がなければ null。 */
-  const mine = () => ap.evaluate(() => {
-    const el = document.getElementById("wmine");
-    if (!el) return null;
-    return {
-      head: el.querySelector(".wmht").textContent,
-      expanded: document.getElementById("wmineFold").getAttribute("aria-expanded"),
-      rows: [...el.querySelectorAll(".work > li[data-k^='i']")].map((li) => `${li.querySelector(".wpos").textContent}:${li.dataset.k}`).join(" "),
-      chips: [...el.querySelectorAll(".wmchip")].map((c) => c.textContent).join(" "),
-      top: Math.round(el.getBoundingClientRect().top),
-      paneTop: Math.round(document.getElementById("wpane").getBoundingClientRect().top - el.getBoundingClientRect().bottom),
-    };
-  });
-  const inPane = (n) => ap.evaluate((n) => !!document.querySelector(`#wpane .work > li[data-k="i${n}"]`), n);
-  const busy = () => ap.waitForFunction(() => !document.querySelector("[data-advance-act][aria-busy='true'], [data-swipe-act][aria-busy='true']"));
-  const callsOf = async (tool) => (await ap.evaluate(() => window.__calls())).filter((c) => c.tool === tool).map((c) => c.input);
-  const rgb = (name) => ap.evaluate((v) => { const d = document.createElement("div"); d.style.color = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, name);
-
-  // 表示中の人格の作業中がなければ、枠を出さない。ほかの人格の作業中は、一覧の中に見出し「<絵文字> <名前> <件数>」でまとめ、その下に見出し「イシュー（n）」
-  if (await mine()) wrong.push("作業中がないのに枠がある");
-  const heads = await ap.evaluate(() => [...document.querySelectorAll("#wpane .work > li.whead")].map((li) => `${li.dataset.k}=${[...li.children].map((c) => c.textContent).join(" ") || li.textContent.trim()}`).join(" | "));
-  if (heads !== "q:den--調査担当=🦊 / 調査担当 1 | now=イシュー（29）") wrong.push(`一覧の見出しが違う: ${heads}`);
-  // イシューの行をずらすと「要検討」と「進める」（--ok の地、▶）
-  await drag(1);
-  const b = await ap.evaluate(() => {
-    const btn = document.getElementById("vsw-1"), cs = getComputedStyle(btn);
-    return { open: document.querySelector('.wsw[data-swipe="1"]').classList.contains("open"), label: btn.textContent.trim(), said: btn.getAttribute("aria-label"), icon: btn.querySelector("svg").dataset.icon, bg: cs.backgroundColor, fg: cs.color };
-  });
-  if (!b.open || b.label !== "進める" || b.said !== "#1 をキューに入れる" || b.icon !== "play" || b.bg !== (await rgb("--ok")) || b.fg !== (await rgb("--on-accent"))) wrong.push(`「進める」のボタンが違う: ${JSON.stringify(b)}`);
-  // 押すと、レスポンスを待たずに固定の枠の末尾に入る。呼んでいる間は「要検討」「進める」を押せない
-  await ap.evaluate(() => window.__laterDelay(300));
-  await ap.click(`${SW(1)} [data-advance-act]`);
-  let m = await mine();
-  if (!m || m.rows !== "1:i1" || m.head !== "キュー（1）" || (await inPane(1))) wrong.push(`押した直後に枠に入らない: ${JSON.stringify(m)}`);
-  if (!(await ap.evaluate(() => document.getElementById("vsw-2").getAttribute("aria-disabled") === "true"))) wrong.push("呼んでいる間にほかの行の「進める」を押せる");
-  await busy();
-  await ap.evaluate(() => window.__laterDelay(0));
-  await ap.waitForTimeout(300);
-  if (JSON.stringify(await callsOf("advance_issue")) !== JSON.stringify([{ repo: "den", issue: 1, persona: "den" }])) wrong.push(`advance_issue の送り方が違う: ${JSON.stringify(await callsOf("advance_issue"))}`);
-  m = await mine();
-  if (!m || m.rows !== "1:i1" || m.paneTop !== 0) wrong.push(`list_work が届いた後の枠が違う: ${JSON.stringify(m)}`);
-  if (await ap.evaluate(() => document.querySelector('.wsw[data-swipe="1"]').classList.contains("open"))) wrong.push("押した後も行が開いている");
-  // 続けて進めると、末尾に入る
-  await drag(2);
-  await ap.click(`${SW(2)} [data-advance-act]`);
-  await busy();
-  await ap.waitForTimeout(300);
-  if ((m = await mine())?.rows !== "1:i1 2:i2") wrong.push(`2 件目が末尾に入らない: ${JSON.stringify(m)}`);
-  // 失敗したら一覧に戻し、通知を出す
-  await ap.evaluate(() => window.__laterFail(true));
-  await drag(3);
-  await ap.click(`${SW(3)} [data-advance-act]`);
-  await busy();
-  await ap.waitForSelector("#toasts .toast", { timeout: 2000 }).catch(() => wrong.push("失敗しても知らせを出さない"));
-  if ((m = await mine())?.rows !== "1:i1 2:i2" || !(await inPane(3))) wrong.push(`失敗した後に一覧に戻らない: ${JSON.stringify(m)}`);
-  await ap.evaluate(() => window.__laterFail(false));
-  // キーで押したときは、移った先の行を開いたままにし、フォーカスをマージ権のボタンに置く
-  await ap.focus("#vsw-3");
-  await ap.keyboard.press("Enter");
-  await busy();
-  await ap.waitForTimeout(300);
-  const kf = await ap.evaluate(() => ({ focused: document.activeElement?.id, open: document.querySelector('#wmine .wsw[data-swipe="3"]')?.classList.contains("open") }));
-  if ((m = await mine())?.rows !== "1:i1 2:i2 3:i3" || kf.focused !== "msw-3" || !kf.open) wrong.push(`キーで進めた後が違う: ${JSON.stringify(m)} ${JSON.stringify(kf)}`);
-  await ap.evaluate(() => document.activeElement?.blur());
-  await ap.waitForTimeout(100);
-  // 一覧をスクロールしても、枠は動かない
-  const before = (await mine()).top;
-  await ap.evaluate(() => { document.getElementById("wpane").scrollTop = 400; });
-  await ap.waitForTimeout(200);
-  if ((await mine()).top !== before || (await ap.evaluate(() => document.getElementById("wpane").scrollTop)) < 300) wrong.push(`一覧をスクロールすると枠が動く（か一覧がスクロールしない）: ${before} → ${(await mine()).top}`);
-  // ほかの人格の作業中の行は、ずらすとマージ権のボタンだけ。付ける相手は受け持ちの人格（調査担当）
-  await drag(30);
-  const q = await ap.evaluate(() => { const w = document.querySelector('#wpane .wsw[data-swipe="30"]'); return { one: w.classList.contains("one"), shift: Math.round(w.querySelector(".wslide").getBoundingClientRect().left - w.getBoundingClientRect().left), buttons: [...w.querySelectorAll(":scope > .wswb")].map((x) => x.textContent.trim()).join() }; });
-  if (!q.one || q.shift !== -104 || q.buttons !== "マージ権") wrong.push(`ほかの人格の作業中の行のボタンが違う: ${JSON.stringify(q)}`);
-  await ap.click(`#wpane ${SW(30)} [data-swipe-act]`);
-  await busy();
-  if (JSON.stringify((await callsOf("set_merge")).at(-1)) !== JSON.stringify({ id: "den--調査担当", add_issue: 30 })) wrong.push(`マージ権を受け持ちの人格に付けない: ${JSON.stringify(await callsOf("set_merge"))}`);
-  // 見出しの段を押すと折りたたみ、番号を横に並べる。折りたたんだかは端末に覚え、読み直しても折りたたんだまま
-  await ap.click("#wmineFold");
-  await ap.waitForTimeout(100);
-  m = await mine();
-  const saved = () => ap.evaluate(() => localStorage.getItem("den-working-folded"));
-  if (m.expanded !== "false" || m.rows !== "" || m.chips !== "#1 #2 #3" || (await saved()) !== "true") wrong.push(`折りたたんだ形が違う: ${JSON.stringify(m)} ${await saved()}`);
-  await ap.reload({ waitUntil: "load" });
-  await ap.waitForSelector("#wmine");
-  await ap.waitForTimeout(200);
-  m = await mine();
-  if (m.expanded !== "false" || m.chips !== "#1 #2 #3") wrong.push(`読み直すと折りたたんだ形が開く: ${JSON.stringify(m)}`);
-  await ap.click("#wmineFold");
-  await ap.waitForTimeout(100);
-  m = await mine();
-  if (m.expanded !== "true" || m.rows !== "1:i1 2:i2 3:i3" || (await saved()) !== "false") wrong.push(`開き直せない: ${JSON.stringify(m)} ${await saved()}`);
-  // 受け入れた値が list_work に届く前（list_work ではまだ「外から」）に「進める」を押しても、「外から」へ跳ね戻らずに枠に入る
-  await ap.evaluate(() => { window.__externalSet([4]); window.__rev(50); window.__poll(); });
-  await ap.waitForFunction(() => document.querySelector('#wpane li[data-k="i4"]')?.classList.contains("ext"), null, { timeout: 5000 }).catch(() => wrong.push("「外から」にした #4 が出ない"));
-  await ap.waitForTimeout(200);
-  await ap.evaluate(() => window.__freezeWork(true));
-  await drag(4);
-  await ap.click(`${SW(4)} [data-accept-act]`);
-  await busy();
-  await ap.waitForFunction(() => !document.querySelector("[data-accept-act][aria-busy='true']"));
-  await ap.waitForTimeout(300);
-  await drag(4);
-  await ap.click(`${SW(4)} [data-advance-act]`);
-  await busy();
-  await ap.waitForTimeout(300);
-  const ext4 = () => ap.evaluate(() => !!document.querySelector('li.ext[data-k="i4"]'));
-  if ((m = await mine())?.rows !== "1:i1 2:i2 3:i3 4:i4" || (await ext4())) wrong.push(`受け入れが届く前に進めると「外から」へ跳ね戻る: ${JSON.stringify(m)}`);
-  await ap.evaluate(() => { window.__freezeWork(false); window.__poll(); });
-  await ap.waitForTimeout(500);
-  if ((m = await mine())?.rows !== "1:i1 2:i2 3:i3 4:i4" || (await ext4())) wrong.push(`list_work が追いついた後の枠が違う: ${JSON.stringify(m)}`);
-  // 連絡係を持たない den（daemon.liaison が null）では「進める」を出さず、イシューの行は「要検討」だけ
-  await ap.evaluate(() => { window.__liaison(null); window.__bump("personas"); window.__poll(); });
-  await ap.waitForFunction(() => !document.querySelector("[data-advance-act]"), null, { timeout: 3000 }).catch(() => wrong.push("連絡係を持たない den でも「進める」が出る"));
-  await drag(5);
-  const only = await ap.evaluate(() => { const w = document.querySelector('.wsw[data-swipe="5"]'); return { one: w.classList.contains("one"), shift: Math.round(w.querySelector(".wslide").getBoundingClientRect().left - w.getBoundingClientRect().left), buttons: [...w.querySelectorAll(":scope > .wswb")].map((x) => x.textContent.trim()).join(), right: Math.round(w.getBoundingClientRect().right - w.querySelector(".wswb").getBoundingClientRect().right) }; });
-  if (!only.one || only.shift !== -104 || only.buttons !== "要検討" || only.right !== 0) wrong.push(`連絡係を持たない den のイシューの行のボタンが違う: ${JSON.stringify(only)}`);
-  await ap.evaluate(() => { window.__liaison("running"); window.__bump("personas"); window.__poll(); });
-  await ap.waitForSelector("[data-advance-act]", { state: "attached", timeout: 3000 }).catch(() => wrong.push("連絡係が戻っても「進める」が出ない"));
-  // 受け持ちのない issue がなければ見出し「イシュー」は出さず、どの issue も閉じない PR は見出し「イシューなし PR」の下に置く（ほかの人格の作業中の続きに見せない）
-  await ap.evaluate(() => { window.__issues(2); window.__queueSet({ den: [1], "den--調査担当": [2] }); window.__closing({ 90: 99 }); window.__rev(60); window.__poll(); });
-  const order = () => ap.evaluate(() => [...document.querySelectorAll("#wpane .work > li")].map((li) => li.classList.contains("whead") ? `${li.dataset.k}=${[...li.children].map((c) => c.textContent).join(" ") || li.textContent.trim()}` : li.dataset.k).join(" "));
-  await ap.waitForFunction(() => !document.querySelector('#wpane li[data-k="i3"]'), null, { timeout: 3000 }).catch(() => {});
-  await ap.waitForTimeout(200);
-  if ((await order()) !== "q:den--調査担当=🦊 / 調査担当 1 i2 loose=イシューなし PR（1） p90") wrong.push(`issue がなく、どの issue も閉じない PR だけがあるときの見出しが違う: ${await order()}`);
-  report("イシューのタブ: イシューの行の「進める」で advance_issue を呼び、返事を待たずに一番上の固定の枠の末尾に入る（失敗したら戻して知らせる）。枠は一覧をスクロールしても動かず、折りたたみを覚える。ほかの人格の作業中は人格ごとにまとめ、マージ権は受け持ちの人格に付ける", wrong);
-  await actx.close();
-}
-
-// イシューのタブの人格のバッジ。work_rev が上がって list_work の working が変わると、バッジが変わる
-{
-  const wrong = [];
-  const wctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const wp = await wctx.newPage();
-  wp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(wp);
-  await wp.goto(PAGE, { waitUntil: "load" });
-  // den が #2 のマージ権を持ち、#2 で作業中。#3 は調査担当が作業中。#1 は den の作業中（一番上の固定の枠）
-  await wp.evaluate(() => { window.__issues(4); window.__queueSet({ den: [1] }); window.__merge("den", { mode: "issues", issues: [2] }); window.__workingSet({ 2: ["den"], 3: ["den--調査担当"] }); localStorage.setItem("den-tab", "issues"); });
-  await wp.goto(PAGE, { waitUntil: "load" });
-  await wp.waitForSelector("#wpane .wsw[data-swipe='4']");
-  await wp.waitForTimeout(200);
-  // 固定の枠と一覧の issue の行のバッジ
-  const who = () => wp.evaluate(() => Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)])));
-  const want1 = { i1: null, i2: "🦊 den 🚩🔑", i3: "🦊 / 調査担当 🚩", i4: null };
-  let got = await who();
-  if (JSON.stringify(got) !== JSON.stringify(want1)) wrong.push(`初めの札が違う: ${JSON.stringify(got)}`);
-  const said = await wp.evaluate(() => [...document.querySelectorAll(".wwho")].map((b) => b.getAttribute("aria-label")));
-  if (said.join("|") !== "🦊 den: 対応中、マージ権|🦊 調査担当: 対応中") wrong.push(`読み上げが違う: ${said.join("|")}`);
-  // den が #2 の作業を終え、#3 で調査担当の後に宣言し、#4 で作業中を宣言する。リビジョンを上げるとバッジが変わる
-  await wp.evaluate(() => { window.__workingSet({ 3: ["den--調査担当", "den"], 4: ["den"] }); window.__rev(5); window.__poll(); });
-  const want2 = { i1: null, i2: "🦊 den 🔑", i3: "🦊 / 調査担当 🚩, 🦊 den 🚩", i4: "🦊 den 🚩" };
-  await wp.waitForFunction((w) => JSON.stringify(Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)]))) === w, JSON.stringify(want2), { timeout: 3000 })
-    .catch(async () => wrong.push(`版が上がった後の札が違う: ${JSON.stringify(await who())}`));
-  // マージ権のある人格は、作業中だけの人格より先に並ぶ（宣言の順によらない）
-  await wp.evaluate(() => { window.__workingSet({ 2: ["den--調査担当", "den"] }); window.__rev(6); window.__poll(); });
-  const want3 = { i1: null, i2: "🦊 den 🚩🔑, 🦊 / 調査担当 🚩", i3: null, i4: null };
-  await wp.waitForFunction((w) => JSON.stringify(Object.fromEntries([...document.querySelectorAll(".work > li[data-k^='i']")].map((li) => [li.dataset.k, window.__who(li)]))) === w, JSON.stringify(want3), { timeout: 3000 })
-    .catch(async () => wrong.push(`マージ権のある人格が先に並ばない: ${JSON.stringify(await who())}`));
-  // 人格の一覧にまだいない人格の宣言（担当を増やした直後）は、working の名前でバッジを出す
-  await wp.evaluate(() => { window.__workingSet({ 2: ["den--調査担当", "den"], 4: ["den--新入り"] }); window.__rev(7); window.__poll(); });
-  await wp.waitForFunction(() => window.__who(document.querySelector("#wpane .work > li[data-k='i4']")) === "den--新入り 🚩", null, { timeout: 3000 })
-    .catch(async () => wrong.push(`一覧にいない人格の札が違う: ${JSON.stringify(await who())}`));
-  // ほかの 3 人が #1 のマージ権を持つ。バッジはメインを先に担当の id の順（動いた順によらない）。引き継ぐボタンの読み上げは全員を指す（3 人目からは「ほか n 人」）
-  await wp.evaluate(() => {
-    for (const id of ["den--調査担当", "den--デザイン", "den--レビュー"]) window.__merge(id, { mode: "issues", issues: [1] });
-    window.__poll();
-  });
-  const want4 = "🦊 / デザイン 🔑, 🦊 / レビュー 🔑, 🦊 / 調査担当 🔑";
-  await wp.waitForFunction((w) => window.__who(document.querySelector("#wmine .work > li[data-k='i1']")) === w, want4, { timeout: 3000 })
-    .catch(async () => wrong.push(`ほかの人格のマージ権の札の並びが違う: ${JSON.stringify(await who())}`));
-  const take = await wp.evaluate(() => document.querySelector("#msw-1").getAttribute("aria-label"));
-  if (take !== "#1 のマージ権を 🦊 デザイン、🦊 レビュー ほか 1 人 から引き継ぐ") wrong.push(`引き継ぐボタンの読み上げが違う: ${take}`);
-  // バッジの高さは「要検討」のバッジと同じ 20px（縁の太さによらない）
-  const tall = await wp.evaluate(() => [...document.querySelectorAll(".wwho")].map((b) => b.getBoundingClientRect().height));
-  if (!tall.length || !tall.every((h) => Math.abs(h - 20) < 0.01)) wrong.push(`札の高さが 20px でない: ${tall.join()}`);
-  report("イシューのタブ: 作業中とマージ権を人格ごとの札で見せ、work_rev が上がって working が変わると札が変わる。一覧にいない人格は working の名前で出し、ほかの人格の並びは動いた順によらず、引き継ぐの読み上げは全員を指す", wrong);
-  await wctx.close();
-}
-
-// イシューのタブの作業中に入った PR の行（#721）。信頼するアカウントの PR の行だけ、ずらすとマージ権のボタンが出て、付けると PR の番号が「イシュー」に入り、バッジが出る
-{
-  const wrong = [];
-  const pctx = await browser.newContext({ viewport: { width: 360, height: 900 } });
-  const pp = await pctx.newPage();
-  pp.on("pageerror", (error) => errors.push(error.message));
-  await addStub(pp);
-  await pp.goto(PAGE, { waitUntil: "load" });
-  // den の作業中は #1、PR #900（信頼するアカウントの PR）、PR #901（ほかのアカウントの PR）。PR #902 は作業中に入れていない（イシューなし PR）
-  await pp.evaluate(() => { window.__issues(2); window.__queueSet({ den: [1, 900, 901] }); window.__ownPulls({ 900: true, 901: false, 902: true }); localStorage.setItem("den-tab", "issues"); });
-  await pp.goto(PAGE, { waitUntil: "load" });
-  await pp.waitForSelector("#wmine .wsw[data-swipe='900']");
-  await pp.waitForTimeout(200);
-  const shape = await pp.evaluate(() => {
-    const li = (k) => document.querySelector(`.work > li[data-k='${k}']`);
-    return {
-      mine: [...document.querySelectorAll("#wmine .work > li")].map((x) => `${x.querySelector(".wpos")?.textContent ?? "?"}:${x.dataset.k}`).join(" "),
-      pr900: !!li("p900")?.querySelector(".wsw[data-swipe='900'] .wswb[data-swipe-act]") && !!li("p900")?.querySelector(".wrow.pr"),
-      pr901: !!li("p901") && !li("p901").querySelector(".wsw"),
-      pr902: !!document.querySelector("#wpane .work > li[data-k='p902']") && !document.querySelector("#wpane .work > li[data-k='p902'] .wsw"),
-    };
-  });
-  if (shape.mine !== "1:i1 2:p900 3:p901") wrong.push(`作業中の並びが違う: ${shape.mine}`);
-  if (!shape.pr900) wrong.push("信頼するアカウントの PR の行に、マージ権のボタンがない");
-  if (!shape.pr901) wrong.push("ほかのアカウントの PR の行をずらせる");
-  if (!shape.pr902) wrong.push("イシューなし PR の行がないか、ずらせる");
-  const SW = '#wmine .wsw[data-swipe="900"]';
-  const box = await pp.locator(`${SW} > .wslide`).boundingBox();
-  const y = box.y + box.height / 2, x = box.x + box.width - 20;
-  await pp.mouse.move(x, y);
-  await pp.mouse.down();
-  for (let i = 1; i <= 6; i++) await pp.mouse.move(x - (150 * i) / 6, y);
-  await pp.mouse.up();
-  await pp.waitForTimeout(260);
-  const label = await pp.evaluate((sel) => document.querySelector(`${sel} .wswb[data-swipe-act]`).getAttribute("aria-label"), SW);
-  if (label !== "#900 をマージ権に入れる") wrong.push(`ボタンの読み上げが違う: ${label}`);
-  await pp.click(`${SW} .wswb[data-swipe-act]`);
-  await pp.waitForFunction(() => !document.querySelector(".wswb[aria-busy='true']"));
-  const sent = (await pp.evaluate(() => window.__calls())).filter((c) => c.tool === "set_merge").map((c) => c.input);
-  if (JSON.stringify(sent) !== JSON.stringify([{ id: "den", add_issue: 900 }])) wrong.push(`送り方が違う: ${JSON.stringify(sent)}`);
-  const held = await pp.evaluate(() => JSON.parse(sessionStorage.getItem("__merges")).den);
-  if (held.mode !== "issues" || held.issues.join() !== "900") wrong.push(`「イシュー」のマージ権に入らない: ${JSON.stringify(held)}`);
-  // 2 行目の頭に、マージ権を持つ人格のバッジ（塗り・🔑）
-  await pp.waitForFunction(() => {
-    const b = document.querySelector("#wmine .work > li[data-k='p900'] .wm > .wwho:first-child");
-    return b && b.classList.contains("merge") && window.__who(b.closest("li")) === "🦊 den 🔑";
-  }, null, { timeout: 3000 }).catch(async () => wrong.push(`PR の行の札が違う: ${await pp.evaluate(() => window.__who(document.querySelector("#wmine .work > li[data-k='p900']")))}`));
-  report("イシューのタブ: 作業中に入った PR の行を並びの順に出し、信頼するアカウントの PR の行だけずらすとマージ権のボタンが出る。押すと PR の番号を「イシュー」に足し、行の 2 行目の頭に 🔑 の札を出す。イシューなし PR の行はずらさない", wrong);
-  await pctx.close();
-}
-
 /*
- * den からの変化の通知（SSE）のつながり。別のページ（幅 1000px。ステータスバーにつながりの状態を出す）で、代用品の den が SSE で答える。
- * 代用品の den の合図は 300ms ごとで、コンソールは 3 回分（900ms）なにも届かなければ切れたとみなす。つなぎ直しは 1 秒から倍にしていき、3 回続けてつなげなければ「切れた」。
+ * den からの変化の通知（SSE）のつながり。メンバーの画面（幅 1000px）で、代用品の den が SSE で答える。
+ * 代用品の den の合図は 300ms ごとで、コンソールは 3 回分（900ms）なにも届かなければ切れたとみなす。つなぎ直しは 1 秒から倍にしていき、3 回続けてつなげなければ通知のバーを出す。
  */
 const liveCtx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
 const live = await liveCtx.newPage();
 live.on("pageerror", (error) => errors.push(error.message));
 await addStub(live);
-const liveOpens = () => opens(live);
-/** ステータスバーのつながりの状態（data-link）と、その文。 */
-const linkState = () => live.evaluate(() => {
-  const el = document.getElementById("slink");
-  return el ? { link: el.dataset.link, text: el.textContent.trim() } : null;
-});
-/** つながりの状態が link になるのを待つ。ms で着かなければ wrong に足す。 */
-async function linkTo(wrong, link, what, ms = 5000) {
-  try {
-    await live.waitForFunction((link) => document.getElementById("slink")?.dataset.link === link, link, { timeout: ms });
-  } catch {
-    wrong.push(`${what}: ${ms}ms たってもつながりの状態が ${link} にならない（${JSON.stringify(await linkState())}）`);
-  }
+/** つないだときのクエリ（コンソールが持っているリビジョン）を、つないだ順に。 */
+const liveOpens = async () => (await live.evaluate(() => window.__calls())).filter((c) => c.tool === "events").map((c) => c.input);
+/** つなぎ直した回数が n になるのを待つ。ms で着かなければ wrong に足す。 */
+async function openedTo(wrong, n, what, ms = 5000) {
+  await live.waitForFunction((n) => window.__calls().filter((c) => c.tool === "events").length >= n && window.__streams() === 1, n, { timeout: ms }).catch(() => wrong.push(`${what}: ${ms}ms たってもつなぎ直さない`));
 }
-const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map((el) => Number(el.textContent.replace("出来事 ", ""))));
+/** den から応答がないときの通知のバーが、出る（on）か消えるのを待つ。ms で着かなければ wrong に足す。 */
+async function bannerTo(wrong, on, what, ms = 5000) {
+  await live.waitForFunction((on) => !!document.querySelector(".vbanner .banner") === on, on, { timeout: ms }).catch(() => wrong.push(`${what}: ${ms}ms たっても知らせの帯が${on ? "出ない" : "消えない"}`));
+}
+const liveSeqs = () => live.$$eval('[data-col="den"] .ev .evt', (els) => els.map((el) => Number(el.textContent.replace("出来事 ", ""))));
 
 {
   const wrong = [];
   await live.goto(PAGE, { waitUntil: "load" });
   await live.evaluate(() => { localStorage.clear(); window.__lower(5); sessionStorage.setItem("__fresh", "true"); });
   await live.reload({ waitUntil: "load" });
-  await live.waitForSelector("#flow .stream");
-  await linkTo(wrong, "live", "開いたとき");
-  if ((await live.evaluate(() => window.__streams())) !== 1) wrong.push(`変化の知らせを 1 本だけつないでいない: ${await live.evaluate(() => window.__streams())}`);
-  const s = await linkState();
-  if (s?.text !== "オンライン") wrong.push(`つながっている間に、人格の状態（オンライン）を出していない: ${JSON.stringify(s)}`);
-  // つないだ直後に、一覧・詳細と記録・issue と PR が届く。コンソールはツールで読み直さない
+  await live.waitForSelector('[data-col="den"] .ev');
+  await live.waitForTimeout(300);
+  if ((await live.evaluate(() => window.__streams())) !== 1 || (await liveOpens()).length !== 1) wrong.push(`変化の知らせを 1 本だけつないでいない: ${await live.evaluate(() => window.__streams())}`);
+  // つないだ直後に、一覧・リポジトリの記録・issue と PR が届く。コンソールはツールで読み直さない
   const calls = await live.evaluate(() => window.__calls());
   const pushed = calls.filter((c) => c.tool.startsWith("push:")).map((c) => c.tool);
-  for (const t of ["push:personas", "push:persona", "push:work"]) if (!pushed.includes(t)) wrong.push(`つないだ直後に ${t} が届いていない: ${pushed.join()}`);
-  // 詳細のペイン（events_only）は自分で記録を読む。一覧・詳細・issue と PR は読まない
-  const read = calls.filter((c) => c.tool === "list_personas" || c.tool === "list_work" || (c.tool === "get_persona" && !c.input.events_only));
+  for (const t of ["push:personas", "push:repo", "push:work"]) if (!pushed.includes(t)) wrong.push(`つないだ直後に ${t} が届いていない: ${pushed.join()}`);
+  const read = calls.filter((c) => ["list_personas", "list_work", "list_repo_timeline", "get_persona"].includes(c.tool));
   if (read.length) wrong.push(`ツールで読み直した: ${JSON.stringify(read)}`);
   if ((await liveSeqs()).join() !== "3,6,9,12,15") wrong.push(`届いた出来事を出していない: ${(await liveSeqs()).join()}`);
   // den が変わったら、変わった内容だけが届く
@@ -2287,7 +560,7 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
   await live.waitForTimeout(2000);
   const after = (await live.evaluate(() => window.__calls())).filter((c) => !c.tool.startsWith("push:")).length;
   if (after !== before) wrong.push(`変化がないのにツールを呼んだかつなぎ直した: ${before} → ${after}`);
-  report("変化の知らせ: 開いたら 1 本だけつなぎ、一覧・詳細と出来事・issue と PR が届く。つながっている間は人格の状態を出す。den が変わったら変わった中身だけが届き、定期の読み直しはしない", wrong);
+  report("変化の知らせ: 開いたら 1 本だけつなぎ、一覧・出来事・issue と PR が届く。den が変わったら変わった中身だけが届き、定期の読み直しはしない", wrong);
 }
 
 {
@@ -2295,18 +568,18 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
   // 回線が切れた。切れている間に記録が 2 件増える
   const from = (await liveOpens()).length;
   await live.evaluate(() => { window.__sseDrop(); window.__add(2); });
-  await linkTo(wrong, "retrying", "切れた直後", 500);
-  const s = await linkState();
-  if (s?.text !== "つなぎ直しています") wrong.push(`つなぎ直している間の文が違う: ${JSON.stringify(s)}`);
-  await linkTo(wrong, "live", "切れた後");
+  await live.waitForTimeout(500);
+  if ((await liveOpens()).length !== from) wrong.push("切れてすぐ、間をおかずにつなぎ直した");
+  await openedTo(wrong, from + 1, "切れた後");
   await live.waitForTimeout(200);
+  if (await live.$(".vbanner .banner")) wrong.push("1 回切れただけで知らせの帯を出した");
   const again = (await liveOpens()).slice(from);
   if (again.length !== 1 || again[0].events !== "18") wrong.push(`つなぎ直すときに、持っている出来事の版（18）を伝えていない: ${JSON.stringify(again)}`);
   if (again[0] && again[0].started !== "1000") wrong.push(`つなぎ直すときに、den の起動時刻を伝えていない: ${JSON.stringify(again[0])}`);
   if ((await liveSeqs()).slice(-2).join() !== "21,24") wrong.push(`切れている間の出来事が差分で届かない: ${(await liveSeqs()).join()}`);
-  const pushed = (await live.evaluate(() => window.__calls())).filter((c) => c.tool === "push:persona").at(-1);
+  const pushed = (await live.evaluate(() => window.__calls())).filter((c) => c.tool === "push:repo").at(-1);
   if (pushed?.input.after !== 18) wrong.push(`つなぎ直した後に den が送ったのが、持っている版からの差分でない: ${JSON.stringify(pushed)}`);
-  report("変化の知らせ: 切れたら「つなぎ直しています」を出して 1 秒おいてつなぎ直し、持っている版を伝える。切れている間の変化は差分で届く", wrong);
+  report("変化の知らせ: 切れたら 1 秒おいてつなぎ直し、持っている版を伝える。切れている間の変化は差分で届く", wrong);
 }
 
 {
@@ -2315,20 +588,14 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
   const from = (await liveOpens()).length;
   await live.evaluate(() => window.__sseSilent(true));
   await live.waitForTimeout(500);
-  if ((await linkState())?.link !== "live") wrong.push(`合図が 3 回分途切れる前に、切れたとみなした: ${JSON.stringify(await linkState())}`);
-  await linkTo(wrong, "retrying", "合図が途切れた後", 1500);
-  // つなぎ直しても何も届かないまま 3 回続くと「切れた」。通知のバーも出す
-  await linkTo(wrong, "down", "合図の途切れが続いた後", 8000);
-  const s = await linkState();
-  if (s?.text !== "den と切れました") wrong.push(`切れた後の文が違う: ${JSON.stringify(s)}`);
-  if (!(await live.$(".vbanner .banner"))) wrong.push("切れた後に知らせの帯を出していない");
+  if ((await live.evaluate(() => window.__streams())) !== 1) wrong.push("合図が 3 回分途切れる前に、切れたとみなした");
+  // つなぎ直しても何も届かないまま 3 回続くと、通知のバーを出す
+  await bannerTo(wrong, true, "合図の途切れが続いた後", 10000);
   if ((await liveOpens()).length - from < 2) wrong.push(`合図が途切れた後に、つなぎ直していない: ${(await liveOpens()).length - from} 回`);
-  // 切れた後も、間をおいてつなぎ直し続ける。den が答えるようになったら戻る
+  // その後も、間をおいてつなぎ直し続ける。den が答えるようになったら戻る
   await live.evaluate(() => window.__sseSilent(false));
-  await linkTo(wrong, "live", "答えるようになった後", 10000);
-  await live.waitForTimeout(200);
-  if (await live.$(".vbanner .banner")) wrong.push("つながった後も知らせの帯が残る");
-  report("変化の知らせ: 合図が 3 回分途切れたらつなぎ直し、つなげないまま続くと「den と切れました」と知らせの帯を出す。切れた後もつなぎ直し続け、つながったら戻す", wrong);
+  await bannerTo(wrong, false, "答えるようになった後", 10000);
+  report("変化の知らせ: 合図が 3 回分途切れたらつなぎ直し、つなげないまま続くと知らせの帯を出す。その後もつなぎ直し続け、つながったら消す", wrong);
 }
 
 {
@@ -2336,46 +603,46 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
   // 「読み直す」を押すと、待たずにつなぎ直す
   await live.evaluate(() => window.__fail(10));
   await live.evaluate(() => window.__sseDrop());
-  await linkTo(wrong, "down", "つなぐのを断られ続けた後", 10000);
+  await bannerTo(wrong, true, "つなぐのを断られ続けた後", 10000);
   await live.evaluate(() => window.__fail(0));
   const from = (await liveOpens()).length;
   await live.click(".vbanner [data-reload]");
-  await linkTo(wrong, "live", "「読み直す」を押した後", 1000);
+  await bannerTo(wrong, false, "「読み直す」を押した後", 1000);
   if ((await liveOpens()).length - from !== 1) wrong.push(`「読み直す」で待たずにつなぎ直していない: ${(await liveOpens()).length - from} 回`);
-  report("変化の知らせ: つなぐのを断られ続けると「切れた」になり、知らせの帯の「読み直す」で待たずにつなぎ直す", wrong);
+  report("変化の知らせ: つなぐのを断られ続けると知らせの帯を出し、「読み直す」で待たずにつなぎ直す", wrong);
 }
 
 {
   const wrong = [];
-  // den が 4xx で断った（つなぎ直しても通らない）。つなぎ直さずに「切れた」と理由を出し、「読み直す」でつなぎ直す
+  // den が 4xx で断った（つなぎ直しても通らない）。つなぎ直さずに通知のバーを出し、「読み直す」でつなぎ直す
   await live.evaluate(() => window.__refuse(true));
   const from = (await liveOpens()).length;
   await live.evaluate(() => window.__sseDrop());
-  await linkTo(wrong, "down", "den が断った後", 3000);
+  await bannerTo(wrong, true, "den が断った後", 3000);
   await live.waitForTimeout(3000);
   const n = (await liveOpens()).length - from;
   if (n !== 1) wrong.push(`den が断った後もつなぎ直した: ${n} 回`);
-  if (!(await live.$(".vbanner .banner"))) wrong.push("断られた後に知らせの帯を出していない");
   await live.evaluate(() => window.__refuse(false));
   await live.click(".vbanner [data-reload]");
-  await linkTo(wrong, "live", "断られた後に「読み直す」を押した後", 1500);
-  report("変化の知らせ: den が 4xx で断ったら、つなぎ直さずに「den と切れました」と知らせの帯を出し、「読み直す」でつなぎ直す", wrong);
+  await bannerTo(wrong, false, "断られた後に「読み直す」を押した後", 1500);
+  report("変化の知らせ: den が 4xx で断ったら、つなぎ直さずに知らせの帯を出し、「読み直す」でつなぎ直す", wrong);
 }
 
 {
   const wrong = [];
-  // 表示中の人格が一覧から外れた。den は一覧を送り続け、いないこと（gone）を伝える。コンソールは「見つかりません」に移り、つなぎ直さない
+  // リポジトリの人格が全員、一覧から外れた。den は一覧を送り続け、なくなったこと（gone）を伝える。コンソールは「見つかりません」に移り、つなぎ直さない
   const from = (await liveOpens()).length;
-  await live.evaluate(() => { window.__patchPersona("den", { id: "den-gone" }); window.__poll(); });
-  await live.waitForFunction(() => document.querySelector("#view")?.textContent.includes("den が見つかりません"), null, { timeout: 2000 }).catch(() => wrong.push("表示中の人格が一覧から外れても「見つかりません」に移らない"));
-  const pushed = (await live.evaluate(() => window.__calls())).filter((c) => c.tool === "push:gone");
-  if (pushed.length !== 1) wrong.push(`いないことを 1 回だけ伝えていない: ${pushed.length}`);
+  const ids = NORMAL.payloads.personas.filter((x) => x.repo === "den").map((x) => x.id);
+  const move = (from, to, repo) => live.evaluate(([from, to, repo]) => { from.forEach((id, i) => window.__patchPersona(id, { id: to[i], repo })); window.__poll(); }, [from, to, repo]);
+  const away = ids.map((id) => `gone-${id}`);
+  await move(ids, away, "gone");
+  await live.waitForFunction(() => document.querySelector("#view")?.textContent.includes("den が見つかりません"), null, { timeout: 2000 }).catch(() => wrong.push("リポジトリが一覧から外れても「見つかりません」に移らない"));
   await live.waitForTimeout(500);
-  if ((await liveOpens()).length !== from) wrong.push("表示中の人格がいなくなったら、つなぎ直した");
-  // 一覧に戻ったら、詳細が届いて戻る
-  await live.evaluate(() => { window.__patchPersona("den-gone", { id: "den" }); window.__poll(); });
-  await live.waitForSelector("#flow .stream", { timeout: 2000 }).catch(() => wrong.push("一覧に戻っても本文に戻らない"));
-  report("変化の知らせ: 表示中の人格が一覧から外れたら、den は一覧を送り続けていないことを伝え、盤は「見つかりません」に移る。戻ったら本文に戻る", wrong);
+  if ((await liveOpens()).length !== from) wrong.push("リポジトリがなくなったら、つなぎ直した");
+  // 一覧に戻ったら、記録が届いて戻る
+  await move(away, ids, "den");
+  await live.waitForSelector('[data-col="den"] .ev', { timeout: 2000 }).catch(() => wrong.push("一覧に戻っても本文に戻らない"));
+  report("変化の知らせ: 表示中のリポジトリが一覧から外れたら「見つかりません」に移り、つなぎ直さない。戻ったら本文に戻る", wrong);
 }
 
 {
@@ -2390,7 +657,7 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
   await live.waitForTimeout(2500);
   if ((await liveOpens()).length !== from) wrong.push("隠れている間につなぎ直した");
   await live.evaluate(() => window.__hide(false));
-  await linkTo(wrong, "live", "見えた後", 1000);
+  await openedTo(wrong, from + 1, "見えた後", 1000);
   await live.waitForTimeout(200);
   const again = (await liveOpens()).slice(from);
   if (again.length !== 1 || again[0].events !== String(newest)) wrong.push(`見えたときに、持っている版を伝えてつなぎ直していない: ${JSON.stringify(again)}`);
@@ -2400,903 +667,6 @@ const liveSeqs = () => live.$$eval("#flow .stream > .ev .evt", (els) => els.map(
 
 await liveCtx.close();
 
-/*
- * 記録の書き換え（event_edits）。den が記録にタイトルを書き足したら、書き足したタイトルを変化の通知で送る。コンソールは開いている詳細にタイトルを差し込み、見ている位置は動かさない。
- */
-{
-  const wrong = [];
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    // PR を作った記録にする。タイトルはまだない
-    window.__editEvents(null, { kind: "github", url: "https://github.com/example/den/pull/1" }, false);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForTimeout(500);
-  const target = await p.$$eval("#flow .stream > .ev .evt", (els) => Number(els.at(-30).textContent.replace("出来事 ", "")));
-  const openFrom = (await p.evaluate(() => window.__calls())).length;
-  await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-  await p.waitForSelector("#zoomScroll .ztl");
-  await p.waitForTimeout(1000);
-  // 開いてタイトルのない github の記録を足したら、その範囲を読み直す
-  const opened = (await p.evaluate(() => window.__calls())).slice(openFrom).filter((c) => c.tool === "get_persona" && c.input.events_only && c.input.oldest_first && c.input.limit === 100);
-  if (!opened.length) wrong.push("題のない出来事を足しても読み直していない");
-  // 人がスクロールした（画面を埋めるのを終える）後に、押した項目より上の、見えていない項目と押した項目にタイトルを書き足す
-  await p.mouse.move(350, 400);
-  await p.mouse.wheel(0, 40);
-  await p.waitForTimeout(400);
-  const before = await p.evaluate((target) => {
-    const el = document.getElementById("zoomScroll");
-    const items = [...el.querySelectorAll(".ztl > li.zi")];
-    const hidden = items.filter((li) => li.offsetTop + li.offsetHeight <= el.scrollTop).map((li) => Number(li.dataset.seq));
-    const sel = el.querySelector(`.ztl > li.zi[data-seq="${target}"]`);
-    return { hidden, top: sel.getBoundingClientRect().top, subs: el.querySelectorAll(".zsub").length };
-  }, target);
-  if (before.subs) wrong.push(`題のない出来事に題を出している: ${before.subs}`);
-  if (before.hidden.length < 2) wrong.push(`上に隠れた項目が足りない（確かめられない）: ${before.hidden.length}`);
-  const edited = [...before.hidden.slice(-3), target];
-  const calls = async () => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "get_persona");
-  const rereads = async (from) => (await calls()).slice(from).map((c) => c.input).filter((c) => c.events_only && c.oldest_first && c.limit === 100);
-  const from = (await calls()).length;
-  // den がタイトルを書き足すと、書き足したタイトルが変化の通知で届く
-  await p.evaluate((seqs) => { window.__editEvents(seqs, { title: "詳細で、ツールの主な入力と、PR・issue の題を見せる" }); window.__poll(); }, edited);
-  await p.waitForTimeout(600);
-  const after = await p.evaluate((target) => {
-    const el = document.getElementById("zoomScroll");
-    const sel = el.querySelector(`.ztl > li.zi[data-seq="${target}"]`);
-    return { top: sel.getBoundingClientRect().top, titled: [...el.querySelectorAll(".ztl > li.zi")].filter((li) => li.querySelector(".zsub")).map((li) => Number(li.dataset.seq)) };
-  }, target);
-  if (after.titled.join() !== edited.slice().sort((a, b) => a - b).join()) wrong.push(`書き足した題を詳細に差し込んでいない: ${after.titled.join()}（${edited.join()}）`);
-  if (Math.abs(after.top - before.top) > 1) wrong.push(`題を差し込むと見ている位置がずれる: ${before.top} → ${after.top}`);
-  const reread = await rereads(from);
-  if (reread.length) wrong.push(`書き足した題が届いたのに、詳細の出来事を読み直した: ${JSON.stringify(reread)}`);
-  // つなぎ直すときは、持っている書き換えのリビジョンを伝える
-  const opened2 = (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "events").length;
-  await p.evaluate(() => window.__sseDrop());
-  await p.waitForFunction((n) => window.__calls().filter((c) => c.tool === "events").length > n && window.__streams() === 1, opened2, { timeout: 4000 }).catch(() => wrong.push("切れた後につなぎ直さない"));
-  const reopen = (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "events").at(-1);
-  if (reopen?.input.event_edits !== "1") wrong.push(`つなぎ直すときに、書き換えの版を伝えていない: ${JSON.stringify(reopen?.input)}`);
-  // 書き換えがなく、タイトルのない記録も足されなければ読み直さない
-  const quietFrom = (await calls()).length;
-  await p.waitForTimeout(1500);
-  if ((await rereads(quietFrom)).length) wrong.push("書き換えがないのに詳細を読み直した");
-  // den が覚えている分で書き足したタイトルを出せない（起動し直した den など）ときは、タイトルのない記録の範囲だけを読み直す
-  const untitledLeft = await p.evaluate(() => [...document.querySelectorAll("#zoomScroll .ztl > li.zi")].filter((li) => !li.querySelector(".zsub")).map((li) => Number(li.dataset.seq)));
-  const edited2From = (await calls()).length;
-  await p.evaluate(() => { window.__forgetEdits(); window.__editEvents([], {}); window.__poll(); });
-  await p.waitForTimeout(1500);
-  const again = await rereads(edited2From);
-  if (!again.length || again[0].after !== Math.min(...untitledLeft) - 1) wrong.push(`書き足した題を den が出せないときに、題のない出来事の範囲から読み直していない: ${JSON.stringify(again[0])}（${Math.min(...untitledLeft)}）`);
-  report("詳細: 題のない github・pr の出来事を足すと読み直す。den が書き足した題は変化の知らせで届いて差し込み、見ている位置を動かさない。den が出せないときは題のない出来事の範囲を読み直す", wrong);
-  await ctx.close();
-}
-
-/*
- * 詳細のタイムライン。den の記録は 600 件（seq 3〜1800）。行か吹き出しを押すと、押した記録の seq の前後を 5 件ずつ読み、押した項目をシートの真ん中に置く。
- * 上下の端に近づいたら続きを 10 件ずつ読み足し（画面が埋まらなければ続けて）、見ている項目を同じ高さに保つ。手元に持つのは 300 件まで。×・暗い所・Esc で閉じる。↗ はリンクを開く。
- */
-{
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForTimeout(300);
-  const zoomCalls = async () => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "get_persona" && (c.input.oldest_first || c.input.before !== undefined || c.input.until_at !== undefined)).map((c) => c.input);
-  const state = () => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    if (!el) return null;
-    const items = [...el.querySelectorAll(".ztl > li.zi")];
-    const sel = el.querySelector(".ztl > li.zi.sel");
-    const box = el.getBoundingClientRect();
-    return {
-      seqs: items.map((li) => Number(li.dataset.seq)),
-      sel: sel ? Number(sel.dataset.seq) : null,
-      off: sel ? Math.abs(sel.getBoundingClientRect().top + sel.offsetHeight / 2 - (box.top + el.clientHeight / 2)) : null,
-      loading: [...el.querySelectorAll(".zload")].map((n) => n.textContent.trim()),
-    };
-  });
-  const press = (sel) => p.$eval(sel, (el) => el.click());
-  /** 詳細のタブから「ログ」のタブに戻る（1 列では、行を押すと詳細のタブに替わる）。戻れたか。 */
-  const closed = async () => {
-    await p.click("#tab-log");
-    await p.waitForTimeout(350);
-    return p.evaluate(() => !!document.getElementById("flow") && !document.getElementById("zoomScroll"));
-  };
-  const seqOf = (text) => Number(text.replace("出来事 ", ""));
-  /** step を繰り返し、cond が真になるまで待つ（timeout ミリ秒まで）。cond が真になったか。 */
-  const until = async (step, cond, timeout = 10_000) => {
-    const end = Date.now() + timeout;
-    while (Date.now() < end) {
-      if (await cond()) return true;
-      await step();
-      await p.waitForTimeout(100);
-    }
-    return cond();
-  };
-  /** 見ている位置から上の端・下の端までの距離。 */
-  const edges = () => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    return { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight };
-  });
-  // 流れの下から 30 番目の記録の行を押す（後ろにシートの半分より多くの記録がある）
-  const target = await p.$$eval("#flow .stream > .ev .evt", (els) => els.at(-30).textContent).then(seqOf);
-  {
-    const wrong = [];
-    const before = (await zoomCalls()).length;
-    await press(`#flow [data-zoom="${target}"]`);
-    await p.waitForSelector("#zoomScroll .ztl");
-    await p.waitForTimeout(800);
-    const s = await state();
-    if (s.sel !== target) wrong.push(`押した項目を印にしていない: ${s.sel}（${target}）`);
-    if (s.off > 2) wrong.push(`押した項目がシートの真ん中にない（続けて読み足すと位置が動く）: ${s.off}px`);
-    const calls = (await zoomCalls()).slice(before);
-    // 開いたときは、押した項目を含めて前 5 件と後ろ 5 件だけを読む
-    const [first, second, ...rest] = calls;
-    const opened = [first, second];
-    if (!opened.some((c) => c?.before === target + 1 && !c.oldest_first && c.limit === 5) || !opened.some((c) => c?.after === target && c.oldest_first === true && c.limit === 5)) {
-      wrong.push(`開いたときに押した出来事の前後を 5 件ずつ読んでいない: ${JSON.stringify(opened)}`);
-    }
-    // 詳細は記録のフィールドだけを読む（要約やコンテキストの使用量を作らせない）
-    if (!calls.length || calls.some((c) => c.events_only !== true)) wrong.push(`events_only を付けずに読んだ: ${JSON.stringify(calls)}`);
-    if (!s.seqs.includes(target - 3) || !s.seqs.includes(target + 3)) wrong.push("押した出来事の前後が並んでいない");
-    // 前後 5 件では画面が埋まらないので、足りない高さを 1 件の平均の高さで割った件数（10〜100）で、埋まるまで続けて読み足す
-    if (!rest.length || rest.some((c) => !(c.limit >= 10 && c.limit <= 100))) wrong.push(`画面を埋める読みが 10〜100 件でない: ${JSON.stringify(rest)}`);
-    if (!rest.some((c) => c.before !== undefined) || !rest.some((c) => c.oldest_first)) wrong.push(`上下の両方を読み足していない: ${JSON.stringify(rest)}`);
-    if (rest.length > 4) wrong.push(`画面を埋めるのに何往復もした: ${rest.length} 回`);
-    const e = await edges();
-    if (e.top < 600 || e.bottom < 600) wrong.push(`読み足した後も端が近い（画面が埋まっていない）: 上 ${e.top}px、下 ${e.bottom}px`);
-    report("詳細: 出来事の行を押すと、押した出来事の前（before）と後（after・oldest_first）を 5 件ずつ読み、押した項目をシートの真ん中に置く。画面が埋まるまで足りない高さに見合う件数で続けて読み足し、押した項目は真ん中のまま", wrong);
-  }
-  {
-    const wrong = [];
-    // 上の端へ戻すと、前を読み足す。読んでいる間は「前を読み込んでいます」を出し、読み足しても見ている項目は動かない
-    await p.evaluate(() => window.__callDelay(400));
-    const mark = await p.evaluate(() => {
-      const el = document.getElementById("zoomScroll");
-      el.scrollTop = 0;
-      const li = el.querySelector(".ztl > li.zi");
-      li.dataset.mark = "1";
-      return li.getBoundingClientRect().top;
-    });
-    const callsBefore = (await zoomCalls()).length;
-    await p.waitForTimeout(150);
-    const mid = await state();
-    if (!mid.loading.includes("前を読み込んでいます")) wrong.push(`読んでいる間に上の端に印を出していない: ${mid.loading.join()}`);
-    // 端から離れるまで続けて読み足すので、読み終えるのを待つ
-    await until(() => undefined, async () => !(await state()).loading.length, 5000);
-    const at = await p.$eval('#zoomScroll [data-mark="1"]', (li) => li.getBoundingClientRect().top).catch(() => null);
-    if (at === null || Math.abs(at - mark) > 1) wrong.push(`前を読み足すと見ている位置がずれる: ${mark} → ${at}`);
-    const s = await state();
-    if (s.seqs[0] >= mid.seqs[0]) wrong.push("前を読み足していない");
-    if (s.loading.length) wrong.push(`読み終えても印が残る: ${s.loading.join()}`);
-    const more = (await zoomCalls()).slice(callsBefore);
-    if (!more.length || more.some((c) => c.before === undefined || c.limit !== 10)) wrong.push(`上の端で前を 10 件ずつ読んでいない: ${JSON.stringify(more)}`);
-    // 読み続けても手元は 300 件まで。遠い側（下）を外す
-    await p.evaluate(() => window.__callDelay(0));
-    await until(() => p.evaluate(() => { document.getElementById("zoomScroll").scrollTop = 0; }), async () => (await state()).seqs[0] === 3, 30_000);
-    const far = await state();
-    if (far.seqs.length > 300) wrong.push(`手元に 300 件より多く持つ: ${far.seqs.length}`);
-    if (far.seqs[0] !== 3) wrong.push(`den の一番古い出来事まで読まない: ${far.seqs[0]}`);
-    if (far.seqs.includes(target)) wrong.push("遠く離れた側（押した項目のあたり）を外していない");
-    report("詳細: 上の端に近づくと前を 10 件ずつ読み足し（読んでいる間は印を出す）、見ている位置を動かさない。手元は 300 件までにし、遠い側を外す", wrong);
-  }
-  {
-    const wrong = [];
-    // 下の端へ移ると、外した側を読み直す。見ている位置は動かない
-    await p.evaluate(() => window.__callDelay(400));
-    const mark = await p.evaluate(() => {
-      const el = document.getElementById("zoomScroll");
-      el.scrollTop = el.scrollHeight;
-      const lis = el.querySelectorAll(".ztl > li.zi");
-      const li = lis[lis.length - 1];
-      li.dataset.mark = "2";
-      return li.getBoundingClientRect().top;
-    });
-    const callsBefore = (await zoomCalls()).length;
-    await p.waitForTimeout(150);
-    const mid = await state();
-    if (!mid.loading.includes("続きを読み込んでいます")) wrong.push(`読んでいる間に下の端に印を出していない: ${mid.loading.join()}`);
-    await until(() => undefined, async () => !(await state()).loading.length, 5000);
-    const more = (await zoomCalls()).slice(callsBefore);
-    if (!more.length || more.some((c) => !c.oldest_first || c.limit !== 10)) wrong.push(`下の端で続きを 10 件ずつ読んでいない: ${JSON.stringify(more)}`);
-    const at = await p.$eval('#zoomScroll [data-mark="2"]', (li) => li.getBoundingClientRect().top).catch(() => null);
-    if (at === null || Math.abs(at - mark) > 1) wrong.push(`続きを読み足すと見ている位置がずれる: ${mark} → ${at}`);
-    const s = await state();
-    if (s.seqs.at(-1) <= mid.seqs.at(-1)) wrong.push("続きを読み足していない");
-    if (s.seqs.length > 300) wrong.push(`手元に 300 件より多く持つ: ${s.seqs.length}`);
-    await p.evaluate(() => window.__callDelay(0));
-    report("詳細: 下の端に近づくと続きを 10 件ずつ読み足し（読んでいる間は印を出す）、見ている位置を動かさない", wrong);
-  }
-  {
-    const wrong = [];
-    if (!(await closed())) wrong.push("ログのタブに戻れない");
-    // 吹き出しを押すと、そのメッセージの記録を中心に開く
-    for (const id of [1, 2]) {
-      const seq = await p.evaluate((i) => window.__msgSeq(i), id);
-      await press(`#flow .bub[data-msg="${seq}"]`);
-      await p.waitForSelector("#zoomScroll .ztl");
-      await p.waitForTimeout(300);
-      const s = await state();
-      if (s.sel !== seq || s.off > 2) wrong.push(`吹き出し ${id} を押して、その出来事（${seq}）を真ん中にして開いていない: ${s.sel} ${s.off}px`);
-      // Esc では詳細のタブのまま
-      await p.keyboard.press("Escape");
-      await p.waitForTimeout(200);
-      if (!(await p.$("#zoomScroll .zi.sel"))) wrong.push("Esc で詳細を捨てた");
-      if (!(await closed())) wrong.push("ログのタブに戻れない");
-    }
-    report("詳細: 吹き出しを押すと、詳細のタブに替えて、そのメッセージの出来事を真ん中にして開く。Esc では閉じず、ログのタブで戻る", wrong);
-  }
-  {
-    const wrong = [];
-    // 吹き出しを長押しすると、詳細を開かずに、その下にフラグのメニューを出す。「要約がおかしい」を選ぶと flag_digest を呼び、レスポンスを待たずに旗を出す。
-    // フラグの付いた吹き出しを長押しすると「フラグを外す」を出し、選ぶと外す。失敗したら戻して知らせる。外を押すか Esc で、フラグを変えずに閉じる
-    // 吹き出しの data-msg はメッセージの記録の seq
-    const s1 = await p.evaluate(() => window.__msgSeq(1));
-    const s2 = await p.evaluate(() => window.__msgSeq(2));
-    const bub = (id) => `#flow .bub[data-msg="${id === 1 ? s1 : s2}"]`;
-    const marked = () => p.$(`#flow .msg:has(.bub[data-msg="${s1}"]) .bmark`).then(Boolean);
-    const menuItem = () => p.evaluate(() => {
-      const menu = document.getElementById("flagMenu");
-      const b = menu?.querySelector("[data-flag-set]");
-      return b ? { id: Number(b.dataset.flag), set: b.dataset.flagSet, text: b.textContent.trim(), under: menu.closest(".msg")?.querySelector(".bub").getBoundingClientRect().bottom <= menu.getBoundingClientRect().top } : null;
-    });
-    const longPress = async (sel, ms = 650) => {
-      await p.$eval(sel, (el) => el.scrollIntoView({ block: "center" }));
-      await p.waitForTimeout(100);
-      const r = await p.$eval(sel, (el) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
-      await p.mouse.move(r.x, r.y);
-      await p.mouse.down();
-      await p.waitForTimeout(ms);
-      await p.mouse.up();
-      await p.waitForTimeout(150);
-    };
-    const choose = () => p.click("#flagMenu [data-flag-set]");
-    const flagCalls = async () => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "flag_digest").map((c) => c.input);
-    const callsBefore = (await flagCalls()).length;
-    if (await p.$("#flow .bflag")) wrong.push("吹き出しの横に印のボタンが残っている");
-    if (await marked()) wrong.push("印のない吹き出しに旗がある");
-    // 短く押して離しても、メニューは出さない
-    await longPress(bub(1), 150);
-    if (await menuItem()) wrong.push("短く押してもメニューを出す");
-    if (await p.$("#zoomScroll .ztl")) await closed();
-    await longPress(bub(1));
-    let item = await menuItem();
-    if (!item || item.id !== s1 || item.set !== "on" || item.text !== "要約がおかしい" || !item.under) wrong.push(`長押しで吹き出しの下に「要約がおかしい」を出さない: ${JSON.stringify(item)}`);
-    if (await p.$("#zoomScroll .ztl")) { wrong.push("長押しで詳細を開く"); await closed(); }
-    // 外を押すと、フラグを変えずに閉じる（詳細も開かない）
-    await p.click(bub(1));
-    await p.waitForTimeout(150);
-    if (await menuItem()) wrong.push("外を押してもメニューが閉じない");
-    if (await p.$("#zoomScroll .ztl")) { wrong.push("メニューを閉じる押下で詳細を開く"); await closed(); }
-    // Esc で閉じる
-    await longPress(bub(1));
-    await p.keyboard.press("Escape");
-    await p.waitForTimeout(100);
-    if (await menuItem()) wrong.push("Esc でメニューが閉じない");
-    if ((await flagCalls()).length !== callsBefore) wrong.push("閉じただけで flag_digest を呼んだ");
-    await p.evaluate(() => window.__laterDelay(300));
-    await longPress(bub(1));
-    await choose();
-    await p.waitForTimeout(50);
-    if (await menuItem()) wrong.push("選んでもメニューが閉じない");
-    if (!(await marked())) wrong.push("返事を待たずに旗を出さない");
-    await p.waitForTimeout(400);
-    if (!(await marked())) wrong.push("返事の後に旗が消えた");
-    if (await p.$("#zoomScroll .ztl")) { wrong.push("メニューを選ぶと詳細を開く"); await closed(); }
-    // 右クリック（contextmenu）でも開く。フラグの付いた吹き出しは「フラグを外す」
-    await p.click(bub(1), { button: "right" });
-    await p.waitForTimeout(150);
-    item = await menuItem();
-    if (!item || item.set !== "off" || item.text !== "フラグを外す") wrong.push(`印の付いた吹き出しの右クリックで「フラグを外す」を出さない: ${JSON.stringify(item)}`);
-    if (item) await choose();
-    await p.waitForTimeout(400);
-    if (await marked()) wrong.push("「フラグを外す」を選んでも旗が消えない");
-    await p.evaluate(() => window.__laterFail(true));
-    await longPress(bub(1));
-    await choose();
-    await p.waitForSelector("#toasts .toast", { timeout: 2000 }).catch(() => wrong.push("失敗しても知らせを出さない"));
-    await p.waitForTimeout(400);
-    if (await marked()) wrong.push("失敗しても旗が残る");
-    await p.evaluate(() => { window.__laterFail(false); window.__laterDelay(0); });
-    const got = (await flagCalls()).slice(callsBefore);
-    if (JSON.stringify(got) !== JSON.stringify([{ message: s1, flagged: true }, { message: s1, flagged: false }, { message: s1, flagged: true }])) wrong.push(`flag_digest の引数が違う: ${JSON.stringify(got)}`);
-    // 作り直せない要約（flaggable が false）の吹き出しは、長押ししてもメニューを出さない
-    if (await p.$(bub(2))) {
-      await longPress(bub(2));
-      if (await menuItem()) wrong.push("作り直せない要約の吹き出しの長押しでメニューを出す");
-      if (await p.$("#zoomScroll .ztl")) await closed();
-    }
-    // 返ったリビジョンの書き換えが届いた後は記録の値を使う（ほかのコンソールで外されたら外れる）
-    await longPress(bub(1));
-    await choose();
-    await p.waitForTimeout(300);
-    await p.evaluate(() => window.__poll());
-    await p.waitForTimeout(500);
-    if (!(await marked())) wrong.push("返った版の書き換えが届いた後に旗が消えた");
-    await p.evaluate((s) => { window.__editMessage(s, { flagged_at: null }); window.__poll(); }, s1);
-    await p.waitForTimeout(500);
-    if (await marked()) wrong.push("返った版より新しい書き換えが届いても、選んだ値を当て続ける");
-    // メニューの外の操作は、閉じたうえで通す（絞り込みのメニューが開く）
-    await longPress(bub(1));
-    await p.click("[data-feed-toggle]");
-    await p.waitForTimeout(150);
-    if (await menuItem()) wrong.push("外の操作でメニューが閉じない");
-    if (!(await p.$("#feedMenu:not([hidden])"))) wrong.push("メニューを開いている間の外の操作が通らない");
-    await p.keyboard.press("Escape");
-    // 長押しでメニューを開いたら、ほかに開いているメニュー（絞り込み）を閉じる
-    await p.click("[data-feed-toggle]");
-    await p.waitForSelector("#feedMenu:not([hidden])", { timeout: 2000 }).catch(() => wrong.push("絞り込みのメニューが開かない"));
-    await longPress(bub(1));
-    if (!(await menuItem())) wrong.push("絞り込みのメニューを開いたまま長押ししても、印のメニューを出さない");
-    if (await p.$("#feedMenu:not([hidden])")) wrong.push("長押しで印のメニューを開いても、絞り込みのメニューが開いたまま");
-    await p.keyboard.press("Escape");
-    // 開いている間にその行が作り直しに入ったら、メニューを閉じる。次の押下は食わず、新しい要約が届いてもメニューを出し直さない
-    await longPress(bub(1));
-    const digest = await p.$eval(bub(1), (el) => el.textContent);
-    await p.evaluate((s) => { window.__editMessage(s, { digest: null }); window.__poll(); }, s1);
-    await p.waitForSelector(`${bub(1)}.pending`, { timeout: 3000 }).catch(() => wrong.push("作り直しに入った行が点にならない"));
-    if (await menuItem()) wrong.push("作り直しに入ってもメニューが残る");
-    await p.evaluate(([s, d]) => { window.__editMessage(s, { digest: d }); window.__poll(); }, [s1, digest]);
-    await p.waitForSelector(`${bub(1)}:not(.pending)`, { timeout: 3000 }).catch(() => undefined);
-    await p.waitForTimeout(200);
-    if (await menuItem()) wrong.push("新しい要約が届いたらメニューが出直した");
-    await p.click("[data-feed-toggle]");
-    await p.waitForTimeout(150);
-    if (!(await p.$("#feedMenu:not([hidden])"))) wrong.push("作り直しで消えたメニューの後の押下が食われた");
-    await p.keyboard.press("Escape");
-    report("ログ: 作り直せる要約の吹き出しを長押しすると、詳細を開かずに下へ印のメニューを出し、選ぶと flag_digest で印を付け外しして、返事を待たずに旗を出す。外を押す・Esc で閉じ、外の操作は通す。失敗したら戻して知らせる。返った版の書き換えが届いたら出来事の値を使う。開いているメッセージが作り直しに入ったら閉じる", wrong);
-  }
-  {
-    const wrong = [];
-    // ↗ はリンクを開き、詳細は開かない
-    const link = await p.$$eval("#flow .stream > .ev.link a.ext", (as) => as.at(-1)?.getAttribute("href") ?? null);
-    if (!link) wrong.push("リンクのある行がない");
-    else {
-      // 開いた先には外へ出ずに空のページで答える
-      await ctx.route("https://github.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "" }));
-      const popup = ctx.waitForEvent("page", { timeout: 3000 }).catch(() => null);
-      await p.$$eval("#flow .stream > .ev.link a.ext", (as) => as.at(-1).click());
-      const opened = await popup;
-      if (opened) await opened.waitForLoadState().catch(() => undefined);
-      if (!opened || opened.url() !== link) wrong.push(`↗ でリンクを開かない: ${opened?.url()}`);
-      await p.waitForTimeout(300);
-      if (await p.evaluate(() => !document.getElementById("flow") || !!document.getElementById("zoomScroll"))) wrong.push("↗ を押すと詳細も開く");
-      if (opened) await opened.close();
-    }
-    report("詳細: リンクのある行は、右端の ↗ だけがリンクを開く", wrong);
-  }
-  {
-    const wrong = [];
-    // 後ろ側だけ読めなかったら、理由と「読み直す」を出し、押すと読み直す
-    await p.evaluate(() => window.__afterFail(1));
-    await press(`#flow [data-zoom="${target}"]`);
-    await p.waitForSelector("#zoomScroll [data-zoom-retry]", { timeout: 3000 }).catch(() => wrong.push("片方が読めなくても「読み直す」を出さない"));
-    if (await p.evaluate(() => !!document.querySelector("#zoomScroll .ztl"))) wrong.push("片方が読めないのに出来事を並べた");
-    await press("#zoomScroll [data-zoom-retry]").catch(() => undefined);
-    await p.waitForSelector("#zoomScroll .ztl", { timeout: 3000 }).catch(() => wrong.push("「読み直す」で読み直さない"));
-    await p.waitForTimeout(300);
-    const s = await state();
-    if (s && s.sel !== target) wrong.push(`読み直した後に押した項目の印がない: ${s.sel}`);
-    report("詳細: 前か後のどちらかが読めなければ、理由と「読み直す」を出し、押すと読み直す", wrong);
-  }
-  {
-    const wrong = [];
-    const toBottom = () => p.evaluate(() => { const el = document.getElementById("zoomScroll"); el.scrollTop = el.scrollHeight; });
-    const newestDen = () => p.evaluate(() => JSON.parse(sessionStorage.getItem("__den")).events[0].seq);
-    // 開いた後に起きた記録は、下端の近くを見ていれば、見張りで手元に届いたら下端に足す。詳細のために get_persona を読み直さない
-    // 下端まで読み終えて、下端の近くにいるまで下へ移る
-    await until(toBottom, async () => (await state()).seqs.at(-1) === (await newestDen()) && !(await state()).loading.length && (await edges()).bottom < 600);
-    const before = (await state()).seqs.at(-1);
-    let calls = (await zoomCalls()).length;
-    await p.evaluate(() => window.__add(2));
-    await p.evaluate(() => window.__poll());
-    await p.waitForTimeout(500);
-    const after = (await state()).seqs.at(-1);
-    if (after !== before + 6) wrong.push(`下端の近くで、開いた後に起きた出来事を足さない: ${before} → ${after}`);
-    const extra = (await zoomCalls()).slice(calls).filter((c) => c.oldest_first);
-    if (extra.length) wrong.push(`開いた後の出来事を拾うために get_persona を読んだ: ${JSON.stringify(extra)}`);
-    // 下端から離れた所を読んでいる間は、足さず（項目を外して表示を飛ばさない）、下端に来たら読む
-    await p.evaluate(() => { const el = document.getElementById("zoomScroll"); el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; });
-    await p.waitForTimeout(300);
-    const far = await state();
-    await p.evaluate(() => window.__add(2));
-    await p.evaluate(() => window.__poll());
-    await p.waitForTimeout(500);
-    const still = await state();
-    if (still.seqs.at(-1) !== far.seqs.at(-1) || still.seqs[0] !== far.seqs[0]) wrong.push(`下端から離れた所を読んでいる間に、項目を足すか外した: ${far.seqs[0]}〜${far.seqs.at(-1)} → ${still.seqs[0]}〜${still.seqs.at(-1)}`);
-    await toBottom();
-    await p.waitForTimeout(500);
-    if ((await state()).seqs.at(-1) !== (await newestDen())) wrong.push("下端に来ても、開いた後に起きた出来事を読まない");
-    // 見張りで 100 件より多く届いて手元の記録に間が抜けたら、下端から続きを読み、間を抜かさない
-    calls = (await zoomCalls()).length;
-    await p.evaluate(() => window.__add(150));
-    await p.evaluate(() => window.__poll());
-    await until(toBottom, async () => (await state()).seqs.at(-1) === (await newestDen()), 30_000);
-    const gap = (await state()).seqs;
-    if (gap.at(-1) !== (await newestDen())) wrong.push(`間が抜けたときに、下端から続きを読まない: ${gap.at(-1)}`);
-    const tail = gap.slice(-160);
-    if (tail.some((s, i) => i && s !== tail[i - 1] + 3)) wrong.push("下端から読み足した出来事に間が抜けている");
-    if (!(await zoomCalls()).slice(calls).some((c) => c.oldest_first && c.events_only)) wrong.push("間が抜けたときに、下端から get_persona（events_only）で読んでいない");
-    report("詳細: 開いた後に起きた出来事を、下端の近くでは見張りから足し、離れていれば下端に来たときに読む。手元に間が抜けたら下端から読む", wrong);
-    await closed();
-  }
-  {
-    const wrong = [];
-    // 表示中の人格がおいとまして一覧から外れたら、詳細も捨てる
-    const last = await p.$$eval("#flow [data-zoom]", (els) => els.at(-1)?.dataset.zoom ?? null);
-    if (last) await press(`#flow [data-zoom="${last}"]`);
-    await p.waitForSelector("#zoomScroll .ztl", { timeout: 3000 }).catch(() => undefined);
-    if (!(await p.evaluate(() => !!document.querySelector("#zoomScroll .ztl")))) wrong.push("詳細を開けない");
-    await p.evaluate(() => window.__dropPersona("den"));
-    await p.evaluate(() => window.__poll());
-    await p.waitForTimeout(500);
-    if (await p.evaluate(() => !!document.getElementById("zoomScroll"))) wrong.push("一覧から外れても詳細が残る");
-    report("詳細: 表示中の人格が一覧から外れたら、詳細を捨てる", wrong);
-  }
-  await ctx.close();
-}
-
-/*
- * 詳細のタイムラインを、短い項目（1 行）が続く縦に長い画面で開く。押した項目の前の 5 件ではシートの半分に届かないので、
- * 画面を埋める読み足しの間も押した項目を真ん中に置き直し、埋め終えたら真ん中にある。
- */
-{
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 1400 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForTimeout(300);
-  const wrong = [];
-  // 流れの下から 80 番目の記録の行を押す（後ろに、縦に長い画面を埋めるより多くの記録がある）
-  const target = await p.$$eval("#flow .stream > .ev .evt", (els) => els.at(-80).textContent).then((t) => Number(t.replace("出来事 ", "")));
-  // 項目を 1 行（40px ほど）に詰める（時刻を隠し、上下の余白を減らす）
-  await p.addStyleTag({ content: "#zoomScroll .ztl > li.zi { padding-top: 6px !important; padding-bottom: 6px !important; } #zoomScroll .ztime { display: none !important; }" });
-  // 最初に読んだ 5 件と 5 件を描いたときの、押した項目より上の高さを測る
-  await p.evaluate(() => {
-    window.__firstZoom = null;
-    const ob = new MutationObserver(() => {
-      const el = document.getElementById("zoomScroll");
-      const sel = el && el.querySelector(".ztl > li.zi.sel");
-      if (!sel || window.__firstZoom) return;
-      const lis = [...el.querySelectorAll(".ztl > li.zi")];
-      window.__firstZoom = { count: lis.length, height: Math.max(...lis.map((li) => li.offsetHeight)), above: sel.offsetTop, half: el.clientHeight / 2 };
-      ob.disconnect();
-    });
-    ob.observe(document.body, { childList: true, subtree: true });
-  });
-  await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-  await p.waitForSelector("#zoomScroll .ztl", { timeout: 3000 });
-  // 読み込み中が消え、上下とも端から 600px 離れる（画面が埋まる）まで待つ。埋まらなければ下の確かめで落とす
-  const until = async (cond, timeout = 10_000) => {
-    const end = Date.now() + timeout;
-    while (Date.now() < end && !(await cond())) await p.waitForTimeout(100);
-  };
-  await until(() => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    return !el.querySelector(".zload") && el.scrollTop >= 600 && el.scrollHeight - el.scrollTop - el.clientHeight >= 600;
-  }));
-  const first = await p.evaluate(() => window.__firstZoom);
-  // 前提: 最初は押した項目を含めた前 5 件と後ろ 5 件で、項目は 1 行ほどの高さ。押した項目より上の分はシートの半分に届かない
-  if (!first || first.count !== 10) wrong.push(`最初に前後 5 件ずつを描いていない: ${JSON.stringify(first)}`);
-  else {
-    if (first.height > 50) wrong.push(`項目が短くない: ${first.height}px`);
-    if (first.above >= first.half) wrong.push(`押した項目より上がシートの半分に届いている（確かめにならない）: ${first.above}px / ${first.half}px`);
-  }
-  const s = await p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    const sel = el.querySelector(".ztl > li.zi.sel");
-    const box = el.getBoundingClientRect();
-    return {
-      sel: sel ? Number(sel.dataset.seq) : null,
-      off: sel ? Math.abs(sel.getBoundingClientRect().top + sel.offsetHeight / 2 - (box.top + el.clientHeight / 2)) : null,
-      top: el.scrollTop,
-      bottom: el.scrollHeight - el.scrollTop - el.clientHeight,
-    };
-  });
-  if (s.sel !== target) wrong.push(`押した項目を印にしていない: ${s.sel}（${target}）`);
-  if (s.off === null || s.off > 2) wrong.push(`画面を埋めた後に押した項目が真ん中にない: ${s.off}px`);
-  if (s.top < 600 || s.bottom < 600) wrong.push(`画面が埋まっていない: 上 ${s.top}px、下 ${s.bottom}px`);
-  const fills = (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "get_persona" && c.input.limit !== undefined && c.input.limit !== 5).map((c) => c.input);
-  // 埋める読みは 10〜100 件。両側とも最初の読みで足りない高さの分をまとめて読み、残りの小さな分だけを 10 件で読む（片側 2 回まで）
-  const olds = fills.filter((c) => c.before !== undefined), news = fills.filter((c) => c.oldest_first);
-  if (fills.some((c) => !(c.limit >= 10 && c.limit <= 100))) wrong.push(`埋める読みが 10〜100 件でない: ${JSON.stringify(fills)}`);
-  if (!(olds[0]?.limit > 10) || !(news[0]?.limit > 10)) wrong.push(`縦に長い画面を埋める読みを、足りない高さに見合う件数で読んでいない: ${JSON.stringify(fills)}`);
-  if (olds.length > 2 || news.length > 2) wrong.push(`画面を埋めるのに何往復もした: ${JSON.stringify(fills)}`);
-  // 埋め終えた後に上の端へ近づけたら、10 件ずつ読み足す
-  const before = fills.length;
-  await p.evaluate(() => { document.getElementById("zoomScroll").scrollTop = 0; });
-  const laterCalls = async () => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "get_persona" && c.input.limit !== undefined && c.input.limit !== 5).map((c) => c.input).slice(before);
-  await until(async () => (await laterCalls()).length > 0 && !(await p.evaluate(() => !!document.querySelector("#zoomScroll .zload"))), 5000);
-  const later = await laterCalls();
-  if (!later.length || later.some((c) => c.limit !== 10)) wrong.push(`埋め終えた後の端の読み足しが 10 件ずつでない: ${JSON.stringify(later)}`);
-  report("詳細: 短い項目が続く縦に長い画面でも、画面を埋める読み足しの間は押した項目を真ん中に置き直し、足りない高さに見合う件数で読む。埋め終えたら端では 10 件ずつ", wrong);
-  await ctx.close();
-}
-
-/*
- * 3 列（幅 1600px）の詳細の列。何も押していなければ一番新しい記録を一番下に見せ、マークは付けない。新しい記録が届いたら一番下についていく。
- * ログの行や吹き出しを押すと、シートを開かずに詳細の列の内容を押した項目を真ん中にした前後に差し替える。Esc では消さない。
- */
-{
-  const wrong = [];
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 820 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForSelector("#zoomScroll .ztl");
-  const until = async (cond, timeout = 5000) => {
-    const end = Date.now() + timeout;
-    while (Date.now() < end && !(await cond())) await p.waitForTimeout(100);
-    return cond();
-  };
-  const col = () => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    const items = [...el.querySelectorAll(".ztl > li.zi")];
-    const sel = el.querySelector(".ztl > li.zi.sel");
-    const box = el.getBoundingClientRect();
-    return {
-      inCol: !!el.closest(".zcol"),
-      sheet: !!document.getElementById("zoomSheet"),
-      last: items.length ? Number(items.at(-1).dataset.seq) : null,
-      rest: el.scrollHeight - el.clientHeight - el.scrollTop,
-      sel: sel ? Number(sel.dataset.seq) : null,
-      off: sel ? Math.abs(sel.getBoundingClientRect().top + sel.offsetHeight / 2 - (box.top + el.clientHeight / 2)) : null,
-      loading: !!el.querySelector(".zload"),
-    };
-  });
-  // 何も押していなければ、一番新しい記録（seq 1800）を一番下に見せる
-  await until(async () => { const c = await col(); return c.last === 1800 && c.rest < 2 && !c.loading; });
-  let c = await col();
-  if (!c.inCol || c.sheet) wrong.push(`詳細を列の中に出していない: ${JSON.stringify(c)}`);
-  if (c.last !== 1800 || c.rest >= 2) wrong.push(`一番新しい出来事を一番下に見せていない: ${JSON.stringify(c)}`);
-  if (c.sel !== null) wrong.push(`何も押していないのに印がある: ${c.sel}`);
-  // 新しい記録が届いたら、一番下についていく
-  await p.evaluate(() => { window.__add(3); window.__poll(); });
-  if (!(await until(async () => { const x = await col(); return x.last === 1809 && x.rest < 2; }))) wrong.push(`届いた出来事についていかない: ${JSON.stringify(await col())}`);
-  // ログの行を押すと、シートを開かずに詳細の列を差し替え、押した項目を真ん中に置く
-  const target = await p.$$eval("#flow .stream > .ev .evt", (els) => Number(els.at(-40).textContent.replace("出来事 ", "")));
-  await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-  await until(async () => { const x = await col(); return x.sel === target && !x.loading && x.off !== null && x.off <= 2; });
-  await p.waitForTimeout(300);
-  c = await col();
-  if (c.sheet) wrong.push("ログの行を押すとシートを開く");
-  if (c.sel !== target) wrong.push(`押した項目に差し替えていない: ${c.sel}（${target}）`);
-  if (c.off === null || c.off > 2) wrong.push(`押した項目が詳細の列の真ん中にない: ${c.off}px`);
-  // 列は画面の高さに収まり、中でスクロールする
-  const box = await p.evaluate(() => ({ col: document.getElementById("zoomScroll").getBoundingClientRect().bottom, h: innerHeight }));
-  if (box.col > box.h + 0.5) wrong.push(`詳細の列が画面の高さに収まらない: ${box.col} / ${box.h}`);
-  // 吹き出しを押しても、シートを開かずに差し替える
-  const msg1 = await p.evaluate(() => window.__msgSeq(1));
-  await p.$eval(`#flow [data-msg="${msg1}"]`, (el) => el.click());
-  await until(async () => (await col()).sel === msg1);
-  c = await col();
-  if (c.sheet || c.sel !== msg1) wrong.push(`吹き出しを押して詳細の列を差し替えていない: ${JSON.stringify(c)}`);
-  // Esc では消さない
-  await p.keyboard.press("Escape");
-  await p.waitForTimeout(300);
-  c = await col();
-  if (c.sel !== msg1) wrong.push(`Esc で詳細の列の中身が変わった: ${JSON.stringify(c)}`);
-  // ログの列をホイールでスクロールしても、詳細の列は今の内容のまま
-  const flowBox = await p.$eval("#flow", (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  await p.mouse.move(flowBox.x, flowBox.y);
-  await p.mouse.wheel(0, -300);
-  await p.waitForTimeout(300);
-  if ((await col()).sel !== msg1) wrong.push("ログの列のスクロールで詳細の列の中身が変わった");
-  // 詳細の列を人が一番下までスクロールしたら、線を外して新しい記録について行く
-  const zBox = await p.$eval("#zoomScroll", (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  await p.mouse.move(zBox.x, zBox.y);
-  const followed = await until(async () => {
-    await p.mouse.wheel(0, 3000);
-    await p.waitForTimeout(250);
-    const x = await col();
-    return x.sel === null && x.rest < 2;
-  }, 10_000);
-  if (!followed) wrong.push(`詳細の列を一番下までスクロールしても線が外れない: ${JSON.stringify(await col())}`);
-  await p.mouse.move(flowBox.x, flowBox.y);
-  await p.evaluate(() => { window.__add(1); window.__poll(); });
-  if (!(await until(async () => { const x = await col(); return x.last === 1812 && x.rest < 2; }))) wrong.push(`一番下までスクロールした後に、届いた出来事について行かない: ${JSON.stringify(await col())}`);
-  // 上へスクロールしたら、ついて行くのをやめて見ている位置を保つ
-  await p.mouse.move(zBox.x, zBox.y);
-  await p.mouse.wheel(0, -400);
-  await p.waitForTimeout(400);
-  const upTop = await p.evaluate(() => document.getElementById("zoomScroll").scrollTop);
-  await p.mouse.move(flowBox.x, flowBox.y);
-  await p.evaluate(() => { window.__add(1); window.__poll(); });
-  await p.waitForTimeout(800);
-  const upNow = await p.evaluate(() => document.getElementById("zoomScroll").scrollTop);
-  if (Math.abs(upNow - upTop) > 1) wrong.push(`上へスクロールした後に、届いた出来事で位置が動いた: ${upTop} → ${upNow}`);
-  // 2 列（ログと詳細）に狭めても、詳細の列を出したまま、見ている位置を保つ。3 列に戻しても同じ
-  const seenTop = () => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    if (!el) return null;
-    const box = el.getBoundingClientRect();
-    const li = [...el.querySelectorAll(".ztl > li.zi")].find((x) => x.getBoundingClientRect().bottom > box.top + 40);
-    return li ? Number(li.dataset.seq) : null;
-  });
-  const seen0 = await seenTop();
-  for (const w of [1200, 1600]) {
-    await p.setViewportSize({ width: w, height: 820 });
-    await p.waitForTimeout(400);
-    const x = await col().catch(() => null);
-    if (!x || !x.inCol || x.sheet) wrong.push(`幅 ${w}px で詳細を列に出していない: ${JSON.stringify(x)}`);
-    const seen = await seenTop();
-    if (seen === null || Math.abs(seen - seen0) > 6) wrong.push(`幅 ${w}px に変えると詳細の見ている位置がずれる: ${seen0} → ${seen}`);
-  }
-  report("詳細（3 列）: 何も押していなければ一番新しい出来事を一番下に見せ、届いた出来事についていく。ログの行や吹き出しを押すと、シートを開かずに詳細の列を押した項目の前後に差し替える。Esc では消さず、ほかの列のスクロールも効かせない。上へスクロールするとついて行くのをやめ、一番下までスクロールすると線を外してまたついて行く。2 列に狭めても詳細の列は見ている位置のまま", wrong);
-  await ctx.close();
-}
-
-/*
- * 大きな画面（画面 1440×960、コンソールを 0.875 倍で描く）の、マウスで操作する 3 列（幅 1440px）で、スクロールバーを押したかの判定。
- * 押した位置の判定は、詳細の列の右端のスクロールバーの幅だけ。スクロールバーのすぐ左の内容を押してから位置が変わっても、人の操作とみなさず、届いた記録について一番下へ戻る。
- * スクロールバーを押してから位置が変わったら、人の操作とみなし、ついて行くのをやめて位置を保つ。
- * 要素の clientWidth はコンソールの px で返るので、画面の座標と比べるときは倍率を掛ける。html の clientWidth は画面の幅（innerWidth）のまま。スクロールバーが出るよう、--hide-scrollbars を外したブラウザで開く
- */
-{
-  const wrong = [];
-  const bars = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
-  const ctx = await bars.newContext({ viewport: { width: 1440, height: 820 }, screen: LARGE_SCREEN, hasTouch: false });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForSelector("#zoomScroll .ztl");
-  const until = async (cond, timeout = 5000) => {
-    const end = Date.now() + timeout;
-    while (Date.now() < end && !(await cond())) await p.waitForTimeout(100);
-    return cond();
-  };
-  const rest = () => p.evaluate(() => { const el = document.getElementById("zoomScroll"); return el.scrollHeight - el.clientHeight - el.scrollTop; });
-  const last = () => p.evaluate(() => Number([...document.querySelectorAll("#zoomScroll .ztl > li.zi")].at(-1)?.dataset.seq));
-  await until(async () => (await last()) === 1800 && (await rest()) < 2);
-  const m = await p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    const r = el.getBoundingClientRect();
-    const z = document.documentElement.currentCSSZoom;
-    // スクロールバーの幅（画面の px）。内容の右端（バーの左端）は left + (clientLeft + clientWidth) × 倍率
-    const inner = r.left + (el.clientLeft + el.clientWidth) * z;
-    return { z, cols: document.querySelectorAll("#view .wcols > .wc").length, inner, right: r.right, bar: r.right - inner, y: r.top + r.height / 2, root: document.documentElement.clientWidth, iw: innerWidth };
-  });
-  if (m.z !== 0.875 || m.cols !== 3) wrong.push(`大きな画面の 3 列でない: ${JSON.stringify(m)}`);
-  if (Math.abs(m.root - m.iw) > 0.5) wrong.push(`html の clientWidth が画面の幅と合わない: ${JSON.stringify(m)}`);
-  if (m.bar < 8) wrong.push(`詳細の列にスクロールバーが出ていない: ${JSON.stringify(m)}`);
-  // 押して、位置を上へ動かして、詳細の列の外（ドロワーの見出しの空いた所）で離す。
-  // 押した所と離した所の共通の祖先に click が行くので、詳細の列の項目（.zi）を押したことにならない。届いた click の行き先も記録して確かめる
-  const away = await p.evaluate(() => {
-    const r = document.querySelector(".dhead").getBoundingClientRect();
-    window.__clicks = [];
-    document.addEventListener("click", (e) => window.__clicks.push(!!(e.target.closest && e.target.closest("#zoomScroll"))), true);
-    return { x: r.left + 4, y: r.top + r.height / 2 };
-  });
-  const pressAndScroll = async (x) => {
-    await p.mouse.move(x, m.y);
-    await p.mouse.down();
-    await p.evaluate(() => { document.getElementById("zoomScroll").scrollTop -= 400; });
-    await p.waitForTimeout(400);
-    await p.mouse.move(away.x, away.y);
-    await p.mouse.up();
-  };
-  // スクロールバーのすぐ左（内容）を押した: 人の操作とみなさず、届いた記録で一番下へ戻る
-  await pressAndScroll(m.inner - 3);
-  await p.evaluate(() => { window.__add(1); window.__poll(); });
-  if (!(await until(async () => (await last()) === 1803 && (await rest()) < 2))) wrong.push(`スクロールバーの左の中身を押しただけで、ついて行くのをやめた: ${JSON.stringify({ last: await last(), rest: await rest() })}`);
-  // スクロールバーを押した: 人の操作とみなし、届いた記録でも位置を保つ
-  await pressAndScroll(m.inner + m.bar / 2);
-  const top = await p.evaluate(() => document.getElementById("zoomScroll").scrollTop);
-  await p.evaluate(() => { window.__add(1); window.__poll(); });
-  await p.waitForTimeout(800);
-  const now = await p.evaluate(() => document.getElementById("zoomScroll").scrollTop);
-  if (Math.abs(now - top) > 1) wrong.push(`スクロールバーを押して動かした後に、届いた出来事で位置が動いた: ${top} → ${now}`);
-  const clicks = await p.evaluate(() => window.__clicks);
-  if (clicks.some(Boolean)) wrong.push(`押した操作で詳細の列の中に click が届いた: ${JSON.stringify(clicks)}`);
-  report("大きな画面（0.875 倍）の 3 列: スクロールバーを押したかは、詳細の列の右端のスクロールバーの幅だけで判定する（すぐ左の中身は人の操作とみなさない）", wrong);
-  await ctx.close();
-  await bars.close();
-}
-
-/*
- * ペインの並べ方が変わったときの引き継ぎ。2 列（幅 1200px。ドロワーを並べてログと詳細）で押した詳細は、3 列に広げても 2 列に戻しても詳細の列のまま（押した項目と線、見ている位置のまま）。
- * 1 列（幅 700px）に狭めるとログのタブのまま詳細を隠し、押した行をもう一度押すと押した項目を見せる。
- * 1 列と 2 列を行き来しても、ログの読んでいた位置を保つ（一番下にいたときは一番下）。
- */
-{
-  const wrong = [];
-  const ctx = await browser.newContext({ viewport: { width: 1200, height: 820 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__zoomData(600);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForTimeout(300);
-  const until = async (cond, timeout = 5000) => {
-    const end = Date.now() + timeout;
-    while (Date.now() < end && !(await cond())) await p.waitForTimeout(100);
-    return cond();
-  };
-  const zoomAt = () => p.evaluate(() => {
-    const el = document.getElementById("zoomScroll");
-    if (!el) return null;
-    const sel = el.querySelector(".ztl > li.zi.sel");
-    const box = el.getBoundingClientRect();
-    const r = sel && sel.getBoundingClientRect();
-    return { sheet: !!document.getElementById("zoomSheet"), col: !!el.closest(".zcol"), sel: sel ? Number(sel.dataset.seq) : null, at: r ? Math.round(r.top - box.top) : null, seen: !!r && r.top >= box.top && r.bottom <= box.bottom };
-  });
-  // 2 列で行を押すと、詳細の列を差し替える
-  const target = await p.$$eval("#flow .stream > .ev .evt", (els) => Number(els.at(-40).textContent.replace("出来事 ", "")));
-  await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-  await until(async () => { const z = await zoomAt(); return !!z && z.sel === target; });
-  await p.waitForTimeout(600);
-  const inTwo = await zoomAt();
-  if (!inTwo || inTwo.sheet || !inTwo.col) wrong.push(`2 列で押した行を詳細の列で開いていない: ${JSON.stringify(inTwo)}`);
-  // 3 列に広げても、2 列に戻しても、詳細の列のまま（押した項目と線、見ている位置のまま）
-  for (const w of [1600, 1200]) {
-    await p.setViewportSize({ width: w, height: 820 });
-    await p.waitForTimeout(400);
-    const z = await zoomAt();
-    if (!z || z.sheet || !z.col || z.sel !== target || !z.seen) wrong.push(`幅 ${w}px に変えると、押した詳細を詳細の列に引き継いでいない: ${JSON.stringify(z)}`);
-    else if (Math.abs(z.at - inTwo.at) > 70) wrong.push(`幅 ${w}px に変えると詳細の見ている位置が大きくずれる: ${inTwo.at} → ${z.at}`);
-  }
-  // 1 列に狭めると、ログのタブのまま詳細を隠す。押した行をもう一度押すと、読み直さずに押した項目を見せる
-  await p.setViewportSize({ width: 700, height: 820 });
-  await p.waitForTimeout(400);
-  if (await zoomAt()) wrong.push("1 列に狭めると、ログのタブの上に詳細を出す");
-  await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-  await p.waitForTimeout(600);
-  const inTab = await zoomAt();
-  if (!inTab || inTab.sheet || inTab.sel !== target || !inTab.seen) wrong.push(`1 列で押した行をもう一度押しても、押した詳細を見せない: ${JSON.stringify(inTab)}`);
-  await p.click("#tab-log");
-  await p.waitForTimeout(400);
-  await p.setViewportSize({ width: 1200, height: 820 });
-  await p.waitForTimeout(400);
-  // 1 列と 2 列を行き来しても、ログの読んでいた位置を保つ
-  const flowAt = (k) => p.evaluate((k) => {
-    const el = document.getElementById("flow");
-    const box = el.getBoundingClientRect();
-    if (k === undefined) {
-      const li = [...el.querySelectorAll(".stream > li.ev")].find((x) => x.getBoundingClientRect().top >= box.top + 200);
-      return { k: li.dataset.k, at: li.getBoundingClientRect().top - box.top };
-    }
-    const li = el.querySelector(`.stream > li[data-k="${k}"]`);
-    return { k, at: li ? li.getBoundingClientRect().top - box.top : null, rest: el.scrollHeight - el.clientHeight - el.scrollTop };
-  }, k);
-  await p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollTop - 1500; });
-  await p.waitForTimeout(400);
-  const read = await flowAt();
-  for (const w of [700, 1200, 700]) {
-    await p.setViewportSize({ width: w, height: 820 });
-    await p.waitForTimeout(400);
-    const now = await flowAt(read.k);
-    if (now.at === null || Math.abs(now.at - read.at) > 2) wrong.push(`幅 ${w}px に変えるとログの読んでいた位置がずれる: ${read.at} → ${now.at}`);
-  }
-  // 1 列の詳細のタブにいる間に広げても、ログを離れたときの位置で見せる（ログが画面にないときは、覚えた位置を残す）
-  {
-    const at700 = await flowAt(read.k);
-    await p.$eval(`#flow [data-zoom="${target}"]`, (el) => el.click());
-    await p.waitForTimeout(400);
-    await p.setViewportSize({ width: 1200, height: 820 });
-    await p.waitForTimeout(400);
-    const now = await flowAt(read.k);
-    if (now.at === null || Math.abs(now.at - at700.at) > 2) wrong.push(`詳細のタブにいる間に広げると、ログの読んでいた位置がずれる: ${at700.at} → ${now.at}`);
-    await p.setViewportSize({ width: 700, height: 820 });
-    await p.waitForTimeout(400);
-    await p.click("#tab-log");
-    await p.waitForTimeout(400);
-  }
-  // 一番下にいたときは、一番下のまま
-  await p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight; });
-  await p.waitForTimeout(400);
-  for (const w of [1200, 700]) {
-    await p.setViewportSize({ width: w, height: 820 });
-    await p.waitForTimeout(400);
-    const rest = await p.evaluate(() => { const el = document.getElementById("flow"); return el.scrollHeight - el.clientHeight - el.scrollTop; });
-    if (rest >= 2) wrong.push(`幅 ${w}px に変えると一番下から離れる: ${rest}px`);
-  }
-  report("面の並べ方が変わったとき: 押した詳細は 2 列と 3 列の行き来で詳細の列のまま、1 列では詳細のタブで見せる。1 列と 2 列を行き来してもログの読んでいた位置を保つ", wrong);
-  await ctx.close();
-}
-
-/*
- * イシューの列の初めの位置。一覧が後から届いても、人がイシューの列をスクロールするまでは初めの位置に合わせる。
- * ログの列とドロワーのスクロールでは、合わせ直すのをやめない。3 列のまま幅が変わっても、イシューの列は今の位置のまま。
- */
-{
-  const wrong = [];
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 820 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate(() => {
-    localStorage.clear();
-    window.__add(200);
-    window.__closed(30);
-    window.__workHold(true);
-    sessionStorage.setItem("__fresh", "true");
-  });
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.waitForTimeout(300);
-  const colAt = () => p.evaluate(() => {
-    const el = document.getElementById("wcol");
-    if (!el) return null;
-    return { top: Math.round(el.scrollTop), start: Math.round(parseFloat(el.style.getPropertyValue("--start")) || 0), mark: !!el.querySelector(".wolder"), rows: el.querySelectorAll(".work > li").length };
-  });
-  // 1 列から 3 列に広げる（イシューの列が新しくできる）。一覧はまだ届かない
-  await p.setViewportSize({ width: 1600, height: 820 });
-  await p.waitForSelector("#wcol");
-  await p.waitForTimeout(200);
-  // ログの列とドロワーの上でホイールを回しても、イシューの列の合わせ直しはやめない
-  for (const sel of ["#flow", "#dlist"]) {
-    const b = await p.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    await p.mouse.move(b.x, b.y);
-    await p.mouse.wheel(0, -200);
-    await p.waitForTimeout(200);
-  }
-  // 一覧が後から届く
-  await p.evaluate(() => { window.__workHold(false); window.__poll(); });
-  await p.waitForFunction(() => document.querySelectorAll("#wcol .work > li").length > 0);
-  await p.waitForTimeout(400);
-  const late = await colAt();
-  if (!late.mark || late.start <= 0 || Math.abs(late.top - late.start) > 1) wrong.push(`一覧が後から届いたときに、イシューの列を初めの位置に合わせていない: ${JSON.stringify(late)}`);
-  // 人がイシューの列をスクロールしたら、もう合わせ直さない。3 列のまま幅を変えても位置はそのまま
-  const cb = await p.$eval("#wcol", (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  await p.mouse.move(cb.x, cb.y);
-  await p.mouse.wheel(0, 300);
-  await p.waitForTimeout(400);
-  const moved = await colAt();
-  for (const w of [1800, 1600]) {
-    await p.setViewportSize({ width: w, height: 820 });
-    await p.waitForTimeout(400);
-    const now = await colAt();
-    if (!now || Math.abs(now.top - moved.top) > 1) wrong.push(`幅 ${w}px に変えるとイシューの列の位置が変わる: ${moved.top} → ${now && now.top}`);
-  }
-  report("イシューの列: 1 列から広げて一覧が後から届いても初めの位置に合わせ、ログの列とドロワーのスクロールでは合わせ直しをやめない。3 列のまま幅が変わっても位置を保つ", wrong);
-  await ctx.close();
-}
-
 /* ---------- アカウントのメニュー ---------- */
 const menuOpen = (p) => p.evaluate(() => !document.getElementById("acctmenu").hidden);
 const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").classList.contains("open"));
@@ -3305,11 +675,11 @@ const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").cla
 {
   const wrong = [];
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const web = await serveWeb({ scope: "den", css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
   const p = await ctx.newPage();
   p.on("pageerror", (error) => errors.push(error.message));
-  await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-  await p.waitForSelector("#dlist .row", { state: "attached" });
+  await p.goto(`${web.origin}/r/den?view=issues`, { waitUntil: "load" });
+  await p.waitForSelector("#navRepos .nvrow", { state: "attached" });
   await p.click("#drawerBtn");
   await p.waitForSelector(".drawer.open");
   await p.click("#acctbtn");
@@ -3318,8 +688,8 @@ const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").cla
   await p.click("#acctbtn");
   if (await menuOpen(p)) wrong.push("アイコンをもう一度押しても閉じない");
   await p.click("#acctbtn");
-  // ドロワーの見出しの空いた所
-  await p.click(".dhead", { position: { x: 140, y: 20 } });
+  // リポジトリの一覧の見出し
+  await p.click("#navRepos .nvh");
   if (await menuOpen(p)) wrong.push("外を押しても閉じない");
   if (!(await drawerOpen(p))) wrong.push("メニューの外を押したらドロワーまで閉じた");
   await p.click("#acctbtn");
@@ -3340,7 +710,7 @@ const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").cla
   const toast = await p.textContent("#toasts .toast");
   if (toast !== "ログアウトできませんでした") wrong.push(`送れなかったときの知らせが違う: ${toast}`);
   if ((await p.getAttribute("#logout", "aria-disabled")) !== null) wrong.push("送れなかった後も「ログアウト」が押せない");
-  if (new URL(p.url()).pathname !== "/p/den") wrong.push(`送れなかったのにページを移った: ${p.url()}`);
+  if (new URL(p.url()).pathname !== "/r/den") wrong.push(`送れなかったのにページを移った: ${p.url()}`);
   // bfcache から戻った（pageshow の persisted）とき、送っている途中でなければ読み直さない。送っている途中（ログアウトして移った後に戻った）なら読み直す。
   // playwright の Chromium は bfcache を使わない（BackForwardCacheDisabledForDelegate）ので、pageshow を送って確かめる
   const restored = () => p.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
@@ -3356,7 +726,7 @@ const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").cla
   await restored();
   if (!(await reloaded)) wrong.push("ログアウトの途中で bfcache から戻っても読み直さない");
   else {
-    await p.waitForSelector("#dlist .row", { state: "attached" });
+    await p.waitForSelector("#navRepos .nvrow", { state: "attached" });
     if (await p.evaluate(() => window.__same)) wrong.push("読み直していない");
     if ((await p.getAttribute("#logout", "aria-disabled")) !== null) wrong.push("読み直した後に「ログアウト」が押せない");
   }
@@ -3385,58 +755,37 @@ const drawerOpen = (p) => p.evaluate(() => document.getElementById("drawer").cla
   await web.close();
 }
 
-// HTTP サーバーのコンソール（ペインを並べる幅 900px と、ドロワーを本文の横に並べる 1200px）。どの幅でも、ドロワーの一番下の段の「⚙ 設定」で開き、外と Esc で閉じる。
-// フッターにはアイコンを置かず、ステータスバーを置く。開いたまま 1 列に狭めたら、メニューを閉じる
+// レールを並べる幅 900px と、リポジトリの一覧も並べる 1200px。どの幅でも、レールの一番下の「⚙ 設定」で開き、外と Esc で閉じる。開いたまま 1 列に狭めたら、メニューを閉じる
 for (const width of [900, 1200]) {
   const wrong = [];
   const ctx = await browser.newContext({ viewport: { width, height: 800 } });
-  const web = await serveWeb({ scope: "den", css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
   const p = await ctx.newPage();
   p.on("pageerror", (error) => errors.push(error.message));
-  await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-  await p.waitForSelector("#dlist .row", { state: "attached" });
-  const where = () => p.evaluate(() => {
-    const btn = document.getElementById("acctbtn");
-    return btn?.closest("#statusbar") ? "footer" : btn?.closest("#drawer .dfoot") ? "drawer" : null;
-  });
-  if ((await where()) !== "drawer") wrong.push(`「設定」がドロワーの一番下の段にない: ${await where()}`);
-  if (!(await p.$("#statusbar .sline"))) wrong.push("面を並べる幅にステータスバーがない");
-  // 並べられない幅では、ドロワーを重ねて出してから押す
-  const docked = width >= 1140;
-  if (!docked) {
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.waitForTimeout(300);
-  }
-  await p.click("#acctbtn");
+  await p.goto(`${web.origin}/r/den?view=issues`, { waitUntil: "load" });
+  await p.waitForSelector("#navRepos .nvrow", { state: "attached" });
+  await p.click(".nvrail #acctbtn");
   if (!(await menuOpen(p))) wrong.push("「設定」を押してもメニューが開かない");
   if ((await p.getAttribute("#acctbtn", "aria-expanded")) !== "true") wrong.push("開いても「設定」が aria-expanded でない");
   await p.click("#acctbtn");
   if (await menuOpen(p)) wrong.push("「設定」をもう一度押しても閉じない");
-  // 外: ドロワーの見出しの空いた所と、（並べていれば）本文のヘッダーのバーの名前
-  const outside = [["ドロワー", () => p.click(".dhead", { position: { x: 140, y: 20 } })]];
-  if (docked) outside.push(["本文", () => p.click("#bhead .bpn")]);
-  for (const [name, at] of outside) {
+  // 外: 本文の見出しと、（並べていれば）リポジトリの一覧の見出し
+  for (const [name, sel] of [["本文", "#repoBody .rtitle"], ...(width >= 1140 ? [["一覧", "#navRepos .nvh"]] : [])]) {
     await p.click("#acctbtn");
-    await at();
+    await p.click(sel);
     if (await menuOpen(p)) wrong.push(`${name}を押しても閉じない`);
   }
-  if (await p.$("#zoomSheet, #splitSheet")) wrong.push("本文の空いた所を押したらシートが開いた");
   await p.click("#acctbtn");
   await p.keyboard.press("Escape");
   if (await menuOpen(p)) wrong.push("Esc で閉じない");
   if ((await p.getAttribute("#acctbtn", "aria-expanded")) !== "false") wrong.push("閉じても「設定」が aria-expanded のまま");
-  // 開いたまま 1 列に狭めると、メニューを閉じる。「設定」はドロワーの一番下の段のまま
+  // 開いたまま 1 列に狭めると、メニューを閉じる
   await p.click("#acctbtn");
   await p.setViewportSize({ width: 360, height: 800 });
-  await p.waitForFunction(() => !document.querySelector("#statusbar .sline"));
+  await p.waitForSelector("#drawerBtn");
   await p.waitForTimeout(200);
-  if ((await where()) !== "drawer") wrong.push(`幅を狭めると「設定」がドロワーの一番下の段にない: ${await where()}`);
   if (await menuOpen(p)) wrong.push("幅を狭めてもメニューが開いたまま");
-  await p.setViewportSize({ width, height: 800 });
-  await p.waitForFunction(() => !!document.querySelector("#statusbar .sline"));
-  if ((await where()) !== "drawer" || (await p.$("#statusbar #acctbtn"))) wrong.push("幅を戻すと「設定」がフッターに移った");
-  report(`アカウント: 幅 ${width}px のウェブの口でも、ドロワーの一番下の段の「設定」でメニューを開き、外・Esc で閉じる。1 列に狭めたら閉じる`, wrong);
+  report(`アカウント: 幅 ${width}px でも、レールの一番下の「設定」でメニューを開き、外・Esc で閉じる。1 列に狭めたら閉じる`, wrong);
   await ctx.close();
   await web.close();
 }
@@ -3445,11 +794,11 @@ for (const width of [900, 1200]) {
 {
   const wrong = [];
   const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const web = await serveWeb({ scope: "den", css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: sceneAnswer(NORMAL.payloads) });
   const p = await ctx.newPage();
   p.on("pageerror", (error) => errors.push(error.message));
-  await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-  await p.waitForSelector("#dlist .row", { state: "attached" });
+  await p.goto(`${web.origin}/r/den?view=issues`, { waitUntil: "load" });
+  await p.waitForSelector("#navRepos .nvrow", { state: "attached" });
   web.control.status = "drop";
   await p.click("#drawerBtn");
   await p.waitForSelector(".drawer.open");
@@ -3463,1572 +812,2841 @@ for (const width of [900, 1200]) {
   await web.close();
 }
 
-// ステータスバー（ペインを並べる幅）のセッション名。session_url があれば押すとそのセッションを新しいタブで開き、なければリンクにならない
+/* ---------- リポジトリの画面（/r/<短縮名>。#1152） ----------
+   レールと一覧で選んだ表示をアドレスに載せて履歴に積み、戻るで前の表示に戻す。☰ は、並べる幅では一覧だけをたたみ、狭い幅ではレールと一覧を重ねて出す。 */
 {
-  for (const name of ["session-link", "session-nourl"]) {
-    const wrong = [];
-    const scene = scenes.find((s) => s.name === name);
-    const me = scene.payloads.personas.find((x) => x.id === scene.scope);
-    const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
-    // 開いた先には外へ出ずに空のページで答える
-    await ctx.route("https://claude.ai/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "" }));
-    const web = await serveWeb({ scope: scene.scope, css: PANEL.css, js: PANEL.js, answer: sceneAnswer(scene.payloads) });
+  const scene = sceneAnswer(railScene.payloads);
+  const { personas, questions, daemon } = railScene.payloads;
+  const asked = personas.flatMap((x) => {
+    const own = questions.filter((q) => q.persona === x.id);
+    return own.length ? [{ id: x.id, repo: x.repo, questions: own }] : [];
+  });
+  let supportAsked = []; // サポートの質問を通知に足す確かめの間だけ入れる
+  let listed = {}; // リポジトリの短縮名ごとの、イシューの番号。リポジトリを替える確かめの間だけ入れる（場面にはイシューがない）
+  let external = false; // listed のイシューを「外から」にする
+  const workOf = (repo) => ({
+    repo, repo_full: `example/${repo}`, work_rev: 1, issues_at: Date.now(), pulls_at: Date.now(), queues: {}, pulls: [], closed_pulls: [], closed_more: false,
+    issues: listed[repo].map((number) => ({ number, title: `issue ${number}`, url: null, labels: [], assignees: [], updated_at: Date.now(), later: false, external, author: null, working: [], owner: null, position: null })),
+  });
+  const answer = (tool, input) => tool === "list_work" && listed[input.repo] ? workOf(input.repo)
+    : tool === "list_questions" ? { personas: [...asked, ...supportAsked], questions_rev: daemon.questions_rev }
+    : tool === "list_reports" ? { today: "2026-12-14", months: [], days: [], more: false }
+    : tool === "get_custom_filter" ? { text: "# 決まり\n", toml: null, build: { state: "idle", started_at: null, finished_at: null, failures: [], error: null } }
+    : scene(tool, input);
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer });
+  const open = async (path, options) => {
+    const ctx = await browser.newContext(options);
     const p = await ctx.newPage();
     p.on("pageerror", (error) => errors.push(error.message));
-    await p.goto(`${web.origin}/p/${encodeURIComponent(scene.scope)}`, { waitUntil: "load" });
-    await p.waitForSelector("#statusbar .sess");
-    const sess = await p.$eval("#statusbar .sess", (el) => ({ tag: el.tagName, href: el.getAttribute("href") }));
-    if (me.session_url) {
-      if (sess.tag !== "A" || sess.href !== me.session_url) wrong.push(`セッション名が session_url へのリンクでない: ${JSON.stringify(sess)}`);
-      const url = p.url();
-      const popup = ctx.waitForEvent("page", { timeout: 3000 }).catch(() => null);
-      // アイコンの左上を押す
-      const box = await p.$eval("#statusbar .sess", (el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.left + 1, y: r.top + 1 };
-      });
-      await p.mouse.click(box.x, box.y);
-      const opened = await popup;
-      if (opened) await opened.waitForLoadState().catch(() => undefined);
-      if (!opened || opened.url() !== me.session_url) wrong.push(`押しても session_url を新しいタブで開かない: ${opened?.url()}`);
-      if (p.url() !== url) wrong.push(`押したら盤のページを移った: ${p.url()}`);
-      if (opened) await opened.close();
-    } else if (sess.tag === "A" || sess.href !== null) wrong.push(`session_url がないのにリンクになっている: ${JSON.stringify(sess)}`);
-    report(`セッション名（ウェブの口）: ${me.session_url ? "押すと session_url を新しいタブで開く" : "session_url がなければリンクにならない"}`, wrong);
-    await ctx.close();
-    await web.close();
-  }
-}
-
-/* ---------- 人格の差し替え（HTTP サーバー） ----------
-   オンラインの人格を 3 人にする（lunch もオンラインにする）。ドロワーの並びのオンラインの人格は den、den--調査担当、lunch の順。
-   サポートもオンラインで置く（ドロワーでは lunch の後ろ）。払う操作と Alt+↑↓ の移る先には入らない。
-   記録は人格ごとに違う文にし、どの人格の内容を出しているかを流れで見分ける。 */
-{
-  const support = { ...NORMAL.payloads.personas[0], id: "_support", repo: "_support", repo_full: "", display_name: "サポート", emoji: "🛟", role: null, caffeinate: false, session_url: "https://claude.ai/code/session_support", state: "online" };
-  const personas = [...NORMAL.payloads.personas, support].map((p) => ({
-    ...p,
-    ...(p.id === "lunch" ? { state: "online", connection_known: true } : {}),
-    events: [{ seq: 1, at: Date.now() - 60_000, kind: "den", text: `${p.id} の出来事`, tags: ["den"] }],
+    await p.goto(`${web.origin}${path}`, { waitUntil: "load" });
+    await p.waitForSelector(".nvitem", { state: "attached" });
+    await p.waitForTimeout(350);
+    return { ctx, p };
+  };
+  /** アドレス、レールで選んだ項目、一覧で選んだリポジトリ、一覧を見せているか、本文に出しているもの（1 人ずつ出すメンバーは、見出しに状態も入るので、初めの人格の id）。 */
+  const look = (p) => p.evaluate(() => ({
+    url: location.pathname + location.search,
+    nav: document.querySelector(".nvitem[aria-current]")?.dataset.navView ?? null,
+    repo: document.querySelector(".nvrow[aria-current]")?.dataset.navRepo ?? null,
+    list: !!document.getElementById("navRepos") && getComputedStyle(document.getElementById("navRepos")).visibility === "visible",
+    body: document.querySelector("#mcols.one > [data-col]")?.dataset.col ?? document.querySelector("#repoBody .rtitle")?.textContent.trim() ?? ["store", "inbox", "report", "repos", "hband"].find((id) => document.getElementById(id)) ?? null,
   }));
-  const payloads = { ...NORMAL.payloads, personas };
-  const base = sceneAnswer(payloads);
-  const calls = [];
-  const slow = { get_persona: 0, list_work: 0 }; // ツールの答えを遅らせる ms
-  // 閉じた PR の数（番号 5000 から小さくなるほど古く、10 分おきに閉じた）。0 なら返さない
-  let closedN = 0;
-  // 後から閉じた PR の数（番号 5001 から大きくなるほど新しく、closedBase の後に 1 分おきに閉じた）
-  let closedNew = 0;
-  const closedBase = Date.now();
-  // ホームの内容（list_timeline・list_working_issues）を返すか。ログを左右に払う確かめの間だけ立てる
-  let homeAnswers = false;
-  const closedPulls = (input) => {
-    const pull = (number, at) => ({
-      number, title: `閉じた PR ${number}`, state: "merged", url: `https://github.com/example/den/pull/${number}`, branch: `fix/${number}`,
-      closes: [], cross_repository: false, created_at: 0, updated_at: 0, merged_at: at, closed_at: at,
-    });
-    const all = [
-      ...Array.from({ length: closedNew }, (_, i) => pull(5000 + closedNew - i, closedBase + (closedNew - i) * 60_000)),
-      ...Array.from({ length: closedN }, (_, i) => pull(5000 - i, closedBase - (i + 1) * 600_000)),
-    ];
-    const paged = input.closed_limit !== undefined || input.closed_before !== undefined;
-    const rest = all.filter((p) => input.closed_before === undefined || p.closed_at < input.closed_before || (p.closed_at === input.closed_before && p.number < (input.closed_before_number ?? Infinity)));
-    const limit = paged ? input.closed_limit ?? 10 : 3;
-    return { closed_pulls: rest.slice(0, limit), closed_more: rest.length > limit };
-  };
-  const answer = async (tool, input) => {
-    calls.push({ tool, input });
-    if (slow[tool]) await new Promise((r) => setTimeout(r, slow[tool]));
-    // issue と PR は問い合わせ済み（イシューのタブに数を出す）
-    if (tool === "list_work") return { repo: input.repo, repo_full: `example/${input.repo}`, work_rev: 1, issues_at: Date.now(), pulls_at: Date.now(), issues: [], pulls: [], ...(closedN ? closedPulls(input) : {}) };
-    // ホーム（払ってホームと行き来する確かめの間だけ）。タイムラインは空、対応中の issue は 1 つ（1 列のスイッチに issue の列が出る）
-    if (homeAnswers && tool === "list_timeline") return { events: [], more: false, latest: 0 };
-    if (homeAnswers && tool === "list_working_issues") {
-      const owner = { id: "den", name: "den" };
-      return { issues: [{ repo: "den", repo_full: "example/den", issue: 618, title: "対応中の issue", url: "https://github.com/example/den/issues/618", owner, working: [{ ...owner, at: Date.now() }], closed_at: null, pulls: [], events: [], events_more: false, questions: [], findings: [] }] };
-    }
-    return base(tool, input);
-  };
-  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer });
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  const cdp = await ctx.newCDPSession(p);
-  const at = () => p.evaluate(() => decodeURIComponent(location.pathname));
-  const shows = (id) => p.evaluate((id) => [...document.querySelectorAll("#flow .stream > .ev")].some((li) => li.textContent.includes(`${id} の出来事`)), id);
-  const waitShows = (id) => p.waitForFunction((id) => [...document.querySelectorAll("#flow .stream > .ev")].some((li) => li.textContent.includes(`${id} の出来事`)), id, { timeout: 3000 }).then(() => true, () => false);
-  const settle = () => p.waitForTimeout(350);
-  /** 指で (x, y) から dx・dy だけ動かして離す（x の既定は、動かした先が画面に収まる位置）。hold なら離さない。 */
-  const swipe = async (dx, dy = 0, { x = dx > 0 ? 80 : 280, y = 520, hold = false } = {}) => {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-    for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }] });
-    if (hold) return p.waitForTimeout(100);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-  };
-  const offset = () => p.evaluate(() => document.getElementById("tabpanel")?.style.transform || "");
-
-  await p.goto(`${web.origin}/p/${encodeURIComponent("den--調査担当")}`, { waitUntil: "load" });
-  await p.waitForSelector("#flow .stream");
-  await p.evaluate(() => { window.__same = true; });
-  const pages = web.control.pages;
-
-  // ドロワーの行。空いた所（名前と時刻の間）を押すと移り、ドロワーを閉じる
-  {
-    const wrong = [];
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    // ドロワーを開き、滑り込み終えるのを待つ（指の位置を行の位置から決めるので）
-    const openDrawer = async () => {
-      if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) await p.click("#drawerBtn");
-      // 左から出すので、左端が画面の左端に着いたら滑り込み終えた
-      await p.waitForFunction(() => Math.abs(document.getElementById("drawer").getBoundingClientRect().left) <= 0.5);
-    };
-    await openDrawer();
-    // 押している間は行の地を --surface-2 にする
-    const row = (id) => `#dlist .row[data-go="${id}"]`;
-    // 名前と時刻の間（時刻のない行は、名前と行の右端の内側の余白の間）
-    const gap = async (id) => p.$eval(row(id), (li) => {
-      const a = li.querySelector(".plink").getBoundingClientRect(), s = li.querySelector(".sub")?.getBoundingClientRect().left ?? li.getBoundingClientRect().right - 16;
-      return { x: (a.right + s) / 2, y: a.top + a.height / 2 };
-    });
-    let g = await gap("lunch");
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: g.x, y: g.y }] });
-    await p.waitForTimeout(200);
-    const pressed = await p.$eval(row("lunch"), (li) => [getComputedStyle(li).backgroundColor, getComputedStyle(document.documentElement).getPropertyValue("--surface-2").trim()]);
-    // 指を動かしたら（ドロワーのスクロール）マークを外し、押したことにしない
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: g.x, y: g.y + 300 }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    await settle();
-    const probe = await p.evaluate((c) => { const d = document.createElement("div"); d.style.color = c; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; }, pressed[1]);
-    if (pressed[0] !== probe) wrong.push(`押している間の行の地が --surface-2 でない: ${pressed[0]} / ${probe}`);
-    if (await p.$eval(row("lunch"), (li) => getComputedStyle(li).backgroundColor !== "rgba(0, 0, 0, 0)")) wrong.push("指を動かしても行の地が戻らない");
-    // 表示中の行を押したときは地を変えない
-    {
-      const sel = `${row("den--調査担当")} .sub`;
-      const box = await p.locator(sel).boundingBox();
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
-      await p.waitForTimeout(100);
-      if (await p.$eval(sel, (el) => el.closest(".row").classList.contains("press"))) wrong.push("表示中の行を押したら行の地を変えた");
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    }
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`行の外で離したのに移った: ${await at()}`);
-    report("人格の差し替え: ドロワーの行を押している間は地を --surface-2 にし、指を動かしたら戻す。表示中の行は地を変えない", wrong);
-  }
-
-  // ドロワーの行を左へずらすと、右に電源のボタンが出る。押すとオンにする・オフにする（表示する人格はそのまま）。ずらしていない行は、どこを押しても移るだけ
-  {
-    const wrong = [];
-    const row = (id) => `#dlist .row[data-go="${id}"]`;
-    const openDrawer = async () => {
-      if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) await p.click("#drawerBtn");
-      await p.waitForFunction(() => Math.abs(document.getElementById("drawer").getBoundingClientRect().left) <= 0.5);
-    };
-    const pressed = (id) => p.$eval(row(id), (el) => el.classList.contains("press"));
-    /** 行を指で左へ 90px ずらして離す。ずらしている間に行に押したマーク（.press）が付いたら、その数を返す。 */
-    const slide = async (id) => {
-      const b = await p.locator(row(id)).boundingBox();
-      const x = b.x + b.width - 40, y = b.y + b.height / 2;
-      let marked = 0;
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-      for (let i = 1; i <= 9; i++) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 10 * i, y }] });
-        if (await pressed(id)) marked++;
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await settle();
-      return marked;
-    };
-    const opened = (id) => p.evaluate((id) => document.querySelector(`#dlist .dsw[data-swipe="${id}"]`)?.classList.contains("open") ?? false, id);
-    /** 行の右端（ずらすとボタンが出る所）を指で押す。 */
-    const tapEnd = async (id) => {
-      const b = await p.locator(`#dlist .dsw[data-swipe="${id}"]`).boundingBox();
-      await p.touchscreen.tap(b.x + b.width - 32, b.y + b.height / 2);
-      await settle();
-    };
-    for (const [id, tool, said] of [["windmill", "turn_on", "オンにする"], ["den", "turn_off", "オフにする"]]) {
-      await openDrawer();
-      if (await slide(id)) wrong.push(`${id} の行をずらしている間に、押した印（地）が付いた`);
-      if (!(await opened(id))) { wrong.push(`${id} の行をずらしても開かない`); continue; }
-      if ((await at()) !== "/p/den--調査担当") wrong.push(`${id} の行をずらしたら移った: ${await at()}`);
-      const label = await p.getAttribute(`#pw-${id}`, "aria-label");
-      if (label !== said) wrong.push(`${id} の電源のボタンの読み上げ名が「${said}」でない: ${label}`);
-      const sent = calls.length;
-      await tapEnd(id);
-      await p.waitForTimeout(300);
-      const acts = calls.slice(sent).filter((c) => ["turn_on", "turn_off"].includes(c.tool));
-      if (acts.length !== 1 || acts[0].tool !== tool || acts[0].input.id !== id) wrong.push(`${id} の電源のボタンを押しても ${tool} だけを呼ばない: ${JSON.stringify(acts)}`);
-      if ((await at()) !== "/p/den--調査担当") wrong.push(`${id} の電源のボタンを押したら移った: ${await at()}`);
-      if (await opened(id)) wrong.push(`${id} の電源のボタンを押し終えても行が戻らない`);
-      if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) wrong.push(`${id} の電源のボタンを押したらドロワーが閉じた`);
-    }
-    // 開いた行の名前を押すと、移らずに行を戻す。押している間も、押したマーク（地）は付けない
-    await openDrawer();
-    await slide("windmill");
-    {
-      const sent = calls.length;
-      const b = await p.locator(`${row("windmill")} .plink`).boundingBox();
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
-      await p.waitForTimeout(100);
-      if (await pressed("windmill")) wrong.push("開いた行を押している間に、押した印（地）が付いた");
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-      await settle();
-      if (!(await opened("windmill"))) wrong.push("開いた行に触れて離さずに取り消したら、行が戻った");
-      await p.locator(`${row("windmill")} .plink`).tap();
-      await settle();
-      if (await opened("windmill")) wrong.push("開いた行を押しても戻らない");
-      if ((await at()) !== "/p/den--調査担当") wrong.push(`開いた行を押したら移った: ${await at()}`);
-      if (calls.length !== sent && calls.slice(sent).some((c) => ["turn_on", "turn_off"].includes(c.tool))) wrong.push("開いた行を押したら操作を呼んだ");
-    }
-    // キーで電源のボタンへ移ると行を開き、キーで押すと操作を呼んで行を戻す（開いたフラグを残さない）。フォーカスは行の名前へ移す
-    await openDrawer();
-    {
-      await p.focus(`${row("windmill")} .plink`);
-      await p.keyboard.press("Shift+Tab");
-      await settle();
-      const focused = await p.evaluate(() => document.activeElement?.id ?? null);
-      if (focused !== "pw-windmill") wrong.push(`キーで電源のボタンへ移れない: ${focused}`);
-      else {
-        if (!(await opened("windmill"))) wrong.push("キーで電源のボタンへ移っても行を開かない");
-        const sent = calls.length;
-        await p.keyboard.press("Enter");
-        await p.waitForTimeout(300);
-        const acts = calls.slice(sent).filter((c) => ["turn_on", "turn_off"].includes(c.tool));
-        if (acts.length !== 1 || acts[0].tool !== "turn_on" || acts[0].input.id !== "windmill") wrong.push(`キーで押しても turn_on だけを呼ばない: ${JSON.stringify(acts)}`);
-        if (await opened("windmill")) wrong.push("キーで押した後も行が開いたまま");
-        if (!(await p.evaluate(() => document.activeElement?.closest(".row")?.dataset.go === "windmill"))) wrong.push("キーで押した後、フォーカスが行の名前に移らない");
-        if ((await at()) !== "/p/den--調査担当") wrong.push(`キーで押したら移った: ${await at()}`);
-      }
-    }
-    // ずらしていない行の右端（ボタンが隠れている所）を押すと、操作を呼ばずに移るだけ
-    await openDrawer();
-    const sent = calls.length;
-    await tapEnd("lunch");
-    if ((await at()) !== "/p/lunch") wrong.push(`ずらしていない行の右端を押しても移らない: ${await at()}`);
-    const acts = calls.slice(sent).filter((c) => ["turn_on", "turn_off"].includes(c.tool));
-    if (acts.length) wrong.push(`ずらしていない行を押したら操作を呼んだ: ${JSON.stringify(acts)}`);
-    report("ドロワーの行: 左へずらすと電源のボタンが出て、押すとオンにする（turn_on）・オフにする（turn_off）を呼び、行を戻す（移らない。キーで押したときも）。ずらしている行と開いた行には押した印を付けない。開いた行を押すと戻す。ずらしていない行は右端を押しても移るだけ", wrong);
-  }
-
-  // ドロワーの行の空いた所を押すと移り、ドロワーを閉じる。ページは読み直さない
-  {
-    const wrong = [];
-    const row = (id) => `#dlist .row[data-go="${id}"]`;
-    // 前の確かめで lunch へ移ったので、den--調査担当 に戻してから押す
-    await p.click("#drawerBtn");
-    await p.waitForFunction(() => Math.abs(document.getElementById("drawer").getBoundingClientRect().left) <= 0.5);
-    await p.click(`${row("den--調査担当")} .sub`);
-    await settle();
-    await p.click("#drawerBtn");
-    await p.waitForFunction(() => Math.abs(document.getElementById("drawer").getBoundingClientRect().left) <= 0.5);
-    const g = await p.$eval(row("lunch"), (li) => {
-      const a = li.querySelector(".plink").getBoundingClientRect(), s = li.querySelector(".sub")?.getBoundingClientRect().left ?? li.getBoundingClientRect().right - 16;
-      return { x: (a.right + s) / 2, y: a.top + a.height / 2 };
-    });
-    await p.mouse.click(g.x, g.y);
-    await settle();
-    if ((await at()) !== "/p/lunch") wrong.push(`行の空いた所を押しても移らない: ${await at()}`);
-    if (!(await waitShows("lunch"))) wrong.push("移った先の人格の出来事を出さない");
-    if (await p.evaluate(() => document.getElementById("drawer").classList.contains("open"))) wrong.push("移ってもドロワーが閉じない");
-    if ((await p.getAttribute(row("lunch"), "aria-current")) !== "true") wrong.push("移った先の行が表示中にならない");
-    if (!(await p.evaluate(() => window.__same)) || web.control.pages !== pages) wrong.push("ページを読み直した");
-    report("人格の差し替え: ドロワーの行の空いた所を押すと、ページを読み直さずにその人格へ移る", wrong);
-  }
-
-  // ログを左右に払う。並びのオンラインの人格は den、den--調査担当、lunch（ホームは den の前）
-  {
-    const wrong = [];
-    homeAnswers = true;
-    // 右へ払うと前（den--調査担当）へ。払っている間は本文がずれ、前の人格の名前がのぞく
-    await swipe(200, 0, { hold: true });
-    const mid = await p.evaluate(() => ({ t: document.getElementById("tabpanel").style.transform, peek: document.getElementById("swipePeek")?.hidden === false ? document.getElementById("swipePeek").textContent : null }));
-    if (mid.t !== "translateX(200px)") wrong.push(`払っている間に本文が指についてずれない: ${mid.t}`);
-    if (mid.peek !== "🦊 調査担当") wrong.push(`払っている間に前の人格の名前がのぞかない: ${mid.peek}`);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`右へ払っても前のオンラインの人格へ移らない: ${await at()}`);
-    if (!(await waitShows("den--調査担当"))) wrong.push("右へ払った先の出来事を出さない");
-    // 右へもう一度払うと den。オフラインの担当（デザイン、レビュー）は飛ばす。同じリポジトリなので issue と PR は読み直さない
-    const works = calls.filter((c) => c.tool === "list_work").length;
-    await swipe(200);
-    if ((await at()) !== "/p/den") wrong.push(`右へ払っても den へ移らない: ${await at()}`);
-    if (calls.filter((c) => c.tool === "list_work").length !== works) wrong.push("同じリポジトリの人格へ移ったのに list_work を読み直した");
-    // 払い終えた後に触れた押下は、ふだんの押下として受ける（流れの行を押すと詳細を開く）
-    // （ヘッドレスの Chromium は、払った直後の最初の指のタップに click を作らないことがあるので、押し直した click で確かめる）
-    await p.click("#flow .stream > .ev .evopen");
-    if (!(await p.waitForSelector("#zoomScroll", { timeout: 2000 }).then(() => true, () => false))) wrong.push("払った後に流れの行を押しても詳細を開かない");
-    else {
-      await p.click("#tab-log");
-      await p.waitForSelector("#flow");
-    }
-    // 並びの最初のオンラインの人格（den）で右へ払うとホームへ。払っている間は「⌂ ホーム」（家のアイコン）がのぞく（#663）
-    const peekNow = () => p.evaluate(() => {
-      const el = document.getElementById("swipePeek");
-      return el?.hidden === false ? { text: el.textContent, icon: !!el.querySelector(".swic:not([hidden]) svg") } : null;
-    });
-    const homeOffset = () => p.evaluate(() => document.getElementById("hpanel")?.style.transform || "");
-    const homeTimeline = () => p.waitForSelector("#hpanel #htl", { timeout: 3000 }).then(() => true, () => false);
-    await swipe(200, 0, { hold: true });
-    const toHome = { t: await offset(), peek: await peekNow() };
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-    if (toHome.t !== "translateX(200px)") wrong.push(`den で右へ払っている間に本文が指についてずれない: ${toHome.t}`);
-    if (toHome.peek?.text !== "ホーム" || !toHome.peek.icon) wrong.push(`den で右へ払っている間に「⌂ ホーム」がのぞかない: ${JSON.stringify(toHome.peek)}`);
-    if ((await at()) !== "/") wrong.push(`den で右へ払ってもホームへ移らない: ${await at()}`);
-    if (!(await homeTimeline())) wrong.push("右へ払った先でホームのタイムラインを出さない");
-    // 戻るで前の画面（den）に戻る。もう一度払ってホームへ
-    await p.goBack();
-    await settle();
-    if ((await at()) !== "/p/den") wrong.push(`ホームから戻るで den に戻らない: ${await at()}`);
-    await p.waitForSelector("#flow");
-    await swipe(200);
-    if ((await at()) !== "/") wrong.push(`den でもう一度右へ払ってもホームへ移らない: ${await at()}`);
-    await homeTimeline();
-    // ホームで右へ払っても移らず、ゴムのように戻る（名前はのぞかない）
-    await swipe(200, 0, { hold: true });
-    const rubber = { t: await homeOffset(), peek: await peekNow() };
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-    if (rubber.t !== "translateX(60px)") wrong.push(`ホームで右へ払うと本文がゴムのように縮んでずれない: ${rubber.t}`);
-    if (rubber.peek) wrong.push(`ホームで右へ払うと名前がのぞく: ${JSON.stringify(rubber.peek)}`);
-    if ((await at()) !== "/") wrong.push(`ホームで右へ払ったら移った: ${await at()}`);
-    if (await homeOffset()) wrong.push(`ホームで離しても本文が戻らない: ${await homeOffset()}`);
-    // ホームで 1/3 に届かずに離すと戻る
-    await swipe(-100);
-    if ((await at()) !== "/") wrong.push(`ホームで 1/3 に届かないのに移った: ${await at()}`);
-    if (await homeOffset()) wrong.push(`ホームで 1/3 に届かずに離しても本文が戻らない: ${await homeOffset()}`);
-    // ホームで縦に動かしても移らない
-    await swipe(-30, -300);
-    if ((await at()) !== "/") wrong.push(`ホームで縦に動かしたら移った: ${await at()}`);
-    // ホームで issue の列を出しているときは、左へ払っても移らない
-    await p.click('#hswitch [data-home-tab="example/den#618"]');
-    if (!(await p.waitForSelector("#hpanel #hissue", { timeout: 3000 }).then(() => true, () => false))) wrong.push("ホームのスイッチで issue の列を出せない");
-    await swipe(-200);
-    if ((await at()) !== "/") wrong.push(`ホームで issue の列を出しているときに左へ払ったら移った: ${await at()}`);
-    // issue の列を選んだまま den へ移り（Alt+↓）、右へ払ってホームへ戻ると、タイムラインで着く（払って人格へ戻れる形）
-    const key = async (k) => { await p.keyboard.press(k); await settle(); };
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`ホームで Alt+↓ を押しても den へ移らない: ${await at()}`);
-    await p.waitForSelector("#flow");
-    await swipe(200);
-    if ((await at()) !== "/") wrong.push(`issue の列を選んだまま den から右へ払ってもホームへ移らない: ${await at()}`);
-    if (!(await homeTimeline())) wrong.push("issue の列を選んでいても、払ってホームへ移るとタイムラインで着かない");
-    // イシューのタブを選んだままホームへ移り（Alt+↑）、左へ払って人格へ移ると、ログのタブで着く（払ってホームへ戻れる形）
-    await key("Alt+ArrowDown");
-    await p.click("#tab-issues");
-    await settle();
-    await key("Alt+ArrowUp");
-    if ((await at()) !== "/") wrong.push(`イシューのタブで Alt+↑ を押してもホームへ移らない: ${await at()}`);
-    await homeTimeline();
-    // ホームのタイムラインで左へ払うと、並びの最初のオンラインの人格（den）へ。払っている間は den の名前がのぞく
-    await swipe(-200, 0, { hold: true });
-    const fromHome = { t: await homeOffset(), peek: await peekNow() };
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-    if (fromHome.t !== "translateX(-200px)") wrong.push(`ホームで左へ払っている間に本文が指についてずれない: ${fromHome.t}`);
-    if (fromHome.peek?.text !== "🦊 den" || fromHome.peek.icon) wrong.push(`ホームで左へ払っている間に den の名前がのぞかない: ${JSON.stringify(fromHome.peek)}`);
-    if ((await at()) !== "/p/den") wrong.push(`ホームで左へ払っても最初の人格（den）へ移らない: ${await at()}`);
-    if (!(await waitShows("den"))) wrong.push("ホームから左へ払った先の出来事を出さない");
-    if ((await p.getAttribute("#tab-log", "aria-selected")) !== "true") wrong.push(`イシューのタブを選んでいても、ホームから払って移った先がログのタブで着かない: ${await p.getAttribute("#tab-log", "aria-selected")}`);
-    homeAnswers = false;
-    // 1/3（120px）に届かずに離すと戻る
-    await swipe(-100);
-    if ((await at()) !== "/p/den") wrong.push(`1/3 に届かないのに移った: ${await at()}`);
-    if (await offset()) wrong.push(`1/3 に届かずに離しても本文が戻らない: ${await offset()}`);
-    // 左へ払うと次（den--調査担当、その次は lunch）。端（lunch）より先へは移らない
-    await swipe(-200);
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`左へ払っても次のオンラインの人格へ移らない: ${await at()}`);
-    await swipe(-200);
-    if ((await at()) !== "/p/lunch") wrong.push(`左へ払っても lunch へ移らない: ${await at()}`);
-    // lunch の後ろのサポートはオンラインでも移る先にしない（左へ払っても名前がのぞかない）
-    await swipe(-200, 0, { hold: true });
-    const peekSupport = await p.evaluate(() => document.getElementById("swipePeek")?.hidden === false ? document.getElementById("swipePeek").textContent : null);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
-    if (peekSupport) wrong.push(`lunch から左へ払うとサポートの名前がのぞく: ${peekSupport}`);
-    if ((await at()) !== "/p/lunch") wrong.push(`端（lunch、サポートの手前）より先へ移った: ${await at()}`);
-    // 縦のスクロールでは移らない
-    await swipe(-30, -300);
-    if ((await at()) !== "/p/lunch") wrong.push(`縦に動かしたら移った: ${await at()}`);
-    // 画面のふちから始めた払いは受けない（ブラウザの戻る操作）
-    await swipe(250, 0, { x: 8 });
-    if ((await at()) !== "/p/lunch") wrong.push(`ふちから払ったら移った: ${await at()}`);
-    if (!(await p.evaluate(() => window.__same)) || web.control.pages !== pages) wrong.push("ページを読み直した");
-    report("人格の差し替え: ログを左へ払うと次、右へ払うと前のオンラインの人格へ移る（払う間は本文がずれて名前がのぞく）。最初の人格で右へ払うとホームへ（「⌂ ホーム」がのぞく）、ホームのタイムラインで左へ払うと最初の人格へ移り（着く先はタイムラインとログのタブ）、戻るで前の画面に戻る。1/3 に届かないと戻り、端（ホームと最後の人格）より先へは移らずに戻る。縦のスクロール、ふちからの払い、ホームの issue の列では移らない", wrong);
-  }
-
-  // 戻る・進むで前の人格に戻る。見たことのある人格は、den の答えを待たずに前の内容を出す
-  {
-    const wrong = [];
-    slow.get_persona = 2000;
-    await p.goBack();
-    await p.waitForTimeout(100);
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`戻るで前の人格に戻らない: ${await at()}`);
-    if (!(await shows("den--調査担当"))) wrong.push("見たことのある人格へ戻っても、前の中身をすぐに出さない");
-    await p.goBack();
-    await p.waitForTimeout(100);
-    if ((await at()) !== "/p/den") wrong.push(`戻るをもう一度押しても den に戻らない: ${await at()}`);
-    await p.goForward();
-    await p.waitForTimeout(100);
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`進むで次の人格へ進まない: ${await at()}`);
-    if (!(await shows("den--調査担当"))) wrong.push("進んだ先の中身をすぐに出さない");
-    slow.get_persona = 0;
-    if (!(await p.evaluate(() => window.__same)) || web.control.pages !== pages) wrong.push("ページを読み直した");
-    // ハッシュだけが変わった戻る・進む（popstate）では、表示をそのままにする（ドロワーも閉じない）
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.evaluate(() => { location.hash = "x"; });
-    await p.goBack();
-    await p.waitForTimeout(200);
-    if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) wrong.push("ハッシュだけが変わった戻るでドロワーが閉じた");
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`ハッシュだけが変わった戻るで人格が替わった: ${await at()}`);
-    // 同じリポジトリの人格へ移って離れた den に、別のリポジトリ（lunch）から戻っても、issue と PR をすぐに出す
-    await p.click('#dlist .row[data-go="lunch"] .sub');
-    await settle();
-    slow.list_work = 2000;
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.click('#dlist .row[data-go="den"] .sub');
-    await p.waitForTimeout(150);
-    if ((await at()) !== "/p/den") wrong.push(`ドロワーの行から den へ移らない: ${await at()}`);
-    if (!(await p.$("#tab-issues .tn"))) wrong.push("別のリポジトリから戻ったら、issue と PR が読み込み中から始まる");
-    slow.list_work = 0;
-    await p.waitForTimeout(2000);
-    // den--調査担当 に戻しておく（lunch、den--調査担当 の順に戻る）
-    await p.goBack();
-    await p.goBack();
-    await settle();
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`戻るを 2 回押しても den--調査担当 に戻らない: ${await at()}`);
-    // 移った後は、移った先の人格だけを読む（前の人格の見張りを止める）
-    await p.waitForTimeout(2500);
-    const sent = calls.length;
-    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await p.waitForTimeout(600);
-    const others = calls.slice(sent).filter((c) => c.input.id && c.input.id !== "den--調査担当");
-    if (others.length) wrong.push(`移る前の人格を読み続ける: ${others.map((c) => `${c.tool} ${c.input.id}`).join(", ")}`);
-    report("人格の差し替え: 戻る・進むで前の人格へ戻り、見たことのある人格は前の中身（issue と PR も）をすぐに出す。ハッシュだけの戻るでは表示をそのままにする。移る前の人格は読まない", wrong);
-  }
-
-  // 払っても移らないところ: イシューのタブ、詳細のタブ、ペインを並べる幅（800px 以上）
-  {
-    const wrong = [];
-    await p.click("#tab-issues");
-    await settle();
-    await swipe(-200, 0, { y: 600 });
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`イシューのタブで払ったら移った: ${await at()}`);
-    await p.click("#tab-log");
-    await settle();
-    await p.click("#flow .stream > .ev [data-zoom], #flow .stream > .ev[data-zoom]").catch(() => p.click("#flow .stream > .ev"));
-    await p.waitForSelector("#zoomScroll");
-    await swipe(-200);
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`詳細のタブで払ったら移った: ${await at()}`);
-    await p.click("#tab-log");
-    await p.waitForSelector("#flow");
-    await p.setViewportSize({ width: 900, height: 800 });
-    await settle();
-    await swipe(-300, 0, { x: 300 });
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`幅 900px で払ったら移った: ${await at()}`);
-    report("人格の差し替え: イシューのタブ、詳細のタブ、面を並べる幅（800px 以上）では、払っても移らない", wrong);
-  }
-
-  // キーボードで人格を切り替える。Alt+↓ で次、Alt+↑ で前のオンラインの人格（den、den--調査担当、lunch）。端より先へは移らない。ペインを並べる幅でも 1 列でも効く
-  {
-    const wrong = [];
-    const key = async (k) => { await p.keyboard.press(k); await settle(); };
-    await p.evaluate(() => document.activeElement?.blur());
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/lunch") wrong.push(`幅 900px で Alt+↓ を押しても次の人格へ移らない: ${await at()}`);
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/lunch") wrong.push(`端（lunch、サポートの手前）で Alt+↓ を押したら移った: ${await at()}`);
-    await key("Alt+ArrowUp");
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`Alt+↑ を押しても前の人格へ移らない: ${await at()}`);
-    if (!(await waitShows("den--調査担当"))) wrong.push("Alt+↑ で移った先の出来事を出さない");
-    await p.setViewportSize({ width: 360, height: 800 });
-    await settle();
-    await key("Alt+ArrowUp");
-    if ((await at()) !== "/p/den") wrong.push(`幅 360px で Alt+↑ を押しても den へ移らない（オフラインの担当は飛ばす）: ${await at()}`);
-    // 並びの最初のオンラインの人格（den）で Alt+↑ を押すとホームへ、ホームで Alt+↓ を押すと den へ戻る。ホームでの Alt+↑ は何もしない（#637）
-    await key("Alt+ArrowUp");
-    if ((await at()) !== "/") wrong.push(`先頭（den）で Alt+↑ を押してもホームへ移らない: ${await at()}`);
-    await key("Alt+ArrowUp");
-    if ((await at()) !== "/") wrong.push(`ホームで Alt+↑ を押したら移った: ${await at()}`);
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`ホームで Alt+↓ を押しても最初の人格（den）へ移らない: ${await at()}`);
-    if (!(await waitShows("den"))) wrong.push("ホームから Alt+↓ で移った先の出来事を出さない");
-    // 修飾キーを足したときと、入力フィールドで打っているときは受けない
-    await key("Alt+Shift+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`Alt+Shift+↓ で移った: ${await at()}`);
-    await p.evaluate(() => { const i = document.createElement("input"); i.id = "__keyProbe"; document.body.append(i); i.focus(); });
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`入力欄で Alt+↓ を押したら移った: ${await at()}`);
-    await p.evaluate(() => document.getElementById("__keyProbe").remove());
-    // 担当を増やすシートを開いているときは受けない（フォーカスを入力フィールドから外しても）
-    await p.click("#personaPick");
-    await p.click("#pact-split");
-    await p.waitForSelector("#splitSheet");
-    await p.evaluate(() => document.activeElement?.blur());
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`担当を増やすシートで Alt+↓ を押したら移った: ${await at()}`);
-    if (!(await p.$("#splitSheet"))) wrong.push("担当を増やすシートで Alt+↓ を押したらシートが閉じた");
-    await key("Escape");
-    // リポジトリの画面の「追加」のダイアログを開いているときも受けない（移ると打った内容が消える）
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.click("#acctbtn");
-    await p.waitForSelector("#acctmenu:not([hidden])");
-    await p.click("#openRepos");
-    await p.waitForSelector("#repoAddOpen");
-    await p.click("#repoAddOpen");
-    await p.waitForSelector("#repoSheet");
-    await p.evaluate(() => document.activeElement?.blur());
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den") wrong.push(`リポジトリの「追加」のダイアログで Alt+↓ を押したら移った: ${await at()}`);
-    if (!(await p.$("#repoSheet"))) wrong.push("リポジトリの「追加」のダイアログで Alt+↓ を押したらダイアログが閉じた");
-    await key("Escape");
-    // 押し続けて繰り返したキーは受けない
-    await p.goBack();
-    await settle();
-    await p.evaluate(() => document.activeElement?.blur());
-    await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, repeat: true, bubbles: true })));
-    await settle();
-    if ((await at()) !== "/p/den") wrong.push(`押し続けて繰り返した Alt+↓ で移った: ${await at()}`);
-    await key("Alt+ArrowDown");
-    if ((await at()) !== "/p/den--調査担当") wrong.push(`Alt+↓ を押しても次の人格へ移らない: ${await at()}`);
-    report("人格の差し替え: Alt+↓ で次、Alt+↑ で前のオンラインの人格へ移る。先頭とホームの間も行き来し、端より先へは移らない。面を並べる幅でも 1 列でも効き、ほかの修飾キー、入力欄、押し続けて繰り返したキー、担当を増やすシートとリポジトリのダイアログでは移らない", wrong);
-  }
-
-  // サポートの画面（直のリンクで開く）からは、並びの末尾の後ろにいるとみなす。右へ払う・Alt+↑ で最後のオンラインの人格（lunch）へ移り、左へ払う・Alt+↓ では移らない
-  // （ほかの場面の履歴を崩さないよう、別のページで開く）
-  {
-    const wrong = [];
-    const q = await ctx.newPage();
-    q.on("pageerror", (error) => errors.push(error.message));
-    const qcdp = await ctx.newCDPSession(q);
-    const qat = () => q.evaluate(() => decodeURIComponent(location.pathname));
-    const qswipe = async (dx) => {
-      const x = dx > 0 ? 80 : 280, y = 520;
-      await qcdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-      for (let i = 1; i <= 10; i++) await qcdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 10, y }] });
-      await qcdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await q.waitForTimeout(350);
-    };
-    const qkey = async (k) => { await q.keyboard.press(k); await q.waitForTimeout(350); };
-    const open = async () => {
-      await q.goto(`${web.origin}/p/_support`, { waitUntil: "load" });
-      await q.waitForSelector("#flow .stream");
-      await q.evaluate(() => document.activeElement?.blur());
-    };
-    await open();
-    await qswipe(-200);
-    if ((await qat()) !== "/p/_support") wrong.push(`サポートの画面で左へ払ったら移った: ${await qat()}`);
-    await qkey("Alt+ArrowDown");
-    if ((await qat()) !== "/p/_support") wrong.push(`サポートの画面で Alt+↓ を押したら移った: ${await qat()}`);
-    await qswipe(200);
-    if ((await qat()) !== "/p/lunch") wrong.push(`サポートの画面で右へ払っても最後のオンラインの人格（lunch）へ移らない: ${await qat()}`);
-    await open();
-    await qkey("Alt+ArrowUp");
-    if ((await qat()) !== "/p/lunch") wrong.push(`サポートの画面で Alt+↑ を押しても最後のオンラインの人格（lunch）へ移らない: ${await qat()}`);
-    await q.close();
-    report("人格の差し替え: サポートの画面からは、右へ払う・Alt+↑ で最後のオンラインの人格へ移り、左へ払う・Alt+↓ では移らない", wrong);
-  }
-
-  // イシューのタブで閉じた PR を読み足した後に人格を移ると（別のリポジトリへ、戻るで覚えた人格へ、同じリポジトリへ）、
-  // その人格で読み足した分を残して、直近の閉じた PR が 3 件見える初めの位置から見せる。上へスクロールすると残した分をすぐ見せ、その先を読み足す
-  {
-    const wrong = [];
-    await p.setViewportSize({ width: 360, height: 800 });
-    closedN = 25;
-    const look = () => p.evaluate(() => {
-      const el = document.getElementById("wpane");
-      const mark = el && el.querySelector(".wolder");
-      return {
-        tab: document.querySelector("#tab-issues")?.getAttribute("aria-selected"),
-        top: el ? el.scrollTop : null,
-        closed: el ? [...el.querySelectorAll(".work > li[data-k^='c']")].map((li) => Number(li.dataset.k.slice(1))) : [],
-        // マークの下端の、一覧の上端からの高さ（0 以下なら一覧の上に隠れている）
-        mark: mark ? Math.round(mark.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : null,
-      };
-    });
-    const go = async (id) => {
-      await p.click("#drawerBtn");
-      await p.waitForSelector(".drawer.open");
-      await p.click(`#dlist .row[data-go="${id}"] .sub`);
-      await settle();
-    };
-    const shown = (n) => p.waitForFunction((n) => document.querySelectorAll("#wpane .work > li[data-k^='c']").length === n, n, { timeout: 3000 }).then(() => true, () => false);
-    const count = () => p.evaluate(() => document.querySelectorAll("#wpane .work > li[data-k^='c']").length);
-    /** 行 k の、一覧の上端からの高さ。 */
-    const belowHead = (k) => p.evaluate((k) => {
-      const el = document.getElementById("wpane");
-      const li = document.querySelector(`#wpane li[data-k="${k}"]`);
-      return li && el ? Math.round(li.getBoundingClientRect().top - el.getBoundingClientRect().top) : null;
-    }, k);
-    /** 上の端までスクロールすると、並びの一番古い閉じた PR（before）の続きから 10 件読み足す。読み足した後の件数を返す。 */
-    const loadMore = async (what, before) => {
-      const had = calls.length, n = await count();
-      await p.evaluate(() => { document.getElementById("wpane").scrollTop = 0; });
-      const grew = await p.waitForFunction((n) => document.querySelectorAll("#wpane .work > li[data-k^='c']").length > n, n, { timeout: 3000 }).then(() => true, () => false);
-      if (!grew) wrong.push(`${what}: 上へスクロールしても読み足さない: ${await count()}`);
-      const first = calls.slice(had).find((c) => c.tool === "list_work" && c.input.closed_limit !== undefined);
-      if (!first || first.input.closed_before_number !== before) wrong.push(`${what}: #${before} の続きから読まない: ${JSON.stringify(first && first.input)}`);
-      await settle();
-      return count();
-    };
-    let yStart = null;
-    /**
-     * 初めの位置か。読み足した閉じた PR（新しいほうから n 件。読み足していなければ 3 件）を出し、
-     * 直近の閉じた PR の一番古い行（#4998）を、初めて開いたときと同じ高さに見せる。見出しは開いたまま。
-     */
-    const atStart = async (n, what) => {
-      await shown(n);
-      await settle();
-      const s = await look();
-      if (s.tab !== "true") wrong.push(`${what}: イシューのタブを出していない`);
-      if (s.closed.join() !== Array.from({ length: n }, (_, i) => 5000 - n + 1 + i).join()) wrong.push(`${what}: その人格で読み足した閉じた PR（${n} 件）を出さない: ${s.closed.join()}`);
-      if ((n === 3 && s.mark === null) || s.mark > 0) wrong.push(`${what}: 印が一覧の上に隠れていない: ${s.mark}`);
-      const y = await belowHead("c4998");
-      if (yStart !== null && (y === null || Math.abs(y - yStart) > 1)) wrong.push(`${what}: 直近の 3 件が見える初めの位置から見せない（#4998 の高さ ${y}、初めは ${yStart}）`);
-      return s;
-    };
-    /** 上へスクロールすると、残した読み足し分（#4997）を読み直さずにすぐ見せる（スクロールしたその場で見える）。 */
-    const keptAbove = async (what) => {
-      const seen = await p.evaluate(() => {
-        const el = document.getElementById("wpane");
-        el.scrollTop -= 150;
-        const r = document.querySelector('#wpane li[data-k="c4997"]')?.getBoundingClientRect();
-        return !!r && r.bottom > el.getBoundingClientRect().top && r.top < el.getBoundingClientRect().bottom;
-      });
-      if (!seen) wrong.push(`${what}: 上へスクロールしても、残した読み足し分（#4997）がすぐ見えない`);
-      await settle();
-    };
-    // 閉じた PR を読むように、別のリポジトリ（lunch）へ移って list_work を読み直す
-    await go("lunch");
-    await p.click("#tab-issues");
-    const start = await atStart(3, "lunch でイシューのタブを開いたとき");
-    if (!start.top) wrong.push(`開いたときの位置が印のある一番上でない: ${start.top}`);
-    yStart = await belowHead("c4998");
-    if (yStart === null || Math.abs(yStart) > 1) wrong.push(`lunch でイシューのタブを開いたとき: 一番古い閉じた PR（#4998）が見出しのすぐ下にない: ${yStart}`);
-    const lunch = await loadMore("lunch", 4998);
-    // 別のリポジトリ（den）へ。den ではまだ読み足していないので直近の 3 件から
-    await go("den");
-    await atStart(3, "別のリポジトリの人格へ移った後");
-    const den = await loadMore("別のリポジトリの人格へ移った後", 4998);
-    // 同じリポジトリ（den--調査担当）へ。読み足した分は人格ごとなので、直近の 3 件から
-    await go("den--調査担当");
-    await atStart(3, "同じリポジトリの人格へ移った後");
-    await loadMore("同じリポジトリの人格へ移った後", 4998);
-    // 戻るで、読み足したまま離れた den へ（覚えた内容から出す）。読み足した分を残し、上へスクロールするとすぐ見え、その先を読み足す
-    await p.goBack();
-    await settle();
-    await atStart(den, "戻るで同じリポジトリの覚えた人格へ戻った後");
-    await keptAbove("戻るで同じリポジトリの覚えた人格へ戻った後");
-    await loadMore("戻るで同じリポジトリの覚えた人格へ戻った後", 5000 - den + 1);
-    // さらに戻って、読み足したまま離れた lunch へ
-    await p.goBack();
-    await settle();
-    await atStart(lunch, "戻るで別のリポジトリの覚えた人格へ戻った後");
-    await keptAbove("戻るで別のリポジトリの覚えた人格へ戻った後");
-    await loadMore("戻るで別のリポジトリの覚えた人格へ戻った後", 5000 - lunch + 1);
-    // 覚えた人格（den）へ移った後に issue と PR が届き、直近の閉じた PR が替わったら（#5001 が閉じた）、
-    // 人がスクロールするまでは、決まり直した初めの位置（直近の 3 件の一番古い #4999 が初めの高さ）へ合わせ直す
-    closedNew = 1;
-    slow.list_work = 1500;
-    await go("den");
-    let y = await belowHead("c4998");
-    if (y === null || Math.abs(y - yStart) > 1) wrong.push(`issue と PR が届く前に、覚えた直近の 3 件が見える初めの位置から見せない（#4998 の高さ ${y}、初めは ${yStart}）`);
-    const arrived = await p.waitForSelector('#wpane li[data-k="c5001"]', { timeout: 4000 }).then(() => true, () => false);
-    await settle();
-    y = await belowHead("c4999");
-    if (!arrived || y === null || Math.abs(y - yStart) > 1) wrong.push(`issue と PR が後から届いて直近の閉じた PR が替わったのに、初めの位置へ合わせ直さない（#4999 の高さ ${y}、初めは ${yStart}）`);
-    slow.list_work = 0;
-    closedNew = 0;
-    closedN = 0;
-    report("人格の差し替え: イシューのタブで閉じた PR を読み足した後に人格を移ると（別のリポジトリ、同じリポジトリ、戻るで覚えた人格）、その人格で読み足した分を出して直近の 3 件が見える初めの位置から見せ、上へスクロールすると残した分をすぐ見せ、その先を読み足す", wrong);
-  }
-  await ctx.close();
-  await web.close();
-}
-
-/* ---------- アドレスと戻る（HTTP サーバー） ----------
-   コンソールの表示の状態（ペインと詳細の中心）を /p/<id>?view=<ペイン>&at=<seq> に載せる。詳細を開く、ドロワーを重ねて開く、人格を切り替えるは履歴に積み、
-   戻るで前の表示に戻す。タブの切り替えは今のアドレスを置き換える。アドレスを開き直すと、同じペインと同じ詳細の中心で開く。
-   オンラインの人格は den、den--調査担当、lunch。記録は人格ごとに 40 件（seq 3〜120）。 */
-{
-  const personas = NORMAL.payloads.personas.map((p) => ({
-    ...p,
-    ...(p.id === "lunch" ? { state: "online", connection_known: true } : {}),
-    events: Array.from({ length: 40 }, (_, i) => ({ seq: (i + 1) * 3, at: Date.now() - (40 - i) * 60_000, kind: "den", text: `${p.id} の出来事 ${(i + 1) * 3}`, tags: ["den"] })),
-  }));
-  // issue と PR はペインを並べる形の場面のもの（閉じた PR は読み足さない）。「イシュー」の先頭は #90
-  const work = { ...wideScenes[0].payloads.work, closed_pulls: [], closed_more: false };
-  // #7 は一覧にない閉じた issue（ホームのタイムラインの番号から開く。get_issue では引ける）
-  const outside = [{ number: 7, title: "閉じた古い issue", state: "closed", url: "https://github.com/example/den/issues/7", updated_at: Date.now() - 86_400_000 }];
-  const payloads = { ...NORMAL.payloads, personas, work, outside };
-  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: sceneAnswer(payloads) });
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  const settle = () => p.waitForTimeout(350);
-  /** アドレスの人格・ペイン・詳細の中心と、履歴の項目の数、今の項目の層。 */
-  const where = () => p.evaluate(() => {
-    const q = new URLSearchParams(location.search);
-    return { id: decodeURIComponent(location.pathname.replace(/^\/p\//, "")), view: q.get("view"), at: q.get("at"), issue: q.get("issue"), length: history.length, layer: history.state?.den?.layer ?? null };
-  });
-  // 1 列では、詳細は詳細のタブ（#zoomScroll があればそのタブを出している）
-  const sheet = () => p.$("#zoomScroll .zi.sel");
-  const selSeq = () => p.$eval("#zoomScroll .ztl > li.zi.sel", (li) => li.dataset.seq).catch(() => null);
-  const drawer = () => p.evaluate(() => document.getElementById("drawer").classList.contains("open"));
-  const flowTop = () => p.evaluate(() => document.getElementById("flow")?.scrollTop ?? null);
-  // 見せているペイン。1 列では、詳細とイシューの詳細は、選んだタブ（「ログ」「イシュー」）のままその場で替わる
-  const tab = () => p.evaluate(() => document.querySelector("#tabpanel.ztab") ? "detail" : document.querySelector("#tabpanel.itab") ? "issue" : document.querySelector('[role="tab"][aria-selected="true"]')?.dataset.tab ?? null);
-  const waitSheet = (on) => p.waitForSelector(on ? "#zoomScroll .zi.sel" : "#flow", { state: "visible", timeout: 3000 }).then(() => true, () => false);
-  const check = (wrong, what, got, want) => {
+  const expectLook = async (p, wrong, what, want) => {
+    await p.waitForTimeout(350);
+    const got = await look(p);
     for (const [k, v] of Object.entries(want)) if (got[k] !== v) wrong.push(`${what}: ${k} が ${JSON.stringify(got[k])}（${JSON.stringify(v)} のはず）`);
   };
+  const guarded = async (wrong, fn) => {
+    try { await fn(); } catch (error) { wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`); }
+  };
+  const LARGE = { viewport: LARGE_SCREEN, screen: LARGE_SCREEN };
+  const PHONE = { viewport: { width: 444, height: 970 }, screen: { width: 444, height: 970 } };
 
-  await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-  await p.waitForSelector("#flow .stream > .ev [data-zoom]");
-  await settle();
-
-  // 詳細を開いて戻る。ログの行を押すと詳細のタブに替えて開いて積み、戻るとログのタブの同じ位置に戻る。進むでまた開く。ログのタブを押して戻ると積んだ項目を外す
   {
     const wrong = [];
-    let w = await where();
-    check(wrong, "開いたとき", w, { id: "den", view: "log", at: null });
-    const before = w.length;
-    await p.evaluate(() => { document.getElementById("flow").scrollTop -= 300; });
-    await settle();
-    const top = await flowTop();
-    // 見えている行のうち、真ん中に近い行を押す
-    const seq = await p.evaluate(() => {
-      const flow = document.getElementById("flow").getBoundingClientRect();
-      const mid = (flow.top + flow.bottom) / 2;
-      const btn = [...document.querySelectorAll("#flow .stream > .ev [data-zoom]")].sort((a, b) => Math.abs(a.getBoundingClientRect().top - mid) - Math.abs(b.getBoundingClientRect().top - mid))[0];
-      btn.click();
-      return btn.dataset.zoom;
+    const { ctx, p } = await open("/r/den", LARGE);
+    await guarded(wrong, async () => {
+      await expectLook(p, wrong, "初めて開いた", { url: "/r/den?view=issues", nav: "issues", repo: "den", list: true, body: "🦊den" });
+      await p.click("#nav-members");
+      await expectLook(p, wrong, "メンバー", { url: "/r/den?view=members", nav: "members", repo: "den", list: true });
+      await p.click('[data-nav-repo="polar"]');
+      await expectLook(p, wrong, "リポジトリの行", { url: "/r/polar?view=members", nav: "members", repo: "polar", body: "🐧polar" });
+      await p.click("#nav-home");
+      await expectLook(p, wrong, "ホーム", { url: "/r/polar?view=home", nav: "home", list: true, body: "hband" });
+      await p.click("#nav-inbox");
+      await expectLook(p, wrong, "通知", { url: "/r/polar?view=inbox", nav: "inbox", list: true, body: "inbox" });
+      await p.click("#nav-repos");
+      await expectLook(p, wrong, "リポジトリ", { url: "/r/polar?view=repos", nav: "repos", list: true, body: "repos" });
+      await p.click("#nav-report");
+      await expectLook(p, wrong, "レポート", { url: "/r/polar?view=report", nav: "report", list: true, body: "report" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻ってリポジトリ", { url: "/r/polar?view=repos", nav: "repos", body: "repos" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻って通知", { url: "/r/polar?view=inbox", nav: "inbox", body: "inbox" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻ってホーム", { url: "/r/polar?view=home", nav: "home", body: "hband" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻ってメンバー", { url: "/r/polar?view=members", repo: "polar", list: true, body: "🐧polar" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻って前のリポジトリ", { url: "/r/den?view=members", repo: "den", body: "🦊den" });
+      await p.goForward();
+      await expectLook(p, wrong, "進む", { url: "/r/polar?view=members", repo: "polar", body: "🐧polar" });
+      // 通知・リポジトリ・レポートのアドレスを開き直しても、同じ画面を出す。軸を省いたら、最後に見た軸
+      for (const view of ["inbox", "repos", "report"]) {
+        await p.goto(`${web.origin}/r/den?view=${view}`, { waitUntil: "load" });
+        await expectLook(p, wrong, `${view} のアドレス`, { url: `/r/den?view=${view}`, nav: view, body: view });
+      }
+      await p.goto(`${web.origin}/r/web`, { waitUntil: "load" });
+      await expectLook(p, wrong, "軸を省いたアドレス", { url: "/r/web?view=members", nav: "members", repo: "web" });
+      // 選んだ issue と記録は、その軸のアドレスに残し、戻るで戻す
+      await p.goto(`${web.origin}/r/den?view=issues&issue=90`, { waitUntil: "load" });
+      await expectLook(p, wrong, "issue を選んだアドレス", { url: "/r/den?view=issues&issue=90" });
+      await p.click("#nav-members");
+      await expectLook(p, wrong, "軸を替える", { url: "/r/den?view=members" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻って issue", { url: "/r/den?view=issues&issue=90", nav: "issues" });
+      await p.goto(`${web.origin}/r/den?view=members&at=12`, { waitUntil: "load" });
+      await expectLook(p, wrong, "記録を選んだアドレス", { url: "/r/den?view=members&at=12" });
     });
-    if (!(await waitSheet(true))) wrong.push("ログの行を押しても詳細を開かない");
-    await settle();
-    w = await where();
-    check(wrong, "詳細を開いた後", w, { view: "detail", at: seq, length: before + 1, layer: "zoom" });
-    if ((await selSeq()) !== seq) wrong.push(`押した出来事に印がない: ${await selSeq()}`);
-    if ((await tab()) !== "detail") wrong.push(`ログの行を押しても詳細のタブにならない: ${await tab()}`);
-    await p.goBack();
-    if (!(await waitSheet(false))) wrong.push("戻ってもログのタブに戻らない");
-    await settle();
-    check(wrong, "戻った後", await where(), { id: "den", view: "log", at: null });
-    if (Math.abs((await flowTop()) - top) > 1) wrong.push(`戻った後のログの位置が開く前と違う: ${await flowTop()}（${top}）`);
-    await p.goForward();
-    if (!(await waitSheet(true))) wrong.push("進んでも詳細を開かない");
-    await settle();
-    check(wrong, "進んだ後", await where(), { view: "detail", at: seq });
-    if ((await selSeq()) !== seq) wrong.push(`進んだ後に押した出来事に印がない: ${await selSeq()}`);
-    // ログのタブを押して戻ると、戻るで積んだ項目を外す（離れた詳細を履歴に残さない）。ログは開く前の位置のまま
-    await p.click("#tab-log");
-    if (!(await waitSheet(false))) wrong.push("ログのタブを押してもログに戻らない");
-    await settle();
-    check(wrong, "ログのタブで戻った後", await where(), { view: "log", at: null, layer: null, length: before + 1 });
-    if (Math.abs((await flowTop()) - top) > 1) wrong.push(`ログのタブで戻った後のログの位置が開く前と違う: ${await flowTop()}（${top}）`);
-    // 戻っても選んだ記録は捨てない。その行をまた押すと、同じ記録を離れたときの位置で見せる
-    {
-      const zoomTop = () => p.evaluate(() => document.getElementById("zoomScroll")?.scrollTop ?? null);
-      const again = () => p.$eval(`#flow [data-zoom="${seq}"]`, (el) => el.click());
-      await again();
-      await waitSheet(true);
-      await settle();
-      if ((await selSeq()) !== seq) wrong.push(`戻った後に同じ行を押すと、選んだ出来事を捨てていた: ${await selSeq()}`);
-      check(wrong, "戻った後に同じ行を押した", await where(), { view: "detail", at: seq });
-      await p.evaluate(() => { const el = document.getElementById("zoomScroll"); el.scrollTop = Math.max(0, el.scrollTop - 60); });
-      await settle();
-      const zt = await zoomTop();
-      await p.click("#tab-issues");
-      await settle();
-      await p.click("#tab-log");
-      await waitSheet(false);
-      await settle();
-      await again();
-      await waitSheet(true);
-      await settle();
-      if (Math.abs((await zoomTop()) - zt) > 1) wrong.push(`詳細を離れて戻ると、詳細の位置が変わる: ${zt} → ${await zoomTop()}`);
-      await p.click("#tab-log");
-      await waitSheet(false);
-      await settle();
-      // 今選んでいる記録の行をもう一度押すと、読み直さずに詳細のタブに替えるだけ（詳細の位置のまま）
-      await p.$eval(`#flow [data-zoom="${seq}"]`, (el) => el.click());
-      await waitSheet(true);
-      await settle();
-      if ((await tab()) !== "detail" || (await selSeq()) !== seq) wrong.push(`選んでいる出来事の行を押しても、詳細に替えない: ${await tab()} ${await selSeq()}`);
-      if (Math.abs((await zoomTop()) - zt) > 1) wrong.push(`選んでいる出来事の行を押すと、詳細を読み直して位置が変わる: ${zt} → ${await zoomTop()}`);
-      check(wrong, "選んでいる出来事の行を押した後", await where(), { view: "detail", at: seq, layer: "zoom" });
-      // 1 列の詳細のタブでは、一番下まで見ても選んだ記録を持ち続ける
-      const zb = await p.$eval("#zoomScroll", (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-      await p.mouse.move(zb.x, zb.y);
-      for (let i = 0; i < 8; i++) await p.mouse.wheel(0, 1500);
-      await p.waitForTimeout(1500);
-      if ((await selSeq()) !== seq) wrong.push(`1 列の詳細のタブで一番下まで見ると、選んだ出来事を外す: ${await selSeq()}`);
-      check(wrong, "一番下まで見た後", await where(), { view: "detail", at: seq, layer: "zoom" });
-      await p.click("#tab-log");
-      await waitSheet(false);
-      await settle();
-    }
-    // Esc では詳細のタブを離れない
-    await p.click("#flow .stream > .ev:last-child [data-zoom]");
-    await waitSheet(true);
-    await settle();
-    await p.keyboard.press("Escape");
-    await settle();
-    if ((await tab()) !== "detail") wrong.push(`Esc で詳細のタブを離れた: ${await tab()}`);
-    await p.click("#tab-log");
-    await waitSheet(false);
-    await settle();
-    // ログのタブで戻って、戻るで積んだ項目を外し終える前に行を押すと、開いた詳細を閉じずに、外し終えた後に積む
-    await p.click("#flow .stream > .ev:last-child [data-zoom]");
-    await waitSheet(true);
-    await settle();
-    // ログのタブを描き直してから、戻るが着く前に行を押す
-    const back = await p.evaluate(async () => {
-      document.getElementById("tab-log").click();
-      await Promise.resolve();
-      await Promise.resolve();
-      const flow = !!document.getElementById("flow");
-      document.querySelector('#flow .stream > .ev [data-zoom="45"]')?.click();
-      return flow;
-    });
-    await settle();
-    if (!back) wrong.push("ログのタブを押してもすぐにログを出さない");
-    if (!(await sheet())) wrong.push("ログに戻った直後に開いた詳細が、戻るの後に閉じた");
-    check(wrong, "ログに戻った直後に開いた後", await where(), { view: "detail", at: "45", layer: "zoom" });
-    await p.goBack();
-    if (!(await waitSheet(false))) wrong.push("ログに戻った直後に開いた詳細が、戻るで閉じない");
-    await settle();
-    check(wrong, "ログに戻った直後に開いた詳細から戻った後", await where(), { view: "log", at: null });
-    // 画面 1 つ分より上まで戻してから詳細を開き、ログのタブに戻ると、下向きの矢印のまま
-    // 記録が 40 件なので、画面を低くして画面 1 つ分より上まで戻せるようにする
-    await p.setViewportSize({ width: 360, height: 480 });
-    await settle();
-    await p.mouse.move(180, 250);
-    for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -400);
-    await settle();
-    const away = () => p.evaluate(() => document.getElementById("tab-log").getAttribute("title"));
-    if ((await away()) !== "一番下へ移る") wrong.push(`（確かめの用意）上へ戻してもログのタブが矢印にならない: ${await away()}`);
-    else {
-      await p.evaluate(() => {
-        const flow = document.getElementById("flow").getBoundingClientRect();
-        const btn = [...document.querySelectorAll("#flow .stream > .ev [data-zoom]")].find((b) => b.getBoundingClientRect().top > flow.top + 200);
-        btn.click();
-      });
-      await waitSheet(true);
-      await settle();
-      await p.click("#tab-log");
-      await waitSheet(false);
-      await settle();
-      if ((await away()) !== "一番下へ移る") wrong.push(`上へ戻したログに詳細から戻ると、ログのタブが矢印でない: ${await away()}`);
-      await p.click("#tab-log");
-      await settle();
-    }
-    await p.setViewportSize({ width: 360, height: 800 });
-    await settle();
-    report("アドレス: ログの行を押すと詳細のタブに替えて view=detail&at=<seq> を積み、戻るとログのタブの同じ位置（矢印もそのまま）に戻り、進むでまた開く。ログのタブを押して戻ると積んだ項目を外し、外し終える前に開いた詳細は外し終えた後に積む。戻っても選んだ出来事と詳細の位置は持ったまま。Esc では詳細のタブを離れない", wrong);
+    report("リポジトリの画面: レールと一覧で選んだ表示をアドレスに載せ、戻る・進むで前の表示に戻す。軸を省いたら最後に見た軸で開く", wrong);
+    await ctx.close();
   }
-
-  // タブの切り替えは積まずに置き換える
   {
     const wrong = [];
-    const before = (await where()).length;
-    await p.click("#tab-issues");
-    await settle();
-    check(wrong, "イシューのタブ", await where(), { view: "issues", length: before });
-    await p.click("#tab-log");
-    await settle();
-    check(wrong, "ログのタブ", await where(), { view: "log", length: before });
-    report("アドレス: 下のタブを押すと、積まずに view を置き換える", wrong);
-  }
-
-  // ドロワーを重ねて開いて戻る。戻ると閉じる。× や暗い所で閉じると積んだ項目を外す
-  {
-    const wrong = [];
-    // （× で閉じた詳細の項目が進む先に残っているので、積んでも履歴の数は変わらない。積んだことは戻るで閉じることで確かめる）
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    check(wrong, "ドロワーを開いた後", await where(), { id: "den", view: "log", layer: "drawer" });
-    await p.goBack();
-    await settle();
-    if (await drawer()) wrong.push("戻ってもドロワーが閉じない");
-    check(wrong, "戻った後", await where(), { id: "den", view: "log", layer: null });
-    await p.goForward();
-    await settle();
-    if (!(await drawer())) wrong.push("進んでもドロワーが開かない");
-    await p.keyboard.press("Escape");
-    await settle();
-    if (await drawer()) wrong.push("Esc でドロワーが閉じない");
-    check(wrong, "Esc で閉じた後", await where(), { layer: null });
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.click("#scrim");
-    await settle();
-    if (await drawer()) wrong.push("暗い所を押してもドロワーが閉じない");
-    check(wrong, "暗い所で閉じた後", await where(), { layer: null });
-    // ドロワーを開いたまま読み直すと、ドロワーは閉じて開くので、前のページから引き継いだ項目のドロワーのマークを外す（アドレスは同じ）
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.reload({ waitUntil: "load" });
-    await p.waitForSelector("#flow .stream > .ev [data-zoom]");
-    await settle();
-    if (await drawer()) wrong.push("読み直したらドロワーが開いた");
-    check(wrong, "ドロワーを開いたまま読み直した後", await where(), { id: "den", view: "log", layer: null });
-    report("アドレス: ドロワーを重ねて開くと積み、戻ると閉じ、進むでまた開く。Esc と暗い所で閉じると積んだ項目を外す。読み直して閉じた形で開いたら、引き継いだ項目の印を外す", wrong);
-  }
-
-  // 人格を切り替えて戻る。ドロワーの行で移ると、戻るで前の人格に（ドロワーは閉じて）戻る。タブはそのまま載せる
-  {
-    const wrong = [];
-    await p.click("#tab-issues");
-    await settle();
-    await p.click("#drawerBtn");
-    await p.waitForSelector(".drawer.open");
-    await p.click('#dlist .row[data-go="lunch"] .sub');
-    await settle();
-    check(wrong, "lunch へ移った後", await where(), { id: "lunch", view: "issues", at: null, layer: null });
-    if (await drawer()) wrong.push("移ってもドロワーが閉じない");
-    await p.goBack();
-    await settle();
-    check(wrong, "戻った後", await where(), { id: "den", view: "issues", layer: null });
-    if (await drawer()) wrong.push("戻ったらドロワーが開いた");
-    await p.goForward();
-    await settle();
-    check(wrong, "進んだ後", await where(), { id: "lunch", view: "issues" });
-    // 戻る先の項目で選んでいたタブに合わせる
-    await p.click("#tab-log");
-    await settle();
-    await p.goBack();
-    await settle();
-    check(wrong, "ログのタブにしてから戻った後", await where(), { id: "den", view: "issues" });
-    if ((await tab()) !== "issues") wrong.push(`戻った項目のタブ（イシュー）にならない: ${await tab()}`);
-    report("アドレス: 人格を切り替えると /p/<id>?view=<タブ> を積み（ドロワーを重ねて開いた項目は置き換え）、戻るでドロワーを閉じたまま前の人格と面に戻る", wrong);
-  }
-
-  // アドレスを開き直す。同じペインと同じ詳細の中心で開く
-  {
-    const wrong = [];
-    await p.reload({ waitUntil: "load" });
-    await p.waitForSelector("#wpane, #flow");
-    await settle();
-    if ((await tab()) !== "issues") wrong.push(`view=issues で開き直してもイシューのタブにならない: ${await tab()}`);
-    // 保存したタブ（den-tab）より、アドレスのペインを使う
-    await p.evaluate(() => localStorage.setItem("den-tab", "log"));
-    await p.reload({ waitUntil: "load" });
-    await p.waitForSelector("#wpane, #flow");
-    await settle();
-    if ((await tab()) !== "issues") wrong.push(`保存したタブがログでも、view=issues で開き直すとイシューのタブ: ${await tab()}`);
-    // アドレスから入れたペインは保存しない
-    const savedTab = () => p.evaluate(() => localStorage.getItem("den-tab"));
-    if ((await savedTab()) !== "log") wrong.push(`アドレスの面で保存したタブを書き換えた: ${await savedTab()}`);
-    // view=detail で開くと詳細のタブ。保存したタブ（イシュー）は書き換えない
-    await p.evaluate(() => localStorage.setItem("den-tab", "issues"));
-    await p.goto(`${web.origin}/p/den?view=detail&at=60`, { waitUntil: "load" });
-    if (!(await waitSheet(true))) wrong.push("view=detail&at=60 で開いても詳細を開かない");
-    else {
-      await settle();
-      if ((await selSeq()) !== "60") wrong.push(`at の出来事に印がない: ${await selSeq()}`);
-      if ((await tab()) !== "detail") wrong.push(`view=detail で開いても詳細のタブにならない: ${await tab()}`);
-      check(wrong, "詳細で開いた後", await where(), { id: "den", view: "detail", at: "60" });
-      // 詳細を開いたまま読み直しても、同じ中心で開く
+    const { ctx, p } = await open("/r/den?view=issues", LARGE);
+    /** 一覧を見せているか、重ねて出しているか、ピンを押した形か、中身の左端（コンソールの CSS の px）。 */
+    const placed = async (what, list, over, pin, left) => {
+      await expectLook(p, wrong, what, { list });
+      const got = JSON.stringify(await p.evaluate(() => [document.getElementById("scrim").classList.contains("open"), document.getElementById("reposPin").getAttribute("aria-pressed"), Math.round(document.getElementById("repoBody").getBoundingClientRect().left / document.documentElement.currentCSSZoom)]));
+      if (got !== JSON.stringify([over, String(pin), left])) wrong.push(`${what}: ${got}（${JSON.stringify([over, String(pin), left])} のはず）`);
+    };
+    await guarded(wrong, async () => {
+      await placed("初め", true, false, true, 340);
+      await p.click("#drawerMenu");
+      await placed("固定しているときの ☰", false, false, false, 72);
+      await p.click("#nav-members");
+      await placed("軸を替えた", false, false, false, 72);
       await p.reload({ waitUntil: "load" });
-      if (!(await waitSheet(true)) || (await selSeq()) !== "60") wrong.push(`詳細を開いたまま読み直すと同じ中心で開かない: ${await selSeq()}`);
-      if ((await savedTab()) !== "issues") wrong.push(`view=detail で開いて保存したタブを書き換えた: ${await savedTab()}`);
-      // 開き直したページでログのタブを押すと、積んでいない項目なのでアドレスを置き換える（ページを離れない）
-      await settle();
-      await p.click("#tab-log");
-      await waitSheet(false);
-      await settle();
-      check(wrong, "開き直した詳細からログのタブにした後", await where(), { id: "den", view: "log", at: null });
-      if ((await tab()) !== "log") wrong.push(`ログのタブを押してもログのタブにならない: ${await tab()}`);
-    }
-    // 一覧にいない人格の詳細は開けない。待っている間も開けないと分かった後も、アドレスには出ているペインを書く
-    await p.goto(`${web.origin}/p/ghost?view=detail&at=60`, { waitUntil: "load" });
-    await p.waitForTimeout(1500);
-    if (await sheet()) wrong.push("一覧にいない人格で詳細を開いた");
-    if ((await where()).view === "detail" || (await where()).at !== null) wrong.push(`開けない詳細をアドレスに残した: ${JSON.stringify(await where())}`);
-    // 読めない値は使わない
-    await p.goto(`${web.origin}/p/den?view=bogus&at=x`, { waitUntil: "load" });
-    await p.waitForSelector("#flow, #wpane");
-    await settle();
-    if (await sheet()) wrong.push("読めない at で詳細を開いた");
-    const w = await where();
-    if (!["log", "detail", "issues"].includes(w.view) || w.at !== null) wrong.push(`読めない値を書き直さない: view=${w.view} at=${w.at}`);
-    report("アドレス: 開き直すと、同じ面（保存したタブより優先し、保存は書き換えない）と同じ詳細の中心で開く。view=detail は詳細のタブで、ログのタブを押すとアドレスを置き換えてログに戻る。開けない詳細と読めない値はアドレスに残さない", wrong);
-  }
-
-  // 3 列の幅で開き直す。詳細の中心だけを使い、詳細の列をその記録の前後にしてマークを付ける。戻ると一番新しい記録の辺りに戻る
-  {
-    const wrong = [];
-    await p.setViewportSize({ width: 1600, height: 900 });
-    await p.goto(`${web.origin}/p/den?view=log&at=30`, { waitUntil: "load" });
-    const col = await p.waitForSelector(".zcol #zoomScroll .ztl > li.zi.sel", { timeout: 4000 }).then(() => true, () => false);
-    if (!col || (await selSeq()) !== "30") wrong.push(`3 列で at=30 を開いても、詳細の列のその出来事に印がない: ${await selSeq()}`);
-    await settle();
-    check(wrong, "3 列で開いた後", await where(), { view: "detail", at: "30" });
-    // 詳細の列の内容は、ログの行を押して差し替えても、一番下までスクロールして一番新しい記録について行くのに戻っても、積まずに置き換える
-    await p.evaluate(() => localStorage.setItem("den-tab", "log"));
-    await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-    await p.waitForSelector(".zcol #zoomScroll .ztl > li.zi");
-    await settle();
-    let w = await where();
-    check(wrong, "3 列で何も押していないとき", w, { view: "log", at: null });
-    const before = w.length;
-    const sel = (seq) => p.waitForFunction((seq) => document.querySelector(".zcol #zoomScroll .ztl > li.zi.sel")?.dataset.seq === seq, seq, { timeout: 3000 }).then(() => true, () => false);
-    await p.click('#flow .stream > .ev [data-zoom="90"]');
-    if (!(await sel("90"))) wrong.push("ログの行を押しても詳細の列を差し替えない");
-    await settle();
-    check(wrong, "押した後", await where(), { view: "detail", at: "90", length: before, layer: null });
-    await p.click('#flow .stream > .ev [data-zoom="105"]');
-    if (!(await sel("105"))) wrong.push("選んだまま別の行を押しても詳細の列を差し替えない");
-    await settle();
-    check(wrong, "別の行を押した後", await where(), { view: "detail", at: "105", length: before, layer: null });
-    // 詳細の列を一番下までスクロールすると、マークを外して at を消す（置き換える）
-    const zBox = await p.$eval("#zoomScroll", (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    await p.mouse.move(zBox.x, zBox.y);
-    // 押した 105 は新しい側の端に近く、開いた時点で一番下に着いているので、一度上へ戻してから下ろす
-    await p.mouse.wheel(0, -400);
-    await p.waitForTimeout(250);
-    let bottom = false;
-    for (let i = 0; i < 20 && !bottom; i++) {
-      await p.mouse.wheel(0, 3000);
-      await p.waitForTimeout(250);
-      bottom = (await where()).at === null;
-    }
-    if (!bottom) wrong.push(`詳細の列を一番下までスクロールしても at を消さない: ${JSON.stringify(await p.$eval("#zoomScroll", (el) => ({ top: el.scrollTop, h: el.scrollHeight, c: el.clientHeight, sel: el.querySelector(".zi.sel")?.dataset.seq })))}`);
-    check(wrong, "一番下までスクロールした後", await where(), { view: "log", at: null, length: before, layer: null });
-    report("アドレス: 3 列の幅では詳細の中心だけを使い、詳細の列をその出来事の前後にして印を付ける。詳細の列の中身は、行を押して差し替えても一番下まで戻っても、積まずに置き換える", wrong);
-  }
-
-  /** 並べているペイン（左から）。log・detail・issues・issue。 */
-  const facesNow = () => p.evaluate(() => [...document.querySelectorAll("#view .wcols > .wc")].map((c) => (c.classList.contains("wlog") ? "log" : c.classList.contains("zcol") ? "detail" : c.classList.contains("wcolsec") ? "issues" : c.classList.contains("icol") ? "issue" : "?")).join());
-  /** イシューの詳細に出している issue の番号（タイトルの頭の「#n」）。出していなければ null。 */
-  const issueNow = (scope = "") => p.evaluate((scope) => document.querySelector(`${scope} #issueScroll .ittl .wn`)?.textContent ?? null, scope);
-  const side = () => p.evaluate(() => document.getElementById("sideDrawer")?.className.match(/s-(\w+)/)?.[1] ?? null);
-
-  // 1 列（幅 360px）のイシューの詳細。イシューの行を押すとその場でイシューの詳細に替えて view=issue&issue=<n> を積み、戻るとイシューの同じ位置に戻り、進むでまた開く。
-  // バーの「‹」で戻ると積んだ項目を外す。行の右端の ↗ は GitHub へのリンクで、押してもイシューの詳細を開かない
-  {
-    const wrong = [];
-    await p.setViewportSize({ width: 360, height: 480 });
-    await p.evaluate(() => localStorage.setItem("den-tab", "issues"));
-    await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-    await p.waitForSelector("#wpane .wrow [data-issue]");
-    await settle();
-    const before = (await where()).length;
-    const paneTop = () => p.evaluate(() => document.getElementById("wpane")?.scrollTop ?? null);
-    await p.evaluate(() => { const el = document.getElementById("wpane"); el.scrollTop = el.scrollTop + 120; });
-    await settle();
-    const top = await paneTop();
-    const ext = await p.evaluate(() => { const a = document.querySelector('#wpane .wrow:has([data-issue="53"]) > a.ext'); return a ? { href: a.getAttribute("href"), target: a.target } : null; });
-    if (ext?.href !== "https://github.com/example/den/issues/53" || ext.target !== "_blank") wrong.push(`行の右端に GitHub を開く ↗ がない: ${JSON.stringify(ext)}`);
-    await p.$eval('#wpane [data-issue="53"]', (el) => el.click());
-    await p.waitForSelector("#issueScroll .ittl", { timeout: 3000 }).catch(() => wrong.push("イシューの行を押しても、その場でイシューの詳細に替わらない"));
-    await settle();
-    if ((await issueNow()) !== "#53" || (await tab()) !== "issue") wrong.push(`押した issue をイシューの詳細に出していない: ${await issueNow()} ${await tab()}`);
-    const link = await p.evaluate(() => document.querySelector("#issueScroll .ilink")?.getAttribute("href") ?? null);
-    if (link !== "https://github.com/example/den/issues/53") wrong.push(`イシューの詳細に「GitHub で開く ↗」がない: ${link}`);
-    if (!(await p.$("#backBtn")) || (await p.$("#drawerBtn"))) wrong.push("イシューの詳細で、帯の左端の「☰」が「‹」に替わらない");
-    check(wrong, "イシューの詳細を開いた後", await where(), { view: "issue", issue: "53", length: before + 1, layer: "issue" });
-    await p.goBack();
-    await p.waitForSelector("#wpane .worksec");
-    await settle();
-    check(wrong, "戻った後", await where(), { view: "issues", issue: null, length: before + 1 });
-    if (Math.abs((await paneTop()) - top) > 1) wrong.push(`戻った後のイシューの位置が開く前と違う: ${await paneTop()}（${top}）`);
-    await p.goForward();
-    await p.waitForSelector("#issueScroll .ittl", { timeout: 3000 }).catch(() => wrong.push("進んでもイシューの詳細を開かない"));
-    await settle();
-    if ((await issueNow()) !== "#53") wrong.push(`進んだ後のイシューの詳細が違う: ${await issueNow()}`);
-    await p.click("#backBtn");
-    await p.waitForSelector("#wpane .worksec");
-    await settle();
-    check(wrong, "「‹」で戻った後", await where(), { view: "issues", issue: null, layer: null, length: before + 1 });
-    if (Math.abs((await paneTop()) - top) > 1) wrong.push(`「‹」で戻った後のイシューの位置が開く前と違う: ${await paneTop()}（${top}）`);
-    // ↗ を押すと GitHub を別のタブで開き、イシューの詳細には替えない
-    const popup = ctx.waitForEvent("page", { timeout: 3000 }).catch(() => null);
-    await p.click('#wpane .wrow:has([data-issue="53"]) > a.ext');
-    const opened = await popup;
-    if (!opened) wrong.push("↗ を押しても GitHub を開かない");
-    else await opened.close();
-    await settle();
-    if ((await tab()) !== "issues") wrong.push(`↗ を押すとイシューの詳細に替わる: ${await tab()}`);
-    // イシューの詳細から下の「ログ」に替えても、積んだ項目を外す（戻るが 1 回余計に要らない）。替えた「ログ」のまま
-    {
-      await p.$eval('#wpane [data-issue="53"]', (el) => el.click());
-      await p.waitForSelector("#issueScroll .ittl");
-      await settle();
-      await p.click("#tab-log");
-      await p.waitForSelector("#flow .stream > li");
-      await settle();
-      if ((await tab()) !== "log") wrong.push(`イシューの詳細から「ログ」を押しても、ログのままでない: ${await tab()}`);
-      // 積んだ項目を外したので、今の項目は行を押す前の項目（その項目を「ログ」で置き換えた）。もう一度戻ると、前のページの項目に着く
-      check(wrong, "イシューの詳細から「ログ」に替えた後", await where(), { view: "log", issue: null, layer: null });
-      const at = await p.evaluate(() => history.state?.den?.layer ?? "none");
-      if (at !== null && at !== "none") wrong.push(`「ログ」に替えた後の項目に層が残る: ${at}`);
-      await p.click("#tab-issues");
-      await p.waitForSelector("#wpane .worksec");
-      await settle();
-    }
-    report("アドレス: 1 列でイシューの行を押すと、その場でイシューの詳細に替えて view=issue&issue=<n> を積み、戻るとイシューの同じ位置に戻り、進むでまた開く。帯の「‹」で戻ると積んだ項目を外す。行の右端の ↗ は GitHub を開く", wrong);
-  }
-
-  // 一覧にない issue（#7）のアドレスで開くと、ほかの issue に替えず、その番号をイシューの詳細に出す（タイトルは get_issue で読んだもの）。アドレスの issue も残す（#662）
-  {
-    const wrong = [];
-    for (const width of [360, 900]) {
-      await p.setViewportSize({ width, height: 800 });
-      await p.goto(`${web.origin}/p/den?view=issue&issue=7`, { waitUntil: "load" });
-      await p.waitForFunction(() => document.querySelector("#issueScroll .ittl")?.textContent.includes("閉じた古い issue"), null, { timeout: 5000 })
-        .catch(async () => wrong.push(`${width}px: 一覧にない #7 の題を出さない: ${await p.evaluate(() => document.querySelector("#issueScroll .ittl")?.textContent ?? null)}`));
-      await settle();
-      if ((await issueNow()) !== "#7") wrong.push(`${width}px: 一覧にない #7 の代わりに別の issue を出した: ${await issueNow()}`);
-      const link = await p.evaluate(() => document.querySelector("#issueScroll .ilink")?.getAttribute("href") ?? null);
-      if (link !== "https://github.com/example/den/issues/7") wrong.push(`${width}px: #7 の「GitHub で開く ↗」が違う: ${link}`);
-      const w = await where();
-      if (w.view !== "issue" || w.issue !== "7") wrong.push(`${width}px: アドレスの issue が落ちた: ${JSON.stringify(w)}`);
-    }
-    await p.setViewportSize({ width: 360, height: 800 });
-    report("アドレス: 一覧にない issue の番号で開くと、ほかの issue に替えずにその番号をイシューの詳細に出し（題は get_issue）、アドレスの issue も残す", wrong);
-  }
-
-  // 2 列（幅 900px）。バーの右端の「ログ | イシュー」で、ログと詳細か、イシューとイシューの詳細かを選ぶ（積まずに置き換える）。
-  // イシューの詳細は、何も選んでいなければ「イシュー」の先頭の issue。行を押すと差し替え、積まずに置き換える
-  {
-    const wrong = [];
-    await p.setViewportSize({ width: 900, height: 900 });
-    await p.evaluate(() => localStorage.setItem("den-tab", "log"));
-    await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-    await p.waitForSelector("#flow .stream > li");
-    await settle();
-    if ((await facesNow()) !== "log,detail") wrong.push(`2 列の「ログ」がログと詳細でない: ${await facesNow()}`);
-    if (!(await p.$("#bhead .bswitch #tab-issues")) || (await p.$("#statusbar .tablist"))) wrong.push("2 列で、帯の右端に「ログ | イシュー」の切り替えがないか、下にタブがある");
-    const before = (await where()).length;
-    await p.click("#tab-issues");
-    await p.waitForSelector("#wcol .wrow [data-issue]");
-    await settle();
-    if ((await facesNow()) !== "issues,issue") wrong.push(`2 列の「イシュー」がイシューとイシューの詳細でない: ${await facesNow()}`);
-    if (!(await p.$("#bhead #cmerge-none"))) wrong.push("2 列の「イシュー」で、帯にマージ権の切り替えがない");
-    if ((await issueNow()) !== "#90") wrong.push(`何も選んでいないとき、イシューの詳細が「イシュー」の先頭（#90）でない: ${await issueNow()}`);
-    if (!(await p.$('#wcol .wrow.sel:has([data-issue="90"])'))) wrong.push("イシューの詳細に出している行に印がない");
-    check(wrong, "「イシュー」に替えた後", await where(), { view: "issues", issue: null, length: before });
-    await p.$eval('#wcol [data-issue="53"]', (el) => el.click());
-    await settle();
-    if ((await issueNow()) !== "#53") wrong.push(`行を押してもイシューの詳細を差し替えない: ${await issueNow()}`);
-    check(wrong, "行を押した後", await where(), { view: "issue", issue: "53", length: before, layer: null });
-    await p.click("#tab-log");
-    await p.waitForSelector("#flow .stream > li");
-    await settle();
-    if ((await facesNow()) !== "log,detail") wrong.push(`「ログ」に戻してもログと詳細でない: ${await facesNow()}`);
-    check(wrong, "「ログ」に戻した後", await where(), { view: "log", issue: null, length: before });
-    report("アドレス: 2 列は帯の「ログ | イシュー」で、ログと詳細か、イシューとイシューの詳細かを選び、積まずに置き換える。イシューの詳細は何も選んでいなければ「イシュー」の先頭で、行を押すと差し替える", wrong);
-  }
-
-  // 3 列（幅 1600px。ドロワーを並べる）と 4 列（ドロワーをたたむ）。列にないほうの詳細は、行を押すと右からのドロワーで出して積む。
-  // 戻ると閉じ、進むでまた開き、Esc と閉じるボタンで閉じると積んだ項目を外す。ドロワーをたたむと 4 列になってドロワーを閉じ、ログの読んでいた位置を保つ
-  {
-    const wrong = [];
-    await p.setViewportSize({ width: 1600, height: 900 });
-    await p.evaluate(() => { localStorage.setItem("den-tab", "log"); localStorage.setItem("den-dock", "true"); });
-    await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-    await p.waitForSelector("#wcol .wrow [data-issue]");
-    await settle();
-    if ((await facesNow()) !== "log,detail,issues") wrong.push(`3 列の「ログ」がログ・詳細・イシューでない: ${await facesNow()}`);
-    const before = (await where()).length;
-    await p.$eval('#wcol [data-issue="53"]', (el) => el.click());
-    await settle();
-    if ((await side()) !== "issue" || (await issueNow("#sideDrawer")) !== "#53") wrong.push(`3 列の「ログ」でイシューの行を押しても、右からイシューの詳細を出さない: ${await side()} ${await issueNow("#sideDrawer")}`);
-    const dr = await p.evaluate(() => {
-      const d = document.getElementById("sideDrawer").getBoundingClientRect();
-      const c = document.getElementById("sideClose").getBoundingClientRect();
-      const col = document.querySelector(".wcols > .wcolsec").getBoundingClientRect();
-      // 閉じるボタンの大きさはコンソールの px（大きな画面ではコンソールを縮めて描く）
-      const z = document.documentElement.currentCSSZoom || 1;
-      return { top: d.top, bottom: d.bottom, h: innerHeight, right: d.right, w: innerWidth, width: d.width, col: col.width, close: [c.width / z, c.height / z].map(Math.round).join("x"), scrim: !!document.querySelector(".iscrim, .scrim:not([hidden])") };
+      await placed("読み直した", false, false, false, 72);
+      await p.click("#drawerMenu");
+      await placed("固定していないときの ☰", true, true, false, 72);
+      await p.click("#drawerMenu");
+      await placed("☰ をもう一度", false, false, false, 72);
+      await p.click("#drawerMenu");
+      await p.click('[data-nav-repo="polar"]');
+      await placed("リポジトリを選んだ", false, false, false, 72);
+      await expectLook(p, wrong, "リポジトリを選んだ", { url: "/r/polar?view=members", repo: "polar" });
+      await p.goBack();
+      await expectLook(p, wrong, "選んだ後に戻る", { url: "/r/den?view=members", repo: "den", list: false });
+      await p.click("#drawerMenu");
+      await p.mouse.click(1000, 500);
+      await placed("外を押した", false, false, false, 72);
+      await p.click("#drawerMenu");
+      await p.goBack();
+      await placed("戻るで閉じた", false, false, false, 72);
+      await expectLook(p, wrong, "戻るで閉じた", { url: "/r/den?view=members" });
+      await p.click("#drawerMenu");
+      await p.click("#reposPin");
+      await placed("ピンで固定した", true, false, true, 340);
+      const pinLeft = () => p.$eval("#reposPin", (el) => el.getBoundingClientRect().left);
+      const before = await pinLeft();
+      await p.click("#reposPin");
+      await placed("ピンで固定を外した", true, true, false, 72);
+      await p.waitForTimeout(300);
+      const moved = (await pinLeft()) - before;
+      if (Math.abs(moved) > 0.5) wrong.push(`固定を外すとピンが横に動く: ${moved}px`);
+      await p.click("#reposPin");
+      await placed("もう一度固定した", true, false, true, 340);
+      await p.reload({ waitUntil: "load" });
+      await placed("固定して読み直した", true, false, true, 340);
+      // 開いている軸をレールでもう一度押すと、☰ と同じ（固定を外して閉じ、その後は重ねて開閉する）
+      for (const nav of ["#nav-issues", "#nav-members"]) {
+        await p.click(nav);
+        await placed(`固定したまま ${nav} へ移った`, true, false, true, 340);
+        await p.click(nav);
+        await placed(`固定しているときに ${nav} をもう一度`, false, false, false, 72);
+        await p.click(nav);
+        await placed(`${nav} を 3 回目`, true, true, false, 72);
+        await p.click(nav);
+        await placed(`${nav} を 4 回目`, false, false, false, 72);
+        await p.click("#drawerMenu");
+        await p.click("#reposPin");
+        await placed("固定し直した", true, false, true, 340);
+      }
+      // ホーム・通知・リポジトリ・レポートでも、固定したまま画面を移れ、固定を外すと ☰ で重ねて開閉する。行を押すと、最後に見た軸でそのリポジトリへ移る（#1292）
+      /** 一覧を見せているか、重ねて出しているか、ピンを押した形か、ドロワーの幅（コンソールの CSS の px。中身の場所は画面ごとに違うので、ドロワーで見る）。 */
+      const pageList = async (what, list, over, pin) => {
+        await expectLook(p, wrong, what, { list });
+        const got = JSON.stringify(await p.evaluate(() => [document.getElementById("scrim").classList.contains("open"), document.getElementById("reposPin").getAttribute("aria-pressed"), Math.round(document.getElementById("drawer").getBoundingClientRect().width / document.documentElement.currentCSSZoom)]));
+        const to = JSON.stringify([over, String(pin), pin ? 340 : 72]);
+        if (got !== to) wrong.push(`${what}: ${got}（${to} のはず）`);
+      };
+      for (const view of ["home", "inbox", "repos", "report"]) {
+        await p.click(`#nav-${view}`);
+        await pageList(`固定したまま ${view} へ移った`, true, false, true);
+      }
+      // 固定しているときに開いている項目をもう一度押すと、☰ と同じく固定を外して閉じる
+      await p.click("#nav-report");
+      await pageList("固定しているときにレポートをもう一度", false, false, false);
+      await p.click("#drawerMenu");
+      await p.click("#reposPin");
+      await pageList("レポートで固定し直した", true, false, true);
+      await p.click("#nav-home");
+      await p.reload({ waitUntil: "load" });
+      await pageList("固定したままホームで読み直した", true, false, true);
+      await p.click("#drawerMenu");
+      await pageList("ホームで固定しているときの ☰", false, false, false);
+      // 今いるホームは最後に回す（開いている項目を押すと、☰ と同じく一覧を開く）
+      for (const view of ["inbox", "repos", "report", "home"]) {
+        await p.click(`#nav-${view}`);
+        await pageList(`固定を外して ${view} へ移った`, false, false, false);
+        await p.click("#drawerMenu");
+        await pageList(`${view} の ☰`, true, true, false);
+        await p.click("#drawerMenu");
+        await pageList(`${view} の ☰ をもう一度`, false, false, false);
+        await p.click("#drawerMenu");
+        await p.mouse.click(1000, 500);
+        await pageList(`${view} の外を押した`, false, false, false);
+        // 開いている項目をレールでもう一度押すと、☰ と同じ
+        await p.click(`#nav-${view}`);
+        await pageList(`${view} をもう一度`, true, true, false);
+        await p.click(`#nav-${view}`);
+        await pageList(`${view} を 3 回目`, false, false, false);
+      }
+      await p.click("#drawerMenu");
+      await p.click('[data-nav-repo="den"]');
+      await expectLook(p, wrong, "ホームの一覧で行を押した", { url: "/r/den?view=members", nav: "members", repo: "den" });
+      await placed("ホームの一覧で行を押した", false, false, false, 72);
+      await p.click("#nav-report");
+      await p.click("#drawerMenu");
+      await p.click("#reposPin");
+      await pageList("レポートでピンで固定した", true, false, true);
+      await p.click("#nav-members");
+      await placed("固定してメンバーへ移った", true, false, true, 340);
+      await p.click("#nav-issues");
+      await expectLook(p, wrong, "軸に戻った", { nav: "issues", list: true });
+      // 設定の画面は表示の上に重ね、戻るで閉じる。今の軸を押しても閉じる
+      for (const close of [() => p.goBack(), () => p.click("#nav-issues")]) {
+        await p.click("#acctbtn");
+        await p.click("#openStore");
+        await expectLook(p, wrong, "設定の画面", { nav: "issues", body: "store" });
+        await close();
+        await expectLook(p, wrong, "設定の画面を閉じた", { url: "/r/den?view=issues", nav: "issues", body: "🦊den" });
+      }
     });
-    if (Math.abs(dr.top) > 0.5 || Math.abs(dr.bottom - dr.h) > 0.5 || Math.abs(dr.right - dr.w) > 0.5 || Math.abs(dr.width - dr.col) > 1.5) wrong.push(`右からのドロワーが、右端に縦いっぱい、1 列分の幅でない: ${JSON.stringify(dr)}`);
-    if (dr.close !== "44x44") wrong.push(`右からのドロワーの閉じるボタンが 44px でない: ${dr.close}`);
-    if (dr.scrim) wrong.push("右からのドロワーの後ろを暗くしている");
-    check(wrong, "右からのドロワーを開いた後", await where(), { view: "issue", issue: "53", length: before + 1, layer: "side" });
-    await p.goBack();
-    await settle();
-    if (await side()) wrong.push("戻っても右からのドロワーが閉じない");
-    check(wrong, "戻った後", await where(), { layer: null, issue: null });
-    await p.goForward();
-    await settle();
-    if ((await side()) !== "issue" || (await issueNow("#sideDrawer")) !== "#53") wrong.push(`進んでも右からのドロワーが開かない: ${await side()} ${await issueNow("#sideDrawer")}`);
-    await p.keyboard.press("Escape");
-    await settle();
-    if (await side()) wrong.push("Esc で右からのドロワーが閉じない");
-    check(wrong, "Esc で閉じた後", await where(), { layer: null, length: before + 1 });
-    await p.$eval('#wcol [data-issue="90"]', (el) => el.click());
-    await settle();
-    await p.click("#sideClose");
-    await settle();
-    if (await side()) wrong.push("閉じるボタンで右からのドロワーが閉じない");
-    check(wrong, "閉じるボタンで閉じた後", await where(), { layer: null, length: before + 1 });
-    // 右からのドロワーを開いたまま組を替えると、ドロワーを閉じて替えた組のまま（戻るで外しても、前の組に戻らない）
-    await p.$eval('#wcol [data-issue="90"]', (el) => el.click());
-    await settle();
-    await p.click("#tab-issues");
-    await settle();
-    await p.waitForTimeout(500);
-    if ((await facesNow()) !== "log,issues,issue" || (await side())) wrong.push(`右からのドロワーを開いたまま「イシュー」に替えると、替えた組のままでないか、ドロワーが残る: ${await facesNow()} ${await side()}`);
-    check(wrong, "ドロワーを開いたまま組を替えた後", await where(), { layer: null, view: "issue" });
-    await p.click("#tab-log");
-    await settle();
-    // 「イシュー」では、ログ・イシュー・イシューの詳細。ログの行を押すと、右から詳細を出す
-    await p.click("#tab-issues");
-    await settle();
-    if ((await facesNow()) !== "log,issues,issue") wrong.push(`3 列の「イシュー」がログ・イシュー・イシューの詳細でない: ${await facesNow()}`);
-    await p.click('#flow .stream > .ev [data-zoom="90"]');
-    await p.waitForSelector('#sideDrawer #zoomScroll .zi.sel[data-seq="90"]', { timeout: 3000 }).catch(() => wrong.push("3 列の「イシュー」でログの行を押しても、右から詳細を出さない"));
-    await settle();
-    check(wrong, "右から詳細を出した後", await where(), { view: "detail", at: "90", layer: "side" });
-    await p.keyboard.press("Escape");
-    await settle();
-    if (await side()) wrong.push("Esc で右からの詳細が閉じない");
-    // バーは選んだ組の 2 列分と残りの 1 列分に分け、分け目は列の境目
-    const band = await p.evaluate(() => {
-      const r = (el) => el.getBoundingClientRect();
-      const a = r(document.getElementById("bhead")), b = r(document.getElementById("bhead2"));
-      const cs = [...document.querySelectorAll("#view .wcols > .wc")].map(r);
-      return { split: Math.round(a.right), col: Math.round(cs[0].right), switchIn: !!document.querySelector("#bhead2 .bswitch"), mergeIn: !!document.querySelector("#bhead2 #cmerge-none") };
-    });
-    if (Math.abs(band.split - band.col) > 1 || !band.switchIn || !band.mergeIn) wrong.push(`3 列の「イシュー」で、帯が列の境目で分かれず、右の側に切り替えとマージ権がない: ${JSON.stringify(band)}`);
-    // ドロワーをたたむと 4 列（切り替えは出さない）。ログの読んでいた位置を保つ
-    await p.click("#tab-log");
-    await settle();
-    await p.$eval('#wcol [data-issue="53"]', (el) => el.click());
-    await settle();
-    const flowAt = (k) => p.evaluate((k) => {
-      const el = document.getElementById("flow");
-      const box = el.getBoundingClientRect();
-      const li = k ? el.querySelector(`.stream > li[data-k="${k}"]`) : [...el.querySelectorAll(".stream > li.ev")].find((x) => x.getBoundingClientRect().top >= box.top + 120);
-      return li ? { k: li.dataset.k, at: Math.round(li.getBoundingClientRect().top - box.top) } : null;
-    }, k);
-    await p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollTop - 400; });
-    await settle();
-    const read = await flowAt();
-    const flowWas = await p.evaluateHandle(() => document.getElementById("flow"));
-    await p.click("#drawerMenu");
-    await settle();
-    if ((await facesNow()) !== "log,detail,issues,issue") wrong.push(`ドロワーをたたんでも 4 列にならない: ${await facesNow()}`);
-    if (await p.$("#bhead .bswitch, #bhead2 .bswitch")) wrong.push("4 列で、帯に切り替えを出している");
-    if (await side()) wrong.push("4 列にしても右からのドロワーを閉じない");
-    check(wrong, "4 列にした後", await where(), { layer: null, issue: "53" });
-    if ((await issueNow()) !== "#53") wrong.push(`右からのドロワーに出していた issue を、4 列のイシューの詳細の列に出さない: ${await issueNow()}`);
-    const at4 = await flowAt(read?.k);
-    if (!read || !at4 || Math.abs(at4.at - read.at) > 2) wrong.push(`4 列にするとログの読んでいた位置がずれる: ${JSON.stringify(read)} → ${JSON.stringify(at4)}`);
-    if (!(await p.evaluate((el) => el.isConnected, flowWas))) wrong.push("4 列にするとログの流れを作り直す");
-    await p.click("#drawerBtn");
-    await settle();
-    if ((await facesNow()) !== "log,detail,issues") wrong.push(`ドロワーを出し直しても 3 列に戻らない: ${await facesNow()}`);
-    const at3 = await flowAt(read?.k);
-    if (!read || !at3 || Math.abs(at3.at - read.at) > 2) wrong.push(`3 列に戻すとログの読んでいた位置がずれる: ${JSON.stringify(read)} → ${JSON.stringify(at3)}`);
-    report("アドレス: 3 列では列にないほうの詳細を、行を押すと右からのドロワー（縦いっぱい、閉じるボタン 44px、後ろは暗くしない）で出して積み、戻ると閉じ、進むでまた開き、Esc と閉じるボタンで閉じると積んだ項目を外す。帯は列の境目で分ける。ドロワーをたたむと 4 列になり、右からのドロワーを閉じ、ログの読んでいた位置を保つ", wrong);
+    report("リポジトリの画面: 並べられる幅では、ピンで一覧を横に固定し、読み直しても保つ。固定していなければ ☰ で重ねて出し、リポジトリか外を押すと閉じる", wrong);
+    await ctx.close();
   }
-  await ctx.close();
+  {
+    const wrong = [];
+    const { ctx, p } = await open("/r/den?view=issues", LARGE);
+    await guarded(wrong, async () => {
+      for (const [what, to] of [["レールの項目", "#nav-members"], ["リポジトリの行", '[data-nav-repo="polar"]']]) {
+        const draft = `# 書きかけ（${what}）`;
+        await p.click("#acctbtn");
+        await p.click("#openFilter");
+        await p.fill("#lfText", draft);
+        await p.click(to);
+        await p.waitForSelector("#lfText", { state: "detached" });
+        await p.goBack();
+        await p.waitForSelector("#lfText");
+        const value = await p.inputValue("#lfText");
+        if (value !== draft) wrong.push(`${what}を押して戻ると、書きかけが ${JSON.stringify(value)}`);
+        await p.click("#lfBack");
+        await expectLook(p, wrong, `${what}の後に「‹」で閉じた`, { url: "/r/den?view=issues", repo: "den", body: "🦊den" });
+      }
+    });
+    report("リポジトリの画面: コマンドフィルターを書きかけたままレールの項目かリポジトリの行を押しても、戻ると書きかけが残る", wrong);
+    await ctx.close();
+  }
+  {
+    const wrong = [];
+    const { ctx, p } = await open("/r/den?view=issues", PHONE);
+    const menu = async () => { await p.click("#drawerBtn"); await p.waitForSelector(".drawer.open"); await p.waitForTimeout(300); };
+    await guarded(wrong, async () => {
+      await expectLook(p, wrong, "開いた", { list: false, body: "🦊den" });
+      await menu();
+      await p.click("#nav-members");
+      await expectLook(p, wrong, "軸を替えた", { url: "/r/den?view=members", nav: "members", list: false });
+      await menu();
+      await p.click("#nav-members");
+      await expectLook(p, wrong, "今の軸を押した", { url: "/r/den?view=members", nav: "members", list: false });
+      await menu();
+      await p.click('[data-nav-repo="polar"]');
+      await expectLook(p, wrong, "行を押した", { url: "/r/polar?view=members", list: false, body: "polar" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻る 1 回目", { url: "/r/den?view=members", list: false, body: "den" });
+      await p.goBack();
+      await expectLook(p, wrong, "戻る 2 回目", { url: "/r/den?view=issues", list: false });
+      await menu();
+      await p.click('[data-nav-repo="den"]');
+      await expectLook(p, wrong, "今のリポジトリの行", { url: "/r/den?view=issues", list: false });
+      await menu();
+      await p.click("#nav-inbox");
+      await expectLook(p, wrong, "通知", { url: "/r/den?view=inbox", list: false, body: "inbox" });
+      await menu();
+      await p.goBack();
+      await expectLook(p, wrong, "通知の上のドロワーを戻るで閉じた", { url: "/r/den?view=inbox", list: false, body: "inbox" });
+      await menu();
+      await p.mouse.click(430, 500);
+      await expectLook(p, wrong, "外を押した", { list: false, body: "inbox" });
+      // 人格の名前を押すと、その人格の列を見せたメンバーへ移る
+      const id = await p.getAttribute("#inbox [data-go-persona]", "data-go-persona");
+      await p.click("#inbox [data-go-persona]");
+      await expectLook(p, wrong, "通知の人格の名前", { url: `/r/${id.split("--")[0]}?view=members`, nav: "members", list: false, body: id });
+      await p.goBack();
+      await expectLook(p, wrong, "メンバーから戻った", { url: "/r/den?view=inbox", body: "inbox" });
+    });
+    report("リポジトリの画面: 狭い幅では ☰ でレールと一覧を重ねて出し、レールの項目（今の画面の項目も）かリポジトリの行を押すと閉じる", wrong);
+    await ctx.close();
+  }
+  {
+    const wrong = [];
+    const size = { width: 883, height: 852 };
+    const { ctx, p } = await open("/r/den?view=issues", { viewport: size, screen: size });
+    const shown = () => p.evaluate(() => ({ list: getComputedStyle(document.getElementById("navRepos")).visibility === "visible", rail: document.querySelector(document.getElementById("drawer").classList.contains("open") ? ".nvsheet .nvrail" : ".nvrail").getBoundingClientRect().left, left: document.querySelector("#repoBody, .hcols").getBoundingClientRect().left, head: !!document.getElementById("drawerBtn") }));
+    const check = async (what, list, want) => {
+      await expectLook(p, wrong, what, want);
+      const got = JSON.stringify(await shown()), to = JSON.stringify({ list, rail: 0, left: 80, head: false });
+      if (got !== to) wrong.push(`${what}: ${got}（${to} のはず）`);
+    };
+    const menu = async () => { await p.click("#drawerMenu"); await check("☰", true, {}); };
+    await guarded(wrong, async () => {
+      await check("開いた", false, { url: "/r/den?view=issues" });
+      await menu();
+      await p.click("#drawerMenu");
+      await check("☰ をもう一度", false, {});
+      await menu();
+      await p.click("#nav-issues");
+      await check("今の軸", false, { url: "/r/den?view=issues" });
+      // 開いている軸をレールでもう一度押すと、☰ と同じく一覧を開閉する
+      await p.click("#nav-issues");
+      await check("今の軸をもう一度", true, { url: "/r/den?view=issues" });
+      await p.click("#nav-issues");
+      await check("今の軸を 3 回目", false, { url: "/r/den?view=issues" });
+      await menu();
+      await p.click("#nav-members");
+      await check("別の軸", false, { url: "/r/den?view=members" });
+      await menu();
+      await p.click('[data-nav-repo="polar"]');
+      await check("行", false, { url: "/r/polar?view=members", repo: "polar" });
+      await menu();
+      await p.mouse.click(800, 500);
+      await check("外", false, { url: "/r/polar?view=members" });
+      await menu();
+      await p.goBack();
+      await check("戻る", false, { url: "/r/polar?view=members" });
+      await p.click("#nav-home");
+      await check("ホーム", false, { url: "/r/polar?view=home" });
+    });
+    report("リポジトリの画面: 開いた Fold ではレールをいつも左に出し、☰ で一覧だけを重ねて出す。項目か行か外を押すと閉じる", wrong);
+    await ctx.close();
+  }
+  {
+    const wrong = [];
+    // 列を並べる幅（800px から）で、レールを並べない幅（レールの 80px + 760px より狭い）
+    const size = { width: 830, height: 852 };
+    const { ctx, p } = await open("/r/den?view=members", { viewport: size, screen: size });
+    /** 一番右まで送ったときの、固定しているか、☰ が画面の中にあるか、左端の列が画面の中にあるか。 */
+    const look = () => p.evaluate(async () => {
+      const bar = document.getElementById("mcols");
+      bar.scrollTo({ left: bar.scrollWidth, behavior: "instant" });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const menu = document.getElementById("drawerBtn")?.getBoundingClientRect();
+      return [bar.scrollLeft > 100, bar.classList.contains("pin"), menu ? menu.left >= 0 && menu.right <= innerWidth : null, document.querySelector(".mlog").getBoundingClientRect().right > bar.getBoundingClientRect().left];
+    });
+    await guarded(wrong, async () => {
+      const narrow = JSON.stringify(await look());
+      if (narrow !== JSON.stringify([true, true, true, true])) wrong.push(`レールを並べない幅: ${narrow}`);
+      await p.click("#drawerBtn");
+      await p.waitForSelector(".drawer.open");
+      await p.keyboard.press("Escape");
+      await p.setViewportSize({ width: 883, height: 852 });
+      await p.waitForTimeout(350);
+      const fold = JSON.stringify(await look());
+      if (fold !== JSON.stringify([true, false, null, false])) wrong.push(`開いた Fold: ${fold}`);
+    });
+    report("リポジトリの画面のメンバー: レールを並べない幅では、横に送っても左端の列と ☰ を残す。開いた Fold では残さない", wrong);
+    await ctx.close();
+  }
+  {
+    const wrong = [];
+    listed = { den: [11, 12], polar: [21, 22] };
+    const { ctx, p } = await open("/r/den?view=issues", LARGE);
+    await guarded(wrong, async () => {
+      for (const repo of ["den", "polar", "den"]) {
+        const n = await p.evaluate(() => history.length);
+        await p.click(`[data-nav-repo="${repo}"]`);
+        await p.waitForSelector(".ricol .hno");
+        await p.waitForTimeout(350);
+        const got = await p.evaluate(() => [document.querySelector(".ricol .hno").textContent, document.querySelector("#repoIssues .wrow .wn").textContent, location.pathname + location.search, history.length]);
+        if (got[0] !== `#${listed[repo][0]}` || got[0] !== got[1] || got[2] !== `/r/${repo}?view=issues` || got[3] > n + 1) wrong.push(`${repo}: ${got.join()}（前の履歴の数 ${n}）`);
+      }
+    });
+    report("リポジトリの画面: リポジトリを替えると、その一覧の 1 件目の詳細を出し、アドレスには載せず、履歴をほかに増やさない", wrong);
+    listed = {};
+    await ctx.close();
+  }
+  // Alt+↑↓ で一覧の隣のリポジトリへ、Alt+H・N・R・I・M でその画面へ移る（#1256）。幅によらず効く
+  for (const [what, size] of [["パソコン", LARGE], ["スマホ", PHONE]]) {
+    const wrong = [];
+    const { ctx, p } = await open("/r/den?view=issues", size);
+    const press = async (key) => { await p.keyboard.press(key); await p.waitForTimeout(100); };
+    await guarded(wrong, async () => {
+      /** 押す直前の一覧の並び（一覧の並びは状態で変わるので、そのときの一覧から隣を読む）。 */
+      const order = () => p.$$eval("#navRepos [data-nav-repo]", (els) => els.map((el) => el.dataset.navRepo));
+      /** 今のリポジトリの、一覧での step 隣。 */
+      const beside = async (repo, step) => { const repos = await order(); return repos[repos.indexOf(repo) + step]; };
+      /** Alt+↑↓ を押し、押す直前の一覧の隣へ移ったかを見る。 */
+      const step = async (key, view, what) => {
+        const here = new URL(p.url()).pathname.split("/").pop(), to = await beside(here, key === "Alt+ArrowUp" ? -1 : 1);
+        if (!to) throw new Error(`${what}: ${here} の隣がない: ${(await order()).join()}`);
+        await press(key);
+        await expectLook(p, wrong, what, { url: `/r/${to}?view=${view}`, nav: view });
+        return to;
+      };
+      const repos = await order();
+      if (repos.length < 3) throw new Error(`リポジトリが 3 つ未満: ${repos.join()}`);
+      const first = repos[0];
+      await p.goto(`${web.origin}/r/${first}?view=issues`, { waitUntil: "load" });
+      await p.waitForTimeout(350);
+      const top = (await order())[0];
+      if (top !== first) { await p.goto(`${web.origin}/r/${top}?view=issues`, { waitUntil: "load" }); await p.waitForTimeout(350); }
+      await press("Alt+ArrowUp");
+      await expectLook(p, wrong, "一覧の先頭で Alt+↑", { url: `/r/${top}?view=issues` });
+      const second = await step("Alt+ArrowDown", "issues", "Alt+↓");
+      await press("Alt+KeyM");
+      await expectLook(p, wrong, "イシューで Alt+M", { url: `/r/${second}?view=members`, nav: "members" });
+      await step("Alt+ArrowDown", "members", "担当で Alt+↓");
+      await step("Alt+ArrowUp", "members", "担当で Alt+↑");
+      // Alt+H・N・R・I・M で、どの画面からでもその画面へ移る。Shift と一緒では移らない
+      for (const [key, view] of [["KeyH", "home"], ["KeyR", "repos"], ["KeyN", "inbox"], ["KeyI", "issues"], ["KeyH", "home"], ["KeyM", "members"]]) {
+        await press(`Alt+${key}`);
+        await expectLook(p, wrong, `Alt+${key.slice(3)}`, { nav: view });
+      }
+      await press("Alt+Shift+KeyH");
+      await expectLook(p, wrong, "Alt+Shift+H", { nav: "members" });
+      await press("Alt+KeyH");
+      // ホームでは Alt+↑↓ でリポジトリを替えない
+      const home = (await look(p)).url;
+      await press("Alt+ArrowDown");
+      await expectLook(p, wrong, "ホームで Alt+↓", { url: home, nav: "home" });
+      await p.goto(`${web.origin}/r/${repos.at(-1)}?view=members`, { waitUntil: "load" });
+      await p.waitForTimeout(350);
+      const last = (await order()).at(-1);
+      if (new URL(p.url()).pathname !== `/r/${last}`) { await p.goto(`${web.origin}/r/${last}?view=members`, { waitUntil: "load" }); await p.waitForTimeout(350); }
+      await press("Alt+ArrowDown");
+      await expectLook(p, wrong, "一覧の終わりで Alt+↓", { url: `/r/${last}?view=members` });
+      const KEYS = ["Alt+ArrowDown", "Alt+KeyH"];
+      // 入力欄とシートでは移らない
+      await p.goto(`${web.origin}/r/den?view=members`, { waitUntil: "load" });
+      await p.waitForTimeout(350);
+      await p.evaluate(() => { const el = document.createElement("input"); el.id = "__keyProbe"; document.body.append(el); el.focus(); });
+      for (const key of KEYS) {
+        await press(key);
+        await expectLook(p, wrong, `入力欄で ${key}`, { url: "/r/den?view=members" });
+      }
+      await p.evaluate(() => document.getElementById("__keyProbe").remove());
+      await p.click("#memberAdd");
+      await p.waitForSelector("#splitSheet", { timeout: 5000 }).catch(() => wrong.push("担当を増やすシートが開かない"));
+      await p.focus("#splitSheet");
+      for (const key of KEYS) {
+        await press(key);
+        await expectLook(p, wrong, `シートで ${key}`, { url: "/r/den?view=members" });
+      }
+      if (!(await p.$("#splitSheet"))) wrong.push("シートで押したら、シートが閉じた");
+      // 移るときは、開いていたメニューを閉じる（戻っても開いていない）
+      await p.goto(`${web.origin}/r/den?view=members`, { waitUntil: "load" });
+      await p.waitForSelector(PICK, { timeout: 5000 });
+      await p.click(PICK);
+      await p.waitForSelector("#personaMenu", { timeout: 5000 });
+      await press("Alt+KeyI");
+      await press("Alt+KeyM");
+      await expectLook(p, wrong, "メニューを開いて画面を行き来した", { url: "/r/den?view=members" });
+      if (await p.$("#personaMenu")) wrong.push("画面を行き来したら、人格のメニューが開いたまま");
+      // 設定の画面でも移らない
+      await p.goto(`${web.origin}/r/den?view=issues`, { waitUntil: "load" });
+      await p.waitForTimeout(350);
+      if (size === PHONE) { await p.click("#drawerBtn"); await p.waitForSelector(".drawer.open"); await p.waitForTimeout(300); }
+      await p.click("#acctbtn");
+      await p.click("#openStore");
+      await p.waitForSelector("#store", { timeout: 5000 }).catch(() => wrong.push("設定の画面が開かない"));
+      const store = (await look(p)).url;
+      for (const key of KEYS) {
+        await press(key);
+        await expectLook(p, wrong, `設定の画面で ${key}`, { url: store, body: "store" });
+      }
+      // 「外から」のシートでも移らない（この場面にはイシューがないので、「外から」のイシューを足して開く）
+      listed = { den: [31] };
+      external = true;
+      await p.goto(`${web.origin}/r/den?view=issues&ext=1`, { waitUntil: "load" });
+      await p.waitForSelector("#extSheet", { timeout: 5000 }).catch(() => wrong.push("「外から」のシートが開かない"));
+      for (const key of KEYS) {
+        await press(key);
+        await expectLook(p, wrong, `「外から」のシートで ${key}`, { url: "/r/den?view=issues&ext=1" });
+      }
+    });
+    listed = {};
+    external = false;
+    report(`リポジトリの画面（${what}）: Alt+↑↓ で一覧の隣のリポジトリへ移って端で止まり、Alt+H・N・R・I・M でその画面へ移る。移るとメニューを閉じる。入力欄・シート・「外から」・設定の画面では移らない`, wrong);
+    await ctx.close();
+  }
+  // / で開いたとき（ホーム画面のアプリの初めの画面）と、前の人格の画面のアドレスから den が移したアドレス、ブラウザの通知から開いたとき
+  for (const [what, size, one] of [["パソコン", LARGE, false], ["スマホ", PHONE, true]]) {
+    const wrong = [];
+    const { ctx, p } = await open("/", size);
+    const item = async (id) => {
+      if (one) { await p.click("#drawerBtn"); await p.waitForSelector(".drawer.open"); await p.waitForTimeout(300); }
+      await p.click(id);
+    };
+    await guarded(wrong, async () => {
+      await expectLook(p, wrong, "/", { url: "/", nav: "home", list: !one, body: "hband" });
+      await item("#nav-report");
+      await expectLook(p, wrong, "/ からレポート", { url: "/?view=report", nav: "report", body: "report" });
+      await p.goBack();
+      await expectLook(p, wrong, "レポートから戻った", { url: "/", nav: "home", body: "hband" });
+      await item("#nav-members");
+      await expectLook(p, wrong, "/ からメンバー", { url: "/r/den?view=members", nav: "members", repo: "den", list: !one, body: one ? "den" : "🦊den" });
+      await p.goBack();
+      await expectLook(p, wrong, "メンバーから戻った", { url: "/", nav: "home", list: !one, body: "hband" });
+      await p.goForward();
+      await expectLook(p, wrong, "メンバーへ進んだ", { url: "/r/den?view=members", nav: "members", repo: "den" });
+      await p.goto(`${web.origin}/?view=issues`, { waitUntil: "load" });
+      await expectLook(p, wrong, "リポジトリのないイシューのアドレス", { url: "/r/den?view=issues", nav: "issues", repo: "den", body: "🦊den" });
+      await p.goto(`${web.origin}/?inbox`, { waitUntil: "load" });
+      await expectLook(p, wrong, "通知から開いた", { url: "/?view=inbox", nav: "inbox", body: "inbox" });
+      // 1 人ずつ出す幅ではその人格に替え、列を並べる幅では見える所に出す
+      await p.goto(`${web.origin}/r/monorepo?view=members&of=${encodeURIComponent("monorepo--担当12")}`, { waitUntil: "load" });
+      await expectLook(p, wrong, "人格を指すアドレス", { url: "/r/monorepo?view=members", nav: "members" });
+      const seen = await p.evaluate(() => {
+        const r = document.querySelector('#mcols [data-col="monorepo--担当12"]')?.getBoundingClientRect(), box = document.getElementById("mcols").getBoundingClientRect();
+        return !!r && r.left >= box.left - 1 && r.right <= box.right + 1;
+      });
+      if (!seen) wrong.push("アドレスの人格の列が見える所にない");
+    });
+    report(`リポジトリの画面: / のホームから軸を選ぶと一覧の先頭のリポジトリを出し、通知から開くと通知、人格を指すアドレスはその人格の列を見せる（${what}）`, wrong);
+    await ctx.close();
+  }
+  // サポートは一覧のリポジトリでないので、名前から移った後に軸を選ぶと、一覧の先頭のリポジトリを出す
+  {
+    const wrong = [];
+    supportAsked = [{ id: "_support", repo: "_support", questions: [{ ...asked[0].questions[0], id: "#q99", persona: "_support" }] }];
+    const { ctx, p } = await open("/?view=inbox", LARGE);
+    await guarded(wrong, async () => {
+      for (const [what, before] of [["イシュー", []], ["ホームを経てイシュー", ["#nav-home"]]]) {
+        await p.goto(`${web.origin}/?view=inbox`, { waitUntil: "load" });
+        await p.click('#inbox [data-go-persona="_support"]');
+        await expectLook(p, wrong, "通知のサポートの名前", { url: "/r/_support?view=members", nav: "members" });
+        for (const id of before) await p.click(id);
+        await p.click("#nav-issues");
+        await expectLook(p, wrong, `サポートの名前から${what}`, { url: "/r/den?view=issues", nav: "issues", repo: "den", body: "🦊den" });
+      }
+      // サポートからは、Alt+↑ では移らず、Alt+↓ で一覧の 1 件目へ移る（#1256）
+      await p.goto(`${web.origin}/?view=inbox`, { waitUntil: "load" });
+      await p.click('#inbox [data-go-persona="_support"]');
+      await expectLook(p, wrong, "通知のサポートの名前", { url: "/r/_support?view=members" });
+      const first = await p.$eval("#navRepos [data-nav-repo]", (el) => el.dataset.navRepo);
+      await p.keyboard.press("Alt+ArrowUp");
+      await expectLook(p, wrong, "サポートで Alt+↑", { url: "/r/_support?view=members" });
+      await p.keyboard.press("Alt+ArrowDown");
+      await expectLook(p, wrong, "サポートで Alt+↓", { url: `/r/${first}?view=members`, repo: first });
+    });
+    supportAsked = [];
+    report("リポジトリの画面: サポートの名前から移った後にイシューを選ぶか Alt+↓ を押すと、一覧の先頭のリポジトリを出す。Alt+↑ では移らない", wrong);
+    await ctx.close();
+  }
   await web.close();
 }
 
-/* ---------- 人格のログと詳細のタイムラインの、den の中のページへのリンク（#667） ----------
-   ホームのタイムライン（#662）と同じ形。文の中の番号は茶色の字のリンクで、受け持ちの人格（ここではいないので表示中の den）のイシューの詳細をその場で開き、
-   repos.json にないリポジトリの番号は GitHub を新しいタブで開く。issue・PR の記録の ↗ も den の中、push の ↗ は今までどおり。
-   会話の相手の人格の名前はその人格のログへのリンク。押すと移り、戻るで元の画面に戻る。 */
+/** リポジトリ 1 つ分の記録 team から、詳細が読む get_persona（events_only）の答えを作る。 */
+function personaEvents(team, input) {
+  const own = eventsOfTeam(team, input.id).filter((e) => (input.after === undefined || e.seq > input.after) && (input.before === undefined || e.seq < input.before)).sort((a, b) => (input.oldest_first ? a.seq - b.seq : b.seq - a.seq));
+  const limit = input.limit ?? 100;
+  return { id: input.id, events: own.slice(0, limit), events_more: own.length > limit, events_range: { oldest: team.at(-1)?.seq ?? null, newest: team[0]?.seq ?? null }, versions: { started: 1_000, events: team[0]?.seq ?? 0, event_edits: 0 } };
+}
+
+/* ---------- リポジトリの画面の、押した記録の詳細（view-record.js。#1163） ----------
+   イシューのログとメンバーの列で共通の部品。軸とリポジトリを替えたとき、読み直したとき、戻るの動きを見る。 */
+{
+  const { payloads } = recordScene;
+  const team = payloads.team.shop;
+  const scene = sceneAnswer(payloads);
+  const answer = (tool, input) => {
+    if (tool === "get_persona" && input.events_only) return personaEvents(team, input);
+    if (tool === "get_issue_log") {
+      const item = payloads.logs[input.issue] ?? payloads.issues.find((x) => x.issue === input.issue);
+      if (!item) throw { code: "not_found", message: "見つかりません" };
+      const events = item.events.filter((e) => input.before === undefined || e.seq < input.before);
+      return { ...item, events: events.slice(0, input.limit ?? 20), events_more: events.length > (input.limit ?? 20) };
+    }
+    if (tool === "list_findings") return { repo: input.repo, issue: input.issue, rounds: [], findings_rev: 0 };
+    if (tool === "list_questions") return { personas: [], questions_rev: {} };
+    if (tool === "list_closed_issues") return { repo: input.repo, issues: [], more: false };
+    if (tool === "list_reports") return { today: "2026-12-14", months: [], days: [], more: false };
+    return scene(tool, input);
+  };
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer });
+  const PHONE = { width: 444, height: 970 }, FOLD = { width: 883, height: 852 };
+  const ROW = '[data-record-seq="909"]', COMMAND = '[data-col="shop--調査担当"] [data-zoom="909"]';
+  const OF = `of=${encodeURIComponent("shop--調査担当")}`;
+  const look = (p) => p.evaluate(() => {
+    const el = document.getElementById("record");
+    return {
+      url: location.pathname + location.search, open: !!el, kind: el ? (el.classList.contains("pin") ? "pin" : el.classList.contains("full") ? "full" : "over") : null,
+      name: el?.querySelector(".rcname").textContent ?? null, sel: el?.querySelector(".zi.sel")?.dataset.seq ?? null, button: !!document.getElementById("recordPin"),
+      picked: document.querySelectorAll("#repoBody .picked").length,
+    };
+  });
+  const run = async (name, size, path, fn) => {
+    const wrong = [];
+    const ctx = await browser.newContext({ viewport: size, screen: size });
+    const p = await ctx.newPage();
+    p.on("pageerror", (error) => errors.push(error.message));
+    const expect = async (what, want) => {
+      await p.waitForTimeout(350);
+      const got = await look(p);
+      for (const [k, v] of Object.entries(want)) if (got[k] !== v) wrong.push(`${what}: ${k} が ${JSON.stringify(got[k])}（${JSON.stringify(v)} のはず）`);
+    };
+    try {
+      await p.goto(`${web.origin}${path}`, { waitUntil: "load" });
+      await p.waitForTimeout(400);
+      await fn(p, expect, wrong);
+    } catch (error) {
+      wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+    }
+    report(`記録の詳細: ${name}`, wrong);
+    await ctx.close();
+  };
+  const press = (p, sel) => p.locator(sel).evaluate((el) => (el.querySelector(".hlt, .hpt") ?? el).click());
+
+  await run("開いたまま軸を替えても残り、リポジトリを替えると閉じる。固定したかは、軸とリポジトリを替えても、読み直しても保つ", LARGE_SCREEN, "/r/shop?view=issues&issue=55", async (p, expect, wrong) => {
+    await press(p, ROW);
+    await expect("押した", { url: `/r/shop?view=issues&issue=55&at=909&${OF}`, kind: "over", name: "🛒 shop/調査担当", sel: "909", button: true, picked: 1 });
+    await p.evaluate(() => { document.getElementById("record").dataset.mark = "1"; });
+    await p.click("#nav-members");
+    await expect("重ねたままメンバーへ", { url: `/r/shop?view=members&at=909&${OF}`, kind: "over", sel: "909", picked: 1 });
+    if (!(await p.evaluate(() => document.getElementById("record").dataset.mark))) wrong.push("軸を替えると、詳細の要素を作り直す");
+    await p.click("#recordPin");
+    await expect("固定した", { kind: "pin", sel: "909" });
+    await p.click("#nav-issues");
+    await expect("固定したままイシューへ", { url: `/r/shop?view=issues&at=909&${OF}`, kind: "pin", sel: "909", picked: 0 });
+    await p.locator('#repoIssues [data-issue="55"]').click();
+    await expect("イシューを選んだ", { url: `/r/shop?view=issues&issue=55&at=909&${OF}`, kind: "pin", sel: "909", picked: 1 });
+    await p.click('[data-nav-repo="blog"]');
+    await expect("リポジトリを替えた", { url: "/r/blog?view=issues", open: false });
+    await p.goBack();
+    await expect("戻った", { url: `/r/shop?view=issues&issue=55&at=909&${OF}`, kind: "pin", sel: "909", picked: 1 });
+    await p.click("#nav-home");
+    await expect("ホーム", { url: "/r/shop?view=home", open: false });
+    await p.click("#nav-members");
+    await expect("ホームからメンバーへ", { url: "/r/shop?view=members", open: false });
+    await press(p, COMMAND);
+    await expect("固定の値が残っている", { kind: "pin", sel: "909" });
+    await p.reload({ waitUntil: "load" });
+    await expect("読み直した", { url: `/r/shop?view=members&at=909&${OF}`, kind: "pin", name: "🛒 shop/調査担当", sel: "909", picked: 1 });
+    await p.keyboard.press("Escape");
+    await expect("Esc", { url: "/r/shop?view=members", open: false, picked: 0 });
+    await press(p, COMMAND);
+    await expect("閉じても固定の値が残っている", { kind: "pin" });
+    await p.click("#recordPin");
+    await expect("固定を外した", { kind: "over", sel: "909" });
+  });
+
+  await run("重ねて開いたら、戻るで閉じ、進むでまた開く。キーでも開ける", LARGE_SCREEN, "/r/shop?view=issues&issue=55", async (p, expect) => {
+    await p.locator(`${ROW} [role="button"]`).focus();
+    await p.keyboard.press("Enter");
+    await expect("Enter", { kind: "over", sel: "909" });
+    await press(p, '[data-record-seq="913"]');
+    await expect("別の行", { kind: "over", sel: "913", picked: 1 });
+    await p.goBack();
+    await expect("戻る", { url: "/r/shop?view=issues&issue=55", open: false, picked: 0 });
+    await p.goForward();
+    await expect("進む", { kind: "over", sel: "913" });
+    await p.click("#recordClose");
+    await expect("✕", { url: "/r/shop?view=issues&issue=55", open: false });
+  });
+
+  await run("Fold では固定の値があっても重ね、ピンを出さない", FOLD, "/r/shop?view=members", async (p, expect) => {
+    await p.evaluate(() => localStorage.setItem("den-record-pinned", "true"));
+    await p.reload({ waitUntil: "load" });
+    await p.waitForSelector(COMMAND);
+    await press(p, COMMAND);
+    await expect("押した", { kind: "over", sel: "909", button: false });
+  });
+
+  await run("スマホでは全面に出し、戻るで詳細、ログ、イシュー、一覧の順に閉じる", PHONE, "/r/shop?view=issues", async (p, expect, wrong) => {
+    await p.locator('#repoIssues [data-issue="55"]').click();
+    // ログは下のスイッチの「ログ」で出す
+    await p.click("#issueTab-log");
+    await p.waitForSelector(ROW);
+    await press(p, ROW);
+    await expect("押した", { kind: "full", sel: "909", button: false });
+    const box = await p.locator("#record").boundingBox();
+    if (box.x !== 0 || box.y !== 0 || box.width !== PHONE.width || box.height !== PHONE.height) wrong.push(`全面でない: ${JSON.stringify(box)}`);
+    await p.goBack();
+    await expect("戻る 1 回目", { url: "/r/shop?view=issues&issue=55", open: false });
+    // ログの列が、横に並べた列（#repoBody）の左端にあるか。並びが動き終えてから測る
+    const logShown = async () => { await p.waitForTimeout(800); return p.evaluate(() => { const b = document.getElementById("repoBody"), el = b?.querySelector(":scope > .rilog.one"); return !!el && Math.abs(el.getBoundingClientRect().left - b.getBoundingClientRect().left) < 1; }); };
+    if (!(await logShown())) wrong.push("詳細を閉じると、イシューの画面まで閉じる");
+    await press(p, ROW);
+    await p.waitForSelector("#record");
+    await p.click("#recordClose");
+    await expect("✕", { url: "/r/shop?view=issues&issue=55", open: false });
+    // ログの列に移って積んだ項目を外し、イシューの列に戻る（#1247）
+    await p.goBack();
+    await expect("戻る 2 回目", { url: "/r/shop?view=issues&issue=55", open: false });
+    if (await logShown()) wrong.push("戻る 2 回目で、ログの列が残る");
+    await p.goBack();
+    await expect("戻る 3 回目", { url: "/r/shop?view=issues", open: false });
+  });
+  await web.close();
+}
+
+/* ---------- リポジトリの画面のメンバーの列（view-members.js。#1159、#1160） ----------
+   den のメイン・デザイン・調査担当の記録を 900 件置く（3 人で交互。12 件に 1 件はリポジトリの記録。1 回に届くのは新しい 200 件）。通知は web.streams の event で送る。 */
+{
+  const base = membersScene.payloads;
+  const ids = ["den", "den--デザイン", "den--調査担当"];
+  const t0 = Date.now() - 1000 * 60_000;
+  const ev = (seq, persona, text = `src/file-${seq}.ts`) => ({ seq, at: t0 + seq * 60_000, kind: "tool", text, tags: ["tool"], scope: "persona", persona });
+  const talk = (seq, from, to, extra = {}) => ({ seq, at: t0 + seq * 60_000, kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", persona: null, from_persona: from, to_persona: to, status: "sent", body: "本文", digest: `要約 ${seq}`, flaggable: true, ...extra });
+  const shared = (seq, text = `PR #${seq} が開かれた`) => ({ ...ev(seq, null, text), kind: "pr", tags: ["github"], scope: "repo", repo: "den" });
+  const all = Array.from({ length: 900 }, (_, i) => (i % 12 === 5 ? shared(i + 1) : ev(i + 1, ids[i % 3]))).reverse();
+  all[2] = talk(898, "den", "den--デザイン");
+  const payloads = {
+    ...base, daemon: { ...base.daemon, splits: [] }, team: { den: all },
+    personas: base.personas.filter((p) => p.repo !== "den" || ids.includes(p.id)),
+  };
+  const scene = sceneAnswer(payloads);
+  const calls = [];
+  let hold = null; // list_repo_timeline の答えを止めておく間の Promise
+  let slow = 0, broken = false; // flag_digest と詳細の読み込みを遅らせる ms と、失敗させるか（詳細は後ろ側だけ）
+  let olderPage = null; // 古い記録の読み足しの答え。"fail" なら失敗する。null なら場面のまま
+  const answer = async (tool, input) => {
+    calls.push({ tool, input });
+    if (tool === "list_questions") return { personas: [{ id: "den--デザイン", repo: "den", questions: structuredClone(base.questions) }], questions_rev: base.daemon.questions_rev };
+    if (tool === "answer_question") return { repo: "den", question: { ...base.questions[0], state: "answered", answer: { choice: "今のままにする", text: null }, answered_at: Date.now() }, questions_rev: 1 };
+    if (tool === "set_merge") return { mode: input.mode, issues: [], rev: 999 };
+    if (tool === "turn_off") return { id: input.id };
+    if (tool === "flag_digest") {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      if (broken) throw { code: "tool_error", message: "印を変えられません（試し）" };
+      return { message: input.message, flagged: input.flagged, flagged_at: input.flagged ? Date.now() : null, rev: 5 };
+    }
+    if (tool === "get_persona" && input.events_only) {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      if (broken && input.oldest_first) throw { code: "tool_error", message: "読めません（試し）" };
+      return personaEvents(payloads.team.den, input);
+    }
+    if (tool === "get_persona" && input.sessions_limit) return { ...scene(tool, input), sessions: base.personas.find((x) => x.id === "den").sessions ?? [{ session_id: "s2", url: "https://claude.ai/code/example-s2", started_at: t0, ended_at: t0 + 60 * 60_000 }] };
+    if (tool === "list_repo_timeline" && input.before !== undefined) {
+      if (hold) await hold;
+      if (olderPage === "fail") throw { code: "tool_error", message: "読めません（試し）" };
+      if (olderPage) return { ...scene(tool, input), events: olderPage, more: false };
+    }
+    return scene(tool, input);
+  };
+  const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer });
+  const ctx = await browser.newContext({ viewport: LARGE_SCREEN, screen: LARGE_SCREEN });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  const url = `${web.origin}/r/den?view=members`;
+  const open = async () => { await p.goto(url, { waitUntil: "load" }); await p.waitForSelector('[data-col="den--デザイン"] .q'); await p.waitForTimeout(300); };
+  const versions = (events, event_edits = 0) => ({ started: 1_000, events, event_edits });
+  const send = async (data) => {
+    const events = data.events ?? [];
+    web.streams.at(-1).event("repo", { repo: "den", more: false, updated: [], edits: [], events, versions: versions(events[0]?.seq ?? 900), ...data });
+    await p.waitForTimeout(200);
+  };
+  /** 列ごとの、一番新しい項目が見えているか（end）、上から見えている 1 つ目の項目とその高さ、並んでいる行の数（点線は数えない）。 */
+  const cols = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-col]")].map((c) => {
+    const el = c.querySelector(".mflow");
+    const rows = [...el.querySelectorAll(".stream > li:not(.gline)")];
+    const { top, bottom } = el.getBoundingClientRect();
+    const first = rows.find((li) => li.getBoundingClientRect().top >= top);
+    const low = rows.at(-1)?.getBoundingClientRect().bottom;
+    return [c.dataset.col, { end: low > top && low <= bottom + 1, k: first?.dataset.k, y: first && Math.round(first.getBoundingClientRect().top - top), rows: rows.length, last: rows.at(-1)?.textContent.trim() }];
+  })));
+  const scrollTo = async (id, top) => { await p.evaluate(([id, top]) => { document.querySelector(`[data-col="${id}"] .mflow`).scrollTop = top; }, [id, top]); await p.waitForTimeout(200); };
+  const older = () => calls.filter((c) => c.tool === "list_repo_timeline" && c.input.before !== undefined).map((c) => c.input.before);
+  const kept = (a, b) => a.k === b.k && Math.abs(a.y - b.y) <= 1;
+  const run = async (name, fn) => {
+    const wrong = [];
+    try { await open(); await fn(wrong); } catch (error) { wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`); }
+    report(`メンバーの列: ${name}`, wrong);
+  };
+
+  /** 列 lead の一番上に見えている点線が、全部の列でそろっているか（shots-members.mjs の lineLook）。 */
+  const aligned = async (page, wrong, what, lead = null) => {
+    const l = await page.evaluate(lineLook, lead);
+    if (!l.same || !l.n || !(l.gap <= 1)) wrong.push(`${what}: 点線がそろわない: ${JSON.stringify(l)}`);
+    return l;
+  };
+
+  await run("新しい記録が届いたとき、一番新しい記録を見ていれば全部の列で追従し、さかのぼっていれば動かない。どちらでも点線はそろう", async (wrong) => {
+    const fresh = (first) => [shared(first + 12, "新しい出来事"), ...[...ids].reverse().flatMap((id, i) => [ev(first + 11 - i * 2, id, `新しい ${id}`), ev(first + 10 - i * 2, id)])].sort((a, b) => b.seq - a.seq);
+    if (Object.values(await cols()).some((c) => !c.end)) wrong.push("開いたとき、一番新しい記録が見えない列がある");
+    const start = await aligned(p, wrong, "開いたとき");
+    await send({ after: 900, events: fresh(900) });
+    const now = await cols();
+    // デザインの列の最後は、後から聞いた質問のカード
+    for (const id of ids) if (!now[id].end || !now[id].last.startsWith(id === "den--デザイン" ? "質問" : `新しい ${id}`)) wrong.push(`${id} が追従しない: ${JSON.stringify(now[id])}`);
+    const next = await aligned(p, wrong, "追従した後");
+    if (next.n !== start.n + 1) wrong.push(`点線が 1 本増えない: ${start.n} → ${next.n}`);
+    await scrollTo("den--デザイン", 900);
+    await p.waitForTimeout(600);
+    const was = await cols();
+    await send({ after: 912, events: fresh(912) });
+    const later = await cols();
+    for (const id of ids) {
+      if (later[id].rows !== was[id].rows + 2) wrong.push(`${id} の行が増えていない: ${was[id].rows} → ${later[id].rows}`);
+      if (!kept(was[id], later[id])) wrong.push(`さかのぼっていた ${id} が動いた: ${JSON.stringify([was[id], later[id]])}`);
+    }
+    await aligned(p, wrong, "さかのぼっているとき", '[data-col="den--デザイン"]');
+  });
+
+  await run("どの列をホイールで送っても、その列の一番上に見えている点線が、全部の列で 1px 以内にそろう", async (wrong) => {
+    for (const lead of [".mlog", ...ids.map((id) => `[data-col="${id}"]`)]) {
+      const box = await p.locator(`${lead} .mflow`).boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (const dy of [-350, -420, 260]) {
+        const was = await p.$eval(`${lead} .mflow`, (el) => el.scrollTop);
+        await p.mouse.wheel(0, dy);
+        await p.waitForTimeout(900);
+        if ((await p.$eval(`${lead} .mflow`, (el) => el.scrollTop)) === was) wrong.push(`${lead} が動かない`);
+        await aligned(p, wrong, `${lead} を ${dy} 送った`, lead);
+      }
+    }
+    // 出来事の列の行は、メインの記録として詳細を開く
+    const row = p.locator(".mlog .ev [data-zoom]").last();
+    const seq = await row.getAttribute("data-zoom");
+    await row.evaluate((el) => el.click());
+    await p.waitForSelector("#record");
+    await p.waitForTimeout(200);
+    const to = new URL(p.url());
+    if (`${to.pathname}${to.search}` !== `/r/den?view=members&at=${seq}`) wrong.push(`出来事の列の行を押した後のアドレスが違う: ${to.pathname}${to.search}`);
+    if ((await p.textContent("#record .rcname")) !== "🦊 den") wrong.push("出来事の列の行で開いた詳細の名前がメインのものでない");
+  });
+
+  await run("詳細を開いたまま届いた記録と届き方を足し、出来事の列の全体の記録も詳細に出す。固定しても点線はそろい、押した列が隠れない", async (wrong) => {
+    const detail = () => p.evaluate(() => ({ seqs: [...document.querySelectorAll("#record .ztl li[data-seq]")].map((li) => Number(li.dataset.seq)), sel: Number(document.querySelector("#record .zi.sel")?.dataset.seq ?? 0), name: document.querySelector("#record .rcname")?.textContent }));
+    const survey = '[data-col="den--調査担当"]';
+    await p.locator(`${survey} [data-zoom]`).last().evaluate((el) => el.click());
+    await p.waitForSelector("#record .zi.sel");
+    await p.waitForTimeout(300);
+    const was = await detail();
+    if (was.name !== "🦊 den/調査担当" || was.seqs.some((n) => n !== 898 && all.find((e) => e.seq === n).persona !== "den--調査担当" && all.find((e) => e.seq === n).scope !== "repo")) wrong.push(`調査担当のものでない記録が詳細にある: ${JSON.stringify(was)}`);
+    await send({ after: 900, events: [ev(903, "den--調査担当", "届いた記録"), ev(902, "den"), shared(901)] });
+    const now = await detail();
+    if (!now.seqs.includes(903) || !now.seqs.includes(901) || now.seqs.includes(902)) wrong.push(`届いた記録の足し方が違う: ${now.seqs.filter((n) => n > 890).join()}`);
+    if (now.sel !== was.sel) wrong.push(`選んだ記録が変わった: ${was.sel} → ${now.sel}`);
+    await p.click("#recordPin");
+    await p.waitForTimeout(400);
+    await aligned(p, wrong, "固定した後");
+    const seen = await p.evaluate((sel) => { const [col, log, el] = [sel, ".mlog", "#record"].map((s) => document.querySelector(s).getBoundingClientRect()); return col.left >= log.right - 1 && col.right <= el.left + 1; }, survey);
+    if (!seen) wrong.push("固定した詳細か出来事の列に、押した列が隠れる");
+    await send({ after: 903, events: [{ ...shared(904, "den を更新した"), kind: "den", tags: ["den"], scope: "den", repo: null }] });
+    await p.locator('.mlog [data-zoom="904"]').evaluate((el) => el.click());
+    await p.waitForTimeout(400);
+    const den = await detail();
+    if (den.sel !== 904 || den.name !== "🦊 den") wrong.push(`全体の記録が詳細に出ない: ${den.sel} ${den.name}`);
+    // 届き方が変わったら、開いている詳細のメッセージにも当てる
+    await p.locator('[data-col="den"] [data-msg="898"]').evaluate((el) => el.click());
+    await p.waitForSelector('#record .zi.sel[data-seq="898"]');
+    await send({ after: 904, updated: [talk(898, "den", "den--デザイン", { status: "refused" })] });
+    if (!(await p.textContent('#record .zi[data-seq="898"]')).includes("断られた")) wrong.push("変わった届き方が詳細に出ない");
+    // 固定した詳細のすぐ左の列でも、人格のサブメニューは列の並びの中に収まる
+    await p.locator(`${survey} [data-persona-toggle]`).click();
+    for (const [item, menu] of [["pact-model", "modelMenu"], ["pact-recent", "recentMenu"]]) {
+      await p.click(`#${item}`);
+      await p.waitForSelector(`#${menu}:not([hidden])`);
+      const [sub, strip] = await p.evaluate((id) => [`#${id}`, "#mcols"].map((s) => document.querySelector(s).getBoundingClientRect().right), menu);
+      if (sub > strip - 7) wrong.push(`${menu} が列の並びの右端で切れる: ${sub} ${strip}`);
+    }
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Escape");
+    await p.click("#recordPin");
+    await p.click("#recordClose");
+  });
+
+  await run("開いている詳細に、手元の記録の今の形を当てる（読み直し、後から分かった相手の名前、den の起動し直し）。詳細だけが持つフィールドは残す", async (wrong) => {
+    const text = (seq) => p.evaluate((seq) => document.querySelector(`#record .zi[data-seq="${seq}"]`)?.textContent ?? "", seq);
+    const picked = () => p.evaluate(() => document.querySelector("#record .zi.sel")?.dataset.seq ?? null);
+    const is = (what, ok, got) => { if (!ok) wrong.push(`${what}: ${JSON.stringify(got)}`); };
+    const held = payloads.team.den;
+    const den = { ...shared(899, "den を更新した"), kind: "den", tags: ["den"], scope: "den", repo: null };
+    const unnamed = talk(898, "den", "den--デザイン", { from_persona: null, to_persona: "den", from_name: undefined });
+    const agent = { ...ev(896, "den", "サブエージェント"), kind: "tool", command: "詳細だけが持つコマンド" };
+    // 895 は送ったメッセージ。897 はそれが届かなかったという事実の記録で、届いた status のほうが新しい
+    const sent = talk(895, "den", "den--デザイン");
+    const miss = { ...ev(897, "den", "デザイン に送った（届かず）"), kind: "talk", tags: ["talk"], direction: "sent", message: 895, peer: "den--デザイン" };
+    payloads.team.den = held.map((e) => ({ 899: den, 898: unnamed, 897: miss, 896: agent, 895: { ...sent, status: undefined } })[e.seq] ?? e);
+    try {
+      // 全体の記録は、team が詳細より後に届いても出る
+      await p.goto(`${url}&at=899`, { waitUntil: "load" });
+      await p.waitForSelector("#record .ztl");
+      await p.waitForTimeout(300);
+      await send({ after: null, more: true, events: payloads.team.den.slice(0, 200).filter((e) => e.seq !== 899) });
+      await send({ after: null, more: true, events: payloads.team.den.slice(0, 200) });
+      is("後から届いた全体の記録が詳細に出ない", (await picked()) === "899", await picked());
+      await p.reload({ waitUntil: "load" });
+      await p.waitForSelector("#record .ztl");
+      await p.waitForTimeout(400);
+      is("読み直すと全体の記録が消える", (await picked()) === "899", await picked());
+      await p.goto(`${url}&at=898`, { waitUntil: "load" });
+      await p.waitForSelector('#record .zi.sel[data-seq="898"]');
+      const was = await text(898);
+      await send({ after: 900, updated: [{ ...unnamed, from_name: "🦊 後から分かった相手", summary: "後から分かった見出し" }] });
+      const named = await text(898);
+      is("後から分かった送り主の名前が出ない", !was.includes("後から分かった相手") && named.includes("後から分かった相手"), [was, named]);
+      is("届かなかったメッセージの届き方が出ない", (await text(895)).includes("届かず"), await text(895));
+      // 起動し直しの後の置き換え。command は team の記録にないが、詳細には残す
+      const { command, ...bare } = agent;
+      const swap = (status) => send({ after: null, more: true, events: payloads.team.den.slice(0, 200).map((e) => (e.seq === 895 ? { ...sent, status } : e.seq === 896 ? { ...bare, text: "書き換わった文" } : e)) });
+      await swap("refused");
+      is("置き換えた後の届き方が詳細に出ない", (await text(895)).includes("断られた"), await text(895));
+      await swap("delivered");
+      is("後から届いたメッセージが、届かなかったまま出る", !/届かず|断られた/.test(await text(895)), await text(895));
+      is("置き換えた後の記録が詳細に当たらない", (await text(896)).includes("書き換わった文"), await text(896));
+      is("詳細だけが持つフィールドが消えた", (await text(896)).includes(command), await text(896));
+    } finally {
+      payloads.team.den = held;
+    }
+  });
+
+  await run("絞り込みは全部の列に効き、開き直しても残る（リポジトリごと）。絞り込んでも点線は減らず、さかのぼっているときもそろう。何も選ばなければ、上へ送っても古い記録を読み足さない", async (wrong) => {
+    /** 全部の列に出ている行の種類ごとの数（点線と質問のカードは除く）。 */
+    const shown = () => p.evaluate(() => Object.fromEntries(["tool", "github"].map((t) => [t, document.querySelectorAll(`#mcols .ev .ic.${t}`).length]).concat([["msg", document.querySelectorAll("#mcols .msg").length], ["q", document.querySelectorAll("#mcols .q").length]])));
+    const name = () => p.$eval("#feedPick .bpl", (el) => el.textContent);
+    const start = await shown();
+    const was = await aligned(p, wrong, "絞り込む前");
+    if (!start.tool || !start.github || !start.msg) wrong.push(`初めに全部の種類が出ていない: ${JSON.stringify(start)}`);
+    await p.click("#feedPick");
+    await p.click("#feedNone");
+    await p.waitForTimeout(300);
+    calls.length = 0;
+    await p.waitForTimeout(600);
+    const none = await shown();
+    if ((await name()) !== "なし" || none.tool || none.github || none.msg || none.q !== start.q) wrong.push(`「選択解除」で質問のカードのほかが残る: ${await name()} ${JSON.stringify(none)}`);
+    if (older().length) wrong.push(`何も選んでいないのに古い記録を読む: ${older().join()}`);
+    const words = await p.$$eval("#mcols .none", (els) => [...new Set(els.map((el) => el.textContent))].join());
+    if (words !== "選んだタグの記録はありません") wrong.push(`何も選んでいない列の文が違う: ${words}`);
+    // 上へ送っても（スクロールでも、上の端でさらにホイールを回しても）読まない
+    const box = await p.locator('[data-col="den"] .mflow').boundingBox();
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height - 40);
+    for (let i = 0; i < 4; i++) {
+      await p.mouse.wheel(0, -20000);
+      await p.waitForTimeout(250);
+    }
+    const top = await p.$eval('[data-col="den"] .mflow', (el) => el.scrollTop);
+    if (top > 0) wrong.push(`上の端まで送れていない: ${top}`);
+    if (older().length) wrong.push(`何も選んでいないのに、上へ送ると古い記録を読む: ${older().join()}`);
+    await open();
+    if ((await name()) !== "なし") wrong.push(`「選択解除」を覚えていない: ${await name()}`);
+    await p.click("#feedPick");
+    await p.click("#feedTag-tool");
+    await p.waitForTimeout(800);
+    const tool = await shown();
+    if ((await name()) !== "タグ 1" || !tool.tool || tool.github || tool.msg) wrong.push(`tool だけの絞り込みが全部の列に効かない: ${await name()} ${JSON.stringify(tool)}`);
+    const l = await aligned(p, wrong, "絞り込んだ後");
+    if (l.n < was.n) wrong.push(`絞り込むと点線が減る: ${was.n} → ${l.n}`);
+    await p.mouse.click(700, 890);
+    if (await p.isVisible("#feedMenu")) wrong.push("外を押しても絞り込みのメニューが閉じない");
+    await scrollTo("den", 900);
+    await p.waitForTimeout(700);
+    await aligned(p, wrong, "絞り込んでさかのぼったとき", '[data-col="den"]');
+    await p.click("#feedPick");
+    await p.click("#feedTag-talk");
+    await p.waitForTimeout(700);
+    await aligned(p, wrong, "さかのぼっている間に絞り込みを替えたとき");
+    await open();
+    if ((await name()) !== "タグ 2") wrong.push(`絞り込みを覚えていない: ${await name()}`);
+    // 絞り込みはリポジトリごとに覚える
+    const nameAt = async (path) => { await p.goto(`${web.origin}${path}`, { waitUntil: "load" }); await p.waitForSelector("#feedPick"); return name(); };
+    const other = await nameAt("/r/polar?view=members");
+    if (other !== "すべて") wrong.push(`ほかのリポジトリのメンバーの画面も絞られる: ${other}`);
+    await open();
+    await p.click("#feedPick");
+    await p.click("#feedAll");
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(500);
+    if ((await name()) !== "すべて" || (await p.isVisible("#feedMenu"))) wrong.push(`「全選択」で「すべて」に戻らないか、Esc で閉じない: ${await name()}`);
+  });
+
+  await run("上の端の近くまで戻すと古い記録を足し、見ていた行を動かさない。after が null なら足した分も捨てて置き換え、続きは一番古い seq から読み直す", async (wrong) => {
+    calls.length = 0;
+    const was = await cols();
+    // スクロールと追加読み込みの間を見るため、答えを止めておく
+    let release;
+    hold = new Promise((resolve) => { release = resolve; });
+    await scrollTo("den", 100);
+    const at = await cols();
+    release();
+    hold = null;
+    await p.waitForTimeout(400);
+    const now = await cols();
+    if (older().join() !== "701") wrong.push(`追加読み込みの before が違う: ${older().join()}`);
+    if (now.den.rows <= was.den.rows) wrong.push("古い記録が足されない");
+    if (!kept(at.den, now.den)) wrong.push(`足した後に見ていた行が動いた: ${JSON.stringify([at.den, now.den])}`);
+    await p.waitForTimeout(600);
+    await aligned(p, wrong, "古い記録を足した後", '[data-col="den"]');
+    // 読んでいる途中に置き換えが届いたら、読んだ分は当てない
+    hold = new Promise((resolve) => { release = resolve; });
+    await scrollTo("den", 50);
+    const fresh = Array.from({ length: 200 }, (_, i) => ev(1200 - i, ids[i % 3]));
+    await send({ after: null, events: fresh, more: true });
+    release();
+    hold = null;
+    await p.waitForTimeout(300);
+    const swapped = await cols();
+    const total = Object.values(swapped).reduce((n, c) => n + c.rows, 0);
+    if (total !== 201) wrong.push(`置き換えた後の行の数が違う（200 行と質問のカード）: ${total}`);
+    calls.length = 0;
+    await scrollTo("den", 400);
+    await scrollTo("den", 20);
+    if (older()[0] !== 1001) wrong.push(`置き換えた後の続きの before が違う: ${older().join()}`);
+  });
+
+  const wheelOn = async (sel, dy) => {
+    const box = await p.locator(`${sel} .mflow`).boundingBox();
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await p.mouse.wheel(0, dy);
+  };
+
+  await run("古い記録を足して基準の点線が替わり、動かしている列に見える行がなくても、見ていた所を保つ", async (wrong) => {
+    const survey = '[data-col="den--調査担当"]';
+    // 点線は 1 本（l1000）。調査担当には記録がない
+    olderPage = [shared(995), ...Array.from({ length: 30 }, (_, i) => ev(994 - i, "den"))];
+    let release;
+    hold = new Promise((resolve) => { release = resolve; });
+    await send({ after: null, more: true, events: [...Array.from({ length: 150 }, (_, i) => ev(1150 - i, i % 2 ? "den" : "den--デザイン")), shared(1000)] });
+    const spot = () => p.evaluate(() => {
+      const li = document.querySelector('.mlog li[data-k="e1000"]').getBoundingClientRect();
+      return { y: li.top, seen: li.top > 0 && li.bottom < innerHeight, lines: [...document.querySelectorAll(".mlog .gline")].map((el) => el.dataset.k).join() };
+    });
+    await wheelOn(survey, -20000);
+    await p.waitForTimeout(700);
+    const was = await spot();
+    release();
+    hold = null;
+    await p.waitForTimeout(700);
+    const now = await spot();
+    olderPage = null;
+    if (was.lines !== "l1000" || now.lines !== "l995" || !was.seen) wrong.push(`点線が替わる形になっていない: ${JSON.stringify([was, now])}`);
+    if (Math.abs(now.y - was.y) > 1) wrong.push(`見ていた記録が動いた: ${was.y} → ${now.y}`);
+    if (Object.values(await cols()).some((c) => c.rows && c.end)) wrong.push("一番新しい記録へ飛んだ");
+  });
+
+  await run("最後の点線の後に 1 人だけ画面より長く記録していれば、どの列も一番新しい記録を下に見せて追従し、さかのぼって点線が見えたらそろえる", async (wrong) => {
+    const survey = '[data-col="den--調査担当"]';
+    const low = async (what) => {
+      const v = await p.evaluate(tailLook);
+      // 大きな画面（0.875 倍）では、スクロールの位置が端末の 1px（コンソールの 1.14px）ずつ丸まるので、1.5px までのずれは許す。ほかは 1px
+      const slack = (await p.evaluate(() => document.documentElement.currentCSSZoom ?? 1)) < 1 ? 1.5 : 1;
+      if (v.some((n) => Math.abs(n - v[0]) > slack || n < 0 || n > 40)) wrong.push(`${what}、一番新しい記録が下に見えない列がある: ${v.join()}`);
+    };
+    const solo = [...Array.from({ length: 100 }, (_, i) => ev(1100 - i, "den--調査担当")), shared(1000), ev(999, "den"), ev(998, "den--デザイン"), ev(997, "den")];
+    await send({ after: null, events: solo });
+    await low("開いたとき");
+    await send({ after: 1100, events: [ev(1102, "den--調査担当"), ev(1101, "den")] });
+    await low("新しい記録が届いた後");
+    await wheelOn(survey, -300);
+    await p.waitForTimeout(700);
+    const held = await p.evaluate(tailLook);
+    if (held[1] > 40 || held[1] < 0) wrong.push(`点線が見えないうちに、ほかの列が動いた: ${held.join()}`);
+    await wheelOn(survey, -20000);
+    await p.waitForTimeout(900);
+    await aligned(p, wrong, "点線が見えた後", survey);
+    await wheelOn(survey, 20000);
+    await p.waitForTimeout(900);
+    await low("下まで戻した後");
+  });
+
+  await run("記録のない列があれば、点線だけで画面が埋まっても古い記録を読み足す。読めなかったときは、次のホイールで読み直す", async (wrong) => {
+    payloads.team.den = all.filter((e) => e.persona !== "den--調査担当");
+    calls.length = 0;
+    await open();
+    await p.waitForTimeout(600);
+    payloads.team.den = all;
+    if (older().length !== 3) wrong.push(`読み切るまで読み足さない: ${older().join()}`);
+    await open();
+    calls.length = 0;
+    olderPage = "fail";
+    await wheelOn('[data-col="den"]', -800);
+    await p.waitForTimeout(400);
+    const failed = older().length;
+    olderPage = null;
+    await wheelOn('[data-col="den"]', -60);
+    await p.waitForTimeout(400);
+    if (!failed || older().length <= failed) wrong.push(`失敗した後に読み直さない: ${failed} → ${older().length}`);
+  });
+
+  await run("つなぐときは repo を送り、離れて戻ったら最後に届いたリビジョンからの差分を受ける。書き換えと届き方の変化を当てる", async (wrong) => {
+    const first = web.streams.at(-1).query;
+    if (first.repo !== "den" || "id" in first || "events" in first) wrong.push(`初めのクエリが違う: ${JSON.stringify(first)}`);
+    await send({ after: 900, versions: versions(905, 3), updated: [talk(898, "den", "den--デザイン", { status: "refused" })], edits: [{ seq: 898, rev: 3, digest: "直した要約", act: null, flagged_at: null, flaggable: true }] });
+    const bubbles = () => p.$$eval('.bub[data-msg="898"]', (els) => els.map((el) => [el.closest("[data-col]").dataset.col, el.textContent, el.parentElement.querySelector(".bmiss")?.textContent ?? null]));
+    const want = JSON.stringify([["den", "直した要約", "断られた"], ["den--デザイン", "直した要約", null]]);
+    if (JSON.stringify(await bubbles()) !== want) wrong.push(`書き換えが当たらない: ${JSON.stringify(await bubbles())}`);
+    await p.click("#nav-home");
+    await p.waitForTimeout(300);
+    await p.click("#nav-members");
+    await p.waitForSelector('[data-col="den"] .ev');
+    await p.waitForTimeout(300);
+    const again = web.streams.at(-1).query;
+    if (again.repo !== "den" || again.events !== "905" || again.event_edits !== "3" || again.started !== "1000") wrong.push(`戻ったときのクエリが違う: ${JSON.stringify(again)}`);
+    if (JSON.stringify(await bubbles()) !== want) wrong.push("戻ったら手元の記録が消えた");
+  });
+
+  await run("人格のメニュー・マージ権・質問のカード・フラグは、押した列の人格に効く", async (wrong) => {
+    calls.length = 0;
+    const called = (tool) => calls.filter((c) => c.tool === tool).map((c) => c.input);
+    await p.click('[id="mergePick-den--調査担当"]');
+    await p.click("#mmenu-all");
+    await p.click('[id="personaPick-den--デザイン"]');
+    if (await p.$("#mergeMenu")) wrong.push("ほかの列のメニューを開いても、マージ権のメニューが閉じない");
+    await p.click("#pact-turn_off");
+    await p.click('[data-col="den--デザイン"] .q [data-choice], [data-col="den--デザイン"] .q .qch button, [data-col="den--デザイン"] .q ol button');
+    await p.waitForTimeout(300);
+    if (called("set_merge")[0]?.id !== "den--調査担当" || called("set_merge")[0]?.mode !== "all") wrong.push(`set_merge が違う: ${JSON.stringify(called("set_merge"))}`);
+    if (called("turn_off")[0]?.id !== "den--デザイン") wrong.push(`turn_off が違う: ${JSON.stringify(called("turn_off"))}`);
+    if (called("answer_question")[0]?.id !== "#q61") wrong.push(`answer_question が違う: ${JSON.stringify(called("answer_question"))}`);
+    await p.click('[data-col="den--デザイン"] .bub[data-msg="898"]', { button: "right" });
+    await p.waitForSelector("#flagMenu");
+    const owners = await p.$$eval("#flagMenu", (els) => els.map((el) => el.closest("[data-col]").dataset.col));
+    if (owners.join() !== "den--デザイン") wrong.push(`フラグのメニューの列が違う: ${owners.join()}`);
+    await p.click("#flagMenu [data-flag-set]");
+    await p.waitForTimeout(200);
+    if (called("flag_digest")[0]?.message !== 898) wrong.push("flag_digest を呼ばない");
+    if ((await p.$$(".mflow .bmark")).length !== 2) wrong.push("フラグの印が送り主と宛先の両方の列に付かない");
+    await p.click('[data-col="den--デザイン"] .bub[data-msg="898"]');
+    await p.waitForSelector('#record .zi.sel[data-seq="898"]');
+    const to = new URL(p.url());
+    if (to.pathname !== "/r/den" || to.searchParams.get("of") !== "den--デザイン" || to.searchParams.get("at") !== "898") wrong.push(`吹き出しを押した後のアドレスが違う: ${to.pathname}${to.search}`);
+    // 同じメッセージの吹き出しは 2 つの列にあるが、色を付けるのは押した列だけ
+    const picked = await p.$$eval("#mcols .picked", (els) => els.map((el) => el.closest("[data-col]").dataset.col));
+    if (picked.join() !== "den--デザイン") wrong.push(`色の付いた列が違う: ${picked.join()}`);
+  });
+
+  await run("要約の吹き出しを長押しすると、詳細を開かずにフラグのメニューを出す。選ぶと返事を待たずに旗を付け外しし、失敗したら戻して知らせる。外を押す・Esc では変えずに閉じ、作り直しに入ったら閉じる", async (wrong) => {
+    const BUB = '[data-col="den"] .bub[data-msg="898"]';
+    const look = () => p.evaluate(() => ({ item: document.querySelector("#flagMenu [data-flag-set]")?.textContent.trim() ?? null, marks: document.querySelectorAll(".mflow .bmark").length, record: !!document.getElementById("record") }));
+    const is = async (what, want) => {
+      const got = await look();
+      for (const [k, v] of Object.entries({ record: false, ...want })) if (got[k] !== v) wrong.push(`${what}: ${k} が ${JSON.stringify(got[k])}（${JSON.stringify(v)} のはず）`);
+    };
+    const hold = async (ms = 650) => {
+      const box = await p.locator(BUB).boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.down();
+      await p.waitForTimeout(ms);
+      await p.mouse.up();
+      await p.waitForTimeout(150);
+    };
+    const choose = () => p.click("#flagMenu [data-flag-set]");
+    calls.length = 0;
+    try {
+      await hold();
+      await is("長押し", { item: "要約がおかしい", marks: 0 });
+      await p.click(BUB);
+      await is("外を押した", { item: null, marks: 0 });
+      await hold();
+      await p.keyboard.press("Escape");
+      await is("Esc", { item: null, marks: 0 });
+      // ほかに開いているメニューは、長押しで閉じる。フラグのメニューの外の操作は、閉じたうえで通す
+      await p.click("#feedPick");
+      await hold();
+      await is("絞り込みを開いたまま長押し", { item: "要約がおかしい" });
+      if (await p.isVisible("#feedMenu")) wrong.push("長押しでフラグのメニューを開いても、絞り込みのメニューが残る");
+      await p.click("#feedPick");
+      await is("外の操作", { item: null });
+      if (!(await p.isVisible("#feedMenu"))) wrong.push("フラグのメニューを開いている間の外の操作が通らない");
+      await p.keyboard.press("Escape");
+      if (calls.some((c) => c.tool === "flag_digest")) wrong.push("閉じただけで flag_digest を呼んだ");
+      slow = 400;
+      await hold();
+      await choose();
+      await p.waitForTimeout(100);
+      await is("選んだ直後", { item: null, marks: 2 });
+      await p.waitForTimeout(600);
+      await is("返事の後", { marks: 2 });
+      await p.click(BUB, { button: "right" });
+      await is("旗の付いた吹き出しの右クリック", { item: "フラグを外す" });
+      await choose();
+      await p.waitForTimeout(600);
+      await is("外した", { item: null, marks: 0 });
+      broken = true;
+      await hold();
+      await choose();
+      await p.waitForSelector("#toasts .toast", { timeout: 2000 }).catch(() => wrong.push("失敗しても知らせを出さない"));
+      await is("失敗した", { marks: 0 });
+      broken = false;
+      const sent = calls.filter((c) => c.tool === "flag_digest").map((c) => c.input);
+      if (JSON.stringify(sent) !== JSON.stringify([true, false, true].map((flagged) => ({ message: 898, flagged })))) wrong.push(`flag_digest の引数が違う: ${JSON.stringify(sent)}`);
+      // 開いている間に要約の作り直しに入ったら閉じ、新しい要約が届いても出し直さない
+      await hold();
+      const edit = (rev, digest) => send({ after: 900, versions: versions(900, rev), edits: [{ seq: 898, rev, digest, act: null, flagged_at: null, flaggable: true }] });
+      await edit(6, null);
+      await is("作り直しに入った", { item: null });
+      await edit(7, "新しい要約");
+      await is("新しい要約が届いた", { item: null });
+      // 作り直せない要約では出さない。短く押したときは詳細を開く
+      await send({ after: 900, versions: versions(900, 8), edits: [{ seq: 898, rev: 8, digest: "本文の頭", act: null, flagged_at: null, flaggable: false }] });
+      await p.click(BUB, { button: "right" });
+      await is("作り直せない要約", { item: null });
+      await hold(150);
+      await is("短く押した", { item: null, record: true });
+    } finally {
+      slow = 0;
+      broken = false;
+    }
+  });
+
+  /** 開いている詳細の、項目の seq、押した項目とその真ん中からのずれ、両端までの距離、読み込み中の文、タイトルのある項目。 */
+  const zoom = () => p.evaluate(() => {
+    const el = document.getElementById("zoomScroll");
+    const items = [...el.querySelectorAll(".ztl > li.zi")], sel = el.querySelector(".ztl > li.zi.sel");
+    const middle = (x) => { const { top, bottom } = x.getBoundingClientRect(); return (top + bottom) / 2; };
+    return {
+      seqs: items.map((li) => Number(li.dataset.seq)), sel: sel ? Number(sel.dataset.seq) : null,
+      off: sel && Math.abs(middle(sel) - middle(el)),
+      top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+      loading: [...el.querySelectorAll(".zload")].map((n) => n.textContent.trim()).join(),
+      titled: items.filter((li) => li.querySelector(".zsub")).map((li) => Number(li.dataset.seq)),
+    };
+  });
+  const zoomCalls = () => calls.filter((c) => c.tool === "get_persona" && c.input.events_only).map((c) => c.input);
+  /** メインの列の下から n 番目の記録の行を押し、その seq を返す。 */
+  const pressRow = async (n) => {
+    const row = p.locator('[data-col="den"] .ev [data-zoom]');
+    const el = row.nth((await row.count()) - n);
+    const seq = Number(await el.getAttribute("data-zoom"));
+    await el.evaluate((x) => x.click());
+    return seq;
+  };
+  /** 詳細の読み足しが終わるのを待つ。 */
+  const zoomDone = () => p.waitForFunction(() => !document.querySelector("#zoomScroll .zload"), null, { timeout: 8000 });
+
+  await run("行を押すと前後を 5 件ずつ読んで真ん中に出し、端に近づくと 10 件ずつ読み足して、見ている位置を動かさない。持つのは 300 件までで、外した側は戻ると読み直す。片方を読めなければ「読み直す」を出す", async (wrong) => {
+    const own = eventsOfTeam(all, "den").map((e) => e.seq);
+    // タイトルのない PR の記録の読み直し（次の run で見る）を混ぜないよう、タイトルを付けておく
+    payloads.team.den = all.map((e) => (e.kind === "pr" ? { ...e, title: "タイトル" } : e));
+    try {
+      await open();
+      calls.length = 0;
+      const target = await pressRow(30);
+      await p.waitForSelector("#zoomScroll .ztl");
+      await p.waitForTimeout(800);
+      const s = await zoom();
+      if (s.sel !== target || s.off > 2) wrong.push(`押した項目が真ん中にない: ${s.sel}（${target}） ${s.off}px`);
+      if (s.top < 600 || s.bottom < 600) wrong.push(`画面を埋めるまで読み足していない: 上 ${s.top}px、下 ${s.bottom}px`);
+      const [first, second, ...rest] = zoomCalls();
+      if (![first, second].some((c) => c?.before === target + 1 && c.limit === 5) || ![first, second].some((c) => c?.after === target && c.oldest_first && c.limit === 5)) wrong.push(`前後を 5 件ずつ読んでいない: ${JSON.stringify([first, second])}`);
+      if (!rest.length || rest.length > 4 || rest.some((c) => c.limit < 10 || c.limit > 100)) wrong.push(`画面を埋める読みが違う: ${JSON.stringify(rest)}`);
+
+      /** 端へ送り、その端の項目が、読み足した後も同じ高さにあるか。 */
+      const edge = async (side, sign, right) => {
+        slow = 400;
+        calls.length = 0;
+        const was = await zoom();
+        const mark = await p.evaluate((side) => {
+          const el = document.getElementById("zoomScroll");
+          el.scrollTop = side === "old" ? 0 : el.scrollHeight;
+          const lis = [...el.querySelectorAll(".ztl > li.zi")], li = lis.at(side === "old" ? 0 : -1);
+          return { seq: li.dataset.seq, y: li.getBoundingClientRect().top };
+        }, side);
+        await p.waitForTimeout(200);
+        if ((await zoom()).loading !== sign) wrong.push(`読んでいる間の印が違う: ${(await zoom()).loading}（${sign}）`);
+        await zoomDone();
+        const now = await zoom();
+        const y = await p.$eval(`#zoomScroll [data-seq="${mark.seq}"]`, (li) => li.getBoundingClientRect().top).catch(() => null);
+        if (y === null || Math.abs(y - mark.y) > 1) wrong.push(`${sign}の後に見ている位置がずれた: ${mark.y} → ${y}`);
+        if (!(side === "old" ? now.seqs[0] < was.seqs[0] : now.seqs.at(-1) > was.seqs.at(-1))) wrong.push(`${sign}の後に項目が増えない`);
+        if (!zoomCalls().length || !zoomCalls().every((c) => c.limit === 10 && right(c))) wrong.push(`端の読み方が違う: ${JSON.stringify(zoomCalls())}`);
+        slow = 0;
+      };
+      await edge("old", "前を読み込んでいます", (c) => c.before !== undefined);
+      // 一番古い記録まで戻す
+      for (let i = 0; i < 80 && (await zoom()).seqs[0] !== own.at(-1); i++) {
+        await p.evaluate(() => { document.getElementById("zoomScroll").scrollTop = 0; });
+        await p.waitForTimeout(80);
+      }
+      const far = await zoom();
+      if (far.seqs[0] !== own.at(-1)) wrong.push(`一番古い記録まで読まない: ${far.seqs[0]}`);
+      if (far.seqs.length > 300 || far.seqs.includes(own[0])) wrong.push(`300 件を超えても、遠い側を外さない: ${far.seqs.length} 件`);
+      await edge("new", "続きを読み込んでいます", (c) => c.after !== undefined && c.oldest_first);
+
+      broken = true;
+      await p.click("#recordClose");
+      const again = await pressRow(20);
+      await p.waitForSelector("#zoomScroll [data-zoom-retry]", { timeout: 3000 }).catch(() => wrong.push("片方が読めなくても「読み直す」を出さない"));
+      if (await p.$("#zoomScroll .ztl")) wrong.push("片方が読めないのに記録を並べた");
+      broken = false;
+      await p.click("#zoomScroll [data-zoom-retry]");
+      await p.waitForSelector("#zoomScroll .ztl", { timeout: 3000 });
+      if ((await zoom()).sel !== again) wrong.push(`読み直した後に、押した項目の印がない: ${(await zoom()).sel}`);
+    } finally {
+      payloads.team.den = all;
+      slow = 0;
+      broken = false;
+    }
+  });
+
+  await run("タイトルのない PR の記録を詳細に出すと読み直し、den が書き足したタイトルは通知から当てて、見ている位置を動かさない。記録が置き換わったら、タイトルのない範囲を読み直す", async (wrong) => {
+    payloads.team.den = all.map((e) => (e.persona === "den" ? { ...e, kind: "github", tags: ["github"], url: "https://github.com/example/den/pull/1" } : e));
+    try {
+      await open();
+      calls.length = 0;
+      const target = await pressRow(30);
+      await p.waitForSelector("#zoomScroll .ztl");
+      await p.waitForTimeout(1000);
+      const rereads = () => zoomCalls().filter((c) => c.oldest_first && c.limit === 100);
+      if (!rereads().length) wrong.push("タイトルのない記録を足しても読み直していない");
+      // 人がスクロールした後に、上に隠れた項目と押した項目へタイトルを書き足す
+      const box = await p.locator("#zoomScroll").boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.wheel(0, 40);
+      await p.waitForTimeout(400);
+      const y = () => p.$eval(`#zoomScroll [data-seq="${target}"]`, (li) => li.getBoundingClientRect().top);
+      const before = await y();
+      const hidden = await p.evaluate(() => { const el = document.getElementById("zoomScroll"); return [...el.querySelectorAll(".ztl > li.zi")].filter((li) => li.offsetTop + li.offsetHeight <= el.scrollTop && li.textContent.includes("src/file-")).map((li) => Number(li.dataset.seq)); });
+      const edited = [...hidden.slice(-3), target];
+      if (edited.length !== 4 || (await zoom()).titled.length) wrong.push(`確かめる形になっていない: ${edited.join()}`);
+      calls.length = 0;
+      await send({ after: 900, versions: versions(900, 1), edits: edited.map((seq) => ({ seq, rev: 1, title: "書き足したタイトル" })) });
+      await p.waitForTimeout(300);
+      if ((await zoom()).titled.join() !== edited.join()) wrong.push(`書き足したタイトルが詳細に出ない: ${(await zoom()).titled.join()}（${edited.join()}）`);
+      if (Math.abs((await y()) - before) > 1) wrong.push(`タイトルを足すと見ている位置がずれる: ${before} → ${await y()}`);
+      if (rereads().length) wrong.push("タイトルが届いたのに読み直した");
+      const oldest = (await zoom()).seqs[0];
+      await send({ after: null, more: true, events: payloads.team.den.slice(0, 200) });
+      await p.waitForTimeout(500);
+      if (rereads()[0]?.after !== oldest - 1) wrong.push(`置き換わった後に、タイトルのない範囲から読み直していない: ${JSON.stringify(rereads()[0])}（${oldest}）`);
+    } finally {
+      payloads.team.den = all;
+    }
+  });
+
+  await run("開いている間は列の並びを保つ。増えた担当は、日記を待っていた列の場所に、なければ最後に足す。開き直すと並べ直す", async (wrong) => {
+    const order = () => p.$$eval("#mcols .mcol:not(.mlog)", (els) => els.map((el) => `${el.id.startsWith("wait-") ? "待ち:" : ""}${el.getAttribute("aria-label")}`).join());
+    const same = async (what, want) => { const got = await order(); if (got !== want) wrong.push(`${what}: ${got}（${want} のはず）`); };
+    const other = payloads.personas.filter((x) => x.repo !== "den");
+    const [den, design, survey] = ids.map((id) => payloads.personas.find((x) => x.id === id));
+    const worker = (role) => ({ ...survey, id: `den--${role}`, role, display_name: `den/${role}`, last_active: Date.now() });
+    const push = async (personas, splits = []) => {
+      web.streams.at(-1).event("personas", { ...scene("list_personas", {}), personas: [...personas, ...other], daemon: { ...payloads.daemon, splits } });
+      await p.waitForTimeout(200);
+    };
+    const wait = { id: "den--文書", repo: "den", name: "文書", group: null, from: "den--デザイン", from_name: "den/デザイン", asked_at: Date.now() };
+    await same("開いたとき", "メイン,デザイン,調査担当");
+    await push([den, { ...survey, last_active: Date.now() }, { ...design, state: "offline" }]);
+    await same("最後に動いた時刻と状態が変わった", "メイン,デザイン,調査担当");
+    await push([den, survey, design], [wait]);
+    await same("日記を待つ増やしが出た", "メイン,デザイン,調査担当,待ち:文書");
+    await push([den, worker("新入り"), survey, design], [wait]);
+    await same("待っていない担当が増えた", "メイン,デザイン,調査担当,待ち:文書,新入り");
+    await push([worker("文書"), worker("新入り"), den, survey, design]);
+    await same("待っていた担当が一覧に出た", "メイン,デザイン,調査担当,文書,新入り");
+    await push([den, { ...survey, last_active: Date.now() }, { ...design, state: "offline" }]);
+    await p.click("#nav-issues");
+    await p.waitForSelector("#mcols", { state: "detached" });
+    await p.click("#nav-members");
+    await p.waitForSelector("#mcols .mcol");
+    await p.waitForTimeout(100);
+    const again = await order();
+    if (!again.startsWith("メイン,調査担当,デザイン")) wrong.push(`開き直しても並べ直さない: ${again}`);
+  });
+  await ctx.close();
+
+  // 指で勢いよく送る（Fold の幅とスマホの幅。CPU を 4 倍遅くする）。送っている間に、動かしている列が逆へ戻らないかも見る
+  for (const [width, height, lead] of [[883, 852, '[data-col="den"]'], [883, 852, ".mlog"], [444, 970, '[data-col="den"]']]) {
+    const wrong = [];
+    const tctx = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: true, isMobile: true });
+    const t = await tctx.newPage();
+    t.on("pageerror", (error) => errors.push(error.message));
+    try {
+      await t.goto(url, { waitUntil: "load" });
+      await t.waitForSelector('[data-col="den--デザイン"] .q');
+      await t.locator(`${lead} .mflow`).evaluate((el) => el.closest(".mcol").scrollIntoView({ inline: "end" }));
+      await t.waitForTimeout(500);
+      const cdp = await tctx.newCDPSession(t);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const box = await t.locator(`${lead} .mflow`).boundingBox();
+      for (const [name, dy] of [["上へさかのぼる", 500], ["もう一度さかのぼる", 500], ["下へ戻す", -400]]) {
+        await t.evaluate((lead) => {
+          const el = document.querySelector(`${lead} .mflow`);
+          const log = (window.__fling = { frames: [], on: true });
+          const tick = () => { log.frames.push({ top: el.scrollTop, rows: el.querySelectorAll("li").length }); if (log.on) requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        }, lead);
+        // 約 130ms で払って離す。時刻を付け、答えを待たずに続けて送ると、離した後もブラウザの慣性で動き続ける
+        const x = box.x + Math.min(box.width, width - box.x) / 2, y = box.y + box.height / 2 - dy / 2;
+        const t0 = Date.now() / 1000;
+        const touch = (type, i) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + (dy * i) / 8 }], timestamp: t0 + i * 0.016 });
+        const sent = [touch("touchStart", 0)];
+        for (let i = 1; i <= 8; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 16));
+          sent.push(touch("touchMove", i));
+        }
+        sent.push(touch("touchEnd", 9));
+        await Promise.all(sent);
+        await t.waitForTimeout(3500);
+        const frames = await t.evaluate(() => { window.__fling.on = false; return window.__fling.frames; });
+        const sign = Math.sign(dy);
+        // 記録を足したフレームは、足した高さだけ scrollTop が変わるので除く
+        const steps = frames.slice(1).map((f, i) => (f.rows === frames[i].rows ? (f.top - frames[i].top) * sign : 0));
+        const moved = -steps.reduce((sum, d) => sum + d, 0);
+        const back = Math.max(...steps);
+        if (dy > 0 && moved < dy * 1.5) wrong.push(`${name}: 離した後に慣性で動かない（${moved}px）`);
+        if (back > 1) wrong.push(`${name}: 送っている列が逆へ ${back}px 戻った`);
+        // 1 人ずつ出す幅では、点線の高さを列でそろえない（移った先の時刻は、下の「1 人ずつ」で見る）
+        if (width !== 444) await aligned(t, wrong, name, lead);
+      }
+      if (width === 883 && lead !== ".mlog") {
+        // 出来事の列に指を置いて止めておき、その間も払った列を毎フレーム動かす（送った指ではブラウザが慣性を止めるので、慣性の続きは代わりに作る）
+        const other = await t.locator(".mlog .mflow").boundingBox();
+        /** 払った列を 400ms 動かし、その間に出来事の列が動いた一番大きい幅を返す。 */
+        const drift = () => t.evaluate(() => new Promise((resolve) => {
+          const [log, main] = [".mlog", '[data-col="den"]'].map((sel) => document.querySelector(`${sel} .mflow`));
+          const from = log.scrollTop, start = performance.now();
+          let far = 0;
+          const tick = () => {
+            far = Math.max(far, Math.abs(log.scrollTop - from));
+            if (performance.now() - start > 400) return resolve(far);
+            main.scrollTop -= 12;
+            requestAnimationFrame(tick);
+          };
+          tick();
+        }));
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: other.x + 100, y: other.y + 300 }] });
+        await t.waitForTimeout(200);
+        const held = await drift();
+        // touchEnd だと、行を押したことになって詳細へ移る
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+        await t.waitForTimeout(200);
+        const free = await drift();
+        if (held > 1) wrong.push(`指を置いて止めている列が ${held}px 動いた`);
+        if (free < 20) wrong.push(`指を離した後も、ほかの列に合わせて動かない（${free}px）`);
+      }
+    } catch (error) {
+      wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+    }
+    report(`メンバーの列: 幅 ${width} で ${lead} を指で勢いよく送っても、その列は逆へ戻らない${width === 444 ? "" : "。止まると点線が 1px 以内にそろう"}${width === 883 && lead !== ".mlog" ? "。払った後に別の列に指を置いて止めている間、その列は動かない" : ""}`, wrong);
+    await tctx.close();
+  }
+
+  // 1 人ずつ出す幅（#1162）
+  {
+    const wrong = [];
+    const tctx = await browser.newContext({ viewport: { width: 444, height: 970 }, screen: { width: 444, height: 970 }, hasTouch: true, isMobile: true });
+    const t = await tctx.newPage();
+    t.on("pageerror", (error) => errors.push(error.message));
+    const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`); };
+    const look = () => t.evaluate(oneLook);
+    const at = (l) => [l.on, l.tab, l.shown];
+    const near = (what, a, b) => { if (!a.stamp || !(Math.abs(a.stamp.y - b.lines[a.stamp.k]) <= 1)) wrong.push(`${what}: ${JSON.stringify([a.stamp, b.lines[a.stamp?.k]])}`); };
+    const tap = async (id) => { await t.tap(`[data-member-tab="${id}"]`); await t.waitForTimeout(900); return look(); };
+    try {
+      await t.goto(url, { waitUntil: "load" });
+      await t.waitForSelector('[data-col="den--デザイン"] .q');
+      await t.waitForTimeout(500);
+      const cdp = await tctx.newCDPSession(t);
+      const swipe = async (dx) => {
+        const x = 222 - dx / 2, y = 300;
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 8; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y }] });
+          await t.waitForTimeout(16);
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await t.waitForTimeout(1200);
+        return look();
+      };
+      same("開いたとき", at(await look()), ["メイン", "メイン", true]);
+      same("左へ払った", at(await swipe(-260)), ["デザイン", "デザイン", true]);
+      same("もう一度左へ払った", at(await swipe(-260)), ["調査担当", "調査担当", true]);
+      same("最後の人格で左へ払った", at(await swipe(-260)), ["調査担当", "調査担当", true]);
+      same("右へ払った", at(await swipe(260)), ["デザイン", "デザイン", true]);
+      same("タブを押した", at(await tap("den")), ["メイン", "メイン", true]);
+      // 指を離した直後の click で列を替える（el.click() では、指を離した後の待ちを通らない）
+      await t.tap('[data-col="den"] a[data-go-persona="den--デザイン"]');
+      await t.waitForTimeout(900);
+      same("会話の相手の名前を指で押した", at(await look()), ["デザイン", "デザイン", true]);
+      same("タブで戻した", at(await tap("den")), ["メイン", "メイン", true]);
+
+      await t.$eval('[data-col="den"] .mflow', (el) => { el.scrollTop -= 1500; });
+      await t.waitForTimeout(500);
+      const was = await look();
+      near("払って移ると、見ていた時刻のあたりにない", was, await swipe(-260));
+      near("払って戻ると、見ていた時刻のあたりにない", was, await swipe(260));
+      near("タブで移ると、見ていた時刻のあたりにない", was, await tap("den--調査担当"));
+      // さかのぼっている間に新しい記録が届いても、どの人格でも見ていた所を保つ
+      web.streams.at(-1).event("repo", { repo: "den", more: false, updated: [], edits: [], after: 900, events: [shared(903, "新しい出来事"), ev(902, "den"), ev(901, "den--調査担当")], versions: versions(903) });
+      await t.waitForTimeout(300);
+      near("新しい記録が届くと動いた", was, await look());
+      near("届いた後に戻ると、見ていた時刻のあたりにない", was, await tap("den"));
+
+      // 幅を変えて戻しても、選んだ人格のまま
+      await tap("den--デザイン");
+      await t.setViewportSize({ width: 400, height: 900 });
+      await t.waitForTimeout(400);
+      same("幅を変えた", at(await look()), ["デザイン", "デザイン", true]);
+      await t.setViewportSize({ width: 883, height: 852 });
+      await t.waitForSelector("#mcols:not(.one)");
+      same("列を並べる幅のタブの数", await t.$$eval("#memberTabs", (els) => els.length), 0);
+      await t.setViewportSize({ width: 444, height: 970 });
+      await t.waitForSelector("#memberTabs");
+      await t.waitForTimeout(400);
+      same("幅を戻した", at(await look()), ["デザイン", "デザイン", true]);
+      // 左端の列を残す幅（レールを並べない幅と、一覧を並べる幅）から戻しても、その列の右に見えていた人格のまま
+      for (const width of [830, 1280]) {
+        await t.setViewportSize({ width, height: 852 });
+        await t.waitForSelector("#mcols.pin");
+        await t.waitForTimeout(400);
+        await t.setViewportSize({ width: 444, height: 970 });
+        await t.waitForSelector("#memberTabs");
+        await t.waitForTimeout(400);
+        same(`${width}px から幅を戻した`, at(await look()), ["デザイン", "デザイン", true]);
+      }
+
+      // Fold を開いても閉じても、見ていた点線を同じ高さに保つ。一番新しい記録を見ていたら、一番新しい記録のまま
+      /** 左端に見えているメンバーの列の id と、その列の点線ごとの高さ。 */
+      const wide = () => t.evaluate(() => {
+        const edge = document.getElementById("mcols").getBoundingClientRect().left;
+        const col = [...document.querySelectorAll("#mcols > [data-member]")].find((c) => { const r = c.getBoundingClientRect(); return r.right - edge >= r.width / 2; });
+        const flow = col.querySelector(".mflow"), top = flow.getBoundingClientRect().top;
+        return { id: col.dataset.member, high: flow.clientHeight, lines: Object.fromEntries([...flow.querySelectorAll(".gline")].map((li) => { const r = li.getBoundingClientRect(); return [li.dataset.k, (r.top + r.bottom) / 2 - top]; })) };
+      });
+      const unfold = async () => { await t.setViewportSize({ width: 883, height: 852 }); await t.waitForSelector("#mcols:not(.one)"); await t.waitForTimeout(500); return wide(); };
+      const fold = async () => { await t.setViewportSize({ width: 444, height: 970 }); await t.waitForSelector("#memberTabs"); await t.waitForTimeout(500); return look(); };
+      await t.$eval('[data-col="den--デザイン"] .mflow', (el) => { el.scrollTop = el.scrollHeight; });
+      await t.waitForTimeout(500);
+      same("一番下まで戻した後の残り", (await look()).lows.map(Math.round), [0, 0, 0]);
+      await unfold();
+      const low = await t.evaluate(lineLook);
+      if (low.hidden) wrong.push(`一番新しい記録を見ていて開くと、一番新しい記録が見えない列がある: ${low.hidden}`);
+      same("一番新しい記録を見ていて閉じた", (await fold()).lows.map(Math.round), [0, 0, 0]);
+      for (const up of [300, 900]) {
+        await t.$eval('[data-col="den--デザイン"] .mflow', (el, up) => { el.scrollTop -= up; }, up);
+        await t.waitForTimeout(500);
+        const one = await look();
+        const opened = await unfold();
+        same(`${up} さかのぼって開いたときの左端`, opened.id, "den--デザイン");
+        near(`${up} さかのぼって開くと、見ていた時刻のあたりにない`, one, opened);
+        await aligned(t, wrong, `${up} さかのぼって開いた`);
+        near(`${up} さかのぼって開いて閉じると、見ていた時刻のあたりにない`, one, await fold());
+      }
+      // 開いた幅でさかのぼり、横に送ってから閉じると、左端に見えていた人格を同じ時刻で出す
+      await unfold();
+      await t.$eval('[data-col="den--デザイン"] .mflow', (el) => { el.scrollTop -= 400; });
+      await t.$eval("#mcols", (el) => { el.scrollLeft = 0; });
+      await t.waitForTimeout(900);
+      const before = await wide();
+      same("横に送った後の左端", before.id, "den");
+      const closed = await fold();
+      same("横に送って閉じた", at(closed), ["メイン", "メイン", true]);
+      // 点線の間の高さは形によって違うので、目印にした 1 本だけが同じ高さに来る
+      const moved = Object.entries(before.lines).filter(([, y]) => y >= 0 && y <= before.high).map(([k, y]) => [k, Math.round(y), Math.round(closed.lines[k] - y)]);
+      if (!moved.some(([, , by]) => Math.abs(by) <= 1)) wrong.push(`開いた幅でさかのぼって閉じると、見えていた点線がどれも同じ高さにない: ${JSON.stringify(moved)}`);
+      await tap("den--デザイン");
+
+      // 点線の下の出来事は、どの人格の列でも、その場の全面に、メインの記録として詳細を開く。閉じると、同じ人格の同じ位置に戻る
+      await t.$eval('[data-col="den--デザイン"] .mflow', (el) => { el.scrollTop -= 700; });
+      await t.waitForTimeout(500);
+      const here = await look();
+      /** 見えている出来事の行。 */
+      const seq = await t.$$eval('[data-col="den--デザイン"] .gev [data-zoom]', (els) => els.find((el) => { const r = el.getBoundingClientRect(); return r.top > 120 && r.bottom < 850; })?.dataset.zoom);
+      const row = `[data-col="den--デザイン"] .gev [data-zoom="${seq}"]`;
+      for (const how of ["✕", "戻る"]) {
+        await t.tap(row);
+        await t.waitForSelector(`#record.full .zi.sel[data-seq="${seq}"]`);
+        await t.waitForTimeout(300);
+        const to = new URL(t.url());
+        same("点線の下の出来事を押した後のアドレス", `${to.pathname}${to.search}`, `/r/den?view=members&at=${seq}`);
+        same("点線の下の出来事で開いた詳細の名前と、色の付いた行", [await t.textContent("#record .rcname"), await t.$$eval('[data-col="den--デザイン"] .picked', (els) => els.map((el) => el.dataset.zoom))], ["🦊 den", [seq]]);
+        const cover = await t.evaluate(() => {
+          const el = document.getElementById("record"), r = el.getBoundingClientRect();
+          return { box: [r.left, r.top, r.width, r.height], tabs: document.querySelectorAll("#memberTabs").length, low: [40, 222, 400].every((x) => el.contains(document.elementFromPoint(x, window.innerHeight - 20))) };
+        });
+        same("詳細の大きさ、タブの数、下の端が詳細か", cover, { box: [0, 0, 444, 970], tabs: 0, low: true });
+        if (how === "✕") await t.tap("#recordClose");
+        else await t.goBack();
+        await t.waitForSelector("#record", { state: "detached" });
+        await t.waitForTimeout(500);
+        const back = await look();
+        same(`${how}で閉じた後の人格とタブ`, at(back), ["デザイン", "デザイン", true]);
+        near(`${how}で閉じると、見ていた位置に戻らない`, here, back);
+        same(`${how}で閉じた後の、色の付いた行の数`, await t.$$eval("#mcols .picked", (els) => els.length), 0);
+      }
+      // 詳細を開いている間に新しい記録が届いても、閉じれば見ていた位置のまま
+      await t.tap(row);
+      await t.waitForSelector("#record.full");
+      web.streams.at(-1).event("repo", { repo: "den", more: false, updated: [], edits: [], after: 903, events: [ev(904, "den--デザイン")], versions: versions(904) });
+      await t.waitForTimeout(300);
+      await t.tap("#recordClose");
+      await t.waitForTimeout(500);
+      near("詳細を開いている間に記録が届くと、閉じたときに見ていた位置に戻らない", here, await look());
+    } catch (error) {
+      wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+    }
+    report("メンバーの列: スマホの幅では 1 人ずつ出し、払うかタブを押すと隣の人格とタブが替わる。見ていた時刻のあたりを保つ", wrong);
+    await tctx.close();
+  }
+
+  // 指の操作。調査担当の列には記録を 1 件も置かず、上の端にいるままにする
+  {
+    const wrong = [];
+    const few = { ...payloads, team: { den: all.filter((e) => e.persona !== "den--調査担当") } };
+    const reads = [];
+    const fewScene = sceneAnswer(few);
+    const site = await serveWeb({ css: PANEL.css, js: PANEL.js, answer: async (tool, input) => {
+      if (tool === "list_repo_timeline" && input.before !== undefined) {
+        reads.push(input.before);
+        // 読み足しは空で返し、まだ続きがあることにする（いくらでも読める形）
+        return { ...fewScene(tool, input), events: [], more: true };
+      }
+      return fewScene(tool, input);
+    } });
+    const tctx = await browser.newContext({ viewport: { width: 883, height: 852 }, hasTouch: true, isMobile: true });
+    const t = await tctx.newPage();
+    t.on("pageerror", (error) => errors.push(error.message));
+    try {
+      await t.goto(`${site.origin}/r/den?view=members`, { waitUntil: "load" });
+      await t.waitForSelector('[data-col="den--調査担当"] .none');
+      await t.waitForTimeout(800);
+      // 列を埋める読み足しが終わってから数える
+      if (!reads.length) wrong.push("列を埋める読み足しがない（続きがある形になっていない）");
+      const cdp = await tctx.newCDPSession(t);
+      const swipe = async (dx, dy) => {
+        // 前の横の操作で列の並びがずれるので、毎回もとに戻して、調査担当の列の上で動かす
+        await t.waitForTimeout(400);
+        await t.$eval("#mcols", (el) => { el.scrollLeft = el.scrollWidth; });
+        await t.waitForTimeout(100);
+        const box = await t.locator('[data-col="den--調査担当"] .mflow').boundingBox();
+        reads.length = 0;
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let i = 1; i <= 10; i++) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }] });
+          await t.waitForTimeout(30);
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await t.waitForTimeout(200);
+        return reads.length;
+      };
+      for (const [name, dx, dy, want] of [["左へ", -120, 0, 0], ["右へ", 120, 0, 0], ["少し下がりながら右へ", 120, 40, 0], ["上へ", 0, -120, 0], ["下へ", 0, 120, 1]]) {
+        const n = await swipe(dx, dy);
+        if (n !== want) wrong.push(`${name}払った: ${n} 回読んだ（${want} 回のはず）`);
+      }
+    } catch (error) {
+      wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+    }
+    report("メンバーの列: 上の端で指を下へ引いたときだけ、1 回の操作で 1 回、古い記録を読む。横に払っても読まない", wrong);
+    await tctx.close();
+    await site.close();
+  }
+  await web.close();
+}
+
+/* ---------- リポジトリの画面のイシューの一覧（#1153） ----------
+   行を押すと選んで履歴に積み、イシューの列のヘッダーのボタン（#1252）は、まとまりごとに決まったツールを呼ぶ。 */
+{
+  const wrong = [];
+  const ctx = await browser.newContext({ viewport: { width: 883, height: 970 } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await addStub(p);
+  const URL_ = `${SITE.origin}/r/den?view=issues`;
+  await p.goto(URL_, { waitUntil: "load" });
+  await p.evaluate(() => {
+    window.__issues(8);
+    window.__liaison("running");
+    window.__queueSet({ den: [1, 900, 901], "den--調査担当": [2], "den--いない": [3] });
+    window.__ownPulls({ 900: true, 901: false, 902: true });
+    window.__closing({ 800: 5 });
+    window.__laterSet([6]);
+    window.__externalSet([7]);
+  });
+  await p.goto(URL_, { waitUntil: "load" });
+  const keys = () => p.$$eval("#repoIssues .work > li", (els) => els.map((li) => li.dataset.k).join(" "));
+  /** 行 n（一覧か「外から」のシート）を押して、イシューの列のヘッダーの右端を読む。ボタンの字を + でつなぎ、マージ権のスイッチは「鍵」。 */
+  const pick = async (n) => {
+    const row = p.locator(`:is(#extSheet, #repoIssues:not([inert])) [data-issue="${n}"]`);
+    await row.scrollIntoViewIfNeeded();
+    await row.click();
+    await p.waitForFunction((n) => document.querySelector(".ricol .hno")?.textContent === `#${n}`, n);
+    await p.waitForTimeout(100);
+  };
+  const acts = () => p.evaluate(() => {
+    const bar = document.querySelector(".ricol > .rittl");
+    return [...bar.querySelectorAll(".ipill")].map((b) => b.textContent.trim()).concat(bar.querySelector("[data-home-merge]") ? ["鍵"] : []).join("+") || "-";
+  });
+  const act = async (n, a) => {
+    await pick(n);
+    await p.click(`#issueAct-${a}[data-n="${n}"]`);
+  };
+  const busy = async () => {
+    await p.waitForFunction(() => !document.querySelector(".ricol [aria-busy='true']"));
+    await p.waitForTimeout(200);
+  };
+  const last = async (tool) => JSON.stringify((await p.evaluate(() => window.__calls())).filter((c) => c.tool === tool).map((c) => c.input).at(-1) ?? null);
+  const here = () => p.evaluate(() => ({ url: location.pathname + location.search, sel: [...document.querySelectorAll("#repoIssues .wrow.sel .wn")].map((el) => el.textContent).join() }));
+  const expect = (what, got, want) => { if (got !== want) wrong.push(`${what}: ${got}（${want} のはず）`); };
+  try {
+    await p.waitForSelector('#repoIssues [data-issue="8"]');
+    expect("並び", await keys(), "queue q:den i1 p900 p901 q:den--調査担当 i2 q:den--いない i3 now i4 i5 i8 later i6 loose p902");
+    // ヘッダーの右端。キューはマージ権のスイッチ（キューの PR は信頼するアカウントのものだけ。受け持ちの人格を引けなければ出さない）、イシューは「要検討」「キュー」、要検討は「検討する」
+    const heads = [];
+    for (const n of [1, 900, 901, 2, 3, 4, 5, 8, 6, 902]) { await pick(n); heads.push(`#${n}:${await acts()}`); }
+    expect("ヘッダーのボタン", heads.join(" "), "#1:鍵 #900:鍵 #901:- #2:鍵 #3:- #4:要検討+キュー #5:要検討+キュー #8:要検討+キュー #6:検討する #902:-");
+    // 行を横にずらしても、ボタンは出ない
+    expect("行のボタン", String(await p.$$eval("#repoIssues .work > li button:not(.wopen)", (els) => els.length)), "0");
+
+    // 行を押すと選ぶ。戻ると前に選んだものに戻る
+    await p.click('#repoIssues [data-issue="4"]');
+    await p.waitForTimeout(100);
+    expect("行を押した", JSON.stringify(await here()), JSON.stringify({ url: "/r/den?view=issues&issue=4", sel: "#4" }));
+    await p.click('#repoIssues [data-issue="902"]');
+    await p.waitForTimeout(100);
+    expect("PR の行を押した", JSON.stringify(await here()), JSON.stringify({ url: "/r/den?view=issues&issue=902", sel: "#902" }));
+    await p.goBack();
+    await p.waitForTimeout(200);
+    expect("戻った", JSON.stringify(await here()), JSON.stringify({ url: "/r/den?view=issues&issue=4", sel: "#4" }));
+
+    // 返事を待たずに押した値のまとまりへ移し、失敗したら元のまとまりに戻して知らせる。待つ間は、ヘッダーのボタンを押せない
+    const start = await keys();
+    await p.evaluate(() => { window.__laterFail(true); window.__laterDelay(300); });
+    for (const [a, moved, toast] of [
+      ["advance", "queue q:den i1 p900 p901 i4 q:den--調査担当 i2 q:den--いない i3 now i5 i8 later i6 loose p902", "作業中に入れられません（試し）"],
+      ["later", "queue q:den i1 p900 p901 q:den--調査担当 i2 q:den--いない i3 now i5 i8 later i4 i6 loose p902", "「要検討」を変えられません（試し）"],
+    ]) {
+      await act(4, a);
+      await p.waitForTimeout(100);
+      expect(`${a} の返事を待つ間の並び`, await keys(), moved);
+      await busy();
+      expect(`${a} に失敗した後の並び`, await keys(), start);
+      expect(`${a} の失敗の知らせ`, String(await p.$$eval("#toasts .toast", (els) => els.at(-1)?.textContent)), toast);
+    }
+    await p.evaluate(() => { window.__laterFail(false); window.__laterDelay(0); });
+
+    // 押すとまとまりが替わり、ヘッダーのボタンも替わる
+    await act(4, "advance");
+    await busy();
+    expect("キュー", await last("advance_issue"), JSON.stringify({ repo: "den", issue: 4, persona: "den" }));
+    expect("キューに入れた後のヘッダー", await acts(), "鍵");
+    await act(5, "later");
+    await busy();
+    expect("要検討", await last("set_later"), JSON.stringify({ repo: "den", issue: 5, later: true }));
+    expect("要検討にした後のヘッダー", await acts(), "検討する");
+    expect("押した後の並び", await keys(), "queue q:den i1 p900 p901 i4 q:den--調査担当 i2 q:den--いない i3 now i8 later i5 i6 loose p902");
+    await act(6, "review");
+    await busy();
+    expect("検討する", await last("request_review"), JSON.stringify({ repo: "den", issue: 6 }));
+    await pick(2);
+    await p.click(".ricol > .rittl [data-home-merge]");
+    await busy();
+    expect("マージ権（受け持ちの人格に付ける）", await last("set_merge"), JSON.stringify({ id: "den--調査担当", add_issue: 2 }));
+
+    // 「外から」のシート（#1155）。最後の行から開き、戻ると閉じる。1 件選んで戻ると、開いたシートに戻る
+    const sheet = () => p.evaluate(() => ({ url: location.pathname + location.search, rows: [...document.querySelectorAll("#extSheet .wrow .wn")].map((el) => el.textContent).join() }));
+    const ext = async (what, url, rows) => {
+      await p.waitForTimeout(350);
+      expect(what, JSON.stringify(await sheet()), JSON.stringify({ url: `/r/den?view=issues${url}`, rows }));
+    };
+    await p.evaluate(() => { window.__externalSet([7, 8]); window.__queueSet({}); window.__laterSet([]); });
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector("#extOpen");
+    await p.click("#extOpen");
+    await ext("シートを開いた", "&ext=1", "#7,#8");
+    expect("開いた後のフォーカス", String(await p.evaluate(() => document.activeElement?.id)), "extClose");
+    // 1 件目（#7）は開いたときに自動で選ばれていて、押しても履歴に積まない（下の #1189 の確かめ）ので、2 件目を押す
+    await p.click('#extSheet [data-issue="8"]');
+    await ext("シートの行を押した", "&ext=1&issue=8", "#7,#8");
+    await p.goBack();
+    await ext("選んでから戻った", "&ext=1", "#7,#8");
+    await p.goBack();
+    await ext("もう一度戻った", "", "");
+    await p.click("#extOpen");
+    await ext("開き直した", "&ext=1", "#7,#8");
+    await p.click("#extClose");
+    await ext("✕ で閉じた", "", "");
+    expect("閉じた後のフォーカス", String(await p.evaluate(() => document.activeElement?.id)), "extOpen");
+    await p.click("#extOpen");
+    await p.waitForTimeout(350);
+    await p.keyboard.press("Escape");
+    await ext("Esc で閉じた", "", "");
+    await p.goto(`${URL_}&ext=1&issue=7`, { waitUntil: "load" });
+    await p.waitForSelector("#extSheet");
+    await ext("アドレスで開いた", "&ext=1&issue=7", "#7,#8");
+    // den の起動直後は、GitHub から取得する前の空の一覧（issues_at が null）が届く。0 件とみなして閉じず、取得した一覧が届いたら出し直す
+    await p.evaluate(() => window.__sendRaw("work", { repo: "den", repo_full: "example/den", work_rev: 0, issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [], closed_more: false }));
+    await ext("取得前の空の一覧が届いた", "&ext=1&issue=7", "");
+    await p.evaluate(() => { window.__rev(60); window.__issues(9); window.__poll(); });
+    await ext("取得した一覧が届いた", "&ext=1&issue=7", "#7,#8");
+    await p.evaluate(() => { window.__rev(61); window.__issues(8); window.__poll(); });
+    await p.waitForTimeout(200);
+    // 受け入れに失敗したら、最後の 1 件でもシートに残る。受け入れたら「イシュー」へ移り、0 件になったら閉じる
+    // 「受け入れる」はイシューの列のヘッダー。シートの行を押して選んでから押す
+    const accept = async (n) => { await act(n, "accept"); await busy(); };
+    await accept(7);
+    expect("受け入れる", await last("accept_issue"), JSON.stringify({ repo: "den", issue: 7 }));
+    await ext("1 件受け入れた", "&ext=1&issue=7", "#8");
+    expect("受け入れた後のヘッダー", await acts(), "要検討+キュー");
+    await p.evaluate(() => window.__laterFail(true));
+    await accept(8);
+    await ext("受け入れに失敗した", "&ext=1&issue=8", "#8");
+    await p.evaluate(() => window.__laterFail(false));
+    await accept(8);
+    await ext("0 件になった", "&issue=8", "");
+    expect("受け入れた後の並び", await keys(), "now i1 i2 i3 i4 i5 i6 i7 i8 loose p900 p901 p902");
+    expect("最後の行", String(await p.$$eval("#extOpen", (els) => els.length)), "0");
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のイシューの一覧: まとまりの順に並べ、行を押すと選んで履歴に積み、イシューの列のヘッダーのボタンはまとまりごとに決まったツールを呼ぶ。失敗したら元のまとまりに戻して知らせる", wrong);
+  await ctx.close();
+}
+
+/* ---------- 何も選んでいないイシューの画面（#1189） ----------
+   列を並べる幅では、見えている一覧の 1 件目の詳細とログを出す。アドレスにも履歴にも残さず、1 列では一覧を見せる。 */
+{
+  const wrong = [];
+  const FOLD = { width: 883, height: 852 }, PHONE = { width: 444, height: 970 };
+  const ctx = await browser.newContext({ viewport: FOLD });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await addStub(p);
+  const URL_ = `${SITE.origin}/r/den?view=issues`;
+  await p.goto(URL_, { waitUntil: "load" });
+  await p.evaluate(() => { window.__issues(8); window.__externalSet([6, 7]); });
+  /** 詳細の番号、ログの列があるか、色の付いた行、重ねた画面か、アドレス、履歴の数。 */
+  const look = () => p.evaluate(() => [document.querySelector("#repoBody .ricol .hno")?.textContent ?? null, !!document.getElementById("issueLogScroll"), [...document.querySelectorAll("#repoBody .wrow.sel .wn")].map((el) => el.textContent).join(), !!document.querySelector(".ricol.one"), location.search, history.length]);
+  const expect = async (what, want) => {
+    await p.waitForTimeout(450);
+    const got = JSON.stringify(await look());
+    if (got !== JSON.stringify(want)) wrong.push(`${what}: ${got}（${JSON.stringify(want)} のはず）`);
+  };
+  const size = async (to) => { await p.setViewportSize(to); await p.waitForTimeout(200); };
+  try {
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector(".ricol .hno");
+    const n = await p.evaluate(() => history.length);
+    const FIRST = ["#1", true, "#1", false, "?view=issues", n];
+    // 1 列の一覧では、どの行も選ばず、右に一覧の先頭の押せる行の列を並べる（#1260）
+    const LIST = ["#1", true, "", true, "?view=issues", n];
+    await expect("開いた", FIRST);
+    await size(PHONE);
+    await expect("Fold を閉じた", LIST);
+    await size(FOLD);
+    await expect("また開いた", FIRST);
+    await p.click("#list-done");
+    await p.waitForSelector("#repoIssues .wrow");
+    await p.waitForTimeout(400);
+    const done = await p.$eval("#repoIssues .wrow .wn", (el) => el.textContent);
+    await expect("「完了」に替えた", [done, true, done, false, "?view=issues&list=done", n]);
+    await p.click("#list-plan");
+    await expect("「プラン」に戻した", FIRST);
+    await p.click("#extOpen");
+    await expect("「外から」を開いた", ["#6", true, "#6", false, "?view=issues&ext=1", n + 1]);
+    await p.click("#extClose");
+    await expect("「外から」を閉じた", [...FIRST.slice(0, 5), n + 1]);
+    await p.click('#repoIssues [data-issue="3"]');
+    await expect("人が選んだ", ["#3", true, "#3", false, "?view=issues&issue=3", n + 1]);
+    await size(PHONE);
+    // 1 列でも、ログの列はイシューの列の右に並べておく（#1254）
+    await expect("人が選んで閉じた", ["#3", true, "#3", true, "?view=issues&issue=3", n + 1]);
+    await size(FOLD);
+    await p.goBack();
+    await expect("戻った", [...FIRST.slice(0, 5), n + 1]);
+    // 自動で出している行を人が押したら、人が選んだものになる。見えるものが変わらないので、履歴は増やさない
+    await p.click('#repoIssues [data-issue="1"]');
+    await expect("出している行を押した", ["#1", true, "#1", false, "?view=issues&issue=1", n + 1]);
+    await size(PHONE);
+    await expect("出している行を押して閉じた", ["#1", true, "#1", true, "?view=issues&issue=1", n + 1]);
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector("#repoIssues .wrow");
+    await p.waitForTimeout(450);
+    const one = await look();
+    if (JSON.stringify(one.slice(0, 5)) !== JSON.stringify(LIST.slice(0, 5))) wrong.push(`1 列で開いた: ${JSON.stringify(one)}`);
+    await size(FOLD);
+    await p.evaluate(() => { window.__issues(0); window.__externalSet([]); });
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForTimeout(500);
+    const none = await p.evaluate(() => [document.querySelectorAll("#repoIssues .wrow").length, document.querySelector(".ricol .hno")?.textContent ?? null]);
+    const rows = none[0] ? await p.$eval("#repoIssues .wrow .wn", (el) => el.textContent) : null;
+    if (none[1] !== rows) wrong.push(`一覧の 1 件目と詳細が違う: ${JSON.stringify([none, rows])}`);
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のイシュー: 何も選んでいなければ、列を並べる幅では一覧の 1 件目の詳細とログを出し、履歴を増やさない。1 列では一覧を見せる", wrong);
+
+  // 一覧が変わったとき。自動で選んだものは、一覧からなくなったときだけ選び直す。人が選んだものは替えない
+  const moved = [];
+  let rev = 70;
+  /** 「外から」の issue と、キューに入れた issue を替える。push なら変化の通知で届け、なければ次に開いたときに届く。 */
+  const change = (external, queue, push = true) => p.evaluate(([external, queue, rev, push]) => {
+    window.__externalSet(external);
+    window.__queueSet(queue.length ? { den: queue } : {});
+    window.__rev(rev);
+    if (push) window.__poll();
+  }, [external, queue, ++rev, push]);
+  const openList = async () => {
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector(".ricol .hno");
+    await p.waitForTimeout(450);
+  };
+  const same = async (what, no, sel, search) => {
+    await p.waitForTimeout(450);
+    const got = JSON.stringify((await look()).slice(0, 5)), want = JSON.stringify([no, true, sel, false, search]);
+    if (got !== want) moved.push(`${what}: ${got}（${want} のはず）`);
+  };
+  const sheet = async (what, want) => {
+    const got = await p.$$eval("#extSheet .wrow .wn", (els) => els.map((el) => el.textContent).join());
+    if (got !== want) moved.push(`${what}: シートの行が ${got}（${want} のはず）`);
+  };
+  try {
+    await p.evaluate(() => window.__issues(8));
+    await change([6, 7], [], false);
+    await openList();
+    const n = await p.evaluate(() => history.length);
+    await same("開いた", "#1", "#1", "?view=issues");
+    await change([6, 7], [5]);
+    await same("1 件目でなくなった", "#1", "#1", "?view=issues");
+    await change([1, 6, 7], [5]);
+    await same("一覧からなくなった", "#5", "#5", "?view=issues");
+    if ((await p.evaluate(() => history.length)) !== n) moved.push("選び直したら履歴が増えた");
+    await change([1, 5, 6, 7], [], false);
+    await openList();
+    await same("覚えていた一覧の 1 件目がなくなっていた", "#2", "#2", "?view=issues");
+    await p.click('#repoIssues [data-issue="3"]');
+    await change([1, 3, 5, 6, 7], []);
+    await same("人が選んだものがなくなった", "#3", "", "?view=issues&issue=3");
+
+    // 「外から」で自動で選ばれたものを受け入れたら、シートからなくなっても閉じても、詳細はそのまま
+    await change([6], [], false);
+    await openList();
+    await p.click("#extOpen");
+    await same("1 件だけのシートを開いた", "#6", "#6", "?view=issues&ext=1");
+    await p.click('#issueAct-accept[data-n="6"]');
+    await p.waitForSelector("#extSheet", { state: "detached" });
+    await same("「受け入れる」でシートが閉じた", "#6", "#6", "?view=issues&issue=6");
+    // シートに残りがあれば、シートは開いたままで、受け入れたものを人が選んだものとして詳細に残す
+    await change([6, 7], [], false);
+    await openList();
+    await p.click("#extOpen");
+    await p.waitForSelector('#issueAct-accept[data-n="6"]');
+    await p.click('#issueAct-accept[data-n="6"]');
+    await same("出している行を受け入れた", "#6", "#6", "?view=issues&ext=1&issue=6");
+    await sheet("出している行を受け入れた", "#7");
+  } catch (error) {
+    moved.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のイシュー: 自動で選んだものが一覧からなくなったら 1 件目を選び直し、並びが変わっただけならそのまま。「外から」で受け入れたものは、人が選んだものとして詳細に残す", moved);
+  await ctx.close();
+}
+
+/* ---------- リポジトリの画面のイシューの列と PR の列（#1156・#1239） ----------
+   選んだ行の内容を出し、「続きを表示」で PR の本文を開け閉めし、スイッチはオーナーのマージ権に足し外しする。 */
+{
+  const wrong = [];
+  const ctx = await browser.newContext({ viewport: { width: 883, height: 852 } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  // 本文は PR #801 が長く（終わりにリンク）、ほかは短い。#7 は一覧にない閉じた issue
+  await p.addInitScript(() => {
+    const body = (n) => (n === 801 ? `<p><a href="#終わり">終わりへ</a></p>${"<p>長い本文</p>".repeat(30)}<h2 id="user-content-終わり">終わり</h2><p><a href="https://example.com/">終わりのリンク</a></p>` : "<p>短い本文</p>");
+    // #8 は読めない
+    // #9 は一覧にないマージした PR
+    window.__issueBody = (n) => n === 8 ? Promise.reject({ code: "invalid", message: "#8 は issue ではありません" }) : ({ number: n, kind: n === 9 ? "pull" : "issue", title: `${n === 9 ? "PR" : "issue"} ${n}`, body: "", body_html: body(n), state: n === 9 ? "merged" : n === 7 ? "closed" : "open", labels: [], author: null, created_at: 0, updated_at: 0, url: null });
+    // 「完了」の一覧だけにある、見送りの issue とマージした PR
+    const shut = { closed_at: Date.now() - 60_000, owner: { id: "den--調査担当", name: "den/調査担当" } };
+    window.__doneItems = [
+      { ...shut, number: 60, kind: "issue", title: "見送った issue", state_reason: "not_planned", pull_state: null, pulls: [{ number: 61, state: "closed", url: "https://github.com/example/den/pull/61" }] },
+      { ...shut, number: 62, kind: "pull", title: "マージした PR", state_reason: null, pull_state: "merged", pulls: [] },
+      { ...shut, number: 63, kind: "pull", title: "状態の分からない PR", state_reason: null, pull_state: null, pulls: [] },
+    ];
+  });
+  await addStub(p);
+  const URL_ = `${SITE.origin}/r/den?view=issues&issue=1`;
+  await p.goto(URL_, { waitUntil: "load" });
+  await p.evaluate(() => {
+    window.__issues(4);
+    window.__queueSet({ den: [900, 901], "den--調査担当": [1] });
+    window.__ownPulls({ 900: true, 901: false });
+    window.__closing({ 800: 1, 801: 1 });
+  });
+  await p.goto(URL_, { waitUntil: "load" });
+  const expect = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`); };
+  const pick = async (n) => {
+    await p.click(`#repoIssues [data-issue="${n}"]`);
+    await p.waitForFunction((n) => document.querySelector(".ricol .hno")?.textContent === `#${n}`, n);
+    await p.waitForTimeout(150);
+  };
+  const look = () => p.evaluate(() => {
+    // 1 つ目の列（イシューの列。PR を選んだときは PR の列）の PR のリストと、全部の列の番号
+    const pane = document.querySelector(".ricol");
+    const more = document.querySelector("#pullScroll .rimore");
+    return {
+      no: [...document.querySelectorAll(".ricol .hno")].map((el) => el.textContent).join(),
+      pulls: [...pane.querySelectorAll(".ripick .rpno, .hpr.none")].map((el) => el.textContent.trim()).join(),
+      sw: document.querySelector(".ricol > .rittl .hmsw")?.getAttribute("aria-checked") ?? null,
+      more: more?.offsetHeight ? more.getAttribute("aria-expanded") : null,
+    };
+  });
+  const merges = () => p.evaluate(() => window.__calls().filter((c) => c.tool === "set_merge").map((c) => c.input));
+  try {
+    await p.waitForSelector("#pullScroll .ibody.md");
+    await p.waitForTimeout(150);
+    // PR の列には最後に更新した #801
+    expect("開いた", await look(), { no: "#1,#801", pulls: "PR #801,PR #800", sw: "false", more: "false" });
+    await p.click("#pullScroll .rimore");
+    await p.waitForTimeout(150);
+    expect("続きを表示", (await look()).more, "true");
+    await p.click("#pullScroll .rimore");
+    await p.waitForTimeout(150);
+    expect("折りたたむ", (await look()).more, "false");
+    const inView = (sel) => p.evaluate((sel) => {
+      const el = document.querySelector(sel).getBoundingClientRect(), pane = document.getElementById("pullScroll").getBoundingClientRect();
+      return [el.top >= pane.top && el.bottom <= pane.bottom, document.getElementById("repoPullBody").scrollTop];
+    }, sel);
+    await p.focus('#pullScroll .ibody a[href^="https"]');
+    await p.waitForTimeout(150);
+    expect("隠れたリンクへのフォーカスで開く", (await look()).more, "true");
+    expect("フォーカスしたリンクが見える", await inView('#pullScroll .ibody a[href^="https"]'), [true, 0]);
+    // 開いたまま 1 列に狭めて（一覧の右に列を並べた画面になる。下のスイッチで PR の列へ）戻す（列を作り直す）
+    await p.setViewportSize({ width: 444, height: 852 });
+    await p.waitForSelector(".ricol.one #issueScroll .ibody.md");
+    await p.click("#issueTab-pull");
+    await p.waitForSelector(".ricol.one #pullScroll .ibody.md");
+    await p.waitForTimeout(150);
+    expect("開いたまま狭めた画面のボタン", (await p.getAttribute("#pullScroll .rimore", "aria-expanded")), "true");
+    await p.setViewportSize({ width: 883, height: 852 });
+    await p.waitForSelector(".ricol.fixed #pullScroll .ibody.md");
+    await p.waitForTimeout(150);
+    expect("開いたまま作り直した列のボタン", (await look()).more, "true");
+    await p.click("#pullScroll .rimore");
+    await p.waitForTimeout(150);
+    await p.click('#pullScroll .ibody a[href^="#"]');
+    await p.waitForTimeout(300);
+    expect("見出しへのリンクで開く", (await look()).more, "true");
+    expect("行き先の見出しが見える", await inView("#pullScroll .ibody h2"), [true, 0]);
+
+    const SW = ".ricol > .rittl .hmsw";
+    await p.click(SW);
+    await p.waitForFunction((q) => document.querySelector(q)?.getAttribute("aria-checked") === "true" && !document.querySelector(`${q}[aria-busy]`), SW);
+    await p.click(SW);
+    await p.waitForFunction((q) => document.querySelector(q)?.getAttribute("aria-checked") === "false", SW);
+    expect("スイッチ", await merges(), [{ id: "den--調査担当", add_issue: 1 }, { id: "den--調査担当", remove_issue: 1 }]);
+
+    await pick(2);
+    expect("オーナーも PR もない短い issue", await look(), { no: "#2", pulls: "PR はまだ", sw: null, more: null });
+    await pick(1);
+    expect("戻った issue の PR の本文は閉じている", (await look()).more, "false");
+    await pick(900);
+    // PR を選んだときは PR の列だけ
+    expect("信頼するアカウントの PR", await look(), { no: "#900", pulls: "", sw: "false", more: null });
+    await pick(901);
+    expect("ほかのアカウントの PR", await look(), { no: "#901", pulls: "", sw: null, more: null });
+    await p.goto(`${SITE.origin}/r/den?view=issues&issue=7`, { waitUntil: "load" });
+    await p.waitForSelector("#issueScroll .ibody.md");
+    expect("一覧にない閉じた issue", await p.evaluate(() => [document.querySelector("#issueScroll .htitle").textContent, !!document.querySelector(".ricol .hic.merged")]), ["issue 7", true]);
+    expect("PR の分からない閉じた issue に PR の枠を出さない", await p.$$eval("#issueScroll .hprs", (els) => els.length), 0);
+    // 一覧にない PR は、読んだ本文の種類で PR の列に出す
+    await p.goto(`${SITE.origin}/r/den?view=issues&issue=9`, { waitUntil: "load" });
+    await p.waitForSelector("#pullScroll .ibody.md");
+    expect("一覧にないマージした PR", await p.evaluate(() => [[...document.querySelectorAll("#repoBody .ricol")].map((el) => el.getAttribute("aria-label")).join(), document.querySelector("#pullScroll .htitle")?.textContent, !!document.querySelector(".ricol > .rittl .hic.merged")]), ["PR", "PR 9", true]);
+    await p.goto(`${SITE.origin}/r/den?view=issues&issue=8`, { waitUntil: "load" });
+    await p.waitForSelector("#issueScroll .ifail");
+    expect("読めない番号", await p.evaluate(() => {
+      const pane = document.querySelector(".ricol");
+      return [pane.innerText.replace(/\s+/g, ""), pane.querySelectorAll(".hic, .hprs").length, pane.querySelectorAll(".rititle .ext").length];
+    }), ["#8本文を読めませんでした。", 0, 1]);
+
+    await p.click("#list-done");
+    await p.waitForSelector('#repoIssues [data-issue="60"]');
+    const done = () => p.evaluate(() => {
+      const pane = document.querySelector(".ricol");
+      return [pane.querySelector(".htitle").textContent, !!pane.querySelector(".howner"), !!pane.querySelector(".hic.shut"), !!pane.querySelector("#repoIssueBody")];
+    });
+    await pick(60);
+    expect("「完了」の見送りの issue", [await look(), await done()], [{ no: "#60,#61", pulls: "PR #61（閉じた）", sw: null, more: null }, ["見送った issue", true, true, true]]);
+    await pick(62);
+    expect("「完了」のマージした PR", [await look(), await done()], [{ no: "#62", pulls: "", sw: null, more: null }, ["マージした PR", true, false, false]]);
+    await pick(63);
+    expect("「完了」の状態の分からない PR は閉じたアイコン", (await done())[2], true);
+
+    // 「外から」のシートで選んだ issue の、イシューの列のヘッダーに「受け入れる」を出す（#1155・#1252）。失敗したら戻し、受け入れたらボタンを外す。0 件になったらシートを閉じ、選んだ issue は残す
+    await p.evaluate(() => window.__externalSet([3, 4]));
+    await p.goto(`${SITE.origin}/r/den?view=issues`, { waitUntil: "load" });
+    await p.click("#extOpen");
+    const take = async (n) => {
+      await p.click(`#extSheet [data-issue="${n}"]`);
+      await p.waitForSelector(`#issueAct-accept[data-n="${n}"]`);
+      await p.click("#issueAct-accept");
+      await p.waitForTimeout(400);
+    };
+    const ext = () => p.evaluate(() => ({
+      url: location.search, no: document.querySelector(".ricol .hno")?.textContent, button: !!document.getElementById("issueAct-accept"),
+      sheet: [...document.querySelectorAll("#extSheet .wrow .wn")].map((el) => el.textContent).join(), open: !!document.getElementById("extOpen"),
+      pulls: document.querySelector("#issueScroll .hprs")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+    }));
+    // PR がなければ PR の枠を出さない。PR があれば出し、受け入れた後は「PR はまだ」を出す
+    await p.evaluate(() => window.__externalSet([1, 3, 4]));
+    await p.goto(`${SITE.origin}/r/den?view=issues&ext=1&issue=1`, { waitUntil: "load" });
+    await p.waitForSelector('#issueAct-accept[data-n="1"]');
+    expect("PR のある「外から」の issue", (await look()).pulls, "PR #801,PR #800");
+    await p.evaluate(() => window.__externalSet([3, 4]));
+    await p.goto(`${SITE.origin}/r/den?view=issues&ext=1`, { waitUntil: "load" });
+    await p.waitForSelector("#extSheet");
+    await p.evaluate(() => window.__laterFail(true));
+    await take(3);
+    expect("受け入れに失敗した", await ext(), { url: "?view=issues&ext=1&issue=3", no: "#3", button: true, sheet: "#3,#4", open: true, pulls: null });
+    await p.evaluate(() => window.__laterFail(false));
+    await p.click("#issueAct-accept");
+    await p.waitForTimeout(400);
+    expect("受け入れた", await ext(), { url: "?view=issues&ext=1&issue=3", no: "#3", button: false, sheet: "#4", open: true, pulls: "PR はまだ" });
+    expect("受け入れの呼び方", await p.evaluate(() => window.__calls().filter((c) => c.tool === "accept_issue").map((c) => c.input).at(-1)), { repo: "den", issue: 3 });
+    // 「完了」へ替えるとシートを閉じ、最後の行も出さない。「プラン」に戻すと一覧を出す
+    await p.click("#list-done");
+    await p.waitForTimeout(200);
+    expect("「完了」へ替えた", await ext(), { url: "?view=issues&list=done&issue=3", no: "#3", button: false, sheet: "", open: false, pulls: "PR はまだ" });
+    await p.click("#list-plan");
+    await p.waitForTimeout(200);
+    expect("「プラン」へ戻した", await ext(), { url: "?view=issues&issue=3", no: "#3", button: false, sheet: "", open: true, pulls: "PR はまだ" });
+    await p.click("#extOpen");
+    await take(4);
+    expect("最後の 1 件を受け入れた", await ext(), { url: "?view=issues&issue=4", no: "#4", button: false, sheet: "", open: false, pulls: "PR はまだ" });
+    expect("受け入れた issue が一覧にある", await p.$$eval('#repoIssues [data-issue="4"]', (els) => els.length), 1);
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のイシューの詳細: 選んだ行の内容を出し、「続きを表示」で本文を開け閉めし、スイッチはオーナーのマージ権に足し外しする", wrong);
+  await ctx.close();
+}
+
+/* ---------- リポジトリの画面のイシューのログの列（#1157） ----------
+   イシューのある PR ではイシューの番号で引き、新しい記録をその場で足し、下の端で続きを読み足す。どの一覧にもない番号の内容を詳細の列にも使い、番号を替えたら前の読み込みの結果は当てない。 */
+{
+  const wrong = [];
+  // 低い画面にして、初めの 30 件だけでは下の端に近づかないようにする
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 400 } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await p.addInitScript(() => {
+    const make = (seq) => ({ seq, at: Date.now() - (1000 - seq) * 60_000, kind: "command", text: `記録 ${seq}`, tags: ["shell"], persona: "den", persona_name: "den", repo: "den" });
+    window.__logs = {
+      1: { title: "issue 1", events: Array.from({ length: 75 }, (_, i) => make(75 - i)), findings: [{ round: 1, pr: 800, at: Date.now(), findings: [] }] },
+      2: { title: "issue 2", events: [make(500)] },
+      7: { title: "古い issue", closed_at: Date.now() - 86_400_000, state_reason: "completed", owner: { id: "den--調査担当", name: "den/調査担当" }, pulls: [{ number: 70, state: "merged", url: "https://github.com/example/den/pull/70", branch: "fix/7" }, { number: 71, state: "closed", url: "https://github.com/example/den/pull/71" }], events: [make(9)] },
+      9: { kind: "pull", title: "古い PR", closed_at: Date.now() - 86_400_000, pull_state: "merged", url: "https://github.com/example/den/pull/9", branch: "fix/9", events: [] },
+      10: { kind: "pull", title: "状態の分からない PR", closed_at: Date.now() - 86_400_000, pull_state: null, url: "https://github.com/example/den/pull/10", events: [] },
+    };
+    // 記録が届いた。ホームのリビジョンを上げて知らせる
+    window.__logAdd = (seq) => {
+      window.__logs[1].events.unshift(make(seq));
+      window.__homeRev({ events: seq });
+      window.__poll();
+    };
+    window.__issueBody = (n) => Promise.reject({ code: "invalid", message: `#${n} は読めません` });
+  });
+  await addStub(p);
+  const expect = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`); };
+  const open = (n) => p.goto(`${SITE.origin}/r/den?view=issues&issue=${n}`, { waitUntil: "load" });
+  const seqs = () => p.$$eval("#issueLogScroll .hlt", (els) => els.map((el) => Number(el.textContent.replace("記録 ", ""))));
+  const run = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => from - i);
+  const reads = () => p.evaluate(() => window.__calls().filter((c) => c.tool === "get_issue_log").map((c) => c.input));
+  const top = (seq) => p.waitForFunction((s) => document.querySelector("#issueLogScroll .hlt")?.textContent === `記録 ${s}`, seq, { timeout: 8000 });
+  try {
+    await open(1);
+    await p.evaluate(() => { window.__issues(4); window.__closing({ 800: 1 }); sessionStorage.setItem("__fresh", "true"); });
+    await open(800);
+    await top(75);
+    await p.waitForTimeout(300);
+    expect("PR から引いた番号", await reads(), [{ repo: "den", issue: 1, limit: 30 }]);
+    expect("初めの記録", await seqs(), run(75, 46));
+    expect("ログに指摘を出さない", await p.$$eval("#issueLogScroll .hrv", (els) => els.length), 0);
+
+    await p.evaluate(() => window.__logAdd(76));
+    await top(76);
+    expect("届いた記録を足す", await seqs(), run(76, 46));
+
+    const end = () => p.evaluate(() => { const el = document.getElementById("issueLogScroll"); el.scrollTop = el.scrollHeight; });
+    await end();
+    await p.waitForFunction(() => document.querySelectorAll("#issueLogScroll .hlt").length > 31);
+    expect("読み足しの呼び方", (await reads()).at(-1), { repo: "den", issue: 1, limit: 30, before: 46 });
+    await end();
+    await p.waitForFunction(() => !document.querySelector("#issueLogScroll .wolder"));
+    expect("終わりまで読み足す", await seqs(), run(76, 1));
+    const had = (await reads()).length;
+    await end();
+    await p.waitForTimeout(300);
+    expect("終わりまで読んだら読まない", (await reads()).length, had);
+    // 読み足した分を残して、新しい記録を足す。読んでいる位置は動かさない
+    const seen = () => p.evaluate(() => { const box = document.getElementById("issueLogScroll"); const li = [...box.querySelectorAll(".hl")].find((x) => x.textContent.includes("記録 10")); return Math.round(li.getBoundingClientRect().top); });
+    const was = await seen();
+    await p.evaluate(() => window.__logAdd(77));
+    await top(77);
+    expect("読み足した後に届いた記録", await seqs(), run(77, 1));
+    if (Math.abs((await seen()) - was) > 1) wrong.push(`読んでいる位置が動いた: ${was} → ${await seen()}`);
+
+    // #1 の読み直しが固まったまま #2 に替える。遅れて届いた #1 の結果は当てない
+    await p.evaluate(() => { window.__logHang = 1; window.__logAdd(78); });
+    await p.waitForFunction(() => !!window.__logFree, null, { timeout: 8000 });
+    await p.click('#repoIssues [data-issue="2"]');
+    await top(500);
+    await p.evaluate(() => { window.__logHang = null; window.__logFree(); });
+    await p.waitForTimeout(300);
+    expect("替えた番号のログ", await seqs(), [500]);
+
+    // 詳細の列。本文は読めないので（PR も読めないと出す）、ログと一緒に読んだ内容だけで出す
+    const pane = () => p.evaluate(() => {
+      const el = document.querySelector(".ricol");
+      return [".htitle", ".howner:not(.ripmeta)", ".hprl"].map((q) => el.querySelector(q)?.textContent.replace(/\s+/g, " ").trim() ?? null).concat(!!el.querySelector(".hic.merged"), !!el.querySelector(".ifail"));
+    });
+    await open(7);
+    await top(9);
+    await p.waitForSelector("#issueScroll .ifail");
+    expect("一覧にない issue", await pane(), ["古い issue", "オーナー 🦊 den/調査担当", "PR #71（閉じた）PR #70（マージ）", true, true]);
+    // 記録を集めた条件。den がブランチの記録を集めない PR（fork など）は、ブランチ名を持たない
+    const pills = () => p.$$eval(".rilog .rlpill", (els) => els.map((el) => el.textContent));
+    expect("ログのヘッダー", await pills(), ["#7", "#70", "#71", "fix/7"]);
+    await open(9);
+    await p.waitForSelector("#issueLogScroll .hnone");
+    // PR は PR の列だけ（PR のリストはない）
+    await p.waitForFunction(() => document.querySelector("#pullScroll .htitle")?.textContent === "古い PR");
+    expect("一覧にない PR", await pane(), ["古い PR", null, null, true, true]);
+    expect("PR のログのヘッダー", await pills(), ["#9", "fix/9"]);
+    await open(10);
+    await p.waitForFunction(() => document.querySelector("#pullScroll .htitle")?.textContent === "状態の分からない PR");
+    expect("状態の分からない閉じた PR", await pane(), ["状態の分からない PR", null, null, false, true]);
+    expect("状態の分からない閉じた PR のアイコン", await p.$$eval(".ricol > .rittl .hic.shut", (els) => els.length), 1);
+    // den が知らない番号。記録がないものとして出し、読み直さない（読めなかったときは 10 秒おいて読み直す）
+    await open(99);
+    await p.waitForFunction(() => { const el = document.querySelector("#issueLogScroll .hnone"); return el && el.textContent !== "読み込み中…"; });
+    expect("den が知らない番号", await p.textContent("#issueLogScroll .hnone"), "結んだ動きはまだありません。");
+    await p.waitForTimeout(10_500);
+    expect("den が知らない番号を読んだ回数", (await reads()).filter((r) => r.issue === 99).length, 1);
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のイシューのログ: PR ではイシューの番号で引き、届いた記録を足し、下の端で続きを読み足し、番号を替えたら前の読み込みの結果を当てない", wrong);
+  await ctx.close();
+}
+
+/* ---------- リポジトリの画面の、スマホのイシューの画面（#1158） ----------
+   1 列では、行を押すと一覧の右に並べたイシューの列へ動き、下のスイッチの「一覧」でも戻るでも、一覧（シートから開いたならシート）の同じ位置に戻る。
+   スイッチでイシュー・PR・ログの列を替える（#1239）。指摘はイシューの列か PR の列に出し、ログには混ぜない。
+   横にスクロールしても列を替える（#1254）。指について動き、離すと隣の列に止まり、止まった列を選ぶ。スイッチと履歴は、スイッチで替えたときと同じ。コードの枠の中は、中だけが動く。 */
+{
+  const wrong = [];
+  const ctx = await browser.newContext({ viewport: { width: 444, height: 600 }, screen: { width: 444, height: 600 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await p.addInitScript(() => {
+    const now = Date.now();
+    const make = (seq) => ({ seq, at: now - (100 - seq) * 60_000, kind: "command", text: `記録 ${seq}`, tags: ["shell"], persona: "den", persona_name: "den", repo: "den" });
+    // #13 のログは読めない
+    window.__logs = { 12: { title: "issue 12", events: Array.from({ length: 50 }, (_, i) => make(50 - i)) }, 13: { get events() { throw { code: "server_unavailable", message: "den に届きません" }; } } };
+    // 2 回目は記録 45 と 44 の間、1 回目は初めの 30 件より古い、記録 10 と 9 の間
+    const at = (seq) => now - (100 - seq) * 60_000 - 30_000;
+    const one = (ref, t) => [{ ref, label: ref.slice(-1), source: "skill", source_name: null, summary: `指摘 ${ref}`, scene: null, state: "open", reason: null, split_to: null, at: t, updated_at: t }];
+    window.__rounds = { 12: [{ round: 1, pr: 800, at: at(10), findings: one("#800-a", at(10)) }, { round: 2, pr: 800, at: at(45), findings: one("#800-b", at(45)) }], 13: [{ round: 1, pr: 801, at: at(30), findings: one("#801-a", at(30)) }] };
+  });
+  await addStub(p);
+  const URL_ = `${SITE.origin}/r/den?view=issues`;
+  const expect = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`); };
+  const top = (sel, to) => p.$eval(sel, (el, to) => { if (to !== undefined) el.scrollTop = to; return Math.round(el.scrollTop); }, to);
+  // 見えている列は、並び（#repoBody）の左端に置いた列。一覧が見えていなければ、list は hidden
+  await p.addInitScript(() => {
+    window.__shownPane = () => {
+      const b = document.getElementById("repoBody"), left = b?.getBoundingClientRect().left;
+      return [...(b?.children ?? [])].find((el) => el.dataset.pane && Math.abs(el.getBoundingClientRect().left - left) < 1) ?? null;
+    };
+  });
+  const look = () => p.evaluate(() => {
+    const el = window.__shownPane();
+    return {
+      url: location.search, no: el?.querySelector(".rittl .hno")?.textContent ?? null, sheet: !!document.getElementById("extSheet"),
+      list: el?.dataset.pane === "list" ? "visible" : "hidden", focus: document.activeElement?.id || document.activeElement?.dataset.issue || null,
+    };
+  });
+  /** 並びが動き終えて列に止まり、止まった列を選び終えるまで待つ。 */
+  const settle = async () => {
+    await p.waitForTimeout(150);
+    await p.waitForFunction(() => { const b = document.querySelector("#repoBody.rione"), w = b && b.clientWidth + (parseFloat(getComputedStyle(b).columnGap) || 0); return !b || Math.abs(b.scrollLeft - Math.round(b.scrollLeft / w) * w) < 1; });
+    await p.waitForTimeout(300);
+  };
+  const LIST = { url: "?view=issues", no: null, sheet: false, list: "visible" };
+  const back = { 一覧: () => p.click("#issueTab-list"), 戻る: () => p.goBack() };
+  try {
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.evaluate(() => { window.__issues(30); window.__externalSet([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); window.__closing({ 800: 12 }); });
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector("#extOpen");
+    // 開いたばかりの一覧でも、下のスイッチを「一覧」を選んで出し、「#番号」は一覧の先頭の押せる行。押すとそのイシューへ移る（#1260）
+    {
+      await settle();
+      const first = await p.$eval("#repoIssues [data-issue]", (el) => Number(el.dataset.issue));
+      const tabs0 = () => p.$$eval("#issueTabs [role=tab]", (els) => els.map((el) => [el.textContent.trim(), el.getAttribute("aria-selected")]));
+      expect("開いたばかりの一覧のスイッチ", (await tabs0())[0], ["一覧", "true"]);
+      expect("開いたばかりの一覧の「#番号」", (await tabs0())[1], [`#${first}`, "false"]);
+      await p.click("#issueTab-issue");
+      await settle();
+      expect("先頭のイシューへ移った", (await look()).url, `?view=issues&issue=${first}`);
+      await p.click("#issueTab-list");
+      await settle();
+      // 「外から」がある一覧を一番下まで出すと、スイッチを下へ隠して「外から」を押せる。上へ戻すと戻す
+      const hidden = () => p.evaluate(() => {
+        const r = document.getElementById("extOpen").getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return [!!document.querySelector("#statusbar .sb.away"), !!hit?.closest("#extOpen")];
+      });
+      await top("#repoIssues", 99999);
+      await p.waitForTimeout(500);
+      expect("一番下まで出した", await hidden(), [true, true]);
+      await top("#repoIssues", 0);
+      await p.waitForTimeout(500);
+      expect("上へ戻した", (await hidden())[0], false);
+    }
+    for (const [what, go] of Object.entries(back)) {
+      const was = await top("#repoIssues", 240);
+      await p.click('#repoIssues [data-issue="20"]');
+      await settle();
+      expect(`${what}: 行を押した`, await look(), { url: "?view=issues&issue=20", no: "#20", sheet: false, list: "hidden", focus: "issueTab-issue" });
+      const length = await p.evaluate(() => history.length);
+      await go();
+      await settle();
+      const { focus, ...at } = await look();
+      expect(`${what}: 戻った`, at, LIST);
+      if (what === "一覧") expect("「一覧」の後のフォーカス", focus, "20");
+      expect(`${what}: 一覧の位置`, await top("#repoIssues"), was);
+      expect(`${what}: 履歴を積まない`, await p.evaluate(() => history.length), length);
+    }
+    await p.goForward();
+    await settle();
+    expect("進む", (await look()).no, "#20");
+    // 読み直した後は、積んだ項目ではないので、アドレスだけを置き換える
+    await p.reload({ waitUntil: "load" });
+    await p.waitForSelector("#issueTab-list");
+    await settle();
+    await p.click("#issueTab-list");
+    await settle();
+    { const { focus, ...at } = await look(); expect("読み直してから「一覧」", at, LIST); }
+
+    // 「外から」のシートから
+    await p.click("#extOpen");
+    await settle();
+    for (const [what, go] of Object.entries(back)) {
+      const was = await top("#extSheet .riscroll", 120);
+      await p.click('#extSheet [data-issue="8"]');
+      await settle();
+      expect(`シート ${what}: 行を押した`, await look(), { url: "?view=issues&ext=1&issue=8", no: "#8", sheet: true, list: "hidden", focus: "issueTab-issue" });
+      expect(`シート ${what}: 受け入れる`, await p.$$eval(".ricol.one #issueAct-accept", (els) => els.map((el) => el.dataset.n)), ["8"]);
+      // Esc で、下に隠れているシートを閉じない
+      await p.keyboard.press("Escape");
+      await settle();
+      expect(`シート ${what}: Esc`, (await look()).sheet, true);
+      await go();
+      await settle();
+      const { focus, ...at } = await look();
+      expect(`シート ${what}: 戻った`, at, { ...LIST, url: "?view=issues&ext=1", sheet: true });
+      expect(`シート ${what}: シートの位置`, await top("#extSheet .riscroll"), was);
+    }
+    await p.click("#extClose");
+    await settle();
+    // 最後の 1 件を受け入れたら、戻る先はシートではなく一覧
+    for (const [what, go] of Object.entries(back)) {
+      await p.evaluate(() => { window.__externalSet([8]); window.__poll(); });
+      await p.waitForFunction(() => document.querySelector("#extOpen .wqc")?.textContent === "1");
+      await p.click("#extOpen");
+      await settle();
+      await p.click('#extSheet [data-issue="8"]');
+      await settle();
+      await p.click(".ricol.one #issueAct-accept");
+      await p.waitForFunction(() => !document.getElementById("issueAct-accept"));
+      await settle();
+      expect(`受け入れ ${what}: 画面は残る`, (await look()).no, "#8");
+      await go();
+      await p.waitForTimeout(600);
+      const { focus, ...at } = await look();
+      expect(`受け入れ ${what}: 戻った`, at, LIST);
+    }
+
+    // Fold: シートから開いた後、広げている間に一覧を替えて狭める。「一覧」で最後に見ていた一覧に戻る
+    const wide = async (act) => {
+      await p.setViewportSize({ width: 883, height: 600 });
+      await settle();
+      await act();
+      await settle();
+      await p.setViewportSize({ width: 444, height: 600 });
+      await settle();
+    };
+    const DONE = { ...LIST, url: "?view=issues&list=done" };
+    const SHEET = { ...LIST, url: "?view=issues&ext=1", sheet: true };
+    await p.evaluate(() => { window.__externalSet([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); window.__poll(); });
+    await p.waitForFunction(() => document.querySelector("#extOpen .wqc")?.textContent === "11");
+    for (const [what, act, want] of [
+      ["替えない", async () => {}, SHEET],
+      ["シートを閉じた", () => p.click("#extClose"), LIST],
+      ["「完了」に替えた", () => p.click("#list-done"), DONE],
+      ["シートを閉じて開き直した", async () => { await p.click("#extClose"); await settle(); await p.click("#extOpen"); }, SHEET],
+    ]) {
+      await p.click("#extOpen");
+      await settle();
+      await p.click('#extSheet [data-issue="8"]');
+      await settle();
+      await wide(act);
+      expect(`Fold ${what}: 狭めた`, (await look()).no, "#8");
+      await p.click("#issueTab-list");
+      await settle();
+      { const { focus, ...at } = await look(); expect(`Fold ${what}: 「一覧」`, at, want); }
+      // シートに戻ったら、閉じても、閉じたイシューの画面を開き直さない
+      if (want.sheet) {
+        await p.click("#extClose");
+        await settle();
+        const { focus, ...at } = await look();
+        expect(`Fold ${what}: 「一覧」の後にシートを閉じた`, at, LIST);
+      }
+      if (want === DONE) {
+        await p.click("#list-plan");
+        await settle();
+      }
+    }
+
+    // 指摘は、PR の列の PR（#12 を閉じる #800）の回なら PR の列に、ほか（#13 の回が指す #801 は #13 を閉じない）ならイシューの列に出す。ログを読めなくても出す
+    const refs = (sel) => p.$$eval(`${sel} .hfr`, (els) => els.map((x) => x.dataset.ref));
+    const tab = async (key) => { await p.click(`#issueTab-${key}`); await settle(); };
+    const tabs = () => p.$$eval("#issueTabs [role=tab]", (els) => els.map((el) => el.textContent.trim()));
+    await p.click('#repoIssues [data-issue="13"]');
+    await p.waitForSelector("#issueScroll .hfr");
+    await settle();
+    expect("PR のない issue のスイッチ", await tabs(), ["一覧", "#13", "ログ"]);
+    expect("PR を指さない回の指摘はイシューの列", await refs("#issueScroll"), ["#801-a"]);
+    await tab("log");
+    await p.waitForFunction(() => document.querySelector("#issueLogScroll .hnone")?.textContent === "読み込めませんでした。");
+    expect("ログに指摘を混ぜない", await p.$$eval(".rilog.one .hrv", (els) => els.length), 0);
+    await tab("list");
+    await p.click('#repoIssues [data-issue="12"]');
+    await p.waitForSelector("#issueScroll .ripick");
+    await settle();
+    expect("PR のある issue のスイッチ", await tabs(), ["一覧", "#12", "#800", "ログ"]);
+    expect("PR の回はイシューの列に出さない", await refs("#issueScroll"), []);
+    await tab("pull");
+    expect("PR の列の指摘", await refs("#pullScroll"), ["#800-b", "#800-a"]);
+
+    // ログの列。下の端まで読み足し（低い画面では初めの 30 件ですぐ読み足す）、スクロールしてもヘッダーは上に残る
+    await tab("log");
+    await p.waitForSelector("#issueLogScroll .hlt");
+    const feed = () => p.$$eval("#issueLogScroll .hfeed > li:not(.gline)", (els) => els.map((el) => el.querySelector(".hlt")?.textContent ?? `回 ${el.dataset.round}`));
+    const run = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => `記録 ${from - i}`);
+    const bar = await p.$eval(".rilog.one > .rlhead", (el) => el.getBoundingClientRect().top);
+    await top("#issueLogScroll", 99999);
+    await p.waitForFunction(() => !document.querySelector("#issueLogScroll .wolder"));
+    await settle();
+    expect("読み足した並び", await feed(), run(50, 1));
+    expect("スクロールしてもヘッダーは上に残る", await p.$eval(".rilog.one > .rlhead", (el) => el.getBoundingClientRect().top), bar);
+    // 「一覧」で戻ってから、進むで同じ番号に戻っても、イシューの列から
+    await tab("list");
+    await p.goForward();
+    await settle();
+    // PR かログの列から戻るとイシューの列に、もう一度戻ると一覧に着く。PR とログの列の間は積まない（#1247）
+    const pane = () => p.evaluate(() => window.__shownPane()?.getAttribute("aria-label").replace("イシューの一覧", "一覧") ?? null);
+    expect("進むで戻した番号はイシューの列", await pane(), "イシュー");
+    // 「一覧」で戻って別の行を開くと、イシューの列から
+    await tab("list");
+    await p.click('#repoIssues [data-issue="13"]');
+    await settle();
+    expect("開き直すとイシューの列", await pane(), "イシュー");
+
+    const goBack = async () => { await p.goBack(); await settle(); };
+    const goForward = async () => { await p.goForward(); await settle(); };
+    const open = async (n) => {
+      if (await p.$('#issueTab-list[aria-selected="false"]')) await tab("list");
+      await p.click(`#repoIssues [data-issue="${n}"]`);
+      await settle();
+    };
+    const visit = async (what, moves, first = "イシュー") => {
+      await open(12);
+      const length = await p.evaluate(() => history.length);
+      for (const move of moves) await move();
+      expect(`${what}: 1 つだけ積む`, await p.evaluate(() => history.length), length + 1);
+      await goBack();
+      expect(`${what}: 戻る 1 回目`, await pane(), first);
+      await goBack();
+      expect(`${what}: 戻る 2 回目`, await pane(), "一覧");
+    };
+    await visit("PR の列", [() => tab("pull")]);
+    await visit("ログの列", [() => tab("log")]);
+    await visit("PR のリスト", [async () => { await p.click('#issueScroll [data-pull-pick="800"]'); await settle(); }]);
+    await visit("PR とログを行き来", [() => tab("pull"), () => tab("log"), () => tab("pull"), () => tab("log")]);
+    // 進むで、最後に出していた列に戻る
+    await goForward();
+    await goForward();
+    expect("進むで PR かログの列に戻る", await pane(), "イシューのログ");
+    await goBack();
+    expect("進んでから戻る", await pane(), "イシュー");
+    // 「#12」で、積んだ項目を戻るで外す。戻る 1 回で一覧に着く
+    await open(12);
+    await tab("pull");
+    await tab("log");
+    await tab("issue");
+    expect("「#12」でイシューの列", await pane(), "イシュー");
+    expect("「#12」でアドレスは変えない", (await look()).url, "?view=issues&issue=12");
+    await goBack();
+    expect("「#12」の後の戻る", await pane(), "一覧");
+    // 「一覧」は、積んだ項目もまとめて外す
+    await open(12);
+    const length = await p.evaluate(() => history.length);
+    await tab("log");
+    await tab("list");
+    expect("ログの列から「一覧」", await pane(), "一覧");
+    await goForward();
+    expect("「一覧」の後の進むはイシューの列", await pane(), "イシュー");
+    expect("「一覧」の後の履歴", await p.evaluate(() => history.length), length + 1);
+    // PR を選んだときは PR の列が最初の列。ログから戻ると PR の列に、もう一度戻ると一覧に着く
+    await tab("list");
+    await p.evaluate(() => { window.__closing({ 800: 12, 900: 999 }); window.__poll(); });
+    await p.waitForSelector('#repoIssues [data-issue="900"]');
+    await open(900);
+    expect("PR を選んだ", await pane(), "PR");
+    await tab("log");
+    await goBack();
+    expect("PR を選んで、ログから戻る", await pane(), "PR");
+    await goBack();
+    expect("PR を選んで、もう一度戻る", await pane(), "一覧");
+
+    // 横にスクロールして替える（#1254）。指について動き、離すと隣の列に止まり、止まった列を選ぶ。スイッチと履歴は、スイッチで替えたときと同じ
+    const cdp = await ctx.newCDPSession(p);
+    /** 画面の y の高さで、横に dx（縦に dy）払う。離す前の並びのスクロールの位置を返す。 */
+    const swipe = async (dx, { y = 300, dy = 0 } = {}) => {
+      const x = 222 - dx / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] });
+        await p.waitForTimeout(16);
+      }
+      const held = await p.$eval("#repoBody", (el) => el.scrollLeft);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await p.waitForTimeout(600);
+      await settle();
+      return held;
+    };
+    const tabOn = () => p.$eval("#issueTabs [aria-selected=true]", (el) => el.textContent.trim()).catch(() => null);
+    const where = async () => [await pane(), await tabOn(), (await look()).url];
+    await open(12);
+    const start = await p.$eval("#repoBody", (el) => el.scrollLeft);
+    const stacked = await p.evaluate(() => history.length);
+    const held = await swipe(-200);
+    expect("指について動く", held > start + 50, true);
+    expect("左へ払った", await where(), ["PR", "#800", "?view=issues&issue=12"]);
+    expect("PR の列に移って 1 つ積む", await p.evaluate(() => history.length), stacked + 1);
+    await swipe(-200);
+    expect("もう一度左へ払った", await where(), ["イシューのログ", "ログ", "?view=issues&issue=12"]);
+    await swipe(-200);
+    expect("ログの先へは動かない", await where(), ["イシューのログ", "ログ", "?view=issues&issue=12"]);
+    expect("PR とログの間は積まない", await p.evaluate(() => history.length), stacked + 1);
+    await swipe(200);
+    expect("右へ払った", await where(), ["PR", "#800", "?view=issues&issue=12"]);
+    await swipe(0, { dy: -300 });
+    expect("縦に動かした", await where(), ["PR", "#800", "?view=issues&issue=12"]);
+    await swipe(200);
+    expect("イシューの列に戻った", await where(), ["イシュー", "#12", "?view=issues&issue=12"]);
+    await goBack();
+    expect("イシューの列に戻った後の戻る", await where(), ["一覧", "一覧", "?view=issues"]);
+    await goForward();
+    expect("進む", await where(), ["イシュー", "#12", "?view=issues&issue=12"]);
+    // 横にスクロールするコードの枠の中は、中だけが動く
+    await p.evaluate(() => {
+      const md = Object.assign(document.createElement("div"), { className: "ibody md", id: "wideCode" });
+      md.innerHTML = `<pre>${"とても長い行 ".repeat(40)}</pre>`;
+      document.getElementById("issueScroll").prepend(md);
+    });
+    const codeY = await p.$eval("#wideCode pre", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+    await swipe(-200, { y: codeY });
+    await swipe(-200, { y: codeY });
+    expect("コードの枠の中を払った", [await where(), await p.$eval("#wideCode pre", (el) => el.scrollLeft > 0)], [["イシュー", "#12", "?view=issues&issue=12"], true]);
+    await p.$eval("#wideCode", (el) => el.remove());
+    // イシューの列から右へ払うと一覧（「一覧」のタブと同じ）。見ていた番号の列は右に残し、左へ払うと戻る（行を押したときと同じに積む）
+    const columns = () => p.$$eval("#repoBody > [data-pane]", (els) => els.map((el) => el.dataset.pane).join());
+    await swipe(200);
+    expect("イシューの列から右へ払った", [await where(), await columns()], [["一覧", "一覧", "?view=issues"], "list,issue,pull,log"]);
+    await swipe(-200);
+    expect("一覧から左へ払った", await where(), ["イシュー", "#12", "?view=issues&issue=12"]);
+    await goBack();
+    expect("一覧から払って開いた後の戻る", await where(), ["一覧", "一覧", "?view=issues"]);
+    await goForward();
+    expect("その後の進む", await where(), ["イシュー", "#12", "?view=issues&issue=12"]);
+    // 「一覧」のタブでも残す。押せない行（マージ権の設定中の、キューでない行）になったら残さない
+    await tab("list");
+    expect("「一覧」で戻った", [await where(), await columns()], [["一覧", "一覧", "?view=issues"], "list,issue,pull,log"]);
+    // 一覧に戻っても、下のスイッチは最後に見ていた番号の並びで「一覧」を選んで出し、タブを押すと、その番号のその列へ移る（#1260）
+    expect("一覧のスイッチ", await tabs(), ["一覧", "#12", "#800", "ログ"]);
+    {
+      await tab("issue");
+      expect("一覧から「#12」", [await where(), await p.evaluate(() => document.activeElement?.id)], [["イシュー", "#12", "?view=issues&issue=12"], "issueTab-issue"]);
+      await goBack();
+      expect("一覧から「#12」の後の戻る", await where(), ["一覧", "一覧", "?view=issues"]);
+      await tab("log");
+      expect("一覧から「ログ」", [await where(), await p.evaluate(() => document.activeElement?.id)], [["イシューのログ", "ログ", "?view=issues&issue=12"], "issueTab-log"]);
+      await goBack();
+      expect("一覧から「ログ」の後の戻る 1 回目", await where(), ["イシュー", "#12", "?view=issues&issue=12"]);
+      await goBack();
+      expect("一覧から「ログ」の後の戻る 2 回目", await where(), ["一覧", "一覧", "?view=issues"]);
+    }
+    // ☰ は、どの列のヘッダーにも置き、見えている列のものだけに id を付ける。押すとリポジトリの一覧が開く（#1260）
+    const menuIn = () => p.evaluate(() => [document.querySelectorAll("#repoBody > [data-pane] .bmenu").length, document.getElementById("drawerBtn")?.closest("[data-pane]")?.dataset.pane ?? null]);
+    expect("一覧の ☰", await menuIn(), [4, "list"]);
+    for (const key of ["issue", "pull", "log"]) {
+      await tab(key);
+      expect(`${key} の列の ☰`, await menuIn(), [4, key]);
+      await p.click("#drawerBtn");
+      await p.waitForSelector(".drawer.open");
+      await p.waitForTimeout(300);
+      expect(`${key} の列の ☰ でリポジトリの一覧`, await p.evaluate(() => getComputedStyle(document.getElementById("navRepos")).visibility), "visible");
+      await goBack();
+      expect(`${key} の列の ☰ の後の戻る`, [await p.evaluate(() => document.querySelector(".drawer.open") === null), await pane()], [true, key === "issue" ? "イシュー" : key === "pull" ? "PR" : "イシューのログ"]);
+    }
+    await tab("list");
+    await p.click("#mergeEdit");
+    await settle();
+    // 押せる行（キュー）がなければ、スイッチは消さずに「#番号」と「ログ」を押せないタブにする（#1260）
+    expect("マージ権の設定中", [await p.$eval('#repoIssues [data-issue="12"]', (el) => !!el.closest("[inert]")), await columns()], [true, "list"]);
+    expect("押せる行がないときのスイッチ", await p.$$eval("#issueTabs [role=tab]", (els) => els.map((el) => [el.textContent.trim(), el.getAttribute("aria-disabled")])), [["一覧", null], ["#", "true"], ["ログ", "true"]]);
+    // マージ権の設定中は「外から」を押せないので、一番下まで出してもスイッチを隠さない
+    await top("#repoIssues", 99999);
+    await p.waitForTimeout(500);
+    expect("マージ権の設定中の一番下", !!(await p.$("#statusbar .sb.away")), false);
+    await p.click("#mergeEditDone");
+    await settle();
+
+    // 一覧の中身が、スイッチに隠れない高さに収まるか、スイッチを隠しているか、「外から」を押せるか、「外から」がスイッチの上にあるか
+    const shortList = () => p.evaluate(() => {
+      const list = document.getElementById("repoIssues"), r = document.getElementById("extOpen").getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const content = [...list.children].reduce((h, c) => h + c.offsetHeight, 0);
+      const room = list.clientHeight - document.getElementById("statusbar").offsetHeight;
+      return [content <= room, !!document.querySelector("#statusbar .sb.away"), !!hit?.closest("#extOpen"), r.bottom <= document.getElementById("issueTabs").getBoundingClientRect().top];
+    });
+    // スクロールしない短い一覧では、スイッチを隠さず、「外から」はスイッチの上に出て押せる
+    await p.evaluate(() => { window.__issues(2); window.__externalSet([2]); });
+    await p.goto(URL_, { waitUntil: "load" });
+    await p.waitForSelector("#extOpen");
+    await settle();
+    expect("短い一覧", await shortList(), [true, false, true, true]);
+    await top("#repoIssues", 99999);
+    await p.waitForTimeout(500);
+    expect("短い一覧を下へ送った", await shortList(), [true, false, true, true]);
+    // 一覧には収まるが、スイッチに隠れない高さには収まらない、少しだけ短い一覧では、「外から」をスイッチの下に潜らせず、スイッチを隠して見せる
+    const tight = await p.evaluate(() => { const list = document.getElementById("repoIssues"); return innerHeight + [...list.children].reduce((h, c) => h + c.offsetHeight, 0) + 20 - list.clientHeight; });
+    await p.setViewportSize({ width: 444, height: Math.round(tight) });
+    await settle();
+    expect("少しだけ短い一覧", (await shortList()).slice(0, 3), [false, true, true]);
+    // 画面を低くしてスクロールするようになったら、一番下ではスイッチを隠す
+    await p.setViewportSize({ width: 444, height: 220 });
+    await settle();
+    await top("#repoIssues", 99999);
+    await p.waitForTimeout(500);
+    expect("低くした画面の一番下", (await shortList()).slice(0, 3), [false, true, true]);
+    await p.setViewportSize({ width: 444, height: 600 });
+    await settle();
+    expect("高さを戻した", (await shortList()).slice(0, 2), [true, false]);
+    await p.click("#extOpen");
+    await p.waitForSelector("#extSheet");
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("リポジトリの画面のスマホのイシュー: 列を一覧の右に並べ、下のスイッチか横のスクロールで列を替え、「一覧」でも戻るでも一覧かシートの同じ位置に戻り、指摘をログに混ぜない。PR かログの列から戻るとイシューの列に戻る", wrong);
+  await ctx.close();
+}
+
+/* ---------- リポジトリの画面の「完了」の読み直し（#1154） ----------
+   読み込みが固まっても、つなぎ直すかリポジトリを替えると読み直す。捨てた読み込みの結果は当てない。den が起動し直したら、リビジョンの数が同じでも読み直す。 */
+{
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await addStub(p);
+  const text = () => p.$eval("#repoIssues", (el) => el.textContent.replace(/\s+/g, " ").trim());
+  const shows = (title) => p.waitForFunction((t) => document.querySelector('#repoIssues [data-issue="70"]')?.textContent.includes(t), title, { timeout: 5000 });
+  const reads = async () => (await p.evaluate(() => window.__calls())).filter((c) => c.tool === "list_closed_issues").length;
+  const step = async (wrong, what, fn) => {
+    try { await fn(); } catch (error) { wrong.push(`${what}: ${error.message.split("\n")[0]}（${await text().catch(() => "一覧なし")}）`); }
+  };
+  await p.goto(`${SITE.origin}/r/den?view=issues`, { waitUntil: "load" });
+  await p.waitForSelector("#repoIssues .wrow");
+  await p.waitForTimeout(500);
+  {
+    const wrong = [];
+    await step(wrong, "つなぎ直し", async () => {
+      await p.evaluate(() => { window.__doneHang(true); window.__doneTitle("固まった読み"); });
+      await p.click("#list-done");
+      await p.waitForTimeout(300);
+      if (!(await text()).includes("読み込み中")) wrong.push(`固まっている間に「読み込み中…」を出さない: ${await text()}`);
+      const stuck = await reads();
+      if (stuck !== 1) wrong.push(`固まっている間に ${stuck} 回読んだ（1 回のはず）`);
+      await p.evaluate(() => { window.__doneHang(false); window.__doneTitle("つなぎ直した後"); window.__sseDrop(); });
+      await shows("つなぎ直した後");
+      await p.evaluate(() => window.__doneFree());
+      await p.waitForTimeout(300);
+      if (!(await text()).includes("つなぎ直した後")) wrong.push(`捨てた読み込みの結果を当てた: ${await text()}`);
+    });
+    report("リポジトリの画面の「完了」: 読み込みが固まっても、つなぎ直すと読み直し、捨てた読み込みの結果が後から届いても当てない", wrong);
+  }
+  {
+    const wrong = [];
+    await step(wrong, "起動し直し", async () => {
+      // リビジョンの数は変えずに、起動時刻だけを変える
+      await p.evaluate(() => { window.__doneTitle("起動し直した後"); window.__bump("started"); window.__sseDrop(); });
+      await shows("起動し直した後");
+      const had = await reads();
+      await p.waitForTimeout(500);
+      if ((await reads()) !== had) wrong.push("起動し直した後、変わっていないのに読み続ける");
+      // つなぎ直しただけ（同じ起動、同じリビジョン）なら読み直さない
+      await p.evaluate(() => window.__sseDrop());
+      await p.waitForTimeout(1800);
+      if ((await reads()) !== had) wrong.push("変わっていないのに、つなぎ直しただけで読み直した");
+    });
+    report("リポジトリの画面の「完了」: den が起動し直したら、リビジョンの数が同じでも読み直す。つなぎ直しただけなら読み直さない", wrong);
+  }
+  {
+    const wrong = [];
+    await step(wrong, "リポジトリの行き来", async () => {
+      const others = await p.$$eval("[data-nav-repo]", (els) => els.map((el) => el.dataset.navRepo).filter((r) => r !== "den"));
+      await p.evaluate(() => { window.__doneHang(true); window.__doneTitle("前のリポジトリの読み"); window.__rev(2); window.__poll(); });
+      await p.waitForFunction(() => (window.__doneStuck ?? []).length === 1, null, { timeout: 5000 });
+      await p.evaluate(() => { window.__doneHang(false); window.__doneTitle("替えた後"); });
+      await p.click(`[data-nav-repo="${others[0]}"]`);
+      await p.click("#list-done");
+      await shows("替えた後");
+      await p.evaluate(() => { window.__doneTitle("戻った後"); window.__doneFree(); });
+      await p.waitForTimeout(300);
+      if (!(await text()).includes("替えた後")) wrong.push(`前のリポジトリの結果を当てた: ${await text()}`);
+      await p.click('[data-nav-repo="den"]');
+      await p.click("#list-done");
+      await shows("戻った後");
+    });
+    report("リポジトリの画面の「完了」: 読み込みが固まっても、リポジトリを替えると替えた先を読み、戻ると読み直す", wrong);
+  }
+  await ctx.close();
+}
+
+/* ---------- ホーム、メンバーの列、記録の詳細の、den の中のページへのリンク（#667、#1165） ----------
+   文の中の番号はイシューの画面へのリンクで、repos.json にないリポジトリの番号は GitHub を新しいタブで開く。人格の名前はその人格の列へのリンク。押すと移り、戻るで元の画面に戻る。 */
 {
   const at = (min) => Date.now() - min * 60_000;
   const denEvents = [
     { seq: 1, at: at(40), kind: "github", text: "PR #91 を作成", url: "https://github.com/example/den/pull/91", tags: ["github"] },
     { seq: 2, at: at(30), kind: "command", text: "#53 と other/lib#3 と PR #92 を見比べた", command: "gh issue view 53", tags: ["shell"] },
     { seq: 3, at: at(20), kind: "command", text: "fix/90 に push", command: "git push", url: "https://github.com/example/den/tree/fix/90", tags: ["github"] },
-    { seq: 4, at: at(10), kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", from_persona: "den", to_persona: "den--調査担当", to_name: "den/調査担当", body: "#90 を見てください。", digest: "#90 を見てください。", flaggable: true },
+    { seq: 4, at: at(10), kind: "talk", text: "メッセージ", tags: ["talk"], scope: "den", from_persona: "den", to_persona: "den--調査担当", to_name: "den/調査担当", body: "#90 と other/lib#3 を見てください。", digest: "#90 と other/lib#3 を見てください。", flaggable: true },
     { seq: 5, at: at(10), kind: "talk", text: "💻 den/調査担当 にメッセージ", tags: ["talk"], direction: "sent", peer: "den--調査担当", peer_name: "den/調査担当", message: 4 },
   ];
   const personas = NORMAL.payloads.personas.map((p) => ({ ...p, events: p.id === "den" ? denEvents : [] }));
-  // PR #92 は調査担当の作業中に入った PR（#723）。番号は受け持ちの調査担当のイシューの詳細を開く（#730）
-  const wideWork = wideScenes[0].payloads.work;
-  const pull92 = { number: 92, title: "調査担当の PR", state: "open", url: "https://github.com/example/den/pull/92", branch: "fix/92", closes: [], updated_at: at(30), merged_at: null, owner: { id: "den--調査担当", name: "den/調査担当" }, position: 1, working: [], trusted: true };
-  const work = { ...wideWork, pulls: [...wideWork.pulls, pull92], closed_pulls: [], closed_more: false };
+  // PR #92 は調査担当の作業中に入った PR（#723）
+  const issueOf = (number) => ({ number, title: `issue ${number}`, state: "open", url: `https://github.com/example/den/issues/${number}`, assignees: [], labels: [], updated_at: at(30), owner: null, position: null, working: [] });
+  const pullOf = (number, extra = {}) => ({ number, title: `PR ${number}`, state: "open", url: `https://github.com/example/den/pull/${number}`, branch: `fix/${number}`, closes: [], updated_at: at(30), merged_at: null, owner: null, position: null, working: [], trusted: true, ...extra });
+  const work = { repo: "den", repo_full: "example/den", work_rev: 1, issues_at: at(1), pulls_at: at(1), issues: [issueOf(53), issueOf(90)], queues: {}, pulls: [pullOf(91), pullOf(92, { owner: { id: "den--調査担当", name: "den/調査担当" }, position: 1 })] };
   const base = sceneAnswer({ ...NORMAL.payloads, personas, work });
-  // ホーム: #90 の受け持ちは den/調査担当（人格のページでは読み直さないので古いことがある。人格のページの番号はこれを使わず list_work から引く。#672-a）
-  const homeIssue = { repo: "den", repo_full: "example/den", issue: 90, title: "古い受け持ち", url: "https://github.com/example/den/issues/90", owner: { id: "den--調査担当", name: "den/調査担当" }, working: [], closed_at: null, pulls: [], events: [], events_more: false, questions: [], findings: [] };
-  const homeEvent = { seq: 900, at: at(5), kind: "den", text: "オンにした", tags: ["den"], persona: "den", persona_name: "den" };
+  // ホームの issue の列
+  const homeIssue = { repo: "den", repo_full: "example/den", issue: 90, title: "ホームの列", url: "https://github.com/example/den/issues/90", owner: { id: "den--調査担当", name: "den/調査担当" }, working: [], closed_at: null, pulls: [], events: [], events_more: false, questions: [], findings: [] };
+  const homeEvents = [
+    { seq: 900, at: at(5), kind: "den", text: "オンにした", tags: ["den"], persona: "den", persona_name: "den" },
+    { seq: 2, at: at(30), kind: "command", text: "#53 と other/lib#3 と PR #92 と PR #777 を見比べた", command: "gh issue view 53", tags: ["shell"], persona: "den--調査担当", persona_name: "den/調査担当", repo: "den" },
+  ];
+  // リポジトリの画面の、den のリポジトリの記録（メンバーの列）
+  const teamEvents = denEvents.filter((e) => e.seq !== 5).map((e) => (e.kind === "talk" ? { ...e, persona: null, status: "delivered" } : { ...e, scope: "persona", persona: "den" })).sort((a, b) => b.seq - a.seq);
   const answer = (tool, input) => {
-    if (tool === "list_timeline") return { events: input.before === undefined ? [homeEvent] : [], more: false, latest: 900 };
+    if (tool === "list_timeline") return { events: input.before === undefined ? homeEvents : [], more: false, latest: 900 };
+    if (tool === "list_repo_timeline") return { repo: input.repo, events: input.repo === "den" && input.before === undefined ? teamEvents : [], more: false, versions: { started: 1_000, events: 4, event_edits: 0 } };
+    if (tool === "get_issue_log") throw { code: "not_found", message: `#${input.issue} が見つかりません` };
+    if (tool === "get_persona" && input.id === "den--調査担当" && input.events_only) return personaEvents([{ ...homeEvents[1], scope: "persona" }], input);
     if (tool === "list_working_issues") return { issues: [homeIssue] };
     if (tool === "list_questions") return { personas: [], questions_rev: {} };
     return base(tool, input);
   };
   const web = await serveWeb({ css: PANEL.css, js: PANEL.js, answer });
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  const here = () => p.evaluate(() => decodeURIComponent(location.pathname) + location.search);
-  const q = (id, query) => `/p/${encodeURIComponent(id)}?${query}`;
-  /** scope の中の、番号のリンク・↗・人格の名前のリンクと、番号の見た目。 */
-  const linksIn = (scope) => p.evaluate((scope) => {
-    const s = document.querySelector(scope);
-    if (!s) return null;
-    const probe = document.createElement("span");
-    probe.style.color = "var(--accent)";
-    s.append(probe);
-    const accent = getComputedStyle(probe).color;
-    probe.remove();
-    const at = (a) => `${a.textContent.trim()} ${a.getAttribute("href")}${a.target ? ` ${a.target}` : ""}`;
-    const refs = [...s.querySelectorAll(".tlref")];
-    return {
-      refs: [...new Set(refs.map(at))],
-      look: refs.length > 0 && refs.every((a) => getComputedStyle(a).color === accent && getComputedStyle(a).textDecorationLine === "none" && getComputedStyle(a).fontSize === getComputedStyle(a.parentElement).fontSize),
-      exts: [...s.querySelectorAll("a.ext, a.zext")].map((a) => `${a.closest("li").querySelector(".evt, .zttl").textContent.trim()} ${a.getAttribute("href")}${a.target ? ` ${a.target}` : ""}`),
-      names: [...new Set([...s.querySelectorAll("a.tlp")].map((a) => a.getAttribute("href")))],
+  // リポジトリの画面（#1165）。ホーム・メンバー・記録の詳細のどこからでも、人格の名前はメンバー、issue と PR の番号はイシュー、記録はその画面のまま詳細を、ページを読み直さずに開く
+  for (const [what, size] of [["パソコン", LARGE_SCREEN], ["スマホ", { width: 444, height: 970 }]]) {
+    const wrong = [];
+    const one = size.width < 800;
+    const ctx = await browser.newContext({ viewport: size, screen: size });
+    const p = await ctx.newPage();
+    p.on("pageerror", (error) => errors.push(error.message));
+    const at = async (label, want) => {
+      await p.waitForFunction((want) => decodeURIComponent(location.pathname + location.search) === want, want, { timeout: 5000 })
+        .catch(async () => wrong.push(`${label}: ${want} でない: ${await p.evaluate(() => decodeURIComponent(location.pathname + location.search))}`));
+      if (!(await p.evaluate(() => window.__same === true))) wrong.push(`${label}: ページごと読み直した`);
+      await p.waitForTimeout(350);
     };
-  }, scope);
-  const want = (wrong, what, got, key, list) => { for (const w of list) if (!got?.[key].includes(w)) wrong.push(`${what}: ${w} がない / ${JSON.stringify(got?.[key])}`); };
-  /** sel を押して to（アドレスの頭）へ移り、戻るで back に戻るか。 */
-  const goBack = async (wrong, what, sel, href, back) => {
-    const to = decodeURIComponent(href);
-    await p.click(sel).catch(() => wrong.push(`${what}: ${sel} がない`));
-    await p.waitForFunction((to) => (decodeURIComponent(location.pathname) + location.search).startsWith(to), to, { timeout: 5000 })
-      .catch(async () => wrong.push(`${what}を押しても ${to} へ移らない: ${await here()}`));
-    await p.goBack();
-    await p.waitForFunction((back) => decodeURIComponent(location.pathname) + location.search === back, back, { timeout: 5000 })
-      .catch(async () => wrong.push(`${what}から戻るで ${back} に戻らない: ${await here()}`));
-    await p.waitForTimeout(300);
-  };
+    const press = async (label, sel, want) => {
+      const el = p.locator(sel).first();
+      if (!(await el.count())) return wrong.push(`${label}: ${sel} がない`);
+      await el.evaluate((x) => x.click());
+      await at(label, want);
+    };
+    const back = async (label, want) => { await p.goBack(); await at(`${label}から戻る`, want); };
+    const issue = (n) => `/r/den?view=issues&issue=${n}`;
+    const SUB = "den--調査担当", sub = `/r/den?view=members&of=${encodeURIComponent(SUB)}`;
+    /** 1 列ではその人格だけを出し、列を並べる幅ではその列が見える所にある。 */
+    const shows = async (label, id) => {
+      const got = await p.evaluate((id) => {
+        const r = document.querySelector(`#mcols [data-col="${id}"]`)?.getBoundingClientRect(), box = document.getElementById("mcols")?.getBoundingClientRect();
+        return !!r && r.left >= box.left - 1 && r.right <= box.right + 1;
+      }, id);
+      if (!got) wrong.push(`${label}: ${id} の列が見えない`);
+    };
+    try {
+      await p.goto(`${web.origin}/`, { waitUntil: "load" });
+      await p.waitForSelector("#tlStream a.bwho", { timeout: 5000 });
+      await p.evaluate(() => { window.__same = true; });
+      await press("ホームの人格の名前", '#tlStream a.bwho[href="/r/den?view=members"]', "/r/den?view=members");
+      await shows("ホームの人格の名前", "den");
+      await back("人格の名前", "/");
+      await press("ホームの担当の名前", `#tlStream a.bwho[href="${sub}"]`, "/r/den?view=members");
+      await shows("ホームの担当の名前", SUB);
+      await back("担当の名前", "/");
+      await press("ホームの番号", `#tlStream .tlref[href="${issue(53)}"]`, issue(53));
+      await p.waitForSelector("#issueScroll", { timeout: 5000 });
+      await back("番号", "/");
+      await press("ホームの PR の番号", `#tlStream .tlref[href="${issue(92)}"]`, issue(92));
+      await back("PR の番号", "/");
+      await press("ホームの記録の行", '#tlStream [data-tl-seq="2"]', "/?at=2&of=den--調査担当");
+      await p.waitForSelector('#record .zi.sel[data-seq="2"]', { timeout: 5000 });
+      // ホームで開いた詳細は、番号や名前で移った先には残さない
+      await press("ホームの詳細の番号", `#record a[href="${issue(53)}"]`, issue(53));
+      if (await p.$("#record")) wrong.push("ホームで開いた詳細が、番号で移った先に残る");
+      await back("ホームの詳細の番号", "/?at=2&of=den--調査担当");
+      await p.waitForSelector('#record .zi.sel[data-seq="2"]', { timeout: 5000 });
+      await back("記録の行", "/");
+      // den のリポジトリの番号は、どの一覧にもない PR も den の中。repos.json にないリポジトリは GitHub
+      const hrefs = await p.$$eval("#tlStream .tlref", (as) => as.map((a) => `${a.textContent.trim()} ${a.getAttribute("href")}`));
+      for (const want of [`PR #777 ${issue(777)}`, "other/lib#3 https://github.com/other/lib/issues/3"]) if (!hrefs.includes(want)) wrong.push(`ホームの番号の行き先が違う: ${want} がない / ${hrefs.join(", ")}`);
+      // どの一覧にもない PR は、番号と GitHub へのリンクだけの詳細を出す
+      await press("どの一覧にもない PR", `#tlStream .tlref[href="${issue(777)}"]`, issue(777));
+      const lost = await p.evaluate(() => ({ text: document.getElementById("issueScroll")?.closest(".ricol, section")?.textContent ?? "", hrefs: [...document.querySelectorAll("#repoBody a[href*='777']")].map((a) => a.href) }));
+      if (!lost.text.includes("777") || !lost.hrefs.some((h) => h.startsWith("https://github.com/example/den/"))) wrong.push(`どの一覧にもない PR の詳細に、番号と GitHub へのリンクがない: ${JSON.stringify(lost)}`);
+      await back("どの一覧にもない PR", "/");
 
-  await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-  await p.waitForSelector('#flow .stream > .msg .bub [data-go-issue], #flow .stream > .msg .bub .tlref', { timeout: 5000 }).catch(() => undefined);
-  await p.waitForTimeout(300);
-  {
-    const wrong = [];
-    const log = await here();
-    const got = await linksIn("#flow");
-    if (!got) wrong.push("ログがない");
-    want(wrong, "ログの文の中の番号", got, "refs", [`#90 ${q("den", "view=issue&issue=90")}`, `#53 ${q("den", "view=issue&issue=53")}`, `PR #92 ${q("den--調査担当", "view=issue&issue=92")}`, "other/lib#3 https://github.com/other/lib/issues/3 _blank"]);
-    if (got && !got.look) wrong.push("ログの文の中の番号が茶色の字（下線なし、字の大きさは周りの文のまま）でない");
-    want(wrong, "ログの ↗", got, "exts", [`PR #91 を作成 ${q("den", "view=issue&issue=91")}`, "fix/90 に push https://github.com/example/den/tree/fix/90 _blank"]);
-    want(wrong, "ログの会話の相手の名前", got, "names", [q("den--調査担当", "view=log")]);
-    if (got?.names.some((h) => h.startsWith("/p/den?"))) wrong.push(`表示中の人格の名前をリンクにした: ${JSON.stringify(got.names)}`);
-    // 番号と ↗ は表示中の人格のイシューの詳細をその場で開き（行の詳細は開かない）、戻るでログに戻る。名前はその人格のログへ
-    await goBack(wrong, "吹き出しの #90 ", `#flow .bub .tlref[href="${q("den", "view=issue&issue=90")}"]`, q("den", "view=issue&issue=90"), log);
-    await goBack(wrong, "出来事の行の #53 ", `#flow .evt .tlref[href="${q("den", "view=issue&issue=53")}"]`, q("den", "view=issue&issue=53"), log);
-    await goBack(wrong, "出来事の行の、調査担当の作業中の PR #92 ", `#flow .evt .tlref[href="${q("den--調査担当", "view=issue&issue=92")}"]`, q("den--調査担当", "view=issue&issue=92"), log);
-    await goBack(wrong, "PR の出来事の ↗ ", `#flow a.ext[href="${q("den", "view=issue&issue=91")}"]`, q("den", "view=issue&issue=91"), log);
-    await goBack(wrong, "会話の相手の名前 ", `#flow .sep a.bwho[href="${q("den--調査担当", "view=log")}"]`, q("den--調査担当", "view=log"), log);
-    report("リンク: 人格のログの文の中の番号は茶色の字で、表示中の人格のイシューの詳細をその場で開き（ほかの人格の作業中の PR はその人格、repos.json にないリポジトリは GitHub）、issue・PR の出来事の ↗ も同じ、push の ↗ は今までどおり。会話の相手の名前はそのログへ。戻るでログに戻る", wrong);
+      // メンバーの列の中のリンク。記録の詳細を開いたまま番号を押すと、1 列では詳細を閉じて移り、列を並べる幅では開いたまま移る
+      await press("ホームの人格の名前（2 回目）", '#tlStream a.bwho[href="/r/den?view=members"]', "/r/den?view=members");
+      const bubble = await p.$$eval('#mcols [data-col="den"] .bub .tlref', (as) => as.map((a) => `${a.textContent.trim()} ${a.getAttribute("href")} ${a.target}`).join(", "));
+      if (bubble !== `#90 ${issue(90)} , other/lib#3 https://github.com/other/lib/issues/3 _blank`) wrong.push(`吹き出しの番号の行き先が違う: ${bubble}`);
+      await press("吹き出しの番号", `#mcols [data-col="den"] .bub .tlref[href="${issue(90)}"]`, issue(90));
+      await back("吹き出しの番号", "/r/den?view=members");
+      await press("メンバーの記録", '#mcols [data-col="den"] [data-zoom="1"]', "/r/den?view=members&at=1");
+      await p.waitForSelector("#record .zi.sel");
+      await press("詳細の番号", `#record a[href="${issue(91)}"]`, one ? issue(91) : `${issue(91)}&at=1`);
+      if (!!(await p.$("#record")) === one) wrong.push(`番号で移った後の詳細の残し方が違う（1 列では閉じる）: ${!one}`);
+      await back("詳細の番号", "/r/den?view=members&at=1");
+      if (!(await p.$('#record .zi.sel[data-seq="1"]'))) wrong.push("戻っても、開いていた記録の詳細を出さない");
+      await back("メンバーの記録", "/r/den?view=members");
+    } catch (error) {
+      wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+    }
+    report(`リンク: リポジトリの画面では、人格の名前はメンバー、issue と PR の番号はイシュー、記録はその画面のまま詳細を、ページを読み直さずに開き、戻るで元の画面に戻る（${what}）`, wrong);
+    await ctx.close();
   }
-  {
-    const wrong = [];
-    // 詳細を開く（PR #91 の行を押す）
-    await p.click('#flow .evopen[data-zoom="1"] .evt');
-    await p.waitForSelector("#zoomScroll .zi.sel", { timeout: 5000 }).catch(() => wrong.push("詳細が開かない"));
-    await p.waitForTimeout(300);
-    const detail = await here();
-    const got = await linksIn("#zoomScroll");
-    if (!got) wrong.push("詳細がない");
-    want(wrong, "詳細の文の中の番号", got, "refs", [`#90 ${q("den", "view=issue&issue=90")}`, `#53 ${q("den", "view=issue&issue=53")}`, `PR #91 ${q("den", "view=issue&issue=91")}`, "other/lib#3 https://github.com/other/lib/issues/3 _blank"]);
-    if (got && !got.look) wrong.push("詳細の文の中の番号が茶色の字（下線なし、字の大きさは周りの文のまま）でない");
-    want(wrong, "詳細の ↗", got, "exts", [`PR #91 を作成 ${q("den", "view=issue&issue=91")}`, "fix/90 に push https://github.com/example/den/tree/fix/90 _blank"]);
-    want(wrong, "詳細の会話の相手の名前", got, "names", [q("den--調査担当", "view=log")]);
-    await goBack(wrong, "詳細の会話の本文の #90 ", `#zoomScroll .zin .tlref[href="${q("den", "view=issue&issue=90")}"]`, q("den", "view=issue&issue=90"), detail);
-    await goBack(wrong, "詳細の PR の出来事の ↗ ", `#zoomScroll a.zext[href="${q("den", "view=issue&issue=91")}"]`, q("den", "view=issue&issue=91"), detail);
-    await goBack(wrong, "詳細の会話の相手の名前 ", `#zoomScroll a.zwho[href="${q("den--調査担当", "view=log")}"]`, q("den--調査担当", "view=log"), detail);
-    report("リンク: 詳細のタイムラインの文の中の番号（会話の本文も）と issue・PR の出来事の ↗ は den の中のページを開き、会話の相手の名前はそのログへ。戻るで詳細に戻る", wrong);
-  }
-  {
-    const wrong = [];
-    // 吹き出しのフラグのメニューを開いたまま吹き出しの番号を押しても、ページを読み直さずにコンソールの中で移る（#672-b）
-    await p.goto(`${web.origin}/p/den`, { waitUntil: "load" });
-    await p.waitForSelector("#flow .bub .tlref", { timeout: 5000 }).catch(() => wrong.push("吹き出しの番号がない"));
-    await p.waitForTimeout(300);
-    await p.evaluate(() => { window.__same = true; });
-    await p.click("#flow .bub[data-msg]", { button: "right" });
-    await p.waitForSelector("#flagMenu", { timeout: 3000 }).catch(() => wrong.push("印のメニューが開かない"));
-    await p.click(`#flow .bub .tlref[href="${q("den", "view=issue&issue=90")}"]`).catch(() => wrong.push("吹き出しの #90 がない"));
-    await p.waitForFunction(() => location.search.includes("issue=90"), null, { timeout: 5000 }).catch(async () => wrong.push(`印のメニューを開いたまま #90 を押しても移らない: ${await here()}`));
-    if (!(await p.evaluate(() => window.__same === true))) wrong.push("印のメニューを開いたまま番号を押すと、ページごと読み直す");
-    if (await p.$("#flagMenu")) wrong.push("番号を押しても印のメニューが閉じない");
-    report("リンク: 吹き出しの印のメニューを開いたまま番号を押すと、メニューを閉じ、ページを読み直さずにイシューの詳細へ移る", wrong);
-  }
-  {
-    const wrong = [];
-    // ホームを読んだ後に人格のページへ移っても、番号は古いホームの列（#90 の受け持ちは den/調査担当）ではなく list_work から引く（#672-a）
-    await p.goto(`${web.origin}/`, { waitUntil: "load" });
-    await p.waitForSelector(`#tlStream a.bwho[href="${q("den", "view=log")}"]`, { timeout: 5000 }).catch(() => wrong.push("ホームのタイムラインに den の段がない"));
-    await p.waitForFunction(() => document.querySelector("#dhome li")?.getAttribute("aria-label")?.includes("対応中"), null, { timeout: 5000 }).catch(() => wrong.push("ホームの issue の列を読まない"));
-    await p.click(`#tlStream a.bwho[href="${q("den", "view=log")}"]`);
-    await p.waitForSelector("#flow .bub .tlref", { timeout: 5000 }).catch(() => wrong.push("den のログに吹き出しの番号がない"));
-    await p.waitForTimeout(300);
-    const href = await p.evaluate(() => document.querySelector("#flow .bub .tlref")?.getAttribute("href") ?? null);
-    if (href !== q("den", "view=issue&issue=90")) wrong.push(`人格のページの番号が古いホームの列の受け持ちを開く: ${href}`);
-    report("リンク: 人格のページの番号は、ホームで読んだ列ではなく表示中の人格の一覧（list_work）から受け持ちを引く", wrong);
-  }
-  await ctx.close();
   await web.close();
-}
-
-/* ---------- 続けて起きた同じ記録をまとめる ----------
-   ログの流れで、隣り合う同じ人格の記録が、同じルール（なければ種類）で文も同じなら 1 行にまとめ、数を添える。
-   まとめた行を押すと一番新しい記録を詳細で開き、詳細のタイムラインでは 1 件ずつ並べる。 */
-{
-  const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
-  const p = await ctx.newPage();
-  p.on("pageerror", (error) => errors.push(error.message));
-  await addStub(p);
-  const DC = "docker compose を実行";
-  // seq は記録ごとに 3 ずつ（会話の行は数えない）: 3, 6, 9, 12, 15, (会話), 18, 21, 24, 27, 30, 33
-  const list = [
-    { text: DC, rule: "docker-compose" },
-    { text: DC, rule: "docker-compose" },
-    { text: DC, rule: "docker-compose" },
-    { text: "fix/99 に push", tags: ["github"] },
-    { text: DC, rule: "docker-compose" },
-    { text: "見たよ。", msg: true },
-    { text: DC, rule: "docker-compose" },
-    { text: DC, rule: "docker-compose", who: "den--調査担当" },
-    { text: DC, rule: "docker-compose" },
-    { text: DC, rule: "docker-run" },
-    { text: "docker compose up", rule: "docker-compose" },
-    { text: "docker compose up", rule: "docker-compose" },
-  ];
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate((list) => {
-    localStorage.clear();
-    window.__repeat(list);
-    sessionStorage.setItem("__fresh", "true");
-  }, list);
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream > .ev");
-  await p.waitForTimeout(300);
-  /** 流れの記録の行を「文 (数)@押すと開く seq」で、会話を「←」で、上から順に読む。 */
-  const rows = () => p.$$eval("#flow .stream > li.ev, #flow .stream > li.msg", (lis) => lis.map((li) => {
-    if (li.classList.contains("msg")) return "←";
-    const n = li.querySelector(".evn");
-    return `${li.querySelector(".evt").textContent}${n ? ` ${n.textContent}` : ""}@${li.querySelector(".evopen").dataset.zoom}`;
-  }));
-  {
-    const wrong = [];
-    const want = [`${DC} (3)@9`, "fix/99 に push@12", `${DC}@15`, "←", `${DC} (2)@24`, `${DC}@27`, "docker compose up (2)@33"];
-    const got = await rows();
-    if (got.join(" | ") !== want.join(" | ")) wrong.push(`まとめ方が違う: ${got.join(" | ")}`);
-    report("まとめる: 隣り合う同じ決まりで同じ文の出来事は 1 行にまとめて数を添え、一番新しい出来事を開く。文か決まりが違うとき、間に別の出来事か会話があるときはまとめない。ほかの人格の出来事は流れに入らず、前後をまとめる", wrong);
-  }
-  {
-    const wrong = [];
-    await p.evaluate(() => {
-      window.__repeatAdd({ text: "docker compose up", rule: "docker-compose" });
-      window.__poll();
-    });
-    await p.waitForTimeout(400);
-    let got = await rows();
-    if (got.at(-1) !== "docker compose up (3)@36" || got.length !== 7) wrong.push(`届いた同じ出来事で一番下の行の数が増えない: ${got.join(" | ")}`);
-    await p.evaluate(() => {
-      window.__repeatAdd({ text: "bun test を実行", rule: "bun-test" });
-      window.__poll();
-    });
-    await p.waitForTimeout(400);
-    got = await rows();
-    if (got.at(-2) !== "docker compose up (3)@36" || got.at(-1) !== "bun test を実行@39") wrong.push(`届いた別の出来事を新しい行にしない: ${got.join(" | ")}`);
-    report("まとめる: 届いた出来事が一番新しい行と同じなら、その行の数を増やす。違えば新しい行にする", wrong);
-  }
-  {
-    const wrong = [];
-    await p.$eval('#flow [data-zoom="36"]', (el) => el.click());
-    await p.waitForSelector("#zoomScroll .ztl > li.zi");
-    await p.waitForTimeout(800);
-    const z = await p.evaluate(() => {
-      const el = document.getElementById("zoomScroll");
-      return { sel: Number(el.querySelector(".ztl > li.zi.sel")?.dataset.seq), seqs: [...el.querySelectorAll(".ztl > li.zi")].map((li) => Number(li.dataset.seq)) };
-    });
-    if (z.sel !== 36) wrong.push(`まとめた行を押して、一番新しい出来事を開いていない: ${z.sel}`);
-    if (![30, 33, 36].every((s) => z.seqs.includes(s))) wrong.push(`詳細のタイムラインで、まとめた出来事を 1 件ずつ並べていない: ${z.seqs.join()}`);
-    report("まとめる: まとめた行を押すと一番新しい出来事を詳細で開き、詳細のタイムラインではまとめずに 1 件ずつ並べる", wrong);
-  }
-  {
-    const wrong = [];
-    // shell だけに絞り、吹き出しも外す。隠した記録（push）と会話をはさんだ記録は、絞り込みの前と同じく別の行のまま
-    await p.evaluate(() => localStorage.setItem("den-feed-tags5:den", JSON.stringify(["shell"])));
-    // 前の確かめで詳細のタブを開いたので、ログのアドレスで開き直す
-    await p.goto(PAGE, { waitUntil: "load" });
-    await p.waitForSelector("#flow .stream > .ev");
-    await p.waitForTimeout(300);
-    const got = await rows();
-    const want = [`${DC} (3)@9`, `${DC}@15`, `${DC} (2)@24`, `${DC}@27`, "docker compose up (3)@36", "bun test を実行@39"];
-    if (got.join(" | ") !== want.join(" | ")) wrong.push(`絞り込みで行が組み変わった: ${got.join(" | ")}`);
-    await p.evaluate(() => localStorage.removeItem("den-feed-tags5:den"));
-    report("まとめる: 続きは絞り込みの前の並び（会話も含む）で決める。絞り込みで隠した出来事や会話をはさんだ出来事は別の行のまま", wrong);
-  }
-  {
-    const wrong = [];
-    // 担当の流れには、担当の記録だけが並ぶ（den の前後の同じ記録とはまとめない）
-    await p.goto(`${SITE.origin}/p/${encodeURIComponent("den--調査担当")}`, { waitUntil: "load" });
-    await p.waitForSelector("#flow .stream > .ev");
-    await p.waitForTimeout(300);
-    const got = (await rows()).filter((r) => r !== "←");
-    if (got.join(" | ") !== `${DC}@21`) wrong.push(`人格が違う出来事をまとめた: ${got.join(" | ")}`);
-    report("まとめる: 人格が違う出来事はまとめない", wrong);
-  }
-  // 古い 10 件（seq 3〜30）、同じ記録 30 件（33〜120）、別々の記録 80 件（123〜360）。初めに届く新しい 100 件では、同じ記録は 20 件（63〜120）の 1 行
-  await p.goto(PAGE, { waitUntil: "load" });
-  await p.evaluate((DC) => {
-    localStorage.clear();
-    window.__repeat([
-      ...Array.from({ length: 10 }, (_, i) => ({ text: `古い ${i + 1}` })),
-      ...Array.from({ length: 30 }, () => ({ text: DC, rule: "docker-compose" })),
-      ...Array.from({ length: 80 }, (_, i) => ({ text: `出来事 ${i + 1}` })),
-    ]);
-    sessionStorage.setItem("__fresh", "true");
-  }, DC);
-  await p.reload({ waitUntil: "load" });
-  await p.waitForSelector("#flow .stream > .ev");
-  await p.waitForTimeout(300);
-  const flowTop = (k) => p.evaluate((k) => {
-    const el = document.getElementById("flow");
-    const li = [...el.querySelectorAll(".stream > li.ev")].find((x) => x.querySelector(".evopen").dataset.zoom === k);
-    return li ? { off: Math.round(li.getBoundingClientRect().top - el.getBoundingClientRect().top), key: li.dataset.k, text: li.textContent.trim(), dist: el.scrollHeight - el.scrollTop - el.clientHeight } : null;
-  }, k);
-  {
-    const wrong = [];
-    // 読み足しを遅らせ、同じ記録の行（key e63）を見える一番上にしてから、その行を押して詳細のタブへ移る。詳細を開いている間に読み足しが届き、行は古い 10 件とまとまって key が e33 になる
-    await p.evaluate(() => window.__callDelay(1500));
-    await p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); });
-    await p.waitForTimeout(200);
-    const before = await flowTop("120");
-    if (before?.key !== "e63") wrong.push(`初めの同じ出来事の行の key が e63 でない: ${JSON.stringify(before)}`);
-    await p.$eval('#flow [data-zoom="120"]', (el) => el.click());
-    await p.waitForSelector("#zoomScroll");
-    await p.waitForTimeout(2500);
-    await p.evaluate(() => window.__callDelay(0));
-    await p.click("#tab-log");
-    await p.waitForTimeout(400);
-    const after = await flowTop("120");
-    if (after?.key !== "e33") wrong.push(`読み足しで同じ出来事の行が古い分とまとまっていない: ${JSON.stringify(after)}`);
-    if (!after || !before || Math.abs(after.off - before.off) > 2) wrong.push(`詳細から戻ったときに、key の変わったまとめた行を同じ高さに戻していない: ${before?.off} → ${after?.off}（一番下から ${after?.dist}）`);
-    report("まとめる: 上に読み足した出来事がまとめた行に加わって key が変わっても、まとめた出来事の seq で同じ行を探し、詳細から戻ったときに同じ高さに戻す", wrong);
-  }
-  {
-    const wrong = [];
-    // 上へ戻し、一番下の行と同じ記録が届いてもバッジは出さない（まとめた行の数が増えただけ）。別の記録が届いたら 1、続けて同じものが届いても 1
-    await p.evaluate(() => { const el = document.getElementById("flow"); el.scrollTop = el.scrollHeight - el.clientHeight * 3; });
-    await p.waitForTimeout(300);
-    const count = () => p.$eval(".freshpill .tn", (el) => el.textContent).catch(() => null);
-    const add = async (text) => {
-      await p.evaluate((text) => { window.__repeatAdd({ text }); window.__poll(); }, text);
-      await p.waitForTimeout(400);
-    };
-    await add("出来事 80");
-    const merged = await count();
-    if (merged !== null) wrong.push(`一番下の行の数が増えただけなのに札を出した: ${merged}`);
-    await add("別の出来事");
-    const one = await count();
-    await add("別の出来事");
-    const still = await count();
-    if (one !== "1" || still !== "1") wrong.push(`札の数が新しく加わった行の数でない: ${one}, ${still}`);
-    report("まとめる: 「↓ 新しい記録 n」の n は、一番下を離れてから流れに加わった行の数（まとめた行の数が増えた分は数えない）", wrong);
-  }
-  await ctx.close();
 }
 
 /* ---------- バージョンが変わったときの読み直し ----------
@@ -5050,7 +3668,7 @@ function reloadStub({ cfg, payloads }) {
   window.__installDen({
     read(tool, input) {
       if (tool === "list_personas") return list();
-      if (tool === "get_persona") return payloads.personas.find((p) => p.id === input.id);
+      if (tool === "list_repo_timeline") return { repo, events: [], more: false, versions: { started: 1000, events: 0, event_edits: 0 } };
       if (tool === "list_work") return { repo, repo_full: `example/${repo}`, issues_at: null, pulls_at: null, issues: [], pulls: [] };
       return {};
     },
@@ -5074,7 +3692,7 @@ async function readPage(p, fn) {
 /** 何回開いたか。 */
 const loadsOf = (p) => readPage(p, () => Number(sessionStorage.getItem("__loads")));
 /** コンソールが描けるのを待つ。 */
-const panelReady = (p) => p.waitForSelector("#personaPick");
+const panelReady = (p) => p.waitForSelector(PICK);
 
 /** 1 つの場合を開いて確かめる。check は違う点の配列を返す。 */
 async function reloadRun(name, cfg, check) {
@@ -5098,10 +3716,9 @@ async function reloadRun(name, cfg, check) {
 const BUILD_A = { commit: "41c65f0", built_at: 1_794_020_505_017, panel: "p1" };
 const BUILD_B = { commit: "9c067a9", built_at: 1_794_030_505_017, panel: "p2" };
 
-/** ヘッダーのバーの人格のメニューの「担当を増やす」で、担当を増やすシートを出し、担当の名前を打つ。 */
+/** メンバーの画面の「＋」で、担当を増やすシートを出し、担当の名前を打つ。 */
 async function typeSplitName(p) {
-  await p.click("#personaPick");
-  await p.click("#pact-split");
+  await p.click("#memberAdd");
   await p.waitForSelector("#splitName");
   await p.keyboard.type("テスト");
 }
@@ -5124,8 +3741,7 @@ async function typingReloadChecks(p, update) {
   await still("下書きが残るのに、入力欄から離れただけで");
   await p.click("[data-split-cancel]"); // シートを閉じる。下書きは残る
   await still("下書きが残るのに、シートを閉じただけで");
-  await p.click("#personaPick");
-  await p.click("#pact-split");
+  await p.click("#memberAdd");
   await p.waitForSelector("#splitName");
   await p.fill("#splitName", "");
   await p.click("#sheetTitle");
@@ -5188,8 +3804,7 @@ await reloadRun("読み直し: 打っている途中は読み直しを待つ", {
 
 await reloadRun("読み直し: 盤に触っていても読み直す", { client: BUILD_A, server: BUILD_A }, async (p) => {
   await panelReady(p);
-  await p.click("#personaPick");
-  await p.click("#pact-split");
+  await p.click("#memberAdd");
   await p.click("[data-split-cancel]");
   await p.evaluate((b) => { window.__setServer(b); window.__poll(); }, BUILD_B);
   await p.waitForTimeout(1000);
@@ -5223,13 +3838,13 @@ await reloadRun("読み直し: リロードのアイコンを押すと、打っ�
 });
 
 /**
- * サポートの開き方（#554。panel/support.js）。ドロワーのサポートの行で紹介のダイアログを出す。「開く ↗」とバーの「🛟 サポート」は session_url への本物のリンクで、
+ * サポートの開き方（#554。panel/support.js）。レールの「サポート」で紹介のダイアログを出す。「開く ↗」とバーの「🛟 サポート」は session_url への本物のリンクで、
  * 押したらすぐ開き、オフなら同時に turn_on を呼ぶ（失敗は通知）。session_url がないときだけ、ダイアログの中で turn_on して待ち、URL が出たら「開く ↗」をリンクに替える。
  * 時間切れ（window.DEN_SUPPORT_WAIT で短くする）、turn_on の失敗、オンになった後に offline かエラーに戻ったときは「1 分待っても…」と「もう一度」。
  * target="_blank" のリンクを押すと、ページの中で開くのを止めて、押した URL を __links に残す。
  */
 await (async () => {
-  const name = "サポート: ドロワーの行で紹介のダイアログを出し、「開く ↗」と帯のボタンは session_url へのリンクで、オフなら同時に turn_on（失敗は知らせ）。URL がないときだけダイアログで turn_on して待ち、URL が出たらリンクに替える。時間切れ・turn_on の失敗・offline かエラーに戻ったら「もう一度」。turn_on は呼んでいる間は呼び直さない";
+  const name = "サポート: レールの「サポート」で紹介のダイアログを出し、「開く ↗」と帯のボタンは session_url へのリンクで、オフなら同時に turn_on（失敗は知らせ）。URL がないときだけダイアログで turn_on して待ち、URL が出たらリンクに替える。時間切れ・turn_on の失敗・offline かエラーに戻ったら「もう一度」。turn_on は呼んでいる間は呼び直さない。オンのときだけ「オフにする」を出し、押すと閉じて turn_off を呼ぶ";
   const wrong = [];
   const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
   const p = await ctx.newPage();
@@ -5261,6 +3876,10 @@ await (async () => {
           return Promise.reject({ code: "tool_error", message: "オンにできません（試し）" });
         }
         if (tool === "turn_on") window.__turnOnCalls = (window.__turnOnCalls ?? 0) + 1;
+        if (tool === "turn_off") {
+          (window.__turnOffCalls ??= []).push(input);
+          if (window.__turnOffFail) return Promise.reject({ code: "tool_error", message: "オフにできません（試し）" });
+        }
         // window.__turnOnHold を立てている間は、turn_on のレスポンスを止める（window.__turnOnRelease() で返す）
         if (tool === "turn_on" && window.__turnOnHold) {
           // 返すときに window.__turnOnFail が立っていれば断る
@@ -5297,6 +3916,8 @@ await (async () => {
       inert: !!document.querySelector(".layout")?.inert,
       links: window.__links,
       turnOn: window.__turnOnCalls ?? 0,
+      canOff: !!document.getElementById("supportTurnOff"),
+      turnOff: window.__turnOffCalls ?? [],
     };
   });
   /** den の側のサポートの状態を変え、変わったことを知らせる。 */
@@ -5304,14 +3925,15 @@ await (async () => {
     await p.evaluate((patch) => { window.__patchPersona("_support", patch); window.__bump("personas"); window.__poll(); }, patch);
     await p.waitForTimeout(400);
   };
-  /** ドロワーを開き、サポートの行を押す。 */
+  const SUPPORT = "#navSupport";
+  /** ドロワーを開き、レールの「サポート」を押す。 */
   const openDialog = async () => {
     if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) {
       await p.click("#drawerBtn");
       await p.waitForSelector(".drawer.open");
       await p.waitForTimeout(300);
     }
-    await p.click('#dlist .row[data-go="_support"]');
+    await p.click(SUPPORT);
     await p.waitForSelector("#supportDlg");
   };
   const FAIL = "1 分待ってもサポートが開けませんでした。もう一度試すか、時間をおいてください。";
@@ -5320,12 +3942,12 @@ await (async () => {
   const ITEMS = ["den の環境の診断", "既存のリポジトリの取り込み", "リポジトリの追加と編集", "設定のバックアップ", "コマンドフィルターの調整"];
   try {
     await p.goto(PAGE, { waitUntil: "load" });
-    await p.waitForSelector('#dlist .row[data-go="_support"]', { state: "attached" });
+    await p.waitForSelector(SUPPORT, { state: "attached" });
 
-    // 動いているとき: 行を押すと、人格の画面に移らずにダイアログを出す。「開く ↗」は session_url へのリンクで、押すとそのまま開き、ダイアログを閉じる（turn_on は呼ばない）
+    // 動いているとき: 「サポート」を押すと、人格の画面に移らずにダイアログを出す。「開く ↗」は session_url へのリンクで、押すとそのまま開き、ダイアログを閉じる（turn_on は呼ばない）
     await openDialog();
     let v = await look();
-    if (v.path !== "/p/den") wrong.push(`サポートの行を押したら移った: ${v.path}`);
+    if (v.path !== "/r/den") wrong.push(`「サポート」を押したら移った: ${v.path}`);
     if (v.title !== "🛟サポート" || JSON.stringify(v.items) !== JSON.stringify(ITEMS)) wrong.push(`ダイアログの中身が違う: ${v.title} ${JSON.stringify(v.items)}`);
     if (v.off !== null || v.go !== "開く" || v.goHref !== URL_ON || v.goTarget !== "_blank") wrong.push(`動いているときのダイアログが違う: ${v.off} ${v.go} ${v.goHref} ${v.goTarget}`);
     if (!v.inert) wrong.push("ダイアログの後ろを押せる");
@@ -5338,19 +3960,29 @@ await (async () => {
     v = await look();
     if (JSON.stringify(v.links) !== JSON.stringify([URL_ON]) || v.dialog || v.turnOn) wrong.push(`動いているときの「開く」が違う: リンク ${JSON.stringify(v.links)} ダイアログ ${v.dialog} turn_on ${v.turnOn}`);
 
-    // ダイアログを出している間は、Alt+↓ で人格を移らない
-    await openDialog();
-    await p.keyboard.press("Alt+ArrowDown");
-    await p.waitForTimeout(300);
-    v = await look();
-    if (v.path !== "/p/den" || !v.dialog) wrong.push(`ダイアログを出している間に Alt+↓ で移った: ${v.path} ダイアログ ${v.dialog}`);
-    await p.click("#supportCancel");
-    await p.waitForTimeout(150);
+    // 「オフにする」は、確かめずにダイアログを閉じて turn_off を呼ぶ。失敗も、人格のメニューの「オフにする」と同じく通知に出す
+    for (const [fail, toast] of [[true, "オフにできません（試し）"], [false, "をオフにしました"]]) {
+      await p.evaluate((on) => { window.__turnOffFail = on; window.__turnOffCalls = []; }, fail);
+      await openDialog();
+      await p.click("#supportTurnOff");
+      await p.waitForTimeout(200);
+      v = await look();
+      if (v.dialog || JSON.stringify(v.turnOff) !== '[{"id":"_support"}]' || !v.toasts.some((t) => t.includes(toast))) wrong.push(`「オフにする」が違う: ダイアログ ${v.dialog} turn_off ${JSON.stringify(v.turnOff)} ${JSON.stringify(v.toasts)}`);
+    }
+    // 接続中とエラーのときは「オフにする」を出さない
+    for (const state of ["starting", "error"]) {
+      await setSupport({ state });
+      await openDialog();
+      if ((await look()).canOff) wrong.push(`${state} のときに「オフにする」を出す`);
+      await p.click("#supportCancel");
+      await p.waitForTimeout(150);
+    }
 
     // オフで URL があるとき: 添え書きを出し、「開く ↗」はリンクのまま。押すとすぐ開き、同時に turn_on を呼んでダイアログを閉じる
     await setSupport({ state: "offline" });
     await openDialog();
     v = await look();
+    if (v.canOff) wrong.push("オフのときに「オフにする」を出す");
     if (v.off !== "今はオフです。「開く」を押すと、オンにしながら開きます。" || v.goHref !== URL_ON) wrong.push(`オフのダイアログが違う: ${v.off} ${v.goHref}`);
     await p.evaluate(() => { window.__turnOnHold = true; });
     await p.click("#supportGo");
@@ -5363,9 +3995,6 @@ await (async () => {
     await p.waitForTimeout(150);
     v = await look();
     if (v.turnOn !== 1) wrong.push(`turn_on が返る前に押し直したら、turn_on を呼び直した: ${v.turnOn} 回`);
-    // 呼んでいる間は、ドロワーの電源のボタンも押せない（busy）
-    const pw = await p.evaluate(() => document.getElementById("pw-_support")?.getAttribute("aria-disabled") ?? null);
-    if (pw !== "true") wrong.push(`ダイアログの turn_on の間に、ドロワーの電源のボタンを押せる: ${pw}`);
     await p.evaluate(() => { window.__turnOnHold = false; window.__turnOnRelease(); });
     await p.waitForTimeout(300);
     // turn_on が失敗したら知らせる
@@ -5391,25 +4020,6 @@ await (async () => {
     if (v.turnOn !== t9 + 1) wrong.push(`右クリックのメニューで turn_on した: ${v.turnOn - t9 - 1} 回`);
     await p.click("#supportCancel");
     await p.waitForTimeout(300);
-
-    // ドロワーの電源のボタンで呼んでいる turn_on を、ダイアログの待ちも待つ（呼び直さない）。それが失敗したら、1 分待たずにその理由を出す
-    await setSupport({ state: "offline", session_url: null });
-    await p.evaluate(() => { window.__turnOnHold = true; document.getElementById("pw-_support").click(); });
-    await p.waitForTimeout(100);
-    const t8 = (await look()).turnOn;
-    await openDialog();
-    await p.click("#supportGo");
-    await p.waitForTimeout(100);
-    v = await look();
-    if (v.turnOn !== t8 || v.go !== "オンにしています…") wrong.push(`電源のボタンで呼んでいる間に「開く」を押したら、turn_on を呼び直したか、待たない: ${v.turnOn - t8} 回 ${v.go}`);
-    await p.evaluate(() => { window.__turnOnFail = true; window.__turnOnHold = false; window.__turnOnRelease(); });
-    await p.waitForTimeout(300);
-    v = await look();
-    if (v.fail !== REFUSED) wrong.push(`電源のボタンの turn_on が失敗しても、すぐ理由を出さない: ${v.fail}`);
-    await p.evaluate(() => { window.__turnOnFail = false; });
-    await p.click("#supportCancel");
-    await p.waitForTimeout(150);
-    await setSupport({ state: "offline", session_url: URL_ON });
 
     // URL がない（まだ一度も動いていない）とき: 「開く」はボタン。押すと turn_on してダイアログの中で待ち、URL が出たら「開く ↗」をリンクに替える（自分では開かない）
     await setSupport({ state: "offline", session_url: null });
@@ -5482,14 +4092,14 @@ await (async () => {
     await p.waitForTimeout(300);
     await setSupport({ state: "online", session_url: URL_ON });
 
-    // リポジトリの画面のヘッダーのバーのボタン: 動いていれば、ダイアログを出さずにすぐ開く（ドロワーはサポートの行を押したときから開いたまま）
+    // 保存とバックアップの画面のヘッダーのバーのボタン:動いていれば、ダイアログを出さずにすぐ開く（ドロワーは「サポート」を押したときから開いたまま）
     if (!(await p.evaluate(() => document.getElementById("drawer").classList.contains("open")))) {
       await p.click("#drawerBtn");
       await p.waitForSelector(".drawer.open");
       await p.waitForTimeout(300);
     }
     await p.click("#acctbtn");
-    await p.click("#openRepos");
+    await p.click("#openStore");
     await p.waitForSelector("#supportOpen");
     v = await look();
     const l1 = v.links.length, t2 = v.turnOn;
@@ -5518,7 +4128,7 @@ await (async () => {
     await p.waitForTimeout(100);
     v = await look();
     if (v.go !== "オンにしています…" || v.turnOn !== t2 + 2) wrong.push(`URL がないときの帯のボタンでダイアログが待つ形にならない: ${v.go} turn_on ${v.turnOn - t2}`);
-    // 閉じたら、開いたバーのボタンにフォーカスを戻す（隠れたドロワーの行には行かない）
+    // 閉じたら、開いたバーのボタンにフォーカスを戻す（隠れたレールの「サポート」には行かない）
     await p.click("#supportCancel");
     await p.waitForTimeout(150);
     const focused = await p.evaluate(() => document.activeElement?.id ?? null);
@@ -5537,7 +4147,7 @@ await (async () => {
     };
     // ダイアログで待つ間にサポートが一覧から外れたら、ダイアログを閉じて待つのをやめる。「1 分待っても…」は出さない
     await overDrawer();
-    await p.click('#dlist .row[data-go="_support"]');
+    await p.click(SUPPORT);
     await p.waitForSelector("#supportDlg");
     // 前に出た通知は消えるのを待つ（4.2 秒）
     await p.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 6000 });
@@ -5671,7 +4281,11 @@ await (async () => {
    列の動きは Element.animate を見張って残す（window.__made）。広げた行は __grown、縮めたコピーは __shrunk（列の data-hk と行の data-k）。
    __holdGrow の間は、動きを初めの形で止めておく（時を進めて測る）。 */
 {
-  const openHome = async (options = {}, data = homeData(Date.now())) => {
+  const openHome = async (options = {}, given = null) => {
+    // 確かめの途中で時計の 10 分刻みが替わると、届いた項目の下に点線が増えるので、替わる間際なら替わるまで待つ
+    const left = 600_000 - (Date.now() % 600_000);
+    if (!given && left < 30_000) await new Promise((ok) => setTimeout(ok, left + 100));
+    const data = given ?? homeData(Date.now());
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 800 }, ...options });
     const p = await ctx.newPage();
     p.on("pageerror", (error) => errors.push(error.message));
@@ -5718,7 +4332,7 @@ await (async () => {
   }, n);
   const arrived = (p, seq, n) => Promise.all([
     p.waitForSelector(`#tlStream > li[data-k="e${seq}"]`, { state: "attached", timeout: 8000 }).then(() => true, () => false),
-    p.waitForFunction(({ sel, n }) => document.querySelector(sel)?.querySelector(".hfeed > li")?.textContent.includes(`届いた出来事 ${n}`), { sel: ISSUE, n }, { timeout: 8000 }).then(() => true, () => false),
+    p.waitForFunction(({ sel, n }) => document.querySelector(sel)?.querySelector(".hfeed > li:not(.gline)")?.textContent.includes(`届いた出来事 ${n}`), { sel: ISSUE, n }, { timeout: 8000 }).then(() => true, () => false),
   ]);
   /** 列（box）の見えている行にマーク（data-was。並びの番号）を付け、番号ごとの見た目の位置と高さ、鍵を返す。 */
   const mark = (p, box) => p.evaluate((box) => {
@@ -5763,9 +4377,15 @@ await (async () => {
   }, { box, fresh, since, keepAt });
   const made = (p) => p.evaluate(() => window.__made.length);
   const finishAll = (p) => p.evaluate(() => { for (const a of window.__made) if (a.playState !== "idle") a.finish(); });
-  /** 前からある行が、動き始めに見えていた位置（before）のままか。 */
-  const checkStill = (wrong, what, f, before) => {
-    const off = f.start.rows.filter(([i, top]) => before[i] && Math.abs(top - before[i].top) > 1).map(([i, top]) => `${before[i].k ?? i}: ${r(before[i].top)} → ${top}`);
+  /**
+   * 前からある行が、動き始めに見えていた位置（before）のままか。
+   * taken（{ k, at }）があれば、鍵 k の段の見出しが、なくなった段の見出し（before の at 番目）の場所へ移ったのは、動いていないとみなす
+   * （上下の段がまとまり、まとまった段が下の段の見出しの鍵 k を引き継いで、要素が上の段の見出しの場所へ移った）。
+   */
+  const checkStill = (wrong, what, f, before, taken = null) => {
+    const left = new Set(f.start.rows.map(([i]) => i));
+    const tookPlace = (i, top) => !!taken && before[i].k === taken.k && before[taken.at] && !left.has(taken.at) && Math.abs(top - before[taken.at].top) <= 1;
+    const off = f.start.rows.filter(([i, top]) => before[i] && Math.abs(top - before[i].top) > 1 && !tookPlace(i, top)).map(([i, top]) => `${before[i].k ?? i}: ${r(before[i].top)} → ${top}`);
     if (off.length) wrong.push(`${what}: 動き始めに、前からある行が一度に動く: ${off.join(", ")}`);
   };
   const r = (v) => Math.round(v * 10) / 10;
@@ -5775,8 +4395,8 @@ await (async () => {
     if (f.start.h > 0.5 || f.start.o > 0.05) wrong.push(`${what}: 高さ 0・薄い色から出さない: ${JSON.stringify([f.start.h, f.start.o])}`);
     if (!(f.mid.h > f.start.h && f.mid.h < f.end.h) || !(f.mid.o > 0 && f.mid.o < 1)) wrong.push(`${what}: 途中で高さと濃さが広がっていない: ${JSON.stringify([f.start.h, f.mid.h, f.end.h, f.mid.o])}`);
     checkStill(wrong, what, f, before);
-    // 一番上の前からある行は、なめらかに押し下がる
-    const top = (s) => s.rows.find(([i]) => i === f.start.rows[0]?.[0])?.[1];
+    // 前からある行は、なめらかに押し下がる（issue の列の一番上の点線は、届いた項目の上に残るので、一番下の行で見る）
+    const top = (s) => s.rows.find(([i]) => i === f.start.rows.at(-1)?.[0])?.[1];
     if (!(top(f.mid) > top(f.start) && top(f.end) > top(f.mid))) wrong.push(`${what}: 下の項目がなめらかに押し下がらない: ${JSON.stringify([top(f.start), top(f.mid), top(f.end)])}`);
     if (f.start.anchor !== "none") wrong.push(`${what}: 動かしている間に、列のスクロールアンカーを止めない: ${f.start.anchor}`);
   };
@@ -5795,7 +4415,7 @@ await (async () => {
     if (!tl || !is) wrong.push(`届いた出来事を出さない: タイムライン ${tl}、#618 の列 ${is}`);
     // タイムラインの動きは途中（125 ms）で止めたままにし、次の場面で続けて届ける
     checkGrow(wrong, "タイムライン", await framesOf(p, "#htl", `:scope > .stream > li[data-k="e${seq}"]`, 0, 125), tlWas);
-    checkGrow(wrong, "#618 の列", await framesOf(p, ISSUE, ":scope > .hfeed > li:first-child", 0), isWas);
+    checkGrow(wrong, "#618 の列", await framesOf(p, ISSUE, ":scope > .hfeed > li:not(.gline)", 0), isWas);
     const grown = (await p.evaluate(() => window.__grown.slice())).filter((g) => g.startsWith("timeline|"));
     if (!sameSet(grown, [`timeline|s${seq}`, `timeline|e${seq}`])) wrong.push(`タイムラインで広げたのが、届いた段と出来事の行でない: ${JSON.stringify(grown)}`);
     report("ホーム: 列の一番上にいるとき、届いて上に足した項目を高さ 0 から広げつつ薄い色から出し（0.25 秒）、下の項目は見えていた位置からなめらかに押し下がる（動かす間はスクロールアンカーを止める）。開いた直後の読み込みと読み足しでは動かさない", wrong);
@@ -5977,7 +4597,11 @@ await (async () => {
     const url = "https://github.com/example/den/pull/79";
     const base = data.timeline.length;
     let seq = Math.min(...data.timeline.map((e) => e.seq), ...data.issues.flatMap((i) => i.events.map((e) => e.seq)));
-    const T = Math.min(...data.timeline.map((e) => e.at)) - 30 * 60_000;
+    // 見回りの記録は、時計の 10 分刻みの始まりから 1.5 分の所に置く。上下の人格の記録との間に点線が入らないので、見回りの行が抜けると上下の段が 1 つにまとまり、
+    // まとまった段は下の段の見出しの鍵を引き継ぐ（時刻で点線の場所が替わり、確かめる形が替わらないようにする）
+    const slot = new Date(Math.min(...data.timeline.map((e) => e.at)) - 30 * 60_000);
+    slot.setMinutes(slot.getMinutes() - (slot.getMinutes() % 10), 0, 0);
+    const T = slot.getTime() - 10 * 60_000 + 1.5 * 60_000;
     const row = (min, fields = {}) => ({ seq: --seq, at: T - min * 60_000, kind: "command", text: `古い記録 ${seq}`, command: "ls", tags: ["shell"], persona: "polar", persona_name: "polar", repo: "den", issues: [], ...fields });
     // 4 件ずつ読むので、人格の操作が見回りの記録の 4 件後（次のページの頭）に来るよう、見回りの前に足す
     const padN = 12 + ((4 - (base % 4)) % 4);
@@ -6031,7 +4655,14 @@ await (async () => {
         else if (!f.start.ghosts.some(([top, h]) => Math.abs(top - v.top) <= 1 && Math.abs(h - v.h) <= 1)) wrong.push(`${what}の元の場所に、縮める写しを置かない: ${JSON.stringify([r(v.top), r(v.h)])} / 写し ${JSON.stringify(f.start.ghosts)}`);
       }
       if (f.end.ghosts.some(([, h]) => h > 0.5)) wrong.push(`写しが縮みきらない: ${JSON.stringify(f.end.ghosts)}`);
-      checkStill(wrong, "読み足しで行が抜けたとき", f, was);
+      // 見回りの行の上下の段がまとまり、下の段の見出しの鍵を引き継いだ見出しが、まとまった段の真上の（消えた）上の段の見出しの場所へ移る（見た目は動かない）
+      const order = Object.entries(was).sort(([a], [b]) => a - b);
+      // 見回りの段の見出しが見えていなければ（上で知らせた）、移った見出しを認めない
+      const sepAt = order.findIndex(([, v]) => v.k === `s${seenE.seq}`);
+      const upper = sepAt >= 0 ? order.slice(0, sepAt).findLast(([, v]) => /^s\d/.test(v.k ?? "")) : null;
+      const lower = sepAt >= 0 ? order.slice(sepAt + 2).find(([, v]) => /^s\d/.test(v.k ?? "")) : null;
+      if (sepAt >= 0 && (!upper || !lower)) wrong.push(`見回りの行の上下の段の見出しが見えていない: ${JSON.stringify(order.map(([, v]) => v.k))}`);
+      checkStill(wrong, "読み足しで行が抜けたとき", f, was, upper && lower ? { k: lower[1].k, at: upper[0] } : null);
       // 抜けた行の下の行は、なめらかに上がる
       const at = (s) => s.rows.find(([i]) => i === next)?.[1];
       if (!(at(f.mid) < at(f.start) && at(f.end) < at(f.mid))) wrong.push(`抜けた行の下の行がなめらかに上がらない: ${JSON.stringify([at(f.start), at(f.mid), at(f.end)])}`);
@@ -6059,6 +4690,167 @@ await (async () => {
     report("ホーム: reduced motion では、一番上にいても届いた項目を広げない", wrong);
     await ctx.close();
   }
+  {
+    // ホームで開いた記録の詳細（#1190）。届いた記録は、その人格のものだけを den から読んで足す
+    const wrong = [];
+    const { ctx, p } = await openHome({}, { ...homeData(Date.now()), pages: true });
+    const reads = () => p.evaluate(() => window.__calls.filter((c) => c.tool === "get_persona").length);
+    const has = (seq) => p.evaluate((seq) => !!document.querySelector(`#record .zi[data-seq="${seq}"]`), seq);
+    for (const [id, want] of [["api", true], ["polar", false]]) {
+      await p.locator(`#tlStream .evopen[data-tl-open="${id}"]`).first().evaluate((el) => el.click());
+      await p.waitForSelector("#record .zi.sel", { timeout: 5000 }).catch(() => wrong.push(`${id} の詳細が開かない`));
+      await p.waitForTimeout(400);
+      const sel = await p.evaluate(() => document.querySelector("#record .zi.sel")?.dataset.seq);
+      const was = await reads();
+      const seq = await bump(p, 1);
+      await p.waitForSelector(`#tlStream > li[data-k="e${seq}"]`, { state: "attached", timeout: 8000 }).catch(() => wrong.push("届いた記録をタイムラインに出さない"));
+      await p.waitForTimeout(800);
+      if ((await has(seq)) !== want) wrong.push(`${id} の詳細に、届いた api の記録を${want ? "足さない" : "足した"}`);
+      const more = (await reads()) - was;
+      if (want ? more < 1 || more > 2 : more) wrong.push(`${id} の詳細で、届いた後に読む回数が違う: ${more}`);
+      if ((await p.evaluate(() => document.querySelector("#record .zi.sel")?.dataset.seq)) !== sel) wrong.push(`${id} の詳細で、選んだ記録が変わった`);
+    }
+    report("ホーム: 開いている記録の詳細に、その人格の届いた記録を足す", wrong);
+    await ctx.close();
+  }
+  {
+    // 開いた後の書き換え（サブエージェントの要約、タイトル、届き方）は、読み直したタイムラインから当てる
+    const wrong = [];
+    const data = { ...homeData(Date.now()), pages: true };
+    const top = Math.max(...data.timeline.map((e) => e.seq)), at = Date.now();
+    const [sent, pr, sub] = [top + 1, top + 2, top + 3];
+    data.timeline.unshift(
+      { seq: sub, at, scope: "persona", kind: "tool", text: "サブエージェントが返した", tags: ["claude"], agent: "a1190", agent_name: "code-review", body: "見終えました。", persona: "api", persona_name: "api" },
+      { seq: pr, at, scope: "persona", kind: "github", text: "PR #92 を作成", tags: ["github"], url: "https://github.com/example/api/pull/92", persona: "api", persona_name: "api" },
+      { seq: sent, at, scope: "den", kind: "talk", text: "メッセージ", tags: ["talk"], persona: "api", persona_name: "api", from_persona: "api", to_persona: "den", status: "sent", body: "届いていますか。", digest: "届いていますか。" },
+    );
+    const { ctx, p } = await openHome({}, data);
+    await p.locator(`#tlStream [data-tl-seq="${sub}"]`).first().evaluate((el) => el.click());
+    const look = () => p.evaluate((seqs) => seqs.map((seq) => { const li = document.querySelector(`#record .zi[data-seq="${seq}"]`); return li && { text: li.textContent.replace(/\s+/g, " "), dots: !!li.querySelector(".dots"), miss: li.querySelector(".zmiss")?.textContent ?? null, reply: !!li.querySelector(".zrep") }; }), [sub, pr, sent]);
+    await p.waitForSelector(`#record .zi.sel[data-seq="${sub}"]`, { timeout: 5000 }).catch(() => wrong.push("詳細が開かない"));
+    await p.waitForTimeout(400);
+    const was = await look();
+    if (!was[0]?.dots || !was[1] || was[2]?.miss !== null || !was[2].reply) wrong.push(`書き換える前の詳細が違う: ${JSON.stringify(was)}`);
+    await p.evaluate(([sub, pr, sent]) => window.__homeBump((d) => {
+      const of = (seq) => d.timeline.find((e) => e.seq === seq);
+      of(sub).summary = "指摘は 2 件。";
+      of(pr).title = "祝日の表を足す";
+      of(sent).status = "undelivered";
+    }), [sub, pr, sent]);
+    await p.waitForFunction((seq) => document.querySelector(`#record .zi[data-seq="${seq}"]`)?.textContent.includes("指摘は 2 件。"), sub, { timeout: 8000 }).catch(() => wrong.push("要約を詳細に当てない"));
+    const now = await look();
+    if (now[0]?.dots || !now[1]?.text.includes("祝日の表を足す") || now[2]?.miss !== "届かず" || !now[2].reply) wrong.push(`書き換えを詳細に当てない: ${JSON.stringify(now)}`);
+    report("ホーム: 開いている記録の詳細に、開いた後に書き換わった要約・タイトル・届き方を当てる", wrong);
+    await ctx.close();
+  }
+  {
+    // 一覧を一度も読めないままつなげなくても、アドレスの記録を捨てず、つながったら開く
+    const wrong = [];
+    const data = { ...homeData(Date.now()), pages: true };
+    const e = data.timeline.find((x) => x.persona === "api" && x.kind !== "talk");
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 800 } });
+    const p = await ctx.newPage();
+    p.on("pageerror", (error) => errors.push(error.message));
+    await p.addInitScript(fakeTransport);
+    await p.addInitScript(() => {
+      window.__cut = true;
+      const install = window.__installDen;
+      window.__installDen = (den) => install({ ...den, open: () => (window.__cut ? { status: 400, body: { error: "invalid", message: "つなげません（試し）" } } : null) });
+    });
+    await p.addInitScript(homeStub, data);
+    const url = `/?at=${e.seq}&of=api`;
+    await p.goto(`${SITE.origin}${url}`, { waitUntil: "load" });
+    await p.waitForSelector("#view [data-retry]", { timeout: 8000 }).catch(() => wrong.push("つなげないときの「もう一度試す」を出さない"));
+    await p.waitForTimeout(200);
+    const path = () => p.evaluate(() => location.pathname + location.search);
+    if ((await path()) !== url) wrong.push(`つなげない間に、アドレスの記録を捨てた: ${await path()}`);
+    await p.evaluate(() => { window.__cut = false; });
+    await p.click("#view [data-retry]", { timeout: 5000 }).catch(() => wrong.push("「もう一度試す」を押せない"));
+    await p.waitForSelector(`#record .zi.sel[data-seq="${e.seq}"]`, { timeout: 8000 }).catch(() => wrong.push("つながり直しても、アドレスの記録の詳細を開かない"));
+    if ((await path()) !== url) wrong.push(`つながり直した後のアドレスが違う: ${await path()}`);
+    report("ホーム: 一覧を読めないまま接続に失敗しても、つながり直したらアドレスの記録の詳細を開く", wrong);
+    await ctx.close();
+  }
+}
+
+/* ---------- 1 列のホームの横の移動（#1255） ----------
+   タイムラインと issue の列を横に並べ、横にスクロールして替える。指について動き、離すと隣の列に止まり、止まった列を選んで下のスイッチを合わせる。
+   スイッチを押すと、その列へ横に動く。縦に動かしても列は替わらない。 */
+{
+  const wrong = [];
+  const ctx = await browser.newContext({ viewport: { width: 444, height: 970 }, screen: { width: 444, height: 970 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  p.on("pageerror", (error) => errors.push(error.message));
+  await p.addInitScript(fakeTransport);
+  await p.addInitScript(homeStub, homeData(Date.now()));
+  const expect = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${what}: ${JSON.stringify(got)}（${JSON.stringify(want)} のはず）`); };
+  /** 並びが動き終えて列に止まり、止まった列を選び終えるまで待つ。 */
+  const settle = async () => {
+    await p.waitForTimeout(150);
+    await p.waitForFunction(() => { const b = document.getElementById("hone"), w = b && b.clientWidth + (parseFloat(getComputedStyle(b).columnGap) || 0); return !b || Math.abs(b.scrollLeft - Math.round(b.scrollLeft / w) * w) < 1; });
+    await p.waitForTimeout(300);
+  };
+  /** 見えている列（並びの左端に置いた列）、下のスイッチで選んでいる列、選んだ列のバーの字。 */
+  const where = () => p.evaluate(() => {
+    const b = document.getElementById("hone"), left = b?.getBoundingClientRect().left;
+    const el = [...(b?.children ?? [])].find((c) => c.dataset.homePane && Math.abs(c.getBoundingClientRect().left - left) < 1);
+    return [el?.dataset.homePane ?? null, document.querySelector("#hswitch [aria-selected=true]")?.dataset.homeTab ?? null, document.getElementById("hband")?.closest("[data-home-pane]")?.dataset.homePane ?? null];
+  });
+  const at = (key) => [key, key, key];
+  try {
+    await p.goto(`${SITE.origin}/`, { waitUntil: "load" });
+    await p.waitForSelector('#hswitch [data-home-tab="example/api#88"]', { timeout: 8000 });
+    await p.waitForSelector("#tlStream > li", { timeout: 8000 });
+    await settle();
+    expect("初め", await where(), at("timeline"));
+    const cdp = await ctx.newCDPSession(p);
+    /** 横に dx（縦に dy）払う。離す前の並びのスクロールの位置を返す。 */
+    const swipe = async (dx, { y = 500, dy = 0 } = {}) => {
+      const x = 222 - dx / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 8, y: y + (dy * i) / 8 }] });
+        await p.waitForTimeout(16);
+      }
+      const held = await p.$eval("#hone", (el) => el.scrollLeft);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await p.waitForTimeout(600);
+      await settle();
+      return held;
+    };
+    const held = await swipe(-200);
+    expect("指について動く", held > 50, true);
+    expect("左へ払った", await where(), at("example/den#618"));
+    await swipe(-200);
+    expect("もう一度左へ払った", await where(), at("example/den#621"));
+    await swipe(0, { dy: -300 });
+    expect("縦に動かした", await where(), at("example/den#621"));
+    await swipe(-200);
+    expect("最後の列へ払った", await where(), at("example/api#88"));
+    await swipe(-200);
+    expect("最後の列の先へは動かない", await where(), at("example/api#88"));
+    await swipe(200);
+    expect("右へ払った", await where(), at("example/den#621"));
+    // 下のスイッチを押すと、その列へ横に動く
+    await p.click('#hswitch [data-home-tab="timeline"]');
+    await settle();
+    expect("スイッチでタイムライン", await where(), at("timeline"));
+    await p.click('#hswitch [data-home-tab="example/api#88"]');
+    await settle();
+    expect("スイッチで api #88", await where(), at("example/api#88"));
+    await swipe(200);
+    expect("スイッチの後に右へ払った", await where(), at("example/den#621"));
+    // 見ている issue が対応中から外れて並びからなくなったら、滑らずにタイムラインに合わせる（何列も滑って戻らない）
+    await p.evaluate(() => window.__homeBump((d) => { d.issues = d.issues.filter((i) => i.issue !== 621); }));
+    await p.waitForFunction(() => !document.querySelector('#hswitch [data-home-tab="example/den#621"]'), null, { timeout: 8000 });
+    expect("見ている issue が外れた直後", await p.$eval("#hone", (el) => el.scrollLeft), 0);
+    await settle();
+    expect("見ている issue が外れた", await where(), at("timeline"));
+  } catch (error) {
+    wrong.push(`途中で止まった: ${error.message.split("\n")[0]}`);
+  }
+  report("1 列のホーム: タイムラインと issue の列を横に並べ、横に払うと隣の列に止まって選んだ列と下のスイッチが合い、スイッチを押すとその列へ動く。見ている issue が外れたら、滑らずにタイムラインに合わせる", wrong);
+  await ctx.close();
 }
 
 await SITE.close();

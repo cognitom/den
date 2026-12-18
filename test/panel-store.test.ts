@@ -67,41 +67,6 @@ test("表に載った値が、保存されている文字列と違うときだ�
   expect(ls.log.writes).toEqual([["den-tab", "issues"], ["den-tags", '["den"]']]);
 });
 
-test("コンソールの表では、選んだタブのキーは人格によらず den-tab 1 つで、ほかのキー（den-tab:<人格の id>）は読まない", async () => {
-  const w = globalThis as { window?: unknown };
-  w.window = { DEN_SCOPE: "den--a", matchMedia: () => ({ matches: false }) };
-  const { PERSIST: table } = await import("../panel/persist.js");
-  const { setScope, scopedTo: before } = await import("../panel/common.js");
-  try {
-    expect(table.filter((p: { field: string }) => p.field === "tab").map((p: { key: unknown }) => p.key)).toEqual(["den-tab"]);
-    const ls = fakeStorage({ "den-tab:den--a": "issues" });
-    g.localStorage = ls;
-    const { state, set, reread } = createStore({ tab: "log", feedTags: [] as string[], filter: "all", groupFilter: "*", events: [] }, { persist: table, render: () => {} });
-    expect(state.tab).toBe("log");
-    set({ tab: "issues" });
-    setScope("other--b");
-    expect(reread(["tab"])).toEqual({ tab: "issues" });
-    expect([...ls.data.keys()].filter((k) => k.startsWith("den-tab"))).toEqual(["den-tab:den--a", "den-tab"]);
-    expect(ls.log.writes).toEqual([["den-tab", "issues"]]);
-  } finally {
-    setScope(before);
-    delete w.window;
-  }
-});
-
-test("コンソールの表では、絞り込みは今のキー（all・error・online・offline）だけを読み、前のバージョンのキー（attention・awake・sleeping）は読まない", async () => {
-  const w = globalThis as { window?: unknown };
-  w.window = { DEN_SCOPE: "den--a", matchMedia: () => ({ matches: false }) };
-  const { PERSIST: table } = await import("../panel/persist.js");
-  try {
-    const filter = table.find((p: { field: string }) => p.field === "filter") as { load: (t: string | null) => string | undefined };
-    expect(["all", "error", "online", "offline"].map(filter.load)).toEqual(["all", "error", "online", "offline"]);
-    expect([null, "nope", "toString", "attention", "awake", "sleeping"].map(filter.load)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
-  } finally {
-    delete w.window;
-  }
-});
-
 test("最終活動がないときは、状態の言葉（オンライン・オフラインなど）を使わない", async () => {
   const w = globalThis as { window?: unknown };
   w.window = { DEN_SCOPE: "den--a", matchMedia: () => ({ matches: false }) };

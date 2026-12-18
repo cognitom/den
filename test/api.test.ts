@@ -7,7 +7,7 @@ import { handleMcp } from "../src/mcp.ts";
 const manager = {
   daemon: () => ({ ok: true, max_online: 10 }),
   list: async () => [{ id: "a" }],
-  get: async (id: string, query: unknown) => ({ id, query }),
+  lookup: async (id: string, query: unknown) => ({ id, query }),
   turnOn: async (id: string) => {
     if (id === "b") throw new DenError("conflict", "接続中です");
     throw new DenError("slots_full", "枠が一杯です");

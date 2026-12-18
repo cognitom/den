@@ -1,15 +1,14 @@
 /**
- * コンソールのページ（`/p/<人格の id>`）に埋め込む、最初の表示の内容。コンソールは開いた瞬間にこれで描き、ここに載せたリビジョンから変化の受け取り（`/api/events`）を始める。
+ * コンソールのページ（`/r/<リポジトリの短縮名>`。表示する人格はメイン）に埋め込む、最初の表示の内容。コンソールは開いた瞬間にこれで描き、ここに載せたリビジョンから変化の受け取り（`/api/events`）を始める。
  *
  * 載せるもの（内容は、コンソールが `/api/<ツール>` で同じ引数を渡したときと同じ答え。ツールの層の `callTool` で読む）:
  * - `versions`: 内容を読む前に読んだリビジョン（`PanelVersions`。SSE の `hello` と同じ形）。表示する人格がいなければ、den 全体のリビジョンの `started` と `personas` だけ。
  *   読めなければ空（コンソールはリビジョンを伝えずにつなぐ。届いた内容はそれぞれ自分のリビジョンを持つ）。
  * - `personas`: 人格の一覧（`list_personas`）。
- * - `persona`: 表示する人格の詳細と、最近の記録（`get_persona`）。
  * - `work`: 表示する人格のリポジトリの issue と PR（`list_work`）。
  * - `gone`: 表示する人格が一覧にいない。
- * - `calls`: コンソールが開いた直後に呼ぶツールの答え（`{ name, input, result }`）。詳細のタイムラインの初めの読み込み（アドレスの `at` の記録を中心にしたもの、
- *   なければ一番新しい記録を 1 件読み、その記録を中心にしたもの）。引数はコンソールと同じところ（panel/zoom.js の `zoomQueries`）から作る。
+ * - `calls`: コンソールが開いた直後に呼ぶツールの答え（`{ name, input, result }`）。アドレスに `at` があれば、その記録を中心にした詳細の初めの読み込み。なければ空。
+ *   引数はコンソールと同じところ（panel/zoom.js の `zoomQueries`）から作る。
  *
  * 読めなかった段は載せず、ほかの段は載せる（コンソールは、載っていない内容を今と同じく変化の通知とツールで読む）。
  * `limitMs` を過ぎたか、呼び出しが切られたら（`signal`）、そこで読むのをやめ、それまでに読めた段だけを載せる。人格の一覧が読めていなければ何も載せない（null）。
@@ -29,14 +28,13 @@ export type PanelInitial = {
   id: string;
   versions: Partial<PanelVersions>;
   personas: Result;
-  persona: Result | null;
   work: Result | null;
   gone?: true;
   calls: InitialCall[];
 };
 
 /** 読んでいる途中の内容。段を読み終えるたびに書き足す。 */
-type Draft = { versions: Partial<PanelVersions>; personas: Result | null; persona: Result | null; work: Result | null; gone: boolean; calls: InitialCall[] };
+type Draft = { versions: Partial<PanelVersions>; personas: Result | null; work: Result | null; gone: boolean; calls: InitialCall[] };
 
 /** 読むのをやめた。 */
 class Stopped extends Error {}
@@ -61,7 +59,7 @@ export async function panelInitial(manager: Manager, id: string, at: number | nu
   const cancel = () => stop.abort();
   options.signal?.addEventListener("abort", cancel, { once: true });
   if (options.signal?.aborted) stop.abort();
-  const draft: Draft = { versions: {}, personas: null, persona: null, work: null, gone: false, calls: [] };
+  const draft: Draft = { versions: {}, personas: null, work: null, gone: false, calls: [] };
   try {
     await Promise.race([
       readInitial(manager, id, at, stop.signal, draft).catch((error) => {
@@ -76,8 +74,8 @@ export async function panelInitial(manager: Manager, id: string, at: number | nu
     stop.abort();
   }
   if (!draft.personas) return null;
-  const { versions, personas, persona, work, gone, calls } = draft;
-  return { id, versions, personas, persona, work, ...(gone ? { gone: true as const } : {}), calls: [...calls] };
+  const { versions, personas, work, gone, calls } = draft;
+  return { id, versions, personas, work, ...(gone ? { gone: true as const } : {}), calls: [...calls] };
 }
 
 async function readInitial(manager: Manager, id: string, at: number | null, signal: AbortSignal, draft: Draft): Promise<void> {
@@ -86,17 +84,15 @@ async function readInitial(manager: Manager, id: string, at: number | null, sign
     if (signal.aborted) throw new Stopped();
     return callTool(manager, "panel", name, args);
   };
-  /** 段を読み、読めたら書き足す。失敗したら記録して null（やめたときは、やめたまま投げる）。 */
-  const stage = async <T>(name: string, run: () => Promise<T>, put: (value: T) => void = () => {}): Promise<T | null> => {
+  /** 段を読み、読めたら書き足す。失敗したら記録する（やめたときは、やめたまま投げる）。 */
+  const stage = async <T>(name: string, run: () => Promise<T>, put: (value: T) => void): Promise<void> => {
     try {
       const value = await run();
       if (signal.aborted) throw new Stopped();
       put(value);
-      return value;
     } catch (error) {
       if (error instanceof Stopped) throw error;
       console.error(`initial: ${id}: ${name}:`, error);
-      return null;
     }
   };
 
@@ -124,34 +120,20 @@ async function readInitial(manager: Manager, id: string, at: number | null, sign
     return;
   }
 
-  const putCall = (input: Result) => (result: Result) => {
-    draft.calls.push({ name: "get_persona", input, result });
-  };
-  const latestInput = { id, events_only: true, ...zoomQueries.latest() };
-  const readWork = (repo: string) =>
-    stage("work", () => tool("list_work", { repo }), (value) => {
-      draft.work = value;
-    });
-  // issue と PR（GitHub を待つことがある）は、ほかの段を待たせずに並べて読む。リポジトリはリビジョンから引く
-  const work = found ? readWork(found.repo) : null;
-  const [persona, latest] = await Promise.all([
-    stage("persona", () => tool("get_persona", { id }), (value) => {
-      draft.persona = value;
-    }),
-    at === null ? stage("latest", () => tool("get_persona", latestInput), putCall(latestInput)) : Promise.resolve(null),
-  ]);
-  // 詳細の中心は、アドレスの at か、一番新しい記録を 1 件読んだ答えの記録（コンソールも同じ答えで中心を決める）
-  const center = at ?? (latest ? (eventsOf(latest)[0]?.seq ?? null) : null);
   await Promise.all([
-    // リビジョンを読めなければ、リポジトリは詳細から引く
-    work ?? (persona && typeof persona.repo === "string" ? readWork(persona.repo) : null),
-    ...(center === null
+    // リポジトリはリビジョンから引く。リビジョンを読めなければ、issue と PR は載せない
+    found
+      ? stage("work", () => tool("list_work", { repo: found.repo }), (value) => {
+          draft.work = value;
+        })
+      : null,
+    ...(at === null
       ? []
-      : zoomQueries.around(center).map((query: Result) => {
+      : zoomQueries.around(at).map((query: Result) => {
           const input = { id, events_only: true, ...query };
-          return stage("calls", () => tool("get_persona", input), putCall(input));
+          return stage("calls", () => tool("get_persona", input), (result) => {
+            draft.calls.push({ name: "get_persona", input, result });
+          });
         })),
   ]);
 }
-
-const eventsOf = (result: Result) => (Array.isArray(result.events) ? (result.events as { seq: number }[]) : []);

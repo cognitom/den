@@ -1,4 +1,4 @@
-// コンソールの、PR のレビューの指摘（list_findings）の読み込みと描画。イシューの詳細（view-work.js の issueColumn）と PR の行のバッジに使う。
+// コンソールの、PR のレビューの指摘（list_findings）の読み込みと描画の部品。イシューの詳細（view-issue.js）と PR の行のバッジに使う。
 // 文脈（ctx）を受けて関数を返す。den を呼ぶインターフェース（port）は、使うときに ctx から読む。
 //
 // 指摘は issue ごとに den にあり（list_findings(repo, issue)）、回ごとにレビューした PR の番号を持つ。PR の指摘は、その PR が閉じる issue（同じリポジトリの最初のもの）の
@@ -6,9 +6,8 @@
 // issue ごとに 1 回読み、その issue を閉じる PR のすべてで分け合う。
 // 読み直すのは、表示中のリポジトリの指摘のリビジョン（list_personas の daemon.findings_rev）が変わったとき。リビジョンを返さない den（指摘を持たない den）では読まない。
 import { html, svg } from 'lit-html';
-import { arr, closedList } from './apply.js';
-import { baseTag, scopeRepo, set, state } from './common.js';
-import { clockOf } from './zoom.js';
+import { arr, closedPulls } from './apply.js';
+import { scopeRepo, set, state } from './common.js';
 
 const isInt = v => Number.isSafeInteger(v);
 
@@ -30,7 +29,7 @@ function splitLink(text, repoFull) {
 }
 
 /**
- * 指摘の 1 件の部品。イシューの詳細（下の findingItem）とホームの issue の列（home.js）で同じものを使う。
+ * 指摘の 1 件の部品。イシューの詳細（view-issue.js）とホームの issue の列の、レビューの記録（home.js の roundCard）に使う。
  * { st: 状態, ref: 指し方, mark: 状態のマーク, refHtml: 指し方（#622-<b>a</b>）, why: 見送りの理由・分けた先（.fwhy）, tag: 状態のバッジ }。
  * repoFull は指摘のある issue のリポジトリ（owner/repo。分けた先の #540 のリンク）。
  */
@@ -131,13 +130,18 @@ export function createFindings(ctx) {
     retryTimer = setTimeout(() => { retryTimer = null; retryAt = Infinity; set({}); }, Math.max(0, at - Date.now()));
   }
 
-  /** 指摘を読む issue。一覧の PR が閉じる issue（閉じる issue のない PR は PR の番号）。state.work と読み足した閉じた PR が変わったときだけ求め直す。 */
+  /**
+   * 指摘を読む issue。一覧の PR が閉じる issue（閉じる issue のない PR は PR の番号）と、リポジトリの画面の詳細（view-issue.js）に出している番号。
+   * 「完了」やどの一覧にもない issue の PR は閉じる issue が分からないので、選んだ番号で読む。state.work と選んだ番号が変わったときだけ求め直す。
+   */
   let wantedSeen = null, wantedMade = [];
   function wantedIssues() {
-    const key = [state.work, state.closedHeld];
+    const picked = state.repoView === 'issues' ? state.repoIssue : null;
+    const key = [state.work, picked];
     if (!wantedSeen || key.some((v, k) => v !== wantedSeen[k])) {
       wantedSeen = key;
-      wantedMade = [...new Set([...arr(state.work.pulls), ...closedList(state).items].map(findingsIssueOf).filter(n => n !== null))];
+      const shown = picked === null ? null : ctx.itemOf(picked);
+      wantedMade = [...new Set([...arr(state.work.pulls), ...closedPulls(state.work), ...(shown ? [shown] : [])].map(findingsIssueOf).filter(n => n !== null))];
     }
     return wantedMade;
   }
@@ -172,12 +176,12 @@ export function createFindings(ctx) {
   /**
    * PR ごとの指摘。{ issue, rounds（新しい回が先）, count, loading, error }。issue は指摘を読む issue（PR が閉じる issue、なければ PR の番号）。
    * 読めた指摘があれば出す（読み直している間と読み直せなかったときも）。まだ読めていなければ、読んでいる間かこれから読むなら loading、読めなかったら error。
-   * state.findings・state.work・読み足した閉じた PR・リビジョン・読みの様子が変わったときだけ作り直す。
+   * state.findings・state.work・リビジョン・読みの様子が変わったときだけ作り直す。
    */
   let ofSeen = null, ofMade = new Map();
   function findingsOf(pr) {
     if (!supported()) return null;
-    const key = [state.findings, state.work, state.closedHeld, revKey(), readGen, scopeRepo];
+    const key = [state.findings, state.work, revKey(), readGen, scopeRepo];
     if (!ofSeen || key.some((v, k) => v !== ofSeen[k])) {
       ofSeen = key;
       ofMade = new Map();
@@ -188,6 +192,12 @@ export function createFindings(ctx) {
   function makeFindings(pr) {
     const issue = findingsIssueOf(pr);
     if (issue === null) return { issue, rounds: [], count: 0, loading: false, error: false };
+    return roundsOf(issue, r => r.pr === pr.number);
+  }
+  /** issue の番号 n で引いた指摘。形は findingsOf と同じで、PR によらずすべての回を持つ（PR のない回も）。 */
+  const issueFindings = n => (supported() ? roundsOf(n, () => true) : null);
+  /** issue の指摘のうち、keep が true の回。 */
+  function roundsOf(issue, keep) {
     const got = findingsHere()[issue];
     if (!got || !got.rounds) {
       const r = reading.get(issue);
@@ -195,7 +205,7 @@ export function createFindings(ctx) {
       const failed = !!(got && got.failed);
       return { issue, rounds: [], count: 0, loading: busy || !failed, error: !busy && failed };
     }
-    const rounds = got.rounds.filter(r => r && r.pr === pr.number && Array.isArray(r.findings)).slice().sort((a, b) => b.round - a.round);
+    const rounds = got.rounds.filter(r => r && Array.isArray(r.findings) && keep(r)).slice().sort((a, b) => b.round - a.round);
     return { issue, rounds, count: rounds.reduce((k, r) => k + r.findings.length, 0), loading: false, error: false };
   }
 
@@ -206,53 +216,5 @@ export function createFindings(ctx) {
     return html`<span class="wfc">${f.count ? `指摘 ${f.count}` : '指摘なし'}</span>`;
   }
 
-  /* ---------- 描画: イシューの詳細の PR ---------- */
-  const when = t => {
-    const d = new Date(t);
-    return `${d.getMonth() + 1}/${d.getDate()} ${clockOf(t).padStart(5, '0')}`;
-  };
-  /** 出どころ。レビュースキル、人格と利用者は名前（なければ「人格」「利用者」）。 */
-  const sourceOf = f => (f.source === 'skill' ? 'レビュースキル' : f.source_name || (f.source === 'persona' ? '人格' : '利用者'));
-  function findingItem(f) {
-    const b = findingBits(f, state.work && state.work.repo_full);
-    return html`<li class="fi" data-ref="${b.ref}">
-      ${b.mark}
-      <div class="fb"><p class="fsu">${b.refHtml}${f.summary}</p>${f.scene ? html`<p class="fsc">${f.scene}</p>` : ''}${b.why}<p class="fsrc">${b.tag}<span>${sourceOf(f)}</span></p></div>
-    </li>`;
-  }
-
-  /** 回の段。見出しは「n 回目 · n 件」（指摘のない回は「n 回目 · 指摘なし」で、行は出さない）と時刻。中は記号の順。 */
-  const roundBlock = r => html`<section class="frd" aria-label="${`${r.round} 回目`}">
-    <h3 class="frh"><span class="frn">${`${r.round} 回目`}</span><span>${r.findings.length ? `· ${r.findings.length} 件` : '· 指摘なし'}</span>${isInt(r.at) ? html`<time class="frat">${when(r.at)}</time>` : ''}</h3>
-    ${r.findings.length ? html`<ul class="fls">${r.findings.map(findingItem)}</ul>` : ''}
-  </section>`;
-
-  /**
-   * イシューの詳細に出す PR の内容。見出し（番号・タイトル、閉じる issue・ブランチ・指摘の件数とマージ先のバッジ（#734）、「本文 ↗」「変更ファイル ↗」）と、回ごとの指摘（新しい回が上）。
-   * ext は ↗ のアイコン。
-   */
-  function pullDetail(pr, ext) {
-    const url = typeof pr.url === 'string' && /^https?:\/\//i.test(pr.url) ? pr.url : null;
-    const f = findingsOf(pr);
-    // 指摘があれば「指摘 n」、指摘のない回だけなら「指摘なし」のバッジ（PR の行と同じ形）。回がなければ出さない
-    const count = f && f.count ? `指摘 ${f.count}` : '';
-    const none = f && !f.count && f.rounds.length ? html`<span class="wfc">指摘なし</span>` : '';
-    const issue = issueOfPull(pr);
-    const meta = [issue !== null ? `#${issue} の PR` : 'PR', pr.branch || '', count].filter(Boolean).join(' · ');
-    const head = html`<div class="ihd">
-      <h2 class="ittl"><span class="wn">${`#${pr.number}`}</span>${` ${pr.title}`}</h2>
-      <p class="imeta">${meta}${none}${baseTag(pr)}</p>
-      ${url ? html`<div class="ilinks"><a class="ilink" href="${url}" target="_blank" rel="noopener">本文 ${ext}</a><a class="ilink" href="${`${url.replace(/\/+$/, '')}/files`}" target="_blank" rel="noopener">変更ファイル ${ext}</a></div>` : ''}
-    </div>`;
-    let body = '';
-    if (f) {
-      if (f.rounds.length) body = html`<div class="frounds">${f.rounds.map(roundBlock)}</div>`;
-      else if (f.loading) body = html`<p class="none iempty">読み込み中…</p>`;
-      else if (f.error) body = html`<p class="none iempty">指摘を読み込めませんでした</p>`;
-      else body = html`<p class="none iempty">まだ指摘はありません</p>`;
-    }
-    return html`${head}${body}`;
-  }
-
-  return { syncFindings, findingsOf, findingsBadge, pullDetail };
+  return { syncFindings, findingsOf, issueFindings, findingsBadge, issueOfPull };
 }

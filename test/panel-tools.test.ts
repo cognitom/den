@@ -25,10 +25,14 @@ const manager = {
     if (issue === 9) throw new DenError("invalid", "#9 は issue ではありません（PR の番号か、ない番号です）");
     return { number: issue, title: "題", body: "## 本文\n\n- 項目", state: "open", labels: ["bug"], author: "someone", created_at: 1000, updated_at: 2000, url: `https://github.com/o/${repo}/issues/${issue}` };
   },
+  closedIssues: async (repo: string, query: unknown) => ({ repo, query, issues: [], more: false }),
   flagDigest: (message: unknown, flagged: unknown) => ({ message, flagged, flagged_at: flagged ? 1000 : null, rev: 3 }),
   flaggedDigests: async () => ({ digests: [] }),
   timeline: async (before: unknown, limit: unknown) => ({ before: before ?? null, limit: limit ?? null, events: [], more: false, latest: 0 }),
+  repoTimeline: async (repo: string, before: unknown, limit: unknown) => ({ repo, before: before ?? null, limit: limit ?? null, events: [], more: false }),
   workingIssues: async () => ({ issues: [] }),
+  activity: async () => ({ personas: [] }),
+  issueLog: async (repo: string, issue: unknown, before: unknown, limit: unknown) => ({ repo, issue, before: before ?? null, limit: limit ?? null, events: [] }),
   listQuestions: async (repo: unknown, waiting?: unknown) => ({ repo, ...(waiting === undefined ? {} : { waiting }), personas: [], questions_rev: {} }),
   answerQuestion: async (id: unknown, choice: unknown) => ({ id, choice }),
   dismissQuestion: async (id: unknown) => ({ id, dismissed: true }),
@@ -61,9 +65,9 @@ const manager = {
   setPush: (_subscription: unknown, kinds: unknown) => ({ kinds }),
   removePush: () => ({ removed: true }),
   getReport: async (name: unknown) => ({ name, kind: "flash", day: "2026-12-04", text: "# 速報" }),
-  work: async (repo: string, closed?: unknown) => {
+  work: async (repo: string) => {
     if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
-    return closed === undefined ? { repo, issues: [], pulls: [] } : { repo, closed, issues: [], pulls: [] };
+    return { repo, issues: [], pulls: [] };
   },
 } as unknown as Manager;
 
@@ -92,8 +96,12 @@ const PANEL_ONLY_NAMES = [
   "set_model",
   "get_issue",
   "list_work",
+  "list_closed_issues",
   "list_timeline",
+  "list_repo_timeline",
   "list_working_issues",
+  "list_activity",
+  "get_issue_log",
   "flag_digest",
   "list_questions",
   "answer_question",
@@ -175,8 +183,12 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["set_model", { id: "a", model: "opus" }],
     ["get_issue", { repo: "a", issue: 7 }],
     ["list_work", { repo: "a" }],
+    ["list_closed_issues", { repo: "a" }],
     ["list_timeline", {}],
+    ["list_repo_timeline", { repo: "a" }],
     ["list_working_issues", {}],
+    ["list_activity", {}],
+    ["get_issue_log", { repo: "a", issue: 7 }],
     ["flag_digest", { message: 1, flagged: true }],
     ["list_questions", {}],
     ["answer_question", { id: "#q1", choice: 1 }],
@@ -232,7 +244,7 @@ test("list_questions は読むだけのツールで repo は任意。answer_ques
   expect(tool("list_questions").annotations).toEqual({ readOnlyHint: true });
   expect(tool("list_questions").inputSchema.required).toBeUndefined();
   expect(await call("list_questions", { repo: "a" })).toEqual({ repo: "a", personas: [], questions_rev: {} });
-  // waiting は任意の真偽値（インボックスは答えを待つものだけを読む）
+  // waiting は任意の真偽値（「通知」の画面は答えを待つものだけを読む）
   expect(Object.keys(tool("list_questions").inputSchema.properties)).toEqual(["repo", "waiting"]);
   expect(await call("list_questions", { waiting: true })).toEqual({ repo: undefined, waiting: true, personas: [], questions_rev: {} });
   expect(tool("answer_question").annotations).toBeUndefined();
@@ -261,6 +273,13 @@ test("list_timeline・list_working_issues は読むだけのツール。list_tim
   expect((await api("list_timeline", { limit: 201 })).body.error).toBe("invalid");
   expect((await api("list_timeline", { before: "x" })).body.error).toBe("invalid");
   expect(await call("list_working_issues", {})).toEqual({ issues: [] });
+});
+
+test("get_issue_log は読むだけのツールで、repo と issue に、任意の before と 1〜200 の limit を渡す（#1150）", async () => {
+  expect(tool("get_issue_log").annotations).toEqual({ readOnlyHint: true });
+  expect(await call("get_issue_log", { repo: "a", issue: 7 })).toEqual({ repo: "a", issue: 7, before: null, limit: null, events: [] });
+  expect(await call("get_issue_log", { repo: "a", issue: 7, before: 30, limit: 200 })).toEqual({ repo: "a", issue: 7, before: 30, limit: 200, events: [] });
+  expect((await api("get_issue_log", { repo: "a", issue: 7, limit: 201 })).body.error).toBe("invalid");
 });
 
 test("explain_command は書き込みのツール。persona と記録の seq を渡し（コマンドの文は受け取らない）、打った人格とサポートを返す", async () => {
@@ -354,6 +373,10 @@ test("edit_repo の merge_branches は /api/ からだけ渡し、MCP のエン�
   expect(result.isError).toBe(true);
   expect(result.content[0].text).toBe("merge_branches はコンソールからだけ変えられます");
   expect((await rpc("tools/call", { name: "edit_repo", arguments: { name: "den", emoji: "🦊" } })).result.isError).toBeFalsy();
+  // 対象外フォルダは、MCP からも変えられる（#1135）
+  const dirs = (await rpc("tools/call", { name: "edit_repo", arguments: { name: "den", excluded_dirs: ["spec"] } })).result;
+  expect(dirs.isError).toBeFalsy();
+  expect(JSON.parse(dirs.content[0].text)).toEqual({ name: "den", changes: { excluded_dirs: ["spec"] } });
 });
 
 test("get_issue は読むだけのツール。repo、issue を渡し、/api/get_issue が本文を返す。MCP のエンドポイントの一覧には出さない", async () => {
@@ -376,13 +399,13 @@ test("list_work は読むだけのツール。リポジトリの短縮名を渡�
   expect((await call("list_work", {})).error).toBe("invalid");
 });
 
-test("list_work の closed_limit・closed_before・closed_before_number で、閉じた PR を読む位置を渡す", async () => {
-  const read = (args: object) => call("list_work", { repo: "a", ...args });
-  expect(await read({ closed_limit: null, closed_before: null })).toEqual({ repo: "a", issues: [], pulls: [] });
-  expect((await read({ closed_limit: 5 })).closed).toEqual({ before: null, limit: 5 });
-  expect((await read({ closed_before: 2000, closed_before_number: 7 })).closed).toEqual({ before: { at: 2000, number: 7 }, limit: 10 });
-  expect((await read({ closed_before: 2000 })).closed).toEqual({ before: { at: 2000, number: 0 }, limit: 10 });
-  for (const bad of [{ closed_limit: 0 }, { closed_limit: 51 }, { closed_limit: "5" }, { closed_before: 1.5 }, { closed_before_number: 7 }]) {
+test("list_closed_issues の limit・before・before_number で、クローズした issue を読む位置を渡す", async () => {
+  const read = (args: object) => call("list_closed_issues", { repo: "a", ...args });
+  expect((await read({ limit: null, before: null })).query).toEqual({ before: null, limit: 10 });
+  expect((await read({ limit: 5 })).query).toEqual({ before: null, limit: 5 });
+  expect((await read({ before: 2000, before_number: 7 })).query).toEqual({ before: { at: 2000, number: 7 }, limit: 10 });
+  expect((await read({ before: 2000 })).query).toEqual({ before: { at: 2000, number: 0 }, limit: 10 });
+  for (const bad of [{ limit: 0 }, { limit: 51 }, { limit: "5" }, { before: 1.5 }, { before_number: 7 }]) {
     expect((await read(bad)).error).toBe("invalid");
   }
 });

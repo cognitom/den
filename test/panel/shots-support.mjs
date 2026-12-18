@@ -1,14 +1,14 @@
 // サポートの開き方（#554。panel/support.js）を撮って確かめる。shots.mjs から呼ぶ。
 // 見本（デザインキャンバスの「サポートの開き方」の SupOpen1〜7）の様子を撮る。画像は support-<幅>-<場面>.png。
-//   repos（SupOpen1。リポジトリの画面の右上の「🛟 サポート」）・store（SupOpen2。保存とバックアップの画面の同じボタン）・repos-busy（SupOpen3。オフで押して turn_on している間）・
-//   dialog（SupOpen4。ドロワーのサポートの行で出すダイアログ、動いているとき）・dialog-off（SupOpen5。オフ）・
+//   store（SupOpen2。保存とバックアップの画面の右上の「🛟 サポート」）・store-busy（SupOpen3。オフで押して turn_on している間）・
+//   dialog（SupOpen4。レールの「サポート」で出すダイアログ、動いているとき）・dialog-off（SupOpen5。オフ）・
 //   dialog-wait（SupOpen6。session_url がまだなく、オンにして待つ間）・dialog-fail（SupOpen7。開けなかった）
-// 幅は 360px（1 列。重ねたドロワーの上にダイアログ）と 1440px（大きな画面。ドロワーを並べたまま）。暗い画面はダイアログ（オフ）を 360px で撮る。
+// 幅は 360px（1 列。重ねたドロワーの上にダイアログ）と 1440px（大きな画面。ドロワーを並べたまま）。暗い画面はダイアログ（動いているときとオフ）を 360px で撮る。
 // サポートの状態と turn_on は、ページの中の代用品の den（fake-den.mjs）の前に、ここの代用品が決める。新しいタブで開くリンクは開かずに数える。
 
 /**
  * ブラウザの中で動く、サポートの代用品。fake-den.mjs の __installDen を包む。
- * window.__sup（サポートの行に当てる値）を一覧に当て、turn_on は window.__turnOn が "hold" なら返さず（オンにしている間）、"fail" なら断る。
+ * window.__sup（サポートに当てる値）を一覧に当て、turn_on は window.__turnOn が "hold" なら返さず（オンにしている間）、"fail" なら断る。
  * target="_blank" のリンクは開かずに window.__links に残す。
  */
 function fakeSupport() {
@@ -54,7 +54,7 @@ const SIZES = [
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2, hasTouch: false } },
 ];
 
-/** 撮る組（大きさと明暗）。shots.mjs は 1 組を 1 つの仕事にする。暗い画面はオフのダイアログだけを 360px で撮る。 */
+/** 撮る組（大きさと明暗）。shots.mjs は 1 組を 1 つの仕事にする。暗い画面は動いているときとオフのダイアログだけを 360px で撮る。 */
 export const SUPPORT_RUNS = [...SIZES.map((s) => ({ ...s, colorScheme: "light" })), { ...SIZES[0], colorScheme: "dark" }];
 
 /**
@@ -73,7 +73,7 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
     page.on("pageerror", (error) => errors.push(error.message));
     await addStub(page, { scope: scene.scope, payloads: scene.payloads, storage: scene.storage, client: scene.client }, () => page.addInitScript(fakeSupport));
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector('#dlist .row[data-go="_support"]', { state: "attached" });
+    await page.waitForSelector("#navSupport", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     const tag = `${width}${dark ? "-dark" : ""}`;
     const shoot = async (what) => {
@@ -114,7 +114,9 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
       const btn = document.getElementById("supportOpen");
       const box = (el) => (el ? (({ left, right, top, bottom, width, height }) => ({ left, right, top, bottom, width, height }))(el.getBoundingClientRect()) : null);
       const head = btn?.closest(".rhead");
+      const turnOff = document.getElementById("supportTurnOff");
       return {
+        turnOff: turnOff ? { box: box(turnOff), can: box(document.getElementById("supportCan")), cancel: box(document.getElementById("supportCancel")), color: getComputedStyle(turnOff).color, muted: window.__color("--muted") } : null,
         dlg: box(dlg),
         vw: document.documentElement.clientWidth,
         vh: document.documentElement.clientHeight,
@@ -155,9 +157,18 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
       for (const [k, w] of Object.entries(want)) if (JSON.stringify(v[k]) !== JSON.stringify(w)) wrong.push(`${label}: ${k} が ${JSON.stringify(v[k])}（${JSON.stringify(w)} のはず）`);
       if (v.over.length) wrong.push(`${label}: 横スクロール ${v.over.join(", ")}`);
     };
+    /** 「オフにする」が、高さ 44px の --muted の字で、左端が「頼めること」にそろい、ボタンの段が 1 行に収まるか。 */
+    const turnOffLooks = (label, v) => {
+      if (!v.turnOff) return wrong.push(`${label}: 「オフにする」がない`);
+      const { box, can, cancel, color, muted } = v.turnOff;
+      if (Math.abs(box.height / v.z - 44) > 0.5) wrong.push(`${label}: 「オフにする」の高さが 44px でない ${box.height / v.z}`);
+      if (Math.abs(box.left - can.left) > 0.5) wrong.push(`${label}: 「オフにする」の左端が「頼めること」とそろわない ${box.left} ${can.left}`);
+      if (color !== muted) wrong.push(`${label}: 「オフにする」が --muted でない ${color}`);
+      if (box.right > cancel.left || Math.abs(box.top - cancel.top) > 1) wrong.push(`${label}: 「オフにする」と「キャンセル」が重なるか、段がずれる`);
+    };
     const openDialog = async () => {
       await openDrawer();
-      await page.click('#dlist .row[data-go="_support"]');
+      await page.click("#navSupport");
       await page.waitForSelector("#supportDlg");
       await page.waitForTimeout(250);
     };
@@ -172,7 +183,15 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
     const FAIL = "1 分待ってもサポートが開けませんでした。もう一度試すか、時間をおいてください。";
 
     if (dark) {
-      // 暗い画面はオフのダイアログだけ
+      // 暗い画面は、動いているときとオフのダイアログだけ
+      await check("ダイアログ（動いている、暗い画面）", async () => {
+        await openDialog();
+        const v = await look();
+        dialogLooks("ダイアログ（動いている、暗い画面）", v, { off: null, buttons: ["オフにする", "キャンセル", "開く"], link: URL });
+        turnOffLooks("ダイアログ（動いている、暗い画面）", v);
+        await shoot("dialog");
+        await closeDialog();
+      });
       await check("ダイアログ（オフ、暗い画面）", async () => {
         await setSup(OFF);
         await openDialog();
@@ -180,10 +199,12 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
         await shoot("dialog-off");
       });
     } else {
-      // SupOpen4: 動いているとき。添え書きなしで「キャンセル」「開く ↗」（session_url へのリンク）
+      // SupOpen4: 動いているとき。添え書きなしで「オフにする」「キャンセル」「開く ↗」（session_url へのリンク）
       await check("ダイアログ（動いている）", async () => {
         await openDialog();
-        dialogLooks("ダイアログ（動いている）", await look(), { off: null, fail: null, buttons: ["キャンセル", "開く"], spin: false, link: URL });
+        const v = await look();
+        dialogLooks("ダイアログ（動いている）", v, { off: null, fail: null, buttons: ["オフにする", "キャンセル", "開く"], spin: false, link: URL });
+        turnOffLooks("ダイアログ（動いている）", v);
         await shoot("dialog");
         await closeDialog();
       });
@@ -219,15 +240,6 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
         await closeDialog();
       });
 
-      /** 設定のメニューからリポジトリの画面か保存とバックアップの画面を開く。 */
-      const openPage = async (item, sel) => {
-        await openDrawer();
-        await page.click("#acctbtn");
-        await page.waitForSelector("#acctmenu:not([hidden])");
-        await page.click(item);
-        await page.waitForSelector(sel);
-        await page.waitForTimeout(300);
-      };
       /** バーのボタンが右端にあり、高さ 40px で、絞り込みのボタンと同じ形（.bpick）か。 */
       const buttonLooks = (label, v, text) => {
         if (v.btn !== text) wrong.push(`${label}: ボタンの字が違う ${v.btn}`);
@@ -239,31 +251,27 @@ export async function supportShots({ browser, scene, pageOf, addStub, out, run }
         if (Math.abs((v.btnBox.top + v.btnBox.bottom) / 2 - (v.headBox.top + v.headBox.bottom) / 2) > 1) wrong.push(`${label}: ボタンが帯の真ん中の高さにない`);
         if (v.over.length) wrong.push(`${label}: 横スクロール ${v.over.join(", ")}`);
       };
-      // SupOpen1: リポジトリの画面の右上
-      await check("リポジトリの画面", async () => {
+      // SupOpen2: 保存とバックアップの画面の右上
+      await check("保存とバックアップの画面", async () => {
         await setSup(null);
-        await openPage("#openRepos", "#repos");
+        await openDrawer();
+        await page.click("#acctbtn");
+        await page.waitForSelector("#acctmenu:not([hidden])");
+        await page.click("#openStore");
+        await page.waitForSelector("#store");
+        await page.waitForTimeout(300);
         const u = await look();
-        buttonLooks("リポジトリの画面", u, "🛟サポート");
-        if (u.btnHref !== URL) wrong.push(`リポジトリの画面: ボタンが session_url へのリンクでない ${u.btnHref}`);
-        await shoot("repos");
+        buttonLooks("保存とバックアップの画面", u, "🛟サポート");
+        if (u.btnHref !== URL) wrong.push(`保存とバックアップの画面: ボタンが session_url へのリンクでない ${u.btnHref}`);
+        await shoot("store");
         // SupOpen3: オフで押すと、すぐ開き（リンク）、turn_on を呼んでいる間は回るアイコンと「オンにしています…」にする（ダイアログは出さない）
         await setSup(OFF);
         await page.click("#supportOpen");
         await page.waitForTimeout(200);
         const v = await look();
-        buttonLooks("リポジトリの画面（オンにしている）", v, "オンにしています…");
-        if (v.dlg || v.btnBusy !== "true" || !v.btnSpin || JSON.stringify(v.links) !== JSON.stringify([URL])) wrong.push(`リポジトリの画面（オンにしている）: 形が違う ダイアログ ${!!v.dlg} ${v.btnBusy} ${v.btnSpin} リンク ${JSON.stringify(v.links)}`);
-        await shoot("repos-busy");
-      });
-      // SupOpen2: 保存とバックアップの画面の右上（turn_on を止めたままなので、読み直して動いている形に戻してから撮る）
-      await check("保存とバックアップの画面", async () => {
-        await page.reload({ waitUntil: "load" });
-        await page.waitForSelector('#dlist .row[data-go="_support"]', { state: "attached" });
-        await setSup(null);
-        await openPage("#openStore", "#store");
-        buttonLooks("保存とバックアップの画面", await look(), "🛟サポート");
-        await shoot("store");
+        buttonLooks("保存とバックアップの画面（オンにしている）", v, "オンにしています…");
+        if (v.dlg || v.btnBusy !== "true" || !v.btnSpin || JSON.stringify(v.links) !== JSON.stringify([URL])) wrong.push(`保存とバックアップの画面（オンにしている）: 形が違う ダイアログ ${!!v.dlg} ${v.btnBusy} ${v.btnSpin} リンク ${JSON.stringify(v.links)}`);
+        await shoot("store-busy");
       });
     }
 

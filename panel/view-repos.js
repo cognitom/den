@@ -1,22 +1,25 @@
-// コンソールのリポジトリの画面。ドロワーの「⚙ 設定」のメニューの「リポジトリと担当」で、本文の代わりに開く。panel/panel.js から使う。
-// den の repos.json の一覧を出し、追加・スキャン・編集・クローンをする。編集の下には、そのリポジトリのメインと担当（メンバー）を並べ、人格の操作と担当を増やすシートを開く。den のコンソールのツール（list_repos・add_repo・preview_scan・edit_repo・clone_repo）をインターフェースで呼ぶ。
-// 置き方: 1 列の幅では、追加・スキャン・編集を下から出すシートにする。ペインを並べる幅（2 列・3 列）では、編集を一覧の右のペインに、追加とスキャンを真ん中のダイアログにする。
-// 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）と履歴（pushLayer・closeByHand）と保存とバックアップの画面（setStore）は、使うときに ctx から読む。
+// コンソールの「リポジトリ」の画面（#1204）。レールの「リポジトリ」（view-rail.js）で、本文の代わりに開く。panel/panel.js から使う。
+// リポジトリごとに 1 枚のカードを並べ、全員の様子（マージ権、対応中、返事待ち、直近の記録）を見て、スイッチでオン・オフする。
+// - 並びは開いたときに決め、開いている間は動かさない（order）。後から増えたリポジトリと担当は、後ろに足す。
+// - ペインを並べる幅では、列を下まで埋めてから次の列へ進み、入らない列は横に送る。1 列の幅では縦に並べる（panel.css の .rpcards）。
+// - カードの歯車でリポジトリの設定を、見出しのボタンで追加・スキャン・ひと眠り（全員）を開く。どれもペインを並べる幅では真ん中のダイアログ、1 列の幅では下からのシート。
+// den のコンソールのツール（list_repos・list_activity・add_repo・preview_scan・edit_repo・clone_repo・ask_nap_all）をインターフェースで呼ぶ。
+// 文脈（ctx）を受けて関数を返す。ほかのモジュールの関数は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { $, FULL_NAME, NAP_HELD_LABEL, STATE_ACT, STATE_LABEL, afterNextRender, isBusy, label, latestOnly, mainOf, membersOf, napHeld, normRepo, rel, set, settingsFail, state } from './common.js';
-import { FOLDER_SVG, LEFT_SVG, MORE_SVG, PLUS_SVG, RIGHT_SVG, SEARCH_SVG, tagSvg } from './icons.js';
-import { FILTER_LAYERS } from './view-filter.js';
-import { napMoon } from './view-team.js';
+import { MERGE_MODES, mergeOf } from './apply.js';
+import { $, FULL_NAME, STATE_LABEL, afterNextRender, byId, fullName, isBusy, isOn, label, latestOnly, membersOf, normRepo, rel, set, settingsFail, state } from './common.js';
+import { BELL_SVG, FOLDER_SVG, GEAR_SVG, ISSUE_SVG, KEY_SVG, MEMBERS_SVG, MORE_SVG, PLUS_SVG, SEARCH_SVG, WORKING_SVG, tagSvg } from './icons.js';
 
 /** リポジトリの画面の状態の初めの形。panel.js の store に足す。 */
 export const REPOS_STATE = {
   reposOpen: false, // リポジトリの画面を開いているか
   repoList: null, // list_repos の結果 { repos, groups }。まだ読んでいなければ null
   repoListErr: '', // 一覧を読めなかった理由
-  repoSel: null, // 編集している項目の短縮名
-  repoDraft: null, // 編集の下書き { emoji, display_name, group, branches }。branches はマージを許すブランチの欄の文（1 行に 1 つ）
+  repoActivity: null, // list_activity の結果 { by: 人格の id ごとの { working, last }, rev（読んだときのホームのリビジョン） }。まだ読んでいなければ null
+  repoSel: null, // 設定を開いている項目の短縮名
+  repoDraft: null, // 設定の下書き { emoji, display_name, group, branches, excludedDirs }。branches はマージを許すブランチ、excludedDirs は対象外フォルダの欄の文（1 行に 1 つ。欄を変えるまでは null）
   repoSaving: false, repoEditErr: '',
   repoDialog: null, // 開いている追加・スキャン（'add' | 'scan'）
   repoAdd: { repo: '', dir: '', auto: true }, // 追加の下書き。auto の間は、保存先をリポジトリ名から入れる
@@ -27,73 +30,82 @@ export const REPOS_STATE = {
   repoScanBusy: false, repoScanAdding: false, repoScanErr: '',
   repoScanDone: null, // 「追加（n）」の結果 { added: [名前], failed: [{ name, why }] }。「閉じる」を押すか探し直すまで、スキャンを開くたびに出す
   repoCloning: [], // クローンしている項目の短縮名
-  memberMenu: null, // メンバーの行の「⋯」のメニューを開いている人格の id
   reposMenu: false, // ヘッダーの「⋯」のメニューを開いているか
   napAllAsk: false, // 「ひと眠り（全員）」の確認を出しているか
   napAllBusy: false, // ask_nap_all を呼んでいる間
 };
 
-/** 閉じたときに戻す、その場だけのもの。下書き（追加のフィールド、探す場所、スキャンの結果）は残す。 */
-const CLOSED = { repoSel: null, repoDraft: null, repoEditErr: '', repoDialog: null, repoAddErr: '', repoScanErr: '', memberMenu: null, reposMenu: false, napAllAsk: false };
+/** この画面の上に出すもの（追加・スキャン・設定・ひと眠り（全員）の確認と「⋯」のメニュー）を閉じた形。下書き（追加のフィールド、探す場所、スキャンの結果）は残す。 */
+const SHEETS_CLOSED = { repoSel: null, repoDraft: null, repoEditErr: '', repoDialog: null, repoAddErr: '', repoScanErr: '', reposMenu: false, napAllAsk: false };
+/** 閉じたときに戻す、その場だけのもの（リポジトリを替えたときも。panel.js の SCOPE_RESET）。 */
+export const REPOS_CLOSED = { reposOpen: false, ...SHEETS_CLOSED };
+
+/** 直近の記録と対応中を読めなかったときに、次に読むまで空ける間と、読み直す間隔の下限（issue-log.js と同じ）。 */
+const WAIT = 10e3, MIN_GAP = 3e3;
 
 const arr = v => (Array.isArray(v) ? v : []);
-/** マージを許すブランチの欄（1 行に 1 つ）を、den に送る形にする。前後の空白と空の行と重なりを除く（den の repos.ts と同じ）。 */
-const branchList = text => [...new Set(String(text).split('\n').map(s => s.trim()).filter(Boolean))];
+/** マージを許すブランチと対象外フォルダの欄（1 行に 1 つ）を、den に送る形にする。前後の空白と空の行と重なりを除く（den の repos.ts と同じ）。 */
+const lineList = text => [...new Set(String(text).split('\n').map(s => s.trim()).filter(Boolean))];
 /** 表示する絵文字。空と、den が使わない ZWJ を含む絵文字は 💻（den の表示と同じ）。 */
-export const emojiOf = r => (!r.emoji || r.emoji.includes('‍') ? '💻' : r.emoji);
+const emojiOf = r => (!r.emoji || r.emoji.includes('‍') ? '💻' : r.emoji);
 /** 保存先の名前（最後のディレクトリ名）。 */
-export const baseOf = path => String(path).replace(/\/+$/, '').split('/').pop() || String(path);
+const baseOf = path => String(path).replace(/\/+$/, '').split('/').pop() || String(path);
 /** 表示名。空なら保存先の名前。 */
-export const repoTitle = r => r.display_name || baseOf(r.path);
+const repoTitle = r => r.display_name || baseOf(r.path);
 /** リポジトリ名から先に入れておく保存先。名前がまだなければ空。 */
 const dirFor = repo => {
   const name = normRepo(repo).split('/')[1];
   return name ? `~/projects/${name}` : '';
 };
+/** 前に決めた並び（鍵の配列）を保って now を並べる。前にないものは、now の順で後ろに足す。返すのは新しい並び。 */
+const keepOrder = (old, now) => [...old.filter(k => now.includes(k)), ...now.filter(k => !old.includes(k))];
 
 export function createViewRepos(ctx) {
-  /** 編集を一覧の右のペインに置くか（ペインを並べる幅）。狭い幅では下から出すシート。 */
+  /** シートを真ん中のダイアログにするか（ペインを並べる幅）。 */
   const wide = () => state.cols > 1;
   const rowByName = name => (state.repoList ? state.repoList.repos.find(r => r.name === name) ?? null : null);
-  const draftOf = r => ({ emoji: r.emoji, display_name: r.display_name, group: r.group ?? null, branches: arr(r.merge_branches).join('\n') });
-  const changed = (r, d) => !!r && !!d && (d.emoji.trim() !== r.emoji || d.display_name.trim() !== r.display_name || d.group !== (r.group ?? null) || branchList(d.branches).join('\n') !== arr(r.merge_branches).join('\n'));
+  const draftOf = r => ({ emoji: r.emoji, display_name: r.display_name, group: r.group ?? null, branches: arr(r.merge_branches).join('\n'), excludedDirs: null });
+  /** 対象外フォルダの欄を変えたか。人格も変えるので、変えたときだけ送る（開いている間に人格が変えた値を、古い値で上書きしない）。 */
+  const dirsChanged = (r, d) => d.excludedDirs !== null && lineList(d.excludedDirs).join('\n') !== arr(r.excluded_dirs).join('\n');
+  const changed = (r, d) => d.emoji.trim() !== r.emoji || d.display_name.trim() !== r.display_name || d.group !== (r.group ?? null) || lineList(d.branches).join('\n') !== arr(r.merge_branches).join('\n') || dirsChanged(r, d);
 
   /* ---------- 開く・閉じる ---------- */
+  /** カードの並び（短縮名）と、カードの中の人格の並び（短縮名 → 人格の id）。開くと決め直す。 */
+  let order = [], people = new Map();
+
   /**
-   * リポジトリの画面を開け閉めする。開くと一覧を読み直す。record なら履歴も合わせる（開いたら積み、人が閉じたら戻るで外す。address.js）。
-   * 重ねたドロワーから開いたときは、ドロワーの項目を画面の項目に置き換える（戻ると、どちらも閉じた形に戻る）。
+   * リポジトリの画面を開け閉めする。開くと一覧を読み直し、並びを決め直す。重ねたドロワーと、設定・通知・レポートの画面は閉じる。
+   * 履歴には層として積まず、レールの表示（アドレスの view）から開け閉めを決める（view-rail.js の showPage、address.js の applyEntry）。
+   * 戻る・進むで着いた項目に合わせるとき（keepDrawer）は、その項目が開いたドロワーを閉じない。
    */
-  function setRepos(open, { record = true } = {}) {
-    // 開いているときに設定のメニューの「リポジトリと担当」を押したら、メニューと重ねたドロワーだけを閉じる
-    if (open && state.reposOpen) {
-      if (state.drawerOpen) ctx.setDrawer(false, { record });
-      if (state.accountOpen) set({ accountOpen: false });
-      return;
-    }
+  function setRepos(open, { keepDrawer = false } = {}) {
     if (open === state.reposOpen) return;
-    if (open) {
-      if (record) ctx.pushLayer('repos', { over: state.drawerOpen ? 'drawer' : state.storeOpen ? 'store' : state.filterPage ? FILTER_LAYERS[state.filterPage] : state.meetingOpen ? 'meeting' : null });
-      if (state.drawerOpen) ctx.setDrawer(false, { record: false });
-      if (state.meetingOpen) ctx.setMeeting(false, { record: false });
-      // 保存とバックアップの画面とコマンドフィルターの画面から開いたときは、その画面を閉じて代わりに開く（view-store.js・view-filter.js）
-      if (state.storeOpen) ctx.setStore(false, { record: false });
-      if (state.filterPage) ctx.setLogFilter(null, { record: false, keep: true });
-      set({ reposOpen: true, accountOpen: false, ...CLOSED });
-      loadRepos();
-      afterNextRender(() => { const b = $('reposBack'); if (b) b.focus({ preventScroll: true }); });
-      return;
-    }
-    // 保存とバックアップの画面の上に積んでいれば、その項目もまとめて戻る（戻った先で保存とバックアップの画面を開き直さない）
-    if (record) ctx.closeByHand(['repos', 'store', 'filter', 'filters', 'logfilter', 'meeting']);
-    // メンバーの「＋」から開いた担当を増やすシートも一緒に閉じる（戻るで画面だけが閉じても、シートとそのフォーカスの戻り先を残さない）
-    set({ reposOpen: false, ...CLOSED, ...(state.sheetFor ? { sheetOpen: false, ...ctx.closedSplit } : {}) });
+    if (!open) return set(REPOS_CLOSED);
+    if (state.drawerOpen && !keepDrawer) ctx.setDrawer(false, { record: false });
+    ctx.closeSettings();
+    if (state.inboxOpen) ctx.setInbox(false, { record: false });
+    if (state.reportOpen) ctx.setReport(false, { record: false });
+    order = [];
+    people = new Map();
+    set({ reposOpen: true, accountOpen: false });
+    loadRepos();
   }
 
-  /** 一覧を読む。編集している項目が一覧から消えたら、編集を閉じる。 */
+  /** この画面の上に、設定の画面（保存とバックアップなど）を開いた。進むで開いたときは、出しているシートが上に残るので閉じる。 */
+  function closeRepoSheets() {
+    if (state.reposOpen) set(SHEETS_CLOSED);
+  }
+
+  let listKey = null; // 一覧を読み始めたときの、人格の一覧の顔ぶれ（rosterKey）
+  /** 人格の一覧の顔ぶれと、リポジトリの設定で変わる項目。ほかのコンソールやターミナルで、リポジトリか人格を足した・消した・設定を変えたら変わる。状態と記録では変わらない。つなぎ直したときも変える。 */
+  const rosterKey = () => JSON.stringify([linkGen, ...state.personas.map(p => [p.id, p.emoji, p.display_name, p.repo_group ?? null].join('\n')).sort()]);
+
+  /** 一覧を読む。設定を開いている項目が一覧から消えたら、設定を閉じる。 */
   const startLoad = latestOnly();
   async function loadRepos() {
     if (!ctx.port) return;
     const current = startLoad();
+    listKey = rosterKey();
     set({ repoListErr: '' });
     try {
       const p = (await ctx.port.call('list_repos', {})).payload || {};
@@ -115,49 +127,101 @@ export function createViewRepos(ctx) {
     set({ repoList: { ...state.repoList, repos: state.repoList.repos.map(r => (r.name === row.name ? { ...r, ...row } : r)) } });
   };
 
-  /* ---------- 編集 ---------- */
-  /** 編集を開く。狭い幅のシートでも、フォーカスはシートそのものに置く（入力フィールドには移さない）。 */
+  /* ---------- 直近の記録と対応中 ---------- */
+  let reading = null; // 読んでいる途中の読み { link }。これと違う読みの結果は当てない
+  let nextAt = 0; // この時刻までは読まない（間隔の下限と、読めなかった後の間）
+  let failed = false; // 最後の読みが失敗したか
+  let wake = null; // 待ちが明けたときに描き直す予定
+  // 変化の通知をつなぎ直した回数。つなぎ直したら、返ってこない読みと読めなかった後の間を待たずに読む
+  let linkGen = 0, linkWas = null;
+
+  /** 描き直した後に呼ぶ。画面を開いていて、人格の顔ぶれが変わっていればリポジトリの一覧を、ホームのリビジョン（home.js の homeRev）が変わっていれば記録と対応中を読み直す。 */
+  function syncRepos() {
+    if (state.link === 'live' && linkWas !== null && linkWas !== 'live') { linkGen++; nextAt = 0; }
+    linkWas = state.link;
+    if (reading && reading.link !== linkGen) reading = null;
+    if (state.reposOpen && state.phase === 'ready' && rosterKey() !== listKey) loadRepos();
+    const rev = ctx.homeRev();
+    if (!state.reposOpen || reading || !ctx.port || rev === null || state.repoActivity?.rev === rev) return;
+    const wait = nextAt - Date.now();
+    if (wait > 0) {
+      clearTimeout(wake);
+      wake = setTimeout(() => set({}), wait + 10);
+      return;
+    }
+    readActivity(rev);
+  }
+
+  async function readActivity(rev) {
+    const mine = reading = { link: linkGen };
+    nextAt = Date.now() + MIN_GAP;
+    let next = null;
+    try {
+      const p = (await ctx.port.call('list_activity', {})).payload;
+      next = { by: Object.fromEntries(arr(p?.personas).map(x => [x.id, x])), rev };
+    } catch {
+      // 前に読めた分は出したままにし、待ってから読み直す
+    }
+    if (reading !== mine) return;
+    reading = null;
+    failed = !next;
+    if (failed) nextAt = Date.now() + WAIT;
+    set(next ? { repoActivity: next } : {});
+  }
+
+  /* ---------- リポジトリの設定 ---------- */
+  /** 設定を開く。フォーカスはシートそのものに置く（入力フィールドには移さない）。 */
   function openEdit(name) {
     const r = rowByName(name);
     if (!r) return;
-    if (state.repoSel === name && state.repoDraft && wide()) return;
-    set({ repoSel: name, repoDraft: draftOf(r), repoEditErr: '', memberMenu: null });
-    if (!wide()) afterNextRender(() => { const s = $('repoSheet'); if (s) s.focus({ preventScroll: true }); });
+    set({ repoSel: name, repoDraft: draftOf(r), repoEditErr: '' });
+    afterNextRender(() => $('repoSheet')?.focus({ preventScroll: true }));
   }
 
-  /** 編集のシートを閉じる。開いた行にフォーカスを戻す。 */
+  /** 設定を閉じる。開いた歯車にフォーカスを戻す。 */
   function closeEdit() {
     const name = state.repoSel;
-    set({ repoSel: null, repoDraft: null, repoEditErr: '', memberMenu: null });
-    afterNextRender(() => { const row = name && document.querySelector(`[data-repo-edit="${CSS.escape(name)}"]`); if (row) row.focus({ preventScroll: true }); });
-  }
-
-  function revertEdit() {
-    const r = rowByName(state.repoSel);
-    if (r) set({ repoDraft: draftOf(r), repoEditErr: '' });
+    set({ repoSel: null, repoDraft: null, repoEditErr: '' });
+    afterNextRender(() => document.querySelector(`[data-repo-edit="${CSS.escape(name ?? '')}"]`)?.focus({ preventScroll: true }));
   }
 
   const pickGroup = g => { if (state.repoDraft && !state.repoSaving) set({ repoDraft: { ...state.repoDraft, group: g }, repoEditErr: '' }); };
 
-  /** 保存する。シートは閉じ、右のペインは保存した値のまま残す。変わっていなければ書かない。 */
+  /** 保存して閉じる。変わっていなければ書かない。 */
   async function saveEdit() {
     const r = rowByName(state.repoSel), d = state.repoDraft;
     if (!r || !d || state.repoSaving) return;
-    if (!changed(r, d)) { if (!wide()) closeEdit(); return; }
+    if (!changed(r, d)) return closeEdit();
     set({ repoSaving: true, repoEditErr: '' });
     try {
-      const row = (await ctx.port.call('edit_repo', { name: r.name, emoji: d.emoji.trim(), display_name: d.display_name.trim(), group: d.group, merge_branches: branchList(d.branches) })).payload || {};
+      const row = (await ctx.port.call('edit_repo', { name: r.name, emoji: d.emoji.trim(), display_name: d.display_name.trim(), group: d.group, merge_branches: lineList(d.branches), ...(dirsChanged(r, d) ? { excluded_dirs: lineList(d.excludedDirs) } : {}) })).payload || {};
       const next = { ...r, ...row };
       set({ repoSaving: false });
       putRow(next);
-      if (state.repoSel === r.name) {
-        if (wide()) set({ repoDraft: draftOf(next) });
-        else closeEdit();
-      }
+      if (state.repoSel === r.name) closeEdit();
       ctx.toast(`${repoTitle(next)} を保存しました`);
     } catch (error) {
-      set({ repoSaving: false, repoEditErr: settingsFail(error, '保存') });
+      const text = settingsFail(error, '保存');
+      set({ repoSaving: false });
+      // 待つ間に閉じていたら、通知に出す
+      if (state.repoSel === r.name) set({ repoEditErr: text });
+      else ctx.toast(text);
     }
+  }
+
+  /* ---------- オン・オフ ---------- */
+  /**
+   * スイッチの形。呼んでいる間（actions.js の runningOf）は、押した先の形を先に見せる。
+   * エラーの人格はオフの形にし、押すとオンにし直す（common.js の STATE_ACT と同じ）。
+   */
+  const switchOn = p => (ctx.runningOf(p.id, 'turn_on') ? true : ctx.runningOf(p.id, 'turn_off') ? false : p.state === 'online' || p.state === 'starting');
+
+  /** スイッチを押せないか。呼んでいる間と、接続中の人格。キーで押したフォーカスを残すため、disabled にせず aria-disabled にする。 */
+  const switchLocked = p => isBusy(p.id) || p.state === 'starting';
+
+  function flip(id) {
+    const p = byId(id);
+    if (p && !switchLocked(p)) ctx.personaAct(switchOn(p) ? 'turn_off' : 'turn_on', id);
   }
 
   /* ---------- クローン ---------- */
@@ -178,24 +242,25 @@ export function createViewRepos(ctx) {
   }
 
   /* ---------- 追加とスキャン ---------- */
-  const OPENER = { add: 'repoAddOpen', scan: 'repoScanOpen' };
+  /** 追加・スキャンを開いたボタン。1 列の幅のスキャンは「⋯」のメニューの中にあるので、閉じたら「⋯」に戻す。 */
+  const openerOf = kind => $(kind === 'add' ? 'repoAddOpen' : wide() ? 'repoScanOpen' : 'reposMore');
 
   /** 追加・スキャンを開く。フォーカスはシート（ダイアログ）そのものに置き、入力フィールドには移さない（スマホで開いた途端にキーボードを出さない）。 */
   function openDialog(kind) {
-    set({ repoDialog: kind, repoAddErr: '', repoScanErr: '' });
+    set({ repoDialog: kind, reposMenu: false, repoAddErr: '', repoScanErr: '' });
     afterNextRender(() => { const el = $('repoSheet'); if (el) el.focus({ preventScroll: true }); });
   }
 
   /**
    * 追加・スキャンを閉じる（「キャンセル」「閉じる」・外を押す・Esc）。追加のフィールドは、追加している間に閉じても追加を続け、終わったら知らせる。
-   * スキャンから追加している間は、スキャンを開いたままにする（「‹」・戻る・人格の切り替えで画面ごと閉じたときは、追加を裏で続け、結果は次に開いたときに出す）。
+   * スキャンから追加している間は、スキャンを開いたままにする（戻る・レールで画面ごと閉じたときは、追加を裏で続け、結果は次に開いたときに出す）。
    * clear なら（スキャンの「閉じる」）、出していた結果を片付ける。開いたボタンにフォーカスを戻す。
    */
   function closeDialog({ clear = false } = {}) {
     if (state.repoScanAdding && state.repoDialog === 'scan') return;
     const kind = state.repoDialog;
     set({ repoDialog: null, ...(clear ? { repoScanDone: null } : {}) });
-    afterNextRender(() => { const b = kind && $(OPENER[kind]); if (b) b.focus({ preventScroll: true }); });
+    afterNextRender(() => { const b = kind && openerOf(kind); if (b) b.focus({ preventScroll: true }); });
   }
 
   function addInput(field, value) {
@@ -275,7 +340,7 @@ export function createViewRepos(ctx) {
       repoScanDone: { added: names, failed },
     });
     if (added.size) loadRepos();
-    // スキャンを開いていなければ（「‹」・戻る・人格の切り替えで離れた後）、追加のフィールドと同じく知らせる
+    // スキャンを開いていなければ（戻る・レールで離れた後）、追加のフィールドと同じく知らせる
     if (!(state.reposOpen && state.repoDialog === 'scan')) {
       const parts = [names.length ? `${names.length} 件追加しました` : '', failed.length ? `${failed.length} 件追加できませんでした` : ''].filter(Boolean);
       ctx.toast(`スキャンから ${parts.join('、')}`);
@@ -284,75 +349,107 @@ export function createViewRepos(ctx) {
 
   /* ---------- 描画 ---------- */
   /**
-   * リポジトリの画面。上にヘッダーのバー（「‹」と「リポジトリと担当」、右端に「🛟 サポート」（support.js）と、「ひと眠り（全員）」のメニューを開く「⋯」）、その下に「＋ 追加」「スキャン」と一覧。
-   * ペインを並べる幅では、一覧の右に編集のペインを置く。
+   * リポジトリの画面。バーに「☰」（レールを並べていない幅）、「リポジトリ」、オンラインの人数、右に「追加」「スキャン」「⋯」。その下にカード。
+   * 1 列の幅では、「追加」はアイコンだけにし、「スキャン」は「⋯」のメニューに入れる。
    */
   function reposView() {
-    const sel = rowByName(state.repoSel);
-    return html`<div class="rview${wide() ? ' rwide' : ''}" id="repos">
-      <div class="rhead" id="reposHead">
-        <button type="button" class="iconbtn rback" id="reposBack" data-repos-back aria-label="戻る" title="戻る">${LEFT_SVG}</button>
-        <h1 class="rtitle">リポジトリと担当</h1>
-        ${ctx.supportButton()}
+    const menu = ctx.drawerButton();
+    const online = state.personas.filter(p => p.state === 'online').length;
+    return html`<div class="rview rsview" id="repos">
+      <div class="rhead${menu ? '' : ' nomenu'}" id="reposHead">
+        ${menu}<h1 class="rtitle ibt">リポジトリ</h1><span class="hlive" title="${`オンラインの人格 ${online}`}"><i aria-hidden="true"></i>${`オンライン ${online}`}</span>
+        <button type="button" class="btn rtool radd" id="repoAddOpen" data-repo-dialog="add" aria-haspopup="dialog" aria-label="追加" title="追加">${PLUS_SVG}${wide() ? html`<span>追加</span>` : ''}</button>
+        ${wide() ? html`<button type="button" class="btn rtool" id="repoScanOpen" data-repo-dialog="scan" aria-haspopup="dialog">${SEARCH_SVG}<span>スキャン</span></button>` : ''}
         <div class="rhmenu" id="reposMenuBox">
           <button type="button" class="iconbtn" id="reposMore" data-repos-menu aria-haspopup="menu" aria-expanded="${state.reposMenu}" aria-controls="reposMenu" aria-label="そのほかの操作" title="そのほかの操作">${MORE_SVG}</button>
           <div class="dmenu pmenu rhmenu-list" id="reposMenu" role="menu" aria-label="そのほかの操作" ?hidden=${!state.reposMenu}>
+            ${wide() ? '' : html`<button type="button" role="menuitem" id="repoScanOpen" data-repo-dialog="scan" aria-haspopup="dialog">スキャン</button>`}
             <button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask aria-haspopup="dialog" ?disabled=${state.napAllBusy}>ひと眠り（全員）</button>
           </div>
         </div>
       </div>
-      <div class="rcols">
-        <section class="rlistcol" aria-label="リポジトリの一覧">
-          <div class="rtools">
-            <button type="button" class="btn rtool" id="repoAddOpen" data-repo-dialog="add" aria-haspopup="dialog">${PLUS_SVG}<span>追加</span></button>
-            <button type="button" class="btn rtool" id="repoScanOpen" data-repo-dialog="scan" aria-haspopup="dialog">${SEARCH_SVG}<span>スキャン</span></button>
-          </div>
-          <div class="rlist" id="repoList">${listBody()}</div>
-        </section>
-        ${wide() ? html`<section class="reditcol" id="repoPane" aria-label="編集">${sel ? html`${editForm(sel, 'pane')}${membersView(sel)}` : html`<p class="none rhint">行を押すと、ここで編集できます。</p>`}</section>` : ''}
-      </div>
+      ${state.repoListErr ? html`<div class="rerr" role="alert"><span>${state.repoListErr}</span><button type="button" class="btn sm" data-repo-retry>読み直す</button></div>` : ''}
+      ${cards()}
     </div>`;
   }
 
-  function listBody() {
+  /** カードの並び。人格の一覧とリポジトリの一覧が届いてから、左のリポジトリの一覧と同じ順（オンラインの人格のいるものが先）に並べる。人格のいないものは後ろ。 */
+  function cards() {
     const list = state.repoList;
-    const err = state.repoListErr ? html`<div class="rerr" role="alert"><span>${state.repoListErr}</span><button type="button" class="btn sm" data-repo-retry>読み直す</button></div>` : '';
-    if (!list) return err || html`<p class="none rempty">読み込んでいます…</p>`;
-    if (!list.repos.length) return html`${err}<p class="none rempty">リポジトリはまだありません。「追加」か「スキャン」で追加してください。</p>`;
-    return html`${err}<ul class="rrows">${repeat(list.repos, r => r.name, rowView)}</ul>`;
+    if (!list || state.phase === 'loading') return state.repoListErr ? '' : html`<p class="none rempty">読み込んでいます…</p>`;
+    if (!list.repos.length) return html`<p class="none rempty">リポジトリはまだありません。「追加」か「スキャン」で追加してください。</p>`;
+    const names = list.repos.map(r => r.name);
+    order = keepOrder(order, keepOrder(ctx.drawerRepos().map(r => r.repo).filter(n => names.includes(n)), names));
+    return html`<div class="rpbox"><ul class="rpcards${wide() ? ' cols' : ''}" id="repoList">${repeat(order.map(rowByName), r => r.name, card)}</ul></div>`;
   }
 
-  /** 一覧の行。押すと編集を開く。手元にないものは薄くして「手元にありません」と出し、右に「クローン」を置く。 */
-  function rowView(r) {
-    const cloning = state.repoCloning.includes(r.name);
-    const cur = wide() && r.name === state.repoSel;
+  /** カード 1 枚。上の段にリポジトリと、設定の歯車、イシューとメンバーの画面へのリンク（ローカルになければ開ける画面がないので出さない）。下の段に 1 人 1 行。 */
+  function card(r) {
     const title = repoTitle(r);
-    // 手元になく、クローンもできない（保存先にディレクトリでないものがある）行は、「クローン」の代わりに理由を出す
-    return html`<li class="rrow${r.present ? '' : ' gone'}${r.blocked ? ' blocked' : ''}${cur ? ' cur' : ''}">
-      <button type="button" class="rgo" data-repo-edit="${r.name}" aria-current=${cur ? 'true' : nothing} aria-label="${`${title}${r.group ? `（グループ ${r.group}）` : ''}${r.present ? '' : '（ローカルにありません）'}を編集`}">
+    const link = (view, icon, text) => html`<a class="rplink" href="${ctx.repoUrlOf(r.name, view)}" data-nav-view="${view}" data-nav-repo="${r.name}" aria-label="${`${title} の${text}`}"><span aria-hidden="true">${icon}</span>${text}</a>`;
+    const ids = membersOf(r.name).length ? keepOrder(people.get(r.name) ?? [], ctx.rowsOf(membersOf(r.name)).map(p => p.id)) : [];
+    people.set(r.name, ids);
+    return html`<li class="rpcard" data-repo-card="${r.name}">
+      <div class="rptop">
         <span class="rem" aria-hidden="true">${emojiOf(r)}</span>
-        <span class="rbody">
-          <span class="rname"><span class="rnm">${title}</span>${r.group ? html`<span class="rtag">${r.group}</span>` : ''}</span>
-          <span class="rmeta">${r.repo} · ${r.path}</span>
-          ${r.present ? '' : html`<span class="rmiss">${r.blocked ? `ローカルにありません。保存先に${r.blocked}` : 'ローカルにありません'}</span>`}
-        </span>
-        ${r.present || r.blocked ? html`<span class="rchev" aria-hidden="true">${RIGHT_SVG}</span>` : ''}
-      </button>
-      ${r.present || r.blocked ? '' : html`<button type="button" class="btn sm rclone" data-repo-clone="${r.name}" aria-busy=${cloning ? 'true' : nothing} ?disabled=${cloning} aria-label="${`${title} をクローン`}">${cloning ? html`<span class="zspin" aria-hidden="true"></span>クローンしています` : 'クローン'}</button>`}
+        <div class="rpid">
+          <div class="rpname"><h2 title="${title}">${title}</h2><button type="button" class="iconbtn rpgear" data-repo-edit="${r.name}" aria-haspopup="dialog" aria-label="${`${title} の設定`}" title="設定">${GEAR_SVG}</button></div>
+          <p class="rpmeta" title="${r.repo}">${tagSvg('github')}<span>${r.repo}</span></p>
+          <p class="rpmeta" title="${r.path}">${FOLDER_SVG}<span>${r.path}</span></p>
+        </div>
+        ${r.present ? html`<div class="rplinks">${link('issues', ISSUE_SVG, 'イシュー')}${link('members', MEMBERS_SVG, '担当')}</div>` : ''}
+      </div>
+      <ul class="rppeople">${r.present && ids.length ? repeat(ids.map(byId), p => p.id, person) : absent(r, title)}</ul>
     </li>`;
   }
 
-  /**
-   * 編集のフォーム。where は 'pane'（右のペイン。「元に戻す」）か 'sheet'（シート。「キャンセル」）。見出しは置かず、絵文字・表示名のフィールドから始める。
-   * owner/repo と保存先は変えないので、グループの下に線を引いた下へ、アイコン（枝分かれ・フォルダ）と等幅の字の見るだけの 2 行で出す。
-   */
-  function editForm(r, where) {
+  /** 人格のいないリポジトリの行。ローカルになければ「クローン」を、クローンもできない（保存先にディレクトリでないものがある）ときは理由を出す。追加やクローンの直後で、メインがまだ一覧に届いていなければ名前だけ。 */
+  function absent(r, title) {
+    if (r.present) return html`<li class="rprow off"><div class="rpwho"><div class="rpl1"><span class="rpn">メイン</span></div><div class="rpl2"></div></div></li>`;
+    const cloning = state.repoCloning.includes(r.name);
+    return html`<li class="rprow off">
+      <div class="rpwho"><div class="rpl1"><span class="rpn">メイン</span></div><div class="rpl2 miss${r.blocked ? ' blocked' : ''}">${r.blocked ? `ローカルにありません。保存先に${r.blocked}` : 'ローカルにありません'}</div></div>
+      ${r.blocked ? '' : html`<button type="button" class="btn sm rclone" data-repo-clone="${r.name}" aria-busy=${cloning ? 'true' : nothing} ?disabled=${cloning} aria-label="${`${title} をクローン`}">${cloning ? html`<span class="zspin" aria-hidden="true"></span>クローンしています` : 'クローン'}</button>`}
+    </li>`;
+  }
+
+  /** 人格 1 人の行。1 行目に名前、エラー、マージ権の鍵、対応中の番号、返事待ち。2 行目に直近の記録。右に記録の時刻とスイッチ。高さは、どの状態でも同じ。 */
+  function person(p) {
+    const act = state.repoActivity?.by[p.id] ?? null;
+    const merge = mergeOf(state.merges, p);
+    const mode = MERGE_MODES.find(m => m.key === merge.mode)?.label;
+    const nums = isOn(p) ? arr(act?.working).map(w => `#${w.number}`) : [];
+    const working = nums.join(' ');
+    // 3 件以上なら、1 件目と残りの数にする（名前を押しつぶさない。全部の番号は title に出す）
+    const shown = nums.length > 2 ? `${nums[0]} +${nums.length - 1}` : working;
+    const on = switchOn(p);
+    const last = act?.last ?? null;
+    const text = last ? last.text : state.repoActivity ? '記録はまだありません' : failed ? '記録を読み込めませんでした' : '';
+    return html`<li class="rprow${isOn(p) ? '' : ' off'}" data-repo-person="${p.id}">
+      <div class="rpwho">
+        <div class="rpl1">
+          <span class="rpn" title="${label(p)}">${label(p)}<span class="vhide">${`（${STATE_LABEL[p.state] || p.state}）`}</span></span>
+          ${p.state === 'error' ? html`<span class="rperr" aria-hidden="true">エラー</span>` : ''}
+          ${merge.mode === 'none' ? '' : html`<span class="rpkey" role="img" aria-label="${`マージ権 ${mode}`}" title="${`マージ権 ${mode}`}">${KEY_SVG}</span>`}
+          ${working ? html`<span class="rpwork" title="${`対応中 ${working}`}"><span class="rpflag" role="img" aria-label="対応中">${WORKING_SVG}</span><span class="rpnums">${shown}</span></span>` : ''}
+          ${p.awaiting_reply ? html`<span class="rpwait"><span aria-hidden="true">${BELL_SVG}</span>返事待ち</span>` : ''}
+        </div>
+        <div class="rpl2" title=${text || nothing}>${text}</div>
+      </div>
+      ${last ? html`<span class="rptime">${rel(last.at)}</span>` : ''}
+      <button type="button" class="sswitch" role="switch" aria-checked="${on}" data-repo-switch="${p.id}" aria-label="${fullName(p)}" aria-disabled=${switchLocked(p) ? 'true' : nothing}><span class="sknob"></span></button>
+    </li>`;
+  }
+
+  /** リポジトリの設定のフォーム。見出し、絵文字と表示名、グループ、マージを許すブランチ、対象外フォルダ。 */
+  function editForm(r) {
     const d = state.repoDraft || draftOf(r);
-    const dirty = changed(r, d);
+    const excludedDirs = d.excludedDirs ?? arr(r.excluded_dirs).join('\n');
     const busy = state.repoSaving;
     const list = state.repoList ? state.repoList.groups : [null];
     const groups = list.includes(r.group ?? null) ? list : [...list, r.group];
     return html`<form class="redit" id="repoEditForm" novalidate>
+      <h2 class="rettl" id="repoEditTitle"><span class="rem" aria-hidden="true">${emojiOf(r)}</span><span>${`${repoTitle(r)} の設定`}</span></h2>
       <div class="rfields">
         <label class="field rfemoji"><span>絵文字</span><input id="repoEmoji" type="text" .value=${live(d.emoji)} placeholder="💻" autocomplete="off" ?disabled=${busy}></label>
         <label class="field"><span>表示名</span><input id="repoDisplay" type="text" .value=${live(d.display_name)} placeholder="${`${baseOf(r.path)}（空なら保存先の名前）`}" autocomplete="off" ?disabled=${busy}></label>
@@ -360,65 +457,14 @@ export function createViewRepos(ctx) {
       <div class="field"><span id="repoGroupLabel">グループ（Claude のプロファイル）</span>
         <div class="rchips" role="radiogroup" aria-labelledby="repoGroupLabel">${groups.map(g => html`<button type="button" class="rchip" role="radio" aria-checked="${(g ?? null) === d.group}" data-repo-group="${g ?? ''}" ?disabled=${busy}>${g ?? '既定'}</button>`)}</div>
       </div>
-      <label class="field"><span>マージを許すブランチ</span><textarea id="repoBranches" class="rbranches" rows="${Math.max(1, d.branches.split('\n').length)}" wrap="off" .value=${live(d.branches)} placeholder="空ならすべてのブランチ" autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${busy}></textarea></label>
-      <ul class="rinfo" id="repoInfo">
-        <li><span class="ricon" role="img" aria-label="GitHub のリポジトリ" title="GitHub のリポジトリ">${tagSvg('github')}</span><span class="rval" data-repo-info="repo">${r.repo}</span></li>
-        <li><span class="ricon" role="img" aria-label="保存先" title="保存先">${FOLDER_SVG}</span><span class="rval" data-repo-info="path">${r.path}</span></li>
-      </ul>
+      <label class="field"><span>マージを許すブランチ</span><textarea id="repoBranches" class="rlines" rows="${Math.max(1, d.branches.split('\n').length)}" wrap="off" .value=${live(d.branches)} placeholder="空ならすべてのブランチ" autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${busy}></textarea></label>
+      <label class="field"><span>PR の対象外フォルダ</span><textarea id="repoExcludedDirs" class="rlines" rows="${Math.max(1, excludedDirs.split('\n').length)}" wrap="off" .value=${live(excludedDirs)} placeholder="空なら test と tests" autocomplete="off" autocapitalize="off" spellcheck="false" ?disabled=${busy}></textarea></label>
       ${state.repoEditErr ? html`<p class="err" role="alert">${state.repoEditErr}</p>` : ''}
       <div class="rbtns">
-        ${where === 'pane'
-          ? html`<button type="button" class="btn" id="repoRevert" data-repo-revert ?disabled=${!dirty || busy}>元に戻す</button>`
-          : html`<button type="button" class="btn" id="repoCancel" data-repo-cancel>キャンセル</button>`}
-        <button type="submit" class="btn primary" id="repoSave" ?disabled=${busy || (where === 'pane' && !dirty)}>${busy ? '保存しています…' : '保存'}</button>
+        <button type="button" class="btn" id="repoCancel" data-repo-cancel>キャンセル</button>
+        <button type="submit" class="btn primary" id="repoSave" ?disabled=${busy}>${busy ? '保存しています…' : '保存'}</button>
       </div>
     </form>`;
-  }
-
-  /**
-   * 編集の下の「メンバー」の段。編集のペインとシートの幅いっぱいの線で区切り、見出しの右端に「＋」（担当を増やすシートを開く。メインがいなければ出さない）。
-   * 行はメインが先、担当が後（membersOf）。状態の点、名前（メインは「メイン」、担当は担当名）、最終活動、右端に「⋯」。
-   * 行を押しても人格の画面には移らない。「⋯」で、人格のメニューの操作（ひと眠り・オン/オフ・おいとま）だけのメニューを開く。
-   */
-  function membersView(r) {
-    const list = membersOf(r.name);
-    const main = mainOf(r.name);
-    return html`<section class="rmembers" id="repoMembers" aria-labelledby="repoMembersTitle">
-      <div class="rmhead">
-        <h2 id="repoMembersTitle">メンバー</h2>
-        ${main ? html`<button type="button" class="iconbtn rmadd" id="repoMemberAdd" data-member-add="${main.id}" aria-haspopup="dialog" aria-label="担当を増やす" title="担当を増やす">${PLUS_SVG}</button>` : ''}
-      </div>
-      ${list.length
-        ? html`<ul class="rmlist">${repeat(list, p => p.id, memberRow)}</ul>`
-        : html`<p class="none rmnone">人格はまだいません</p>`}
-    </section>`;
-  }
-
-  /** メンバーの行の「⋯」のメニューの項目。人格のメニューと同じく、オンラインなら「ひと眠り」、状態に応じた「オンにする」「オフにする」、オフラインの担当なら「おいとま」（押すと確認を出す）。 */
-  function memberActs(p) {
-    const off = isBusy(p.id);
-    const item = (kind, text) => html`<button type="button" role="menuitem" data-act="${kind}" data-id="${p.id}" ?disabled=${off}>${text}</button>`;
-    const acts = [];
-    if (p.state === 'online') acts.push(item('ask_nap', 'ひと眠り'));
-    const a = STATE_ACT[p.state];
-    if (a) acts.push(item(a.act, a.label));
-    if (p.role && p.state === 'offline') acts.push(html`<button type="button" role="menuitem" data-retire-ask="${p.id}" aria-haspopup="dialog" ?disabled=${off}>おいとま</button>`);
-    return acts;
-  }
-
-  function memberRow(p) {
-    const acts = memberActs(p);
-    const open = state.memberMenu === p.id && acts.length > 0;
-    const name = label(p);
-    return html`<li class="rmrow st-${p.state}">
-      <span class="dot ${p.state}" aria-hidden="true"></span>
-      <span class="rmname">${name}<span class="vhide">${`（${[STATE_LABEL[p.state] || p.state, napHeld(p) ? NAP_HELD_LABEL : ''].filter(Boolean).join('、')}）`}</span></span>
-      <span class="rmtime">${napMoon(p)}${rel(p.last_active)}</span>
-      <div class="rmbox">
-        <button type="button" class="iconbtn rmmore" id="${`member-${p.id}`}" data-member-menu="${p.id}" aria-haspopup="menu" aria-expanded="${open}" aria-controls=${open ? 'memberMenu' : nothing} aria-label="${`${name} の操作`}" title="${`${name} の操作`}" ?disabled=${!acts.length}>${MORE_SVG}</button>
-        ${open ? html`<div class="dmenu pmenu rmmenu" id="memberMenu" role="menu" aria-label="${name}">${acts}</div>` : ''}
-      </div>
-    </li>`;
   }
 
   function addForm() {
@@ -487,11 +533,10 @@ export function createViewRepos(ctx) {
     </form>`;
   }
 
-  /** 開いているシート（ダイアログ）の内容の種類。追加・スキャンを開いていればそれ、狭い幅で編集していれば 'edit'。なければ null。 */
+  /** 開いているシート（ダイアログ）の内容の種類。追加・スキャンを開いていればそれ、リポジトリの設定を開いていれば 'edit'。なければ null。 */
   function sheetKind() {
     if (!state.reposOpen) return null;
-    if (state.repoDialog) return state.repoDialog;
-    return !wide() && rowByName(state.repoSel) ? 'edit' : null;
+    return state.repoDialog ?? (rowByName(state.repoSel) ? 'edit' : null);
   }
 
   /* ---------- ひと眠り（全員） ---------- */
@@ -507,7 +552,7 @@ export function createViewRepos(ctx) {
   /** ヘッダーの「⋯」のメニューの「ひと眠り（全員）」。メニューを閉じて確認を出す（確認にフォーカスする）。 */
   function askNapAll() {
     if (state.napAllBusy) return;
-    set({ reposMenu: false, napAllAsk: true, memberMenu: null });
+    set({ reposMenu: false, napAllAsk: true });
     afterNextRender(() => { const s = $('napAllSheet'); if (s) s.focus({ preventScroll: true }); });
   }
 
@@ -557,38 +602,35 @@ export function createViewRepos(ctx) {
   }
 
   /**
-   * 追加・スキャン・編集のシートと、「ひと眠り（全員）」の確認。
+   * 追加・スキャン・リポジトリの設定のシートと、「ひと眠り（全員）」の確認。
    */
   function repoSheetView() {
     return html`${editSheetView()}${napAllView()}`;
   }
 
   /**
-   * 追加・スキャン・編集のシート。狭い幅では画面の下から出し（上につまみ）、広い幅の追加・スキャンは真ん中のダイアログにする。後ろを暗くし、押すと閉じる。
+   * 追加・スキャン・リポジトリの設定のシート。1 列の幅では画面の下から出し（上につまみ）、ペインを並べる幅では真ん中のダイアログにする。後ろを暗くし、押すと閉じる。
    */
   function editSheetView() {
     const kind = sheetKind();
     if (!kind) return nothing;
     const dlg = wide();
-    const sel = rowByName(state.repoSel);
-    const body = kind === 'add' ? addForm() : kind === 'scan' ? scanForm() : html`${editForm(sel, 'sheet')}${membersView(sel)}`;
-    // 編集には見出しがないので、名前を aria-label で付ける
-    const title = { add: 'repoAddTitle', scan: 'repoScanTitle' }[kind];
-    const label = kind === 'edit' ? `${repoTitle(rowByName(state.repoSel))} を編集` : null;
+    const body = kind === 'add' ? addForm() : kind === 'scan' ? scanForm() : editForm(rowByName(state.repoSel));
+    const title = { add: 'repoAddTitle', scan: 'repoScanTitle', edit: 'repoEditTitle' }[kind];
     return html`<div class="sheetback" data-repo-close-sheet></div>
-      <section class="sheet rsheet${dlg ? ' rdlg' : ''} rs-${kind}" id="repoSheet" role="dialog" aria-modal="true" aria-labelledby=${title ?? nothing} aria-label=${label ?? nothing} tabindex="-1">
+      <section class="sheet rsheet${dlg ? ' rdlg' : ''} rs-${kind}" id="repoSheet" role="dialog" aria-modal="true" aria-labelledby="${title}" tabindex="-1">
         ${dlg ? '' : html`<div class="sgrab" aria-hidden="true"></div>`}
         ${body}
       </section>`;
   }
 
   /* ---------- 操作の受け口（panel.js の document の受け手から呼ぶ） ---------- */
-  /** click。リポジトリの画面のものを受けたら true。 */
+  /** click。リポジトリの画面のものを受けたら true。カードの「イシュー」「担当」のリンクは view-rail.js の railClick が受ける。 */
   function reposClick(e) {
     const t = e.target;
-    if (t.closest('[data-repos-open]')) { setRepos(true); return true; }
     if (!state.reposOpen) return false;
-    if (t.closest('[data-repos-back]')) { setRepos(false); return true; }
+    const sw = t.closest('[data-repo-switch]');
+    if (sw) { flip(sw.dataset.repoSwitch); return true; }
     // ヘッダーの「⋯」のメニューと、「ひと眠り（全員）」の確認
     if (t.closest('[data-repos-menu]')) { set({ reposMenu: !state.reposMenu }); return true; }
     if (t.closest('[data-nap-all-ask]')) { askNapAll(); return true; }
@@ -598,28 +640,10 @@ export function createViewRepos(ctx) {
     if (dlg) { openDialog(dlg.dataset.repoDialog); return true; }
     const cl = t.closest('[data-repo-clone]');
     if (cl) { cloneRepo(cl.dataset.repoClone); return true; }
-    // メンバーの「＋」は、そのリポジトリのメインに担当を増やすシートを開く（view-team.js の setSheet）
-    const ma = t.closest('[data-member-add]');
-    if (ma) { ctx.setSheet(true, { main: ma.dataset.memberAdd }); return true; }
-    // メンバーの行の「⋯」。押した行のメニューを開け閉めする
-    const mm = t.closest('[data-member-menu]');
-    if (mm) { const id = mm.dataset.memberMenu; set({ memberMenu: state.memberMenu === id ? null : id }); return true; }
-    // メニューの項目。メニューを閉じ、フォーカスを「⋯」に戻して、人格の操作を呼ぶ（actions.js の personaAct）。「おいとま」は確認を出す
-    const act = t.closest('#memberMenu [data-act]');
-    if (act) {
-      const id = act.dataset.id;
-      set({ memberMenu: null });
-      afterNextRender(() => { const b = $(`member-${id}`); if (b) b.focus({ preventScroll: true }); });
-      ctx.personaAct(act.dataset.act, id);
-      return true;
-    }
-    const mr = t.closest('#memberMenu [data-retire-ask]');
-    if (mr) { ctx.askRetire(mr.dataset.retireAsk); return true; }
     const ed = t.closest('[data-repo-edit]');
     if (ed) { openEdit(ed.dataset.repoEdit); return true; }
     const g = t.closest('[data-repo-group]');
     if (g) { pickGroup(g.dataset.repoGroup || null); return true; }
-    if (t.closest('[data-repo-revert]')) { revertEdit(); return true; }
     if (t.closest('[data-repo-cancel]')) { closeEdit(); return true; }
     const cls = t.closest('[data-repo-close]');
     if (cls) { closeDialog({ clear: cls.hasAttribute('data-repo-clear') }); return true; }
@@ -636,8 +660,8 @@ export function createViewRepos(ctx) {
       if (state.repoDraft) set({ repoDraft: { ...state.repoDraft, [id === 'repoEmoji' ? 'emoji' : 'display_name']: value }, repoEditErr: '' });
       return true;
     }
-    if (id === 'repoBranches') {
-      if (state.repoDraft) set({ repoDraft: { ...state.repoDraft, branches: value }, repoEditErr: '' });
+    if (id === 'repoBranches' || id === 'repoExcludedDirs') {
+      if (state.repoDraft) set({ repoDraft: { ...state.repoDraft, [id === 'repoBranches' ? 'branches' : 'excludedDirs']: value }, repoEditErr: '' });
       return true;
     }
     if (id === 'repoAddRepo') { addInput('repo', value); return true; }
@@ -665,7 +689,7 @@ export function createViewRepos(ctx) {
     return true;
   }
 
-  /** Esc。「ひと眠り（全員）」の確認、追加・スキャン、狭い幅の編集のシートの順に閉じる。閉じたら true。画面そのものは「‹」か戻るで閉じる。 */
+  /** Esc。「ひと眠り（全員）」の確認、追加・スキャン、リポジトリの設定の順に閉じる。閉じたら true。 */
   function reposEscape() {
     if (!state.reposOpen) return false;
     if (state.napAllAsk) { closeNapAll(); return true; }
@@ -674,5 +698,5 @@ export function createViewRepos(ctx) {
     return false;
   }
 
-  return { reposView, repoSheetView, setRepos, reposClick, reposInput, reposChange, reposSubmit, reposEscape };
+  return { reposView, repoSheetView, setRepos, closeRepoSheets, syncRepos, reposClick, reposInput, reposChange, reposSubmit, reposEscape };
 }

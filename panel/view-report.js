@@ -1,11 +1,11 @@
-// コンソールのレポートの画面（#1054）。ドロワーの「レポート」の行で、本文の代わりに開く。設定の reports/ の速報と日次のまとめを読む。
+// コンソールのレポートの画面（#1054）。レールの「レポート」（view-rail.js）で、本文の代わりに開く。設定の reports/ の速報と日次のまとめを読む。
 // - 一覧は日ごとに、日次のまとめ（日付、「日次」のバッジ、気にすべき点の数、要約の 1 行目）と、その下に速報を範囲だけ小さく並べる。
 //   今日の分は「日次のまとめは深夜にできます」と速報だけ。速報を開いて並べるのは今日を含む直近 3 日で、前の日は「速報 n 本 ⌄」とだけ出し、押すと開く。
 //   月が替わるところに月の見出し。下へ読み進めたら古い日を読み足す。バーの右の「すべての月 ⌄」で、月を選んで絞り込む。
 // - 中身は md を描く。日付と種類はバーに出す（md の一番上の見出しは出さない）。本文は 760px までで左寄せ。
 // - ペインを並べる幅では、一覧（360px）の右に中身を並べる（何も選んでいなければ一番新しいものを出す）。1 列では一覧から中身に移り、バーの「‹」で一覧に戻る。
 // den のコンソールのツール（list_reports・get_report）をインターフェースで呼ぶ。画面を開くたびに一覧を読み直す。
-// 文脈（ctx）を受けて関数を返す。インターフェース（port）と履歴（pushLayer・closeByHand）とほかの画面（setRepos・setStore・setLogFilter・setMeeting・setDrawer）は、使うときに ctx から読む。
+// 文脈（ctx）を受けて関数を返す。インターフェース（port）と履歴（pushLayer・closeByHand）とほかの画面（closeSettings・setDrawer・setRepos・setInbox）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { $, afterNextRender, latestOnly, set, settingsFail, state } from './common.js';
@@ -30,7 +30,7 @@ export const REPORT_STATE = {
 export const REPORT_LAYER = 'report';
 export const REPORT_DOC_LAYER = 'reportdoc';
 /** レポートの画面の上に重ねられる層（ドロワーと設定の画面）。 */
-const OVER_LAYERS = ['drawer', 'repos', 'store', 'filter', 'filters', 'logfilter', 'meeting'];
+const OVER_LAYERS = ['drawer', 'store', 'filter', 'filters', 'logfilter', 'meeting'];
 /** 速報を開いて並べる日の数（今日を含む直近）。 */
 const OPEN_DAYS = 3;
 /** 一覧で 1 回に読む日の数。 */
@@ -133,17 +133,18 @@ export function createViewReport(ctx) {
       const toList = state.cols === 1 && !!state.rpPick;
       if (record) ctx.closeByHand([...OVER_LAYERS, ...(toList ? [REPORT_DOC_LAYER] : [])]);
       if (state.drawerOpen) ctx.setDrawer(false, { record: false });
-      closeSettings();
+      ctx.closeSettings();
       if (toList) backToList({ record: false });
       return;
     }
     if (open === state.reportOpen) return;
     if (open) {
-      if (record) ctx.pushLayer(REPORT_LAYER, { over: state.drawerOpen ? 'drawer' : state.reposOpen ? 'repos' : state.storeOpen ? 'store' : state.filterPage ? FILTER_LAYERS[state.filterPage] : state.meetingOpen ? 'meeting' : null });
+      if (record) ctx.pushLayer(REPORT_LAYER, { over: state.drawerOpen ? 'drawer' : state.storeOpen ? 'store' : state.filterPage ? FILTER_LAYERS[state.filterPage] : state.meetingOpen ? 'meeting' : null });
       // 戻る・進むで着いた項目に合わせるとき（keepDrawer）は、その項目が開いたドロワーを閉じない
       if (state.drawerOpen && !keepDrawer) ctx.setDrawer(false, { record: false });
-      closeSettings();
-      // インボックスの画面は閉じる（どちらも本文の代わりに開く。view-inbox.js）
+      ctx.closeSettings();
+      // 通知とリポジトリの画面は閉じる（どれも本文の代わりに開く。view-inbox.js・view-repos.js）
+      ctx.setRepos(false);
       if (state.inboxOpen) ctx.setInbox(false, { record: false });
       docs.clear();
       listScroll = 0;
@@ -154,18 +155,11 @@ export function createViewReport(ctx) {
     if (record) ctx.closeByHand([REPORT_DOC_LAYER, REPORT_LAYER]);
     set({ reportOpen: false, rpPick: null, rpMonthOpen: false });
   }
-  /** 設定の画面を閉じる（履歴は呼んだ側が合わせる）。コマンドフィルターの打ちかけは残す。 */
-  function closeSettings() {
-    if (state.reposOpen) ctx.setRepos(false, { record: false });
-    if (state.storeOpen) ctx.setStore(false, { record: false });
-    if (state.filterPage) ctx.setLogFilter(null, { record: false, keep: true });
-    if (state.meetingOpen) ctx.setMeeting(false, { record: false });
-  }
 
   /**
    * 戻る・進むで着いた項目 d（history.state.den）に合わせる（address.js の applyEntry）。
    * 画面の層（report・reportdoc）か、その上に重ねた層（under に report がある）なら開き、ほかなら閉じる。1 列で report の項目に着いたら一覧に戻す。
-   * インボックスの画面（inbox）と重なっているときは、上にあるほうを開く（view-inbox.js の inboxEntry）。
+   * 通知の画面（inbox）と重なっているときは、上にあるほうを開く（view-inbox.js の inboxEntry）。
    */
   function reportEntry(d) {
     const layers = [d.layer, ...(Array.isArray(d.under) ? d.under : [])];
@@ -364,10 +358,10 @@ export function createViewReport(ctx) {
     </div>`;
   }
 
-  /** 一覧のバー。ドロワーを並べていなければ「☰」、書類のアイコンと「レポート」、右に月の絞り込み。 */
+  /** 一覧のバー。ドロワーを並べていなければ「☰」、「レポート」、右に月の絞り込み。 */
   function listHead() {
     const menu = ctx.drawerButton();
-    return html`<div class="rhead rphead${menu ? '' : ' nomenu'}" id="reportHead">${menu}<h1 class="rtitle rpt"><span class="rpic" aria-hidden="true">${DOC_SVG}</span>レポート</h1><span class="rpgap"></span>${monthPick()}</div>`;
+    return html`<div class="rhead rphead${menu ? '' : ' nomenu'}" id="reportHead">${menu}<h1 class="rtitle rpt">レポート</h1><span class="rpgap"></span>${monthPick()}</div>`;
   }
 
   /** 中身のバー。1 列では「‹」、書類のアイコンと日付、種類のバッジ（速報は範囲も）。 */
@@ -405,19 +399,10 @@ export function createViewReport(ctx) {
     return html`<div class="rview rpview" id="report">${listHead()}<div class="rplist" id="rpList">${listBlock(null)}</div></div>`;
   }
 
-  /** ドロワーの「ホーム」の下の「レポート」の行。書類のアイコン。バッジは付けない。 */
-  function reportRow() {
-    const on = state.reportOpen;
-    return html`<ul class="members dhome drp" id="dreport"><li class="${on ? 'cur' : ''}" aria-label="レポート"><div class="hrow" data-report-open aria-current="${on}">
-      <button type="button" class="plink" id="reportRow"><span class="hic" aria-hidden="true">${DOC_SVG}</span><span class="id">レポート</span></button>
-    </div></li></ul>`;
-  }
-
   /* ---------- 操作の受け口（panel.js の document の受け手から呼ぶ） ---------- */
   /** click。レポートの画面のものを受けたら true。 */
   function reportClick(e) {
     const t = e.target;
-    if (t.closest('[data-report-open]')) { setReport(true); return true; }
     if (!state.reportOpen) return false;
     if (t.closest('[data-rp-back]')) { backToList(); return true; }
     if (t.closest('[data-rp-retry]')) { loadList(); return true; }
@@ -434,5 +419,5 @@ export function createViewReport(ctx) {
     return false;
   }
 
-  return { reportView, reportRow, setReport, reportEntry, reportClick };
+  return { reportView, setReport, reportEntry, reportClick };
 }

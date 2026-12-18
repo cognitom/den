@@ -318,10 +318,10 @@ test("一覧: 手元にないものも、保存先があるか（present）と c
   ]));
   const blocked = "ディレクトリでないもの（ファイルかリンク）があります";
   expect(await reposFile().list()).toEqual([
-    { name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], present: true, blocked: null },
-    { name: "b", repo: "o/b", path: "/nowhere/b", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked: null },
-    { name: "c", repo: "o/c", path: "~/p/c", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked },
-    { name: "d", repo: "o/d", path: "~/p/d", emoji: "", display_name: "", group: null, merge_branches: [], present: false, blocked },
+    { name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], excluded_dirs: [], present: true, blocked: null },
+    { name: "b", repo: "o/b", path: "/nowhere/b", emoji: "", display_name: "", group: null, merge_branches: [], excluded_dirs: [], present: false, blocked: null },
+    { name: "c", repo: "o/c", path: "~/p/c", emoji: "", display_name: "", group: null, merge_branches: [], excluded_dirs: [], present: false, blocked },
+    { name: "d", repo: "o/d", path: "~/p/d", emoji: "", display_name: "", group: null, merge_branches: [], excluded_dirs: [], present: false, blocked },
   ]);
   // clone できない形は、clone を呼ばずに同じ理由で conflict
   expect(await error(reposFile().cloneMissing("c"))).toEqual(["conflict", `~/p/c に${blocked}`]);
@@ -352,7 +352,7 @@ test("クローン: 載っている項目の保存先がなければ clone し�
   const files = new ReposFile({ file, home, run, onWrite: () => writes++ });
   await Bun.write(file, json([{ path: "~/p/a", repo: "o/a", name: "a", emoji: "🦊", display_name: "", group: null }]));
   const before = await Bun.file(file).text();
-  expect(await files.cloneMissing("a")).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "", group: null, merge_branches: [], present: true, blocked: null });
+  expect(await files.cloneMissing("a")).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "", group: null, merge_branches: [], excluded_dirs: [], present: true, blocked: null });
   expect(runs).toEqual([["gh", "repo", "clone", "o/a", join(home, "p/a")]]);
   expect(await Bun.file(file).text()).toBe(before);
   expect(writes).toBe(0);
@@ -529,7 +529,7 @@ test("編集: 絵文字・表示名・グループだけを書き換え、保存
   const b = { path: "/srv/b", repo: "o/b", name: "b", emoji: "📚", display_name: "ビー", group: "acme" };
   await Bun.write(file, JSON.stringify({ note: "手で書いた", repos: [{ name: "壊れた項目" }, a, b] }));
   const row = await reposFile().edit("a", { emoji: "🦊", display_name: "エー", group: "acme", path: "/x", name: "z", repo: "x/y" } as never);
-  expect(row).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], present: false, blocked: null });
+  expect(row).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], excluded_dirs: [], present: false, blocked: null });
   expect(await written()).toEqual({ note: "手で書いた", repos: [{ name: "壊れた項目" }, { ...a, emoji: "🦊", display_name: "エー", group: "acme" }, b] });
   // 付けた項目だけを変える。空なら既定に戻り、グループは null に戻せる
   expect(await reposFile().edit("a", { display_name: "", group: null })).toMatchObject({ emoji: "🦊", display_name: "", group: null });
@@ -603,7 +603,39 @@ test("マージを許すブランチ: 読み、編集で書き、空にしたら
   expect((await written()).repos[0]).toEqual({ ...a, emoji: "🦊" });
 });
 
-test("マージを許すブランチの照合: 空ならどれも許す。* は / を除く 0 字以上に合う（#1089）", () => {
+test("対象外フォルダ: 読み、編集で書き、空にしたら鍵を消す。フォルダのパスでない値は書かない。読めない値はデフォルトとして読む（#1135・#1288）", async () => {
+  const a = { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: null };
+  await Bun.write(file, json([a, { ...a, path: "~/p/b", repo: "o/b", name: "b", excluded_dirs: ["spec", 3] }]));
+  expect((await reposFile().list()).map((row) => [row.name, row.excluded_dirs])).toEqual([["a", []], ["b", []]]);
+  expect((await reposFile().edit("a", { excluded_dirs: [" spec/ ", "", "./spec", "/apps/web/e2e", ".github/tests"] })).excluded_dirs).toEqual(["spec", "apps/web/e2e", ".github/tests"]);
+  expect((await written()).repos[0]).toEqual({ ...a, excluded_dirs: ["spec", "apps/web/e2e", ".github/tests"] });
+  expect((await reposFile().edit("a", { excluded_dirs: "spec\n\n" })).excluded_dirs).toEqual(["spec"]);
+  expect((await reposFile().read())[0]!.excludedDirs).toEqual(["spec"]);
+  const before = await Bun.file(file).text();
+  for (const bad of [[1], null, ["/"], ["."], ["../x"], ["a/../b"], ["a//b"], ["spec/*"]]) expect((await error(reposFile().edit("a", { excluded_dirs: bad })))?.[0]).toBe("invalid");
+  expect(await Bun.file(file).text()).toBe(before);
+  await reposFile().edit("a", { emoji: "🦊" });
+  expect((await written()).repos[0]!.excluded_dirs).toEqual(["spec"]);
+  await reposFile().edit("a", { excluded_dirs: [] });
+  expect((await written()).repos[0]).toEqual({ ...a, emoji: "🦊" });
+});
+
+test("前の名前の test_dirs は対象外フォルダとして読み、項目を書くときに excluded_dirs へ移す。excluded_dirs があればそちらを読む（#1288）", async () => {
+  const a = { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: null };
+  const b = { ...a, path: "~/p/b", repo: "o/b", name: "b" };
+  const c = { ...a, path: "~/p/c", repo: "o/c", name: "c" };
+  await Bun.write(file, json([{ ...a, test_dirs: ["test", "docs/spec/mocks"] }, { ...b, test_dirs: ["spec"] }, { ...c, test_dirs: ["spec"], excluded_dirs: ["e2e"] }]));
+  expect((await reposFile().list()).map((row) => [row.name, row.excluded_dirs])).toEqual([["a", ["test", "docs/spec/mocks"]], ["b", ["spec"]], ["c", ["e2e"]]]);
+  expect((await reposFile().read())[0]!.excludedDirs).toEqual(["test", "docs/spec/mocks"]);
+  // ほかの欄だけを変えても、値を引き継いで新しい名前に移す
+  await reposFile().edit("a", { emoji: "🦊" });
+  expect((await written()).repos[0]).toEqual({ ...a, emoji: "🦊", excluded_dirs: ["test", "docs/spec/mocks"] });
+  // 空にしたら、前の名前の鍵も残さない
+  await reposFile().edit("b", { excluded_dirs: [] });
+  expect((await written()).repos[1]).toEqual(b);
+});
+
+test("マージを許すブランチの照合:空ならどれも許す。* は / を除く 0 字以上に合う（#1089）", () => {
   expect(mergeBranchAllowed([], "anything")).toBe(true);
   expect(mergeBranchAllowed(undefined, "anything")).toBe(true);
   expect(mergeBranchAllowed(["main"], "main")).toBe(true);

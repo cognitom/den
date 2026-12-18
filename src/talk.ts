@@ -402,7 +402,7 @@ function readRow(line: string, state: TalkState, items: TalkItem[], parsers: Tal
         continue;
       }
       // ログフィルターで出さないツールとスキルと、一覧に取得できない名前（log.switch で外せない）の呼び出しは、結果を待たない（名前は上で一覧のために取得する）
-      // den のツールのうち turn_on・turn_off・record_findings は、一覧のために取得せず、ログフィルターによらずに出す
+      // den のツールのうち turn_on・turn_off・record_findings・import_github_reviews は、一覧のために取得せず、ログフィルターによらずに出す
       // PR を対象にしたレビューのスキルも、ログフィルターによらずに出す（マージの判定が見る）
       const use =
         reviewUseOf(block.name, block.input) ??
@@ -494,7 +494,7 @@ function readRow(line: string, state: TalkState, items: TalkItem[], parsers: Tal
     if (!use) continue;
     using.delete(block.tool_use_id);
     // 失敗したものは出す。権限の判断やフックで止められたものは仕様 events.md の「ブロックされたツール呼び出し」に任せる
-    // 結果の内容は見ない。den のツールの record_findings だけは、den が書いた結果から記録した指摘を読む
+    // 結果の内容は見ない。den のツールの record_findings・import_github_reviews だけは、den が書いた結果から記録した指摘を読む
     if (rejected) continue;
     const failed = block.is_error === true;
     const done = use.tool === "den" ? finishDenUse(use, denResultOf(block.content), failed) : use;
@@ -689,6 +689,14 @@ const DEN_INPUTS: ReadonlyMap<string, (fields: Fields) => string | null> = new M
   ],
   ["set_active", issueSwitchOf("id", "active")],
   [
+    "set_all_green",
+    (fields: Fields) => {
+      const id = textOfField(fields.id);
+      if (id === null || !issueNumber(fields.pr) || typeof fields.all_green !== "boolean") return null;
+      return `${id}#${fields.pr}${fields.all_green ? "" : " off"}`;
+    },
+  ],
+  [
     "queue_issue",
     (fields: Fields) => {
       const id = textOfField(fields.id);
@@ -718,8 +726,8 @@ const DEN_INPUTS: ReadonlyMap<string, (fields: Fields) => string | null> = new M
 ]);
 
 /**
- * `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<グループ> merge_branches=<ブランチ,…>」。付けたフィールドだけ。
- * 既定のグループ（null と空文字）は `group=null`。マージを許すブランチを空にしたときは `merge_branches=`）。
+ * `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<グループ> merge_branches=<ブランチ,…> excluded_dirs=<フォルダ,…>」。付けたフィールドだけ。
+ * 既定のグループ（null と空文字）は `group=null`。マージを許すブランチと対象外フォルダを空にしたときは `merge_branches=`・`excluded_dirs=`）。
  */
 function editRepoInputOf(fields: Fields): string | null {
   const name = textOfField(fields.name);
@@ -728,7 +736,10 @@ function editRepoInputOf(fields: Fields): string | null {
   for (const key of ["emoji", "display_name"] as const) if (typeof fields[key] === "string") parts.push(`${key}=${fields[key]}`);
   if (fields.group === null || (typeof fields.group === "string" && !fields.group.trim())) parts.push("group=null");
   else if (typeof fields.group === "string") parts.push(`group=${fields.group}`);
-  if (Array.isArray(fields.merge_branches)) parts.push(`merge_branches=${fields.merge_branches.filter((item): item is string => typeof item === "string").join(",")}`);
+  for (const key of ["merge_branches", "excluded_dirs"] as const) {
+    const items = fields[key];
+    if (Array.isArray(items)) parts.push(`${key}=${items.filter((item): item is string => typeof item === "string").join(",")}`);
+  }
   return parts.join(" ");
 }
 
@@ -777,8 +788,8 @@ const INPUT_WIDE = INPUT_BYTES + 4 * 1024;
 export function mainInputOf(name: string, fields: Fields): string | null {
   if (NO_INPUT.has(name)) return null;
   const denTool = denToolOf(name);
-  // record_findings の指摘は、記録の指摘のフィールド（findings）に出す
-  if (denTool === "record_findings") return null;
+  // record_findings と import_github_reviews の指摘は、記録の指摘のフィールド（findings）に出す
+  if (denTool === "record_findings" || denTool === "import_github_reviews") return null;
   const pick = denTool !== null ? DEN_INPUTS.get(denTool) : MAIN_INPUTS.get(name);
   const value = pick?.(fields) ?? null;
   if (value !== null) return clipHead(redact(value.slice(0, INPUT_WIDE)), INPUT_BYTES);

@@ -74,6 +74,16 @@ test("閉じた issue の受け持ちに閉じた理由を残す。理由が分�
   ]);
 });
 
+test("閉じた issue の受け持ちは、直近の 100 件を超えても消さずに、番号で引ける", () => {
+  const db = memory();
+  const queues = new Queues(db);
+  for (let number = 1; number <= 150; number++) queues.recordClosed("o/a", [{ number, persona: `p${number}`, position: 1, working_at: null, kind: "issue" }], new Map(), new Map(), number);
+  expect(queues.closed()).toHaveLength(100);
+  expect(queues.closed()[0]!.number).toBe(150);
+  expect([...queues.closedOwners("O/A", [1, 150, 999])]).toEqual([[1, "p1"], [150, "p150"]]);
+  expect(queues.closedOwners("o/b", [1]).size).toBe(0);
+});
+
 test("PR の番号も並びに入れ、種類を持つ。渡しても並べ替えても種類はそのまま。省けば issue", () => {
   const db = memory();
   const queues = new Queues(db);

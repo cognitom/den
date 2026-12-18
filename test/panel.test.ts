@@ -7,9 +7,9 @@ test("コンソールの JS と CSS は panel/ をまとめたもの", async () 
   // まとめた結果は、panel/ の内容（文字列）を含み、縮めてある（名前は短くなり、文字列は二重引用符に揃う）
   const js = panelAssets.js;
   expect(js.trim().length).toBeGreaterThan(1000);
-  for (const text of ["den-filter", "needs_reauth", 'online:"オンライン"']) expect(js).toContain(text);
+  for (const text of ["den-axis", "needs_reauth", 'online:"オンライン"']) expect(js).toContain(text);
   // 文脈（ctx）のキー（モジュールがほかのモジュールに見せる関数）は縮めても残る。共通のモジュールから import する定数と小さな関数、モジュールの中の値の名前で確かめる
-  for (const name of ["STATE_LABEL", "scopedTo", "loadFeedTags", "stopMsgWatch", "followUntil", "teamRows"]) expect(js).not.toContain(name);
+  for (const name of ["STATE_LABEL", "scopedTo", "loadFeedTags", "loadFlag"]) expect(js).not.toContain(name);
   // lit-html は本番版を入れる。開発版のマーク（dev mode の警告、警告の記録）がない
   expect(js).toContain("lit$");
   for (const mark of ["Lit is in dev mode", "litIssuedWarnings", "issueWarning"]) expect(js).not.toContain(mark);

@@ -1,0 +1,1685 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+		/>
+		<title>イシュー（外から） — den のモックアップ</title>
+		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="den" />
+		<link rel="stylesheet" href="console.css" />
+	</head>
+	<body>
+		<svg hidden aria-hidden="true" style="display: none">
+			<symbol
+				id="icon-12osltk"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 4l8 8M12 4l-8 8"></path>
+			</symbol>
+			<symbol
+				id="icon-1ifer54"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="6" cy="5" r="2.5"></circle>
+				<path d="M1.5 13.25v-1a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v1"></path>
+				<path d="M10.5 2.65a2.5 2.5 0 0 1 0 4.7"></path>
+				<path d="M12.25 9.4a3 3 0 0 1 2.25 2.85v1"></path>
+			</symbol>
+			<symbol
+				id="icon-1o31byl"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol
+				id="icon-1p0hpre"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 3.5h11l-4.3 5v4.2l-2.4 1.2V8.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-1powa7v"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+				></path>
+				<circle cx="12" cy="12" r="3"></circle>
+			</symbol>
+			<symbol
+				id="icon-1q87b4z"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<rect x="2" y="3" width="12" height="8" rx="1.2"></rect>
+				<path d="M6 13.5h4"></path>
+				<path d="M8 11v2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1qkj3pd"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<circle cx="8" cy="8" r="1" fill="currentColor"></circle>
+			</symbol>
+			<symbol
+				id="icon-1quglm5"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M8 1.8l5 1.9v4c0 3.2-2.2 5.4-5 6.5-2.8-1.1-5-3.3-5-6.5v-4z"></path>
+				<path d="M5.6 8l1.7 1.7 3.2-3.4"></path>
+			</symbol>
+			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1t1tjy2"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M21 12a9 9 0 1 1-9-9"></path>
+				<path d="M16.5 12a4.5 4.5 0 1 1-4.5-4.5"></path>
+				<path d="M12 12l6.6-6.6"></path>
+			</symbol>
+			<symbol
+				id="icon-1wrk7pn"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3.5 14.5v-12"></path>
+				<path fill="currentColor" d="M3.5 2.5h8l-2 3 2 3h-8"></path>
+			</symbol>
+			<symbol
+				id="icon-1z06jq8"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 8a5 5 0 1 1-1.5-3.6"></path>
+				<path d="M13 2.5V5h-2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4bxfyh"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M6.5 3.5H3.5v9h9v-3"></path>
+				<path d="M9 2.5h4.5V7"></path>
+				<path d="M13.5 2.5L7.5 8.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4yv5l7"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 11.5V7.25a4 4 0 0 1 8 0v4.25"></path>
+				<path d="M2.75 11.5h10.5"></path>
+				<path d="M6.75 13.75h2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-5ez9p6"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol
+				id="icon-9q2i4j"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
+			</symbol>
+			<symbol
+				id="icon-g7g1c3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.6A4 4 0 0 0 4.4 6.3 3.1 3.1 0 0 0 4.5 12.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-jlb7cg"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4.5L6 8l-3.5 3.5"></path>
+				<path d="M8 12h5.5"></path>
+			</symbol>
+			<symbol
+				id="icon-k58y0s"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="5.5" cy="10.5" r="3"></circle>
+				<path d="M7.7 8.3L13.5 2.5"></path>
+				<path d="M11 5l1.5 1.5"></path>
+			</symbol>
+			<symbol
+				id="icon-m83nxn"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+				></path>
+			</symbol>
+			<symbol
+				id="icon-rfurlg"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="4.5" cy="3.5" r="1.5"></circle>
+				<circle cx="4.5" cy="12.5" r="1.5"></circle>
+				<circle cx="11.5" cy="12.5" r="1.5"></circle>
+				<path d="M4.5 5v6"></path>
+				<path d="M11.5 11V6.5a2 2 0 0 0-2-2H7"></path>
+				<path d="M8.5 3L7 4.5 8.5 6"></path>
+			</symbol>
+			<symbol
+				id="icon-rmifa3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 7.5L8 3l5.5 4.5"></path>
+				<path d="M4 6.5V13h8V6.5"></path>
+			</symbol>
+			<symbol
+				id="icon-uvdsz4"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 6l4 4 4-4"></path>
+			</symbol>
+			<symbol
+				id="icon-vzpcvp"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 6.5A5 5 0 0 0 3.6 5"></path>
+				<path d="M3.5 2.5V5H6"></path>
+				<path d="M3 9.5A5 5 0 0 0 12.4 11"></path>
+				<path d="M12.5 13.5V11H10"></path>
+			</symbol>
+			<symbol
+				id="icon-w0j7ni"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3.5 8.5l3 3 6-7"></path>
+			</symbol>
+			<symbol
+				id="icon-y083fk"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h5"></path>
+				<path d="M7 8h7"></path>
+				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-yyg07j"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.4"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="12" cy="12" r="9"></circle>
+				<circle cx="12" cy="12" r="3.8"></circle>
+				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
+			</symbol>
+		</svg>
+		<div class="mock-n den-one den-flow den-repos">
+			<div class="layout">
+				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
+					<div class="nvsheet">
+						<nav class="nvrail" aria-label="画面">
+							<button
+								type="button"
+								class="nvmenu"
+								data-open-drawer=""
+								aria-controls="navRepos"
+								id="drawerMenu"
+								aria-expanded="false"
+								aria-label="一覧を開く"
+								title="一覧を開く"
+							>
+								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+							</button>
+							<ul class="nvitems">
+								<li>
+									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+										><span class="nvlb">ホーム</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+										><span class="nvlb">通知</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+										><span class="nvlb">リポジトリ</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+										><span class="nvlb">イシュー</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+										><span class="nvlb">担当</span>
+									</a>
+								</li>
+							</ul>
+							<ul class="nvitems nvlow">
+								<li>
+									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="nvlb">レポート</span>
+									</a>
+								</li>
+							</ul>
+							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
+								<span class="nvic" aria-hidden="true"
+									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+								><span class="nvlb">サポート</span>
+							</button>
+							<div class="dacct" id="dacct">
+								<button
+									type="button"
+									class="setbtn"
+									id="acctbtn"
+									data-account-toggle=""
+									aria-haspopup="menu"
+									aria-controls="acctmenu"
+									aria-expanded="false"
+								>
+									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+								</button>
+								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
+									<button type="button" role="menuitem" id="logout" data-logout="">
+										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+									</button>
+									<div class="pmsep" role="separator"></div>
+									<button type="button" role="menuitem" id="openStore" data-store-open="">
+										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
+									</button>
+									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
+										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
+										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
+										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
+									</button>
+								</div>
+							</div>
+						</nav>
+						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
+							<div class="nvh"><h2>den</h2></div>
+							<div class="dlist" id="dlist">
+								<ul class="nvrepos">
+									<li>
+										<a
+											class="nvrow"
+											data-nav-repo="shop"
+											aria-current="page"
+											aria-label="shop（オンライン 2、オフライン 2）"
+										>
+											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
+											<span class="nvdots" aria-hidden="true"
+												><span class="dot online"></span><span class="dot online"></span
+												><span class="dot offline"></span><span class="dot offline"></span
+											></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+								</ul>
+								<div class="dbuild" id="dbuild">
+									<table aria-label="バージョン">
+										<tbody>
+											<tr>
+												<th scope="row">
+													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+													></span>
+												</th>
+												<td><code>e4f5a6b</code></td>
+												<td>11/7 13:30</td>
+												<td class="rl"></td>
+											</tr>
+											<tr>
+												<th scope="row">
+													<span
+														class="bic"
+														role="img"
+														aria-label="クライアント（このコンソール）"
+														title="クライアント（このコンソール）"
+														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+													></span>
+												</th>
+												<td><code>a1b2c3d</code></td>
+												<td>11/7 14:20</td>
+												<td class="rl">
+													<button
+														type="button"
+														class="rlbtn"
+														id="reloadPanel"
+														data-reload-panel=""
+														aria-label="読み直す"
+														title="読み直す"
+													>
+														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+													</button>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+						</section>
+					</div>
+				</aside>
+				<div class="col">
+					<div class="main">
+						<main id="view" class="view" aria-label="人格">
+							<div class="rshell">
+								<div id="repoBody" class="rview rione">
+									<section class="rilist" aria-label="イシューの一覧" data-pane="list">
+										<div class="rhead">
+											<button
+												type="button"
+												class="iconbtn bmenu"
+												data-open-drawer=""
+												aria-controls="drawer"
+												id="drawerBtn"
+												aria-expanded="false"
+												aria-label="一覧を開く"
+												title="一覧を開く"
+											>
+												<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+											</button>
+											<h1 class="rtitle ibt"><span aria-hidden="true">🛒</span>shop</h1>
+											<span class="seg bswitch" role="group" aria-label="一覧"
+												><button type="button" id="list-plan" data-repo-list="plan" aria-pressed="true">プラン</button
+												><button type="button" id="list-done" data-repo-list="done" aria-pressed="false">
+													完了
+												</button></span
+											><button
+												type="button"
+												class="iconbtn rmkey"
+												id="mergeEdit"
+												data-merge-edit="on"
+												aria-label="マージ権を設定する"
+												title="マージ権を設定する"
+											>
+												<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg>
+											</button>
+										</div>
+										<div class="ribody">
+											<div id="repoIssues" class="riscroll worksec" inert="">
+												<ul class="work">
+													<li class="whead wsect" data-k="queue">
+														<span class="wsname">キュー</span><span class="wqc">5</span>
+													</li>
+													<li class="whead wqhead" data-k="q:shop">
+														<span role="img" class="dot online" aria-label="オンライン"></span
+														><span class="wqn">メイン</span><span class="wqc">2</span>
+													</li>
+													<li class="queue" data-k="i53">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="53">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#53</span> 商品の一覧に在庫の数を出す</span
+																	><span class="wm"
+																		><span class="wwho merge solo" role="img" aria-label="マージ権"
+																			><svg data-icon="key" aria-hidden="true">
+																				<use href="#icon-k58y0s"></use></svg></span
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wwho pr" title="PR #96"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#96</span></span
+																		><span>1時間</span></span
+																	><span class="winow bad"
+																		><span aria-hidden="true">🛒</span><span class="winx">bun test が失敗</span
+																		><span class="wint">3分前</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/53"
+																aria-label="#53 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="queue" data-k="i54">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="54">
+																<span class="wic wpos"><span>2</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#54</span> 注文の確認メールに送料を載せる</span
+																	><span class="wm"><span>2日</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/54"
+																aria-label="#54 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--調査担当">
+														<span role="img" class="dot online" aria-label="オンライン"></span
+														><span class="wqn">調査担当</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="i55">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="55">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#55</span> クーポンの割引を合計に反映する</span
+																	><span class="wm"
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wwho pr green" title="PR #98（オールグリーン）"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#98</span
+																			><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																		><span>3時間</span></span
+																	><span class="winow"
+																		><span aria-hidden="true">🛒</span
+																		><span class="winx"
+																			>PR #98
+																			の割引の計算を読みました。合計の端数の丸め方だけ、ほかの割引とそろえてください。</span
+																		><span class="wint">たった今</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/55"
+																aria-label="#55 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--デザイン">
+														<span role="img" class="dot offline" aria-label="オフライン"></span
+														><span class="wqn">デザイン</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="p99">
+														<div class="wrow pr">
+															<button type="button" class="wopen" data-issue="99">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#99</span><span class="wpr">PR</span> README の誤字を直す</span
+																	><span class="wm"
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wbr">fix-typo</span><span>25分</span
+																		><span class="wdiff"
+																			><span class="dfa">+1</span><span class="dfr">−1</span></span
+																		></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/pull/99"
+																aria-label="#99 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--レビュー">
+														<span role="img" class="dot offline" aria-label="オフライン"></span
+														><span class="wqn">レビュー</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="i56">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="56">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#56</span> 商品ページの読み込みを速くする</span
+																	><span class="wm"
+																		><span class="wwho merge solo" role="img" aria-label="マージ権"
+																			><svg data-icon="key" aria-hidden="true">
+																				<use href="#icon-k58y0s"></use></svg></span
+																		><span>6時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/56"
+																aria-label="#56 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="now">
+														<span class="wsname">イシュー</span><span class="wqc">3</span>
+													</li>
+													<li class="" data-k="i90">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="90">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#90</span> カートの画面で数量を変えられるようにする</span
+																	><span class="wm"
+																		><span class="wwho pr" title="PR #103"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#103</span></span
+																		><span>10分</span><span class="wlabel">enhancement</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/90"
+																aria-label="#90 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="" data-k="i91">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="91">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#91</span> 注文の履歴を CSV で書き出す</span
+																	><span class="wm"
+																		><span class="wwho pr" title="PR #103"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#103</span></span
+																		><span>2時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/91"
+																aria-label="#91 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="" data-k="i92">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="92">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#92</span> 商品の画像を遅れて読み込む</span
+																	><span class="wm"><span>1日</span><span class="wlabel">performance</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/92"
+																aria-label="#92 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="later">
+														<span class="wsname">要検討</span><span class="wqc">1</span>
+													</li>
+													<li class="later" data-k="i74">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="74">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#74</span> 送料の計算を地域ごとに分けるか検討する</span
+																	><span class="wm"><span>5時間</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/74"
+																aria-label="#74 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="loose">
+														<span class="wsname">イシューなし PR</span><span class="wqc">1</span>
+													</li>
+													<li class="" data-k="p104">
+														<div class="wrow pr">
+															<button type="button" class="wopen" data-issue="104">
+																<span class="wic pr"
+																	><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#104</span> 依存パッケージを更新する</span
+																	><span class="wm"
+																		><span class="wbr">deps/update</span><span>· 5時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/pull/104"
+																aria-label="#104 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+												</ul>
+												<button
+													type="button"
+													class="wxopen"
+													id="extOpen"
+													data-ext-open=""
+													aria-controls="extSheet"
+													aria-expanded="true"
+												>
+													<span>外から</span><span class="wqc">2</span
+													><span class="wxchev"
+														><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+													></span>
+												</button>
+											</div>
+											<section class="wxsheet" id="extSheet" aria-label="外から">
+												<div class="wxhead">
+													<h2 class="wsname">外から</h2>
+													<span class="wqc">2</span
+													><button
+														type="button"
+														class="iconbtn wxclose"
+														id="extClose"
+														data-ext-close=""
+														aria-label="「外から」を閉じる"
+													>
+														<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+													</button>
+												</div>
+												<div class="riscroll worksec">
+													<ul class="work">
+														<li class="ext" data-k="i301">
+															<div class="wrow issue">
+																<button type="button" class="wopen" data-issue="301">
+																	<span class="wic issue"
+																		><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																	><span class="wbody"
+																		><span class="wt"><span class="wn">#301</span> README の英語を直しました</span
+																		><span class="wm"
+																			><span class="wauth" role="img" aria-label="someone が作成"
+																				><span class="wav" aria-hidden="true">S</span
+																				><span class="wan" aria-hidden="true">someone</span></span
+																			><span>· 3時間</span></span
+																		></span
+																	></button
+																><a
+																	class="ext"
+																	target="_blank"
+																	rel="noopener"
+																	href="https://github.com/example/shop/issues/301"
+																	aria-label="#301 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ext" data-k="i302">
+															<div class="wrow issue">
+																<button type="button" class="wopen" data-issue="302">
+																	<span class="wic issue"
+																		><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																	><span class="wbody"
+																		><span class="wt"><span class="wn">#302</span> Windows で起動しない</span
+																		><span class="wm"
+																			><span class="wauth" role="img" aria-label="visitor-42 が作成"
+																				><span class="wav" aria-hidden="true">V</span
+																				><span class="wan" aria-hidden="true">visitor-42</span></span
+																			><span>· 1日</span></span
+																		></span
+																	></button
+																><a
+																	class="ext"
+																	target="_blank"
+																	rel="noopener"
+																	href="https://github.com/example/shop/issues/302"
+																	aria-label="#302 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+													</ul>
+												</div>
+											</section>
+										</div>
+									</section>
+									<section class="ricol one" data-pane="issue" data-kept-n="301" aria-label="イシュー">
+										<div class="rittl">
+											<button
+												type="button"
+												class="iconbtn bmenu"
+												data-open-drawer=""
+												aria-controls="drawer"
+												aria-expanded="false"
+												aria-label="一覧を開く"
+												title="一覧を開く"
+											>
+												<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg></button
+											><span class="hic" aria-hidden="true"
+												><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+											><span class="hno">#301</span>
+											<div class="riacts">
+												<button
+													type="button"
+													class="ipill"
+													id="issueAct-accept"
+													data-issue-act="accept"
+													data-n="301"
+													aria-label="#301 を受け入れる"
+												>
+													<svg data-icon="shield" aria-hidden="true"><use href="#icon-1quglm5"></use></svg
+													><span>受け入れる</span>
+												</button>
+											</div>
+										</div>
+										<div class="iscroll" id="issueScroll">
+											<div class="rihd">
+												<div class="rititle">
+													<h2 class="htitle">README の英語を直しました</h2>
+													<a
+														class="ext"
+														target="_blank"
+														rel="noopener"
+														href="https://github.com/example/shop/issues/301"
+														aria-label="#301 を GitHub で開く"
+														><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+													></a>
+												</div>
+											</div>
+											<div id="repoIssueBody">
+												<div class="ibody"><p class="none">本文はありません</p></div>
+											</div>
+										</div>
+									</section>
+									<section data-pane="log" aria-label="イシューのログ" class="rilog one" data-kept-n="301">
+										<div class="rlhead">
+											<button
+												type="button"
+												class="iconbtn bmenu"
+												data-open-drawer=""
+												aria-controls="drawer"
+												aria-expanded="false"
+												aria-label="一覧を開く"
+												title="一覧を開く"
+											>
+												<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg></button
+											><span class="rlic"
+												><svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg
+											></span>
+											<ul class="rlpills" aria-label="記録を集めた条件">
+												<li class="rlpill">#301</li>
+											</ul>
+										</div>
+										<div class="hscroll" id="issueLogScroll"><p class="none hnone">読み込み中…</p></div>
+									</section>
+								</div>
+							</div>
+						</main>
+					</div>
+					<footer class="statusbar" id="statusbar" aria-label="状態">
+						<div class="sb">
+							<div class="tablist hswitch" id="issueTabs" role="tablist" aria-label="イシュー">
+								<button type="button" role="tab" id="issueTab-list" data-issue-tab="list" aria-selected="true">
+									<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg><span>一覧</span></button
+								><button
+									type="button"
+									role="tab"
+									id="issueTab-issue"
+									data-issue-tab="issue"
+									data-kept-n="301"
+									aria-selected="false"
+								>
+									<span class="hic" aria-hidden="true"
+										><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+									><span>#301</span>
+								</button>
+								<button
+									type="button"
+									role="tab"
+									id="issueTab-log"
+									data-issue-tab="log"
+									data-kept-n="301"
+									aria-selected="false"
+								>
+									<svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg><span>ログ</span>
+								</button>
+							</div>
+						</div>
+					</footer>
+				</div>
+			</div>
+			<div id="scrim" class="scrim"></div>
+			<div class="toasts" id="toasts" aria-live="polite"></div>
+			<div id="sheetroot"></div>
+		</div>
+		<div class="mock-w den-large den-dock den-flow den-repos">
+			<div class="layout">
+				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
+					<div class="nvsheet">
+						<nav class="nvrail" aria-label="画面">
+							<button
+								type="button"
+								class="nvmenu"
+								data-open-drawer=""
+								aria-controls="navRepos"
+								id="drawerMenu"
+								aria-expanded="true"
+								aria-label="一覧を閉じる"
+								title="一覧を閉じる"
+							>
+								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+							</button>
+							<ul class="nvitems">
+								<li>
+									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+										><span class="nvlb">ホーム</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+										><span class="nvlb">通知</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+										><span class="nvlb">リポジトリ</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+										><span class="nvlb">イシュー</span>
+									</a>
+								</li>
+								<li>
+									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+										><span class="nvlb">担当</span>
+									</a>
+								</li>
+							</ul>
+							<ul class="nvitems nvlow">
+								<li>
+									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
+										<span class="nvic" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+										><span class="nvlb">レポート</span>
+									</a>
+								</li>
+							</ul>
+							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
+								<span class="nvic" aria-hidden="true"
+									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+								><span class="nvlb">サポート</span>
+							</button>
+							<div class="dacct" id="dacct">
+								<button
+									type="button"
+									class="setbtn"
+									id="acctbtn"
+									data-account-toggle=""
+									aria-haspopup="menu"
+									aria-controls="acctmenu"
+									aria-expanded="false"
+								>
+									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+								</button>
+								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
+									<button type="button" role="menuitem" id="logout" data-logout="">
+										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+									</button>
+									<div class="pmsep" role="separator"></div>
+									<button type="button" role="menuitem" id="openStore" data-store-open="">
+										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
+									</button>
+									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
+										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
+										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
+									</button>
+									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
+										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
+									</button>
+								</div>
+							</div>
+						</nav>
+						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
+							<div class="nvh">
+								<h2>den</h2>
+								<button
+									type="button"
+									class="iconbtn rcpin"
+									id="reposPin"
+									data-repos-pin=""
+									aria-label="固定する"
+									aria-pressed="true"
+									title="固定を外す"
+								>
+									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+								</button>
+							</div>
+							<div class="dlist" id="dlist">
+								<ul class="nvrepos">
+									<li>
+										<a
+											class="nvrow"
+											data-nav-repo="shop"
+											aria-current="page"
+											aria-label="shop（オンライン 2、オフライン 2）"
+										>
+											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
+											<span class="nvdots" aria-hidden="true"
+												><span class="dot online"></span><span class="dot online"></span
+												><span class="dot offline"></span><span class="dot offline"></span
+											></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+									<li>
+										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
+											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
+											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
+										</a>
+									</li>
+								</ul>
+								<div class="dbuild" id="dbuild">
+									<table aria-label="バージョン">
+										<tbody>
+											<tr>
+												<th scope="row">
+													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+													></span>
+												</th>
+												<td><code>e4f5a6b</code></td>
+												<td>11/7 13:30</td>
+												<td class="rl"></td>
+											</tr>
+											<tr>
+												<th scope="row">
+													<span
+														class="bic"
+														role="img"
+														aria-label="クライアント（このコンソール）"
+														title="クライアント（このコンソール）"
+														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+													></span>
+												</th>
+												<td><code>a1b2c3d</code></td>
+												<td>11/7 14:20</td>
+												<td class="rl">
+													<button
+														type="button"
+														class="rlbtn"
+														id="reloadPanel"
+														data-reload-panel=""
+														aria-label="読み直す"
+														title="読み直す"
+													>
+														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+													</button>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+						</section>
+					</div>
+				</aside>
+				<div class="col">
+					<div class="main">
+						<main id="view" class="view" aria-label="人格">
+							<div class="rshell">
+								<div id="repoBody" class="rview ricols">
+									<section class="rilist" aria-label="イシューの一覧">
+										<div class="rhead nomenu">
+											<h1 class="rtitle ibt"><span aria-hidden="true">🛒</span>shop</h1>
+											<span class="seg bswitch" role="group" aria-label="一覧"
+												><button type="button" id="list-plan" data-repo-list="plan" aria-pressed="true">プラン</button
+												><button type="button" id="list-done" data-repo-list="done" aria-pressed="false">
+													完了
+												</button></span
+											><button
+												type="button"
+												class="iconbtn rmkey"
+												id="mergeEdit"
+												data-merge-edit="on"
+												aria-label="マージ権を設定する"
+												title="マージ権を設定する"
+											>
+												<svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg>
+											</button>
+										</div>
+										<div class="ribody">
+											<div id="repoIssues" class="riscroll worksec" inert="">
+												<ul class="work">
+													<li class="whead wsect" data-k="queue">
+														<span class="wsname">キュー</span><span class="wqc">5</span>
+													</li>
+													<li class="whead wqhead" data-k="q:shop">
+														<span role="img" class="dot online" aria-label="オンライン"></span
+														><span class="wqn">メイン</span><span class="wqc">2</span>
+													</li>
+													<li class="queue" data-k="i53">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="53">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#53</span> 商品の一覧に在庫の数を出す</span
+																	><span class="wm"
+																		><span class="wwho merge solo" role="img" aria-label="マージ権"
+																			><svg data-icon="key" aria-hidden="true">
+																				<use href="#icon-k58y0s"></use></svg></span
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wwho pr" title="PR #96"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#96</span></span
+																		><span>1時間</span></span
+																	><span class="winow bad"
+																		><span aria-hidden="true">🛒</span><span class="winx">bun test が失敗</span
+																		><span class="wint">3分前</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/53"
+																aria-label="#53 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="queue" data-k="i54">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="54">
+																<span class="wic wpos"><span>2</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#54</span> 注文の確認メールに送料を載せる</span
+																	><span class="wm"><span>2日</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/54"
+																aria-label="#54 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--調査担当">
+														<span role="img" class="dot online" aria-label="オンライン"></span
+														><span class="wqn">調査担当</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="i55">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="55">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#55</span> クーポンの割引を合計に反映する</span
+																	><span class="wm"
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wwho pr green" title="PR #98（オールグリーン）"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#98</span
+																			><svg aria-hidden="true"><use href="#icon-w0j7ni"></use></svg></span
+																		><span>3時間</span></span
+																	><span class="winow"
+																		><span aria-hidden="true">🛒</span
+																		><span class="winx"
+																			>PR #98
+																			の割引の計算を読みました。合計の端数の丸め方だけ、ほかの割引とそろえてください。</span
+																		><span class="wint">たった今</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/55"
+																aria-label="#55 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--デザイン">
+														<span role="img" class="dot offline" aria-label="オフライン"></span
+														><span class="wqn">デザイン</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="p99">
+														<div class="wrow pr">
+															<button type="button" class="wopen" data-issue="99">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#99</span><span class="wpr">PR</span> README の誤字を直す</span
+																	><span class="wm"
+																		><span class="wwho"
+																			><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg
+																			><span class="wwn">対応中</span></span
+																		><span class="wbr">fix-typo</span><span>25分</span
+																		><span class="wdiff"
+																			><span class="dfa">+1</span><span class="dfr">−1</span></span
+																		></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/pull/99"
+																aria-label="#99 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wqhead" data-k="q:shop--レビュー">
+														<span role="img" class="dot offline" aria-label="オフライン"></span
+														><span class="wqn">レビュー</span><span class="wqc">1</span>
+													</li>
+													<li class="queue" data-k="i56">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="56">
+																<span class="wic wpos"><span>1</span></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#56</span> 商品ページの読み込みを速くする</span
+																	><span class="wm"
+																		><span class="wwho merge solo" role="img" aria-label="マージ権"
+																			><svg data-icon="key" aria-hidden="true">
+																				<use href="#icon-k58y0s"></use></svg></span
+																		><span>6時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/56"
+																aria-label="#56 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="now">
+														<span class="wsname">イシュー</span><span class="wqc">3</span>
+													</li>
+													<li class="" data-k="i90">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="90">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#90</span> カートの画面で数量を変えられるようにする</span
+																	><span class="wm"
+																		><span class="wwho pr" title="PR #103"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#103</span></span
+																		><span>10分</span><span class="wlabel">enhancement</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/90"
+																aria-label="#90 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="" data-k="i91">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="91">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#91</span> 注文の履歴を CSV で書き出す</span
+																	><span class="wm"
+																		><span class="wwho pr" title="PR #103"
+																			><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg
+																			><span class="wwn">#103</span></span
+																		><span>2時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/91"
+																aria-label="#91 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="" data-k="i92">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="92">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#92</span> 商品の画像を遅れて読み込む</span
+																	><span class="wm"><span>1日</span><span class="wlabel">performance</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/92"
+																aria-label="#92 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="later">
+														<span class="wsname">要検討</span><span class="wqc">1</span>
+													</li>
+													<li class="later" data-k="i74">
+														<div class="wrow issue">
+															<button type="button" class="wopen" data-issue="74">
+																<span class="wic issue"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"
+																		><span class="wn">#74</span> 送料の計算を地域ごとに分けるか検討する</span
+																	><span class="wm"><span>5時間</span></span></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/issues/74"
+																aria-label="#74 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+													<li class="whead wsect" data-k="loose">
+														<span class="wsname">イシューなし PR</span><span class="wqc">1</span>
+													</li>
+													<li class="" data-k="p104">
+														<div class="wrow pr">
+															<button type="button" class="wopen" data-issue="104">
+																<span class="wic pr"
+																	><svg aria-hidden="true"><use href="#icon-rfurlg"></use></svg></span
+																><span class="wbody"
+																	><span class="wt"><span class="wn">#104</span> 依存パッケージを更新する</span
+																	><span class="wm"
+																		><span class="wbr">deps/update</span><span>· 5時間</span></span
+																	></span
+																></button
+															><a
+																class="ext"
+																target="_blank"
+																rel="noopener"
+																href="https://github.com/example/shop/pull/104"
+																aria-label="#104 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</li>
+												</ul>
+												<button
+													type="button"
+													class="wxopen"
+													id="extOpen"
+													data-ext-open=""
+													aria-controls="extSheet"
+													aria-expanded="true"
+												>
+													<span>外から</span><span class="wqc">2</span
+													><span class="wxchev"
+														><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
+													></span>
+												</button>
+											</div>
+											<section class="wxsheet" id="extSheet" aria-label="外から">
+												<div class="wxhead">
+													<h2 class="wsname">外から</h2>
+													<span class="wqc">2</span
+													><button
+														type="button"
+														class="iconbtn wxclose"
+														id="extClose"
+														data-ext-close=""
+														aria-label="「外から」を閉じる"
+													>
+														<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+													</button>
+												</div>
+												<div class="riscroll worksec">
+													<ul class="work">
+														<li class="ext" data-k="i301">
+															<div class="wrow issue sel">
+																<button type="button" class="wopen" data-issue="301" aria-current="true">
+																	<span class="wic issue"
+																		><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																	><span class="wbody"
+																		><span class="wt"><span class="wn">#301</span> README の英語を直しました</span
+																		><span class="wm"
+																			><span class="wauth" role="img" aria-label="someone が作成"
+																				><span class="wav" aria-hidden="true">S</span
+																				><span class="wan" aria-hidden="true">someone</span></span
+																			><span>· 3時間</span></span
+																		></span
+																	></button
+																><a
+																	class="ext"
+																	target="_blank"
+																	rel="noopener"
+																	href="https://github.com/example/shop/issues/301"
+																	aria-label="#301 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+														<li class="ext" data-k="i302">
+															<div class="wrow issue">
+																<button type="button" class="wopen" data-issue="302">
+																	<span class="wic issue"
+																		><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																	><span class="wbody"
+																		><span class="wt"><span class="wn">#302</span> Windows で起動しない</span
+																		><span class="wm"
+																			><span class="wauth" role="img" aria-label="visitor-42 が作成"
+																				><span class="wav" aria-hidden="true">V</span
+																				><span class="wan" aria-hidden="true">visitor-42</span></span
+																			><span>· 1日</span></span
+																		></span
+																	></button
+																><a
+																	class="ext"
+																	target="_blank"
+																	rel="noopener"
+																	href="https://github.com/example/shop/issues/302"
+																	aria-label="#302 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+														</li>
+													</ul>
+												</div>
+											</section>
+										</div>
+									</section>
+									<section class="ricol fixed inner" data-pane="issue" aria-label="イシュー">
+										<div class="rittl">
+											<span class="hic" aria-hidden="true"
+												><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+											><span class="hno">#301</span>
+											<div class="riacts">
+												<button
+													type="button"
+													class="ipill"
+													id="issueAct-accept"
+													data-issue-act="accept"
+													data-n="301"
+													aria-label="#301 を受け入れる"
+												>
+													<svg data-icon="shield" aria-hidden="true"><use href="#icon-1quglm5"></use></svg
+													><span>受け入れる</span>
+												</button>
+											</div>
+										</div>
+										<div class="iscroll" id="issueScroll">
+											<div class="rihd">
+												<div class="rititle">
+													<h2 class="htitle">README の英語を直しました</h2>
+													<a
+														class="ext"
+														target="_blank"
+														rel="noopener"
+														href="https://github.com/example/shop/issues/301"
+														aria-label="#301 を GitHub で開く"
+														><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+													></a>
+												</div>
+											</div>
+											<div id="repoIssueBody">
+												<div class="ibody"><p class="none">本文はありません</p></div>
+											</div>
+										</div>
+									</section>
+									<section data-pane="log" aria-label="イシューのログ" class="rilog">
+										<div class="rlhead">
+											<span class="rlic"
+												><svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg
+											></span>
+											<ul class="rlpills" aria-label="記録を集めた条件">
+												<li class="rlpill">#301</li>
+											</ul>
+										</div>
+										<div class="hscroll" id="issueLogScroll">
+											<p class="none hnone">結んだ動きはまだありません。</p>
+										</div>
+									</section>
+								</div>
+							</div>
+						</main>
+					</div>
+					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
+				</div>
+			</div>
+			<div id="scrim" class="scrim"></div>
+			<div class="toasts" id="toasts" aria-live="polite"></div>
+			<div id="sheetroot"></div>
+		</div>
+		<a
+			class="mock-index"
+			href="index.html"
+			title="モックアップの一覧"
+			style="
+				position: fixed;
+				z-index: 2147483647;
+				right: 2px;
+				bottom: 2px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				background: rgba(127, 127, 127, 0.35);
+				color: #fff;
+				font:
+					11px/1.5 system-ui,
+					sans-serif;
+				text-decoration: none;
+			"
+			>一覧</a
+		>
+	</body>
+</html>

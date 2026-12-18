@@ -1,5 +1,8 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { bodyCloses, closedPullArgs, colleagueOf, issueArgs, issueDetailArgs, issueStateArgs, parseClosedPulls, parseIssueDetail, parseIssues, parseIssueState, parsePulls, parseView, parseViewer, pickBranchPull, pullArgs, viewArgs, withoutEdits, Work } from "../src/work.ts";
+import { ClosedIssues } from "../src/closed-issues.ts";
+import { ClosedPulls } from "../src/closed-pulls.ts";
+import { bodyCloses, closedArgs, type ClosedCursor, type ClosedItem, type ClosedPage, colleagueOf, diffArgs, issueArgs, issueDetailArgs, issueStateArgs, markArgs, parseDiffs, parseIssueDetail, parseIssues, parseIssueState, parsePulls, parseView, parseViewer, pickBranchPull, pullArgs, viewArgs, withoutEdits, Work } from "../src/work.ts";
 
 /** 本文の編集もタイトルの変更もない issue のフィールド。 */
 const NO_EDITS = { edits: [], edits_more: false, renames: [], renames_more: false };
@@ -10,6 +13,10 @@ const reply = (field: "issues" | "pullRequests", nodes: Array<object | null>) =>
 const isOpenNode = (node: object | null) => node === null || (node as { state?: string }).state === "OPEN";
 const issueRepository = (nodes: Array<object | null>) => ({ open: { nodes: nodes.filter(isOpenNode) }, closed: { nodes: nodes.filter((node) => !isOpenNode(node)) } });
 const isPulls = (args: string[]) => args.some((arg) => arg.includes("pullRequests(first"));
+/** 閉じた issue を den.db に残すための問い合わせ（洗い出しか、番号での読み）か。 */
+const isClosedIssues = (args: string[]) => args.some((arg) => arg.includes("states: [OPEN, CLOSED]) { nodes { number state updatedAt closedAt }") || /issue\(number: \d+\)/.test(arg));
+/** 変化量の問い合わせか。 */
+const isDiffs = (args: string[]) => args.some((arg) => arg.includes("changedFiles"));
 const queryOf = (args: string[]) => args[args.indexOf("-f") + 1]!;
 const pull = (number: number, state = "OPEN", closes: number[] = []) => ({
   number,
@@ -173,6 +180,100 @@ test("PR の結果を、状態を小文字に、閉じる issue を owner/repo �
   ]);
 });
 
+/** `diffArgs` のレスポンスの形。null は見つからない PR。 */
+const sizes = (rows: Array<object | null>) => JSON.stringify({ data: { repository: Object.fromEntries(rows.map((row, i) => [`p${i}`, row])) } });
+
+test("変化量の元は、PR の一覧とは別の問い合わせで、番号を指した PR だけを取る。ファイルが 100 を超える PR は全体の行数だけで、一覧が欠けた PR は入れない", () => {
+  const query = queryOf(diffArgs("o/a", [3, 12]));
+  expect(query).toContain("{ p3: pullRequest(number: 3) { ...size } p12: pullRequest(number: 12) { ...size } }");
+  expect(query).toContain("additions deletions changedFiles files(first: 100) { nodes { path additions deletions }");
+  expect(queryOf(pullArgs("o/a"))).not.toContain("files(");
+  const file = (path: string, additions: number, deletions: number) => ({ path, additions, deletions });
+  const rows = [
+    { number: 1, additions: 8, deletions: 1, changedFiles: 2, files: { nodes: [file("src/a.ts", 3, 1), file("test/a.test.ts", 5, 0)] } },
+    { number: 2, additions: 1996, deletions: 249, changedFiles: 101, files: { nodes: [file("src/a.ts", 3, 1)] } },
+    { number: 3, changedFiles: 2, files: { nodes: [file("src/a.ts", 3, 1), null] } },
+    { number: 4, changedFiles: 1, files: null },
+    null,
+  ];
+  expect([...parseDiffs(sizes(rows))]).toEqual([
+    [1, { changed_files: 2, added: 8, removed: 1, files: [{ path: "src/a.ts", added: 3, removed: 1 }, { path: "test/a.test.ts", added: 5, removed: 0 }] }],
+    [2, { changed_files: 101, added: 1996, removed: 249, files: [] }],
+  ]);
+});
+
+test("取れたファイルの数が changedFiles と違う PR は、変化量に入れない", () => {
+  const nodes = [{ path: "src/a.ts", additions: 3, deletions: 1 }];
+  const rows = [{ number: 1, changedFiles: 2, files: { nodes } }, { number: 2, changedFiles: 1, files: { nodes } }];
+  expect([...parseDiffs(sizes(rows)).keys()]).toEqual([2]);
+});
+
+/** `added` 行を足した、ファイル 1 つの PR（変化量の問い合わせの 1 件）。 */
+const sized = (number: number, added: number) => ({ number, changedFiles: 1, files: { nodes: [{ path: "src/a.ts", additions: added, deletions: 0 }] } });
+
+test("変化量は、読み終えるまで前の分を持ち、変わったときだけリビジョンを上げる。失敗したら捨て、前の読みの遅れた結果は使わない", async () => {
+  const waiting: Array<(added: number | null) => void> = [];
+  const work = new Work((args) => {
+    expect(isDiffs(args)).toBe(true);
+    return new Promise((resolve) => waiting.push((added) => resolve(added === null ? { code: 1, stdout: "", stderr: "HTTP 502" } : { code: 0, stdout: sizes([sized(1, added)]), stderr: "" })));
+  });
+  const added = () => {
+    const diff = work.diff("O/A", 1, "open");
+    return diff && diff.added;
+  };
+  const read = async (value: number | null) => {
+    const run = work.readDiffs("o/a", [1]);
+    waiting.at(-1)!(value);
+    await run;
+  };
+  expect(added()).toBeNull();
+  await read(3);
+  expect([added(), work.rev("o/a")]).toEqual([3, 1]);
+  await read(3);
+  expect(work.rev("o/a")).toBe(1);
+  // 前の読みが後から終わっても、新しい読みの結果を残す
+  const late = work.readDiffs("o/a", [1]);
+  expect(added()).toBe(3);
+  const release = waiting.at(-1)!;
+  await read(9);
+  release(4);
+  await late;
+  expect([added(), work.rev("o/a")]).toEqual([9, 2]);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await read(null);
+  } finally {
+    console.error = original;
+  }
+  expect([added(), work.rev("o/a")]).toEqual([null, 3]);
+  // 対象がなければ問い合わせない
+  const asked = waiting.length;
+  await work.readDiffs("o/a", []);
+  expect(waiting.length).toBe(asked);
+});
+
+test("open な PR の変化量は、対象から外れたら捨て、マージされた PR の変化量には使わない。対象外フォルダは読むときに効く（#1135）", async () => {
+  const nodes = [{ path: "spec/a.rb", additions: 5, deletions: 0 }, { path: "test/b.rb", additions: 2, deletions: 0 }];
+  let asked = 0;
+  const work = new Work(async () => {
+    asked++;
+    // 2 はファイルが 100 を超える PR
+    return { code: 0, stdout: sizes([{ number: 1, changedFiles: 2, files: { nodes } }, { number: 2, additions: 9, deletions: 0, changedFiles: 101, files: { nodes } }]), stderr: "" };
+  });
+  await work.readDiffs("o/a", [1, 2]);
+  const excluded = (dirs?: string[]) => {
+    const diff = work.diff("o/a", 1, "open", dirs)!;
+    return diff.many_files ? null : diff.excluded.added;
+  };
+  expect([excluded(), excluded(["spec"]), excluded([])]).toEqual([2, 5, 2]);
+  expect(work.diff("o/a", 2, "open")).toEqual({ many_files: true, added: 9, removed: 0 });
+  expect(work.diff("o/a", 1, "merged")).toBeNull();
+  expect(asked).toBe(1);
+  await work.readDiffs("o/a", [2]);
+  expect(work.diff("o/a", 1, "open")).toBeNull();
+});
+
 test("issue の結果は、アサインされた人の login とラベルの名前と、立てた人の login とプロフィール画像と作った時刻を持つ", () => {
   const avatar = "https://avatars.githubusercontent.com/u/1?v=4&s=60";
   const stdout = JSON.stringify({
@@ -259,7 +360,7 @@ test("issue の結果は、本文の編集の履歴（最後の編集も足す�
   expect(withoutEdits({ number: 1, ...edits })).toEqual({ number: 1 });
 });
 
-test("issueDetailArgs は番号で issue を引いて本文まで取り、parseIssueDetail は本文を Markdown のまま返す。PR とない番号は gone、ほかの errors は投げる", () => {
+test("issueDetailArgs は番号で issue か PR を引いて本文まで取り、parseIssueDetail は本文を Markdown のまま返す。ない番号は gone、ほかの errors は投げる", () => {
   const reply = (node: unknown, errors?: object[]) => JSON.stringify({ data: { repository: { issueOrPullRequest: node } }, ...(errors ? { errors } : {}) });
   const args = issueDetailArgs("o/a", 7);
   expect(args).toContain("number=7");
@@ -267,9 +368,12 @@ test("issueDetailArgs は番号で issue を引いて本文まで取り、parseI
   const body = "## 見出し\r\n\r\n- [ ] やること\n<!-- c -->";
   const html = "<h2>見出し</h2>\n<ul><li>やること</li></ul>";
   const node = { __typename: "Issue", number: 7, title: "t", body, bodyHTML: html, state: "CLOSED", url: "u", author: { login: "x" }, createdAt: "2026-11-05T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", labels: { nodes: [{ name: "bug" }, null] } };
-  expect(parseIssueDetail(reply(node))).toEqual({ number: 7, title: "t", body, body_html: html, state: "closed", labels: ["bug"], author: "x", created_at: Date.parse("2026-11-05T00:00:00Z"), updated_at: Date.parse("2026-11-06T00:00:00Z"), url: "u" });
+  expect(parseIssueDetail(reply(node))).toEqual({ number: 7, kind: "issue", title: "t", body, body_html: html, state: "closed", labels: ["bug"], author: "x", created_at: Date.parse("2026-11-05T00:00:00Z"), updated_at: Date.parse("2026-11-06T00:00:00Z"), url: "u" });
   expect(parseIssueDetail(reply({ __typename: "Issue", number: 7, state: "OPEN", author: null }))).toMatchObject({ body: "", body_html: "", title: "", author: null, labels: [], created_at: null, updated_at: null });
-  expect(parseIssueDetail(reply({ __typename: "PullRequest" }))).toBe("gone");
+  // PR も同じ形で返す。マージした PR は merged、マージせずに閉じた PR は closed
+  expect(parseIssueDetail(reply({ ...node, __typename: "PullRequest", state: "MERGED" }))).toMatchObject({ number: 7, kind: "pull", body_html: html, state: "merged" });
+  expect(parseIssueDetail(reply({ ...node, __typename: "PullRequest", state: "CLOSED" }))).toMatchObject({ kind: "pull", state: "closed" });
+  expect(queryOf(args)).toContain("... on PullRequest { number title body bodyHTML state url");
   expect(parseIssueDetail(reply(null, [{ type: "NOT_FOUND" }]))).toBe("gone");
   expect(() => parseIssueDetail(JSON.stringify({ data: { repository: null }, errors: [{ type: "NOT_FOUND", message: "no repo" }] }))).toThrow("no repo");
   expect(() => parseIssueDetail(reply(null, [{ type: "FORBIDDEN", message: "denied" }]))).toThrow("denied");
@@ -339,6 +443,8 @@ function issueGh(issues: IssueNode[], before: (args: string[]) => void = () => {
   const flag = (args: string[], name: string) => args.includes(`${name}=true`);
   const gh = async (args: string[]) => {
     if (isPulls(args)) return { code: 0, stdout: reply("pullRequests", []), stderr: "" };
+    // 閉じた issue を den.db に残す問い合わせは、ここでは見ない
+    if (isClosedIssues(args)) return { code: 0, stdout: JSON.stringify({ data: { repository: { issues: { nodes: [] } } } }), stderr: "" };
     calls.push(args);
     before(args);
     const after = Number(args.find((arg) => arg.startsWith("cursor="))?.slice("cursor=".length) ?? Infinity);
@@ -487,6 +593,22 @@ test("前の結果にない PR と、前に閉じていた PR は変化として
   expect((await work.poll("o/a")).map((change) => [change.pull.number, change.state])).toEqual([[1, "closed"]]);
 });
 
+test("前の結果になく、前の問い合わせの 10 分前より後に作成された open な PR は opened、open のまま head が変わった PR は pushed として出す", async () => {
+  let clock = Date.parse("2026-11-06T00:00:00Z");
+  const created = (minutes: number) => new Date(clock + minutes * 60_000).toISOString();
+  let pulls: object[] = [{ ...pull(1), headRefOid: "a1" }, { ...pull(2), headRefOid: "b1" }];
+  const work = new Work(async (args) => ({ code: 0, stdout: isPulls(args) ? reply("pullRequests", pulls) : reply("issues", []), stderr: "" }), () => clock);
+  expect(await work.poll("o/a")).toEqual([]);
+  const since = clock;
+  clock += 60_000;
+  // #3 は前の問い合わせの 5 分前に作成、#4 は 1 日前に作成（読む件数の上限から外れていた古い PR）。#2 は head のハッシュが取れない
+  pulls = [{ ...pull(1), headRefOid: "a2" }, pull(2), { ...pull(3), createdAt: created(-6) }, { ...pull(4), createdAt: created(-1440) }];
+  const changes = await work.poll("o/a");
+  expect(changes.map((change) => [change.pull.number, change.state, change.since])).toEqual([[1, "pushed", since], [3, "opened", since]]);
+  // 同じ head のままなら出さない
+  expect(await work.poll("o/a")).toEqual([]);
+});
+
 test("gh が errors 付きで 0 以外で終わっても、返せなかったのが入れ子のフィールドだけなら、その一覧を使う。欠けた入れ子は捨てる", async () => {
   // 見えないリポジトリの issue を閉じる PR があると、その閉じる issue が null で届き、errors が付く
   const reference = { number: 90, url: "https://github.com/o/a/issues/90", repository: { name: "a", owner: { login: "o" } } };
@@ -518,7 +640,7 @@ test("一覧の項目に返せなかったものがあれば、返った項目�
   const after = work.get("o/a")!;
   expect(after.pulls.map((row) => [row.number, row.state])).toEqual([[3, "merged"], [4, "open"], [2, "open"], [1, "open"]]);
   expect(after.pulls_at).toBeGreaterThan(before.pulls_at!);
-  expect(changes.map((change) => [change.pull.number, change.state])).toEqual([[3, "merged"]]);
+  expect(changes.map((change) => [change.pull.number, change.state])).toEqual([[3, "merged"], [4, "opened"]]);
   // null がなければ丸ごと持ち替える
   pullsReply = { code: 0, stdout: reply("pullRequests", [{ ...pull(4), updatedAt: at(4) }]), stderr: "" };
   await work.poll("o/a");
@@ -534,8 +656,8 @@ test("同じ問い合わせの記録は、読めない・一部欠けたの状�
     let request = 0;
     let mode: "ok" | "unreadable" | "partial" = "unreadable";
     const work = new Work(async (args) => {
-      // 一部欠けた結果では、見回りが直近の閉じた PR を読む。閉じた PR はない
-      if (isClosedQuery(args)) return { code: 0, stdout: JSON.stringify({ data: { search: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }), stderr: "" };
+      // 一部欠けた結果では、残していない閉じた PR を洗い出す。PR はない
+      if (queryOf(args).includes("after: $cursor") && isPulls(args)) return { code: 0, stdout: reply("pullRequests", []), stderr: "" };
       if (!isPulls(args)) return { code: 0, stdout: reply("issues", []), stderr: "" };
       if (mode === "ok") return { code: 0, stdout: reply("pullRequests", []), stderr: "" };
       request += 1;
@@ -606,275 +728,490 @@ test("PR を 1 件引く。持っている結果は変えない", async () => {
   expect(work.get("o/a")).toBeNull();
 });
 
+// 閉じた PR を den.db に残す（#1139）
+
 /** 閉じた PR。`closed` 分前に閉じ、`updated` 分前に更新した（既定は閉じた時刻）。時刻の起点は 2026-11-10T00:00:00Z。 */
 const BASE = Date.parse("2026-11-10T00:00:00Z");
+const minutesAgo = (minutes: number) => new Date(BASE - minutes * 60_000).toISOString();
 const closedPull = (number: number, closed: number, updated = closed, state = "MERGED") => ({
   ...pull(number, state),
-  closedAt: new Date(BASE - closed * 60_000).toISOString(),
-  mergedAt: state === "MERGED" ? new Date(BASE - closed * 60_000).toISOString() : null,
-  updatedAt: new Date(BASE - updated * 60_000).toISOString(),
+  closedAt: minutesAgo(closed) as string | null,
+  mergedAt: state === "MERGED" ? minutesAgo(closed) : null,
+  updatedAt: minutesAgo(updated),
 });
-const isClosedQuery = (args: string[]) => queryOf(args).includes("search(query: $q");
-/** 見回り、切り離した直近の閉じた PR の読みも終わるまで待つ。 */
-const pollAll = async (work: Work, repo: string) => {
-  await work.poll(repo);
-  await work.recentSettled(repo);
-};
-/** PR の一覧のレスポンスで、続きのページがある（リポジトリの PR を全部は取れていない）。 */
-const replyMore = (nodes: Array<object | null>) => JSON.stringify({ data: { repository: { pullRequests: { nodes, pageInfo: { hasNextPage: true } } } } });
+type FakePull = ReturnType<typeof closedPull> & { files?: string[]; broken?: boolean };
 const argOf = (args: string[], name: string) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+const pathsOf = (count: number, dir = "src") => Array.from({ length: count }, (_, i) => `${dir}/${i}.ts`);
+
 /**
- * 閉じた PR の問い合わせに、`rows` を更新の新しい順に `size` 件ずつのページで答える。検索の語に updated:<= があれば、それ以前のものだけ。
- * カーソルは読んだ件数。
+ * PR を持つ GitHub のふり。一覧は更新の新しい順に 100 件ずつ、ファイルも 100 件ずつ返す（どのファイルも 2 行足して 1 行消す）。カーソルは返した件数。
+ * `fail` が真を返した問い合わせは失敗する。`broken` の PR を含む問い合わせも、まるごと失敗する。
  */
-function closedPage(args: string[], rows: Array<{ updatedAt: string }>, size: number): string {
-  const until = /updated:<=(\S+)/.exec(argOf(args, "q") ?? "")?.[1];
-  const start = Number(argOf(args, "cursor") ?? 0);
-  const sorted = rows.filter((row) => !until || Date.parse(row.updatedAt) <= Date.parse(until)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const nodes = sorted.slice(start, start + size);
-  const hasNextPage = start + size < sorted.length;
-  return JSON.stringify({ data: { search: { nodes, pageInfo: { hasNextPage, endCursor: hasNextPage ? String(start + size) : null } } } });
+function github(rows: FakePull[]) {
+  const hub = {
+    rows,
+    fail: (_kind: string) => false,
+    /** 問い合わせの種類（`poll`・`list`・`read`・`files`）と、`read` の番号。 */
+    calls: [] as Array<[string, number[]?]>,
+    kinds: () => hub.calls.map(([kind]) => kind),
+    read: () => hub.calls.flatMap(([kind, numbers]) => (kind === "read" ? [numbers!] : [])),
+    gh: async (args: string[]) => {
+      const query = queryOf(args);
+      if (query.includes("issues(first")) return { code: 0, stdout: reply("issues", []), stderr: "" };
+      const numbers = [...query.matchAll(/pullRequest\(number: (\d+)\)/g)].map((match) => Number(match[1]));
+      const kind = query.includes("pullRequests(first") ? (query.includes("after: $cursor") ? "list" : "poll") : numbers.length > 0 ? "read" : "files";
+      hub.calls.push(kind === "read" ? [kind, numbers] : [kind]);
+      const asked = hub.rows.filter((row) => numbers.includes(row.number));
+      if (hub.fail(kind) || asked.some((row) => row.broken)) return { code: 1, stdout: "", stderr: "HTTP 502" };
+      const start = Number(argOf(args, "cursor") ?? 0);
+      const paged = <T>(all: T[]) => ({ nodes: all.slice(start, start + 100), pageInfo: { hasNextPage: start + 100 < all.length, endCursor: String(start + 100) } });
+      const files = (row: FakePull) => paged((row.files ?? []).map((path) => ({ path, additions: 2, deletions: 1 })));
+      const size = (row: FakePull) => ({ changedFiles: row.files?.length ?? 0, additions: 2 * (row.files?.length ?? 0), deletions: row.files?.length ?? 0 });
+      const repository =
+        kind === "read" ? Object.fromEntries(asked.map((row) => [`p${row.number}`, { ...row, ...size(row), files: files(row) }]))
+        : kind === "files" ? { pullRequest: { files: files(hub.rows.find((row) => row.number === Number(argOf(args, "number")))!) } }
+        : { pullRequests: paged(hub.rows.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) };
+      return { code: 0, stdout: JSON.stringify({ data: { repository } }), stderr: "" };
+    },
+  };
+  return hub;
 }
 
-test("閉じた PR の問い合わせは、マージ済みと閉じたものを、更新の新しい順に、更新の上限とカーソルから取り、閉じた時刻も取る", () => {
-  const first = closedPullArgs("o/a", 50, null, null);
-  expect(first.slice(4)).toEqual(["-f", "q=repo:o/a is:pr is:closed sort:updated-desc", "-F", "limit=50"]);
-  expect(queryOf(first)).toContain("search(query: $q, type: ISSUE, first: $limit, after: $cursor)");
-  expect(queryOf(first)).toContain("... on PullRequest { ...pull }");
-  expect(queryOf(first)).toContain("pageInfo { hasNextPage endCursor }");
-  expect(queryOf(pullArgs("o/a"))).toContain("closedAt");
-  // 更新の上限は秒に切り上げる
-  expect(closedPullArgs("o/a", 50, Date.parse("2026-11-09T22:21:00.300Z"), "abc").slice(4)).toEqual(["-f", "q=repo:o/a is:pr is:closed sort:updated-desc updated:<=2026-11-09T22:21:01Z", "-f", "cursor=abc", "-F", "limit=50"]);
-  const page = parseClosedPulls(JSON.stringify({ data: { search: { nodes: [closedPull(5, 10)], pageInfo: { hasNextPage: true, endCursor: "c1" } } } }));
-  expect(page.items.map((row) => [row.number, row.closed_at])).toEqual([[5, BASE - 10 * 60_000]]);
-  expect(page.next).toBe("c1");
-  expect(parseClosedPulls(JSON.stringify({ data: { search: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } })).next).toBeNull();
-  expect(() => parseClosedPulls(JSON.stringify({ data: null, errors: [{ message: "rate limited" }] }))).toThrow("rate limited");
-});
+const database = () => new Database(":memory:", { strict: true });
+const numbersOf = (page: ClosedPage) => page.pulls.map((row) => row.number);
+/** 見回って、閉じた PR の取得が落ち着くまで待つ。 */
+const pollAll = async (work: Work, repo = "o/a") => {
+  await work.poll(repo);
+  await work.closedIdle();
+};
+/** 失敗の記録を出さずに走らせる。 */
+async function quiet(run: () => Promise<void>) {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await run();
+  } finally {
+    console.error = original;
+  }
+}
 
-test("閉じた PR は、持っている結果だけで足りれば GitHub に問い合わせず、閉じた時刻の新しい順に返す", async () => {
-  const seen: string[][] = [];
-  // 7 は後から更新された（コメントが付いた）が、閉じたのは一番古い
-  const pulls = [pull(1), closedPull(2, 30), closedPull(3, 10, 10, "CLOSED"), closedPull(4, 20), closedPull(5, 40), closedPull(7, 50, 1)];
-  const work = new Work(async (args) => {
-    seen.push(args);
-    return { code: 0, stdout: isPulls(args) ? reply("pullRequests", pulls) : reply("issues", []), stderr: "" };
-  });
-  expect(work.heldClosed("o/a", null, 3)).toEqual({ pulls: [], more: false, enough: false });
-  await work.poll("o/a");
-  const polled = seen.length;
-  const top = work.heldClosed("o/a", null, 3);
-  expect(top.pulls.map((row) => [row.number, row.state])).toEqual([[3, "closed"], [4, "merged"], [2, "merged"]]);
+test("閉じた PR の情報とファイルを 1 回の問い合わせで取り、一覧を見回りと同じフィールドで、閉じた時刻の新しい順に返す", async () => {
+  const query = queryOf(closedArgs("o/a", [3, 12]));
+  expect(query).toContain("{ p3: pullRequest(number: 3) { ...pull ...size } p12: pullRequest(number: 12) { ...pull ...size } }");
+  expect(markArgs("o/a", "abc").slice(4)).toEqual(["-f", "owner=o", "-f", "name=a", "-f", "cursor=abc", "-F", "limit=100"]);
+  // 7 は後から更新された（コメントが付いた）が、閉じたのは一番古い。8 は閉じた時刻がない
+  const based = { author: { login: "alice" }, isDraft: true, baseRefName: "release", baseRepository: { nameWithOwner: "o/a", defaultBranchRef: { name: "main" } }, body: "Closes #90" };
+  const hub = github([
+    { ...closedPull(1, 0, 0, "OPEN"), closedAt: null },
+    { ...closedPull(2, 30), ...based },
+    closedPull(3, 10, 10, "CLOSED"),
+    closedPull(4, 20),
+    closedPull(5, 30),
+    closedPull(7, 50, 1),
+    { ...closedPull(8, 5, 5, "CLOSED"), closedAt: null },
+  ]);
+  const work = new Work(hub.gh, () => BASE);
+  expect(work.closedPulls("o/a")).toEqual({ pulls: [], more: false });
+  await pollAll(work);
+  expect(hub.kinds()).toEqual(["poll", "read"]);
+  const top = work.closedPulls("O/A");
+  expect(top.pulls.map((row) => [row.number, row.state])).toEqual([[3, "closed"], [4, "merged"], [5, "merged"]]);
   expect(top.more).toBe(true);
-  // 持っている結果はリポジトリの PR を全部持っているので、続きも持っている結果から返す
-  const rest = await work.closedPulls("o/a", { at: BASE - 30 * 60_000, number: 2 }, 10);
-  expect(rest?.pulls.map((row) => row.number)).toEqual([5, 7]);
-  expect(rest?.more).toBe(false);
   // 同じ時刻なら番号の小さい側が手前
-  expect((await work.closedPulls("o/a", { at: BASE - 30 * 60_000, number: 3 }, 1))?.pulls.map((row) => row.number)).toEqual([2]);
-  expect(seen.length).toBe(polled);
+  const rest = work.closedPulls("o/a", { at: BASE - 30 * 60_000, number: 5 }, 10);
+  expect([numbersOf(rest), rest.more]).toEqual([[2, 7], false]);
+  expect(rest.pulls[0]).toEqual(work.get("o/a")!.pulls.find((row) => row.number === 2)!);
+  expect(rest.pulls[0]).toMatchObject({ author: "alice", draft: true, base: "release", non_default_base: "release", closes: [{ repo: "o/a", number: 90 }] });
+  expect(hub.kinds()).toEqual(["poll", "read"]);
 });
 
-test("持っている結果で足りなければ、読んだ所までの一番古い更新以前を問い合わせ、読んだ分を最後に使ってから 1 分間持つ", async () => {
-  let clock = BASE;
-  const seen: string[][] = [];
-  // 持っている結果は上限の 100 件（更新が新しい 100 件）。閉じた PR はほかに、更新の古いものが 120 件ある
-  const recent = Array.from({ length: 100 }, (_, i) => closedPull(1000 + i, i, i));
-  const older = Array.from({ length: 120 }, (_, i) => closedPull(500 + i, 200 + i, 200 + i));
-  const all = [...recent, ...older];
-  let fail = false;
+test("再起動の後、残した PR の一覧と変化量は GitHub に問い合わせずに出て、見回っても取り直さない。対象外フォルダを変えたら残した行数から数え直す", async () => {
+  const db = database();
+  const hub = github([{ ...closedPull(1, 10), files: ["src/a.ts", "spec/a.ts", "test/b.ts", "bun.lock"] }, closedPull(2, 20, 20, "CLOSED")]);
+  await pollAll(new Work(hub.gh, () => BASE, new ClosedPulls(db), 0));
+  hub.calls = [];
+  const work = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  const lines = (count: number) => ({ added: 2 * count, removed: count });
+  const counts = (dirs?: string[]) => {
+    const diff = work.diff("o/a", 1, "merged", dirs)!;
+    return diff.many_files ? null : [{ added: diff.added, removed: diff.removed }, diff.excluded];
+  };
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([1, 2]);
+  expect(counts()).toEqual([lines(2), lines(1)]);
+  expect(counts(["spec"])).toEqual([lines(2), lines(1)]);
+  expect(counts(["spec", "test"])).toEqual([lines(1), lines(2)]);
+  expect(work.diff("o/a", 9, "merged")).toBeNull();
+  expect(hub.calls).toEqual([]);
+  await pollAll(work);
+  expect(hub.kinds()).toEqual(["poll"]);
+});
+
+test("変更ファイルが 100 を超える PR も、続きのページを読んで全部のファイルを残す。変化量は分けない", async () => {
+  const db = database();
+  const hub = github([{ ...closedPull(1, 10), files: pathsOf(250) }]);
+  const work = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  await pollAll(work);
+  expect(hub.kinds()).toEqual(["poll", "read", "files", "files"]);
+  expect(db.query("SELECT count(*) AS n, sum(added) AS added, sum(removed) AS removed FROM closed_pull_files WHERE repo = 'o/a' AND number = 1").get()).toEqual({ n: 250, added: 500, removed: 250 });
+  expect(work.diff("o/a", 1, "merged")).toEqual({ many_files: true, added: 500, removed: 250 });
+});
+
+test("GitHub が返すファイルの上限（3,000）を超える PR は、返った分を残す", async () => {
+  const hub = github([{ ...closedPull(1, 10), files: pathsOf(3000) }]);
+  const db = database();
   const work = new Work(async (args) => {
-    seen.push(args);
-    if (isClosedQuery(args)) return fail ? { code: 1, stdout: "", stderr: "HTTP 502" } : { code: 0, stdout: closedPage(args, all, 50), stderr: "" };
-    return { code: 0, stdout: isPulls(args) ? replyMore(recent) : reply("issues", []), stderr: "" };
-  }, () => clock);
-  await work.poll("o/a");
-  const closedCalls = () => seen.filter(isClosedQuery);
-  // 直近は持っている結果から
-  expect((await work.closedPulls("o/a", null, 10))?.pulls.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, i) => 1000 + i));
-  expect(closedCalls().length).toBe(0);
-  // 持っている結果の一番古い更新（99 分前）より前に閉じたものは、その更新から先を 1 ページ問い合わせる
-  const last = recent.at(-1)!;
-  const page = await work.closedPulls("o/a", { at: Date.parse(last.closedAt), number: last.number }, 10);
-  expect(page?.pulls.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, i) => 500 + i));
-  expect(page?.more).toBe(true);
-  expect(closedCalls().length).toBe(1);
-  expect(argOf(closedCalls()[0]!, "q")).toBe("repo:o/a is:pr is:closed sort:updated-desc updated:<=2026-11-09T22:21:00Z");
-  expect(argOf(closedCalls()[0]!, "cursor")).toBeUndefined();
-  // 続きは読んだ分から返す
-  clock += 50_000;
-  expect((await work.closedPulls("o/a", { at: BASE - 209 * 60_000, number: 509 }, 10))?.pulls.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, i) => 510 + i));
-  expect(closedCalls().length).toBe(1);
-  // 足りなければ、読んだ所までの一番古い更新以前を、カーソルを使わずに読む。最後まで読むと more は false
-  clock += 50_000;
-  const tail = await work.closedPulls("o/a", { at: BASE - 309 * 60_000, number: 609 }, 50);
-  expect(tail?.pulls.map((row) => row.number)).toEqual(Array.from({ length: 10 }, (_, i) => 610 + i));
-  expect(tail?.more).toBe(false);
-  expect(closedCalls().map((args) => /updated:<=(\S+)/.exec(argOf(args, "q")!)?.[1])).toEqual(["2026-11-09T22:21:00Z", "2026-11-09T19:52:00Z", "2026-11-09T19:03:00Z"]);
-  expect(closedCalls().every((args) => argOf(args, "cursor") === undefined)).toBe(true);
-  // 最後に使ってから 1 分を過ぎたら捨てて、初めから読み直す。失敗したら null
-  clock += 61_000;
-  fail = true;
-  const original = console.error;
-  console.error = () => {};
-  try {
-    expect(await work.closedPulls("o/a", { at: BASE - 209 * 60_000, number: 509 }, 10)).toBeNull();
-  } finally {
-    console.error = original;
+    const result = await hub.gh(args);
+    return { ...result, stdout: result.stdout.replace('"changedFiles":3000', '"changedFiles":21294') };
+  }, () => BASE, new ClosedPulls(db), 0);
+  await pollAll(work);
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([1]);
+  expect(db.query("SELECT changed_files FROM closed_pulls").get()).toEqual({ changed_files: 21294 });
+});
+
+test("過去の閉じた PR は、見回りを待たせずに、新しいものから少しずつ取って残す。途中で再起動したら、残した PR を取り直さずに続ける", async () => {
+  const db = database();
+  // 見回りで見えるのは open な 100 件だけ。閉じた PR は 250 件で、番号の大きいものほど古い
+  const open = Array.from({ length: 100 }, (_, i) => ({ ...closedPull(2000 + i, 0, i, "OPEN"), closedAt: null }));
+  const past = Array.from({ length: 250 }, (_, i) => closedPull(1 + i, 200 + i));
+  const hub = github([...open, ...past]);
+  // 3 回取ったところで den が止まる
+  hub.fail = (kind) => kind === "read" && hub.read().length > 3;
+  const first = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  await quiet(async () => {
+    await first.poll("o/a");
+    expect(hub.kinds()).not.toContain("read");
+    await first.closedIdle();
+  });
+  expect(hub.kinds().slice(0, 5)).toEqual(["poll", "list", "list", "list", "list"]);
+  expect(hub.read().slice(0, 3).flat()).toEqual(Array.from({ length: 60 }, (_, i) => 1 + i));
+  // 届かなくなったら、残りの PR を次々に試さない
+  expect(hub.read().length).toBe(4);
+  // 残した分だけを返す
+  expect(work60(first)).toEqual([60, false]);
+  hub.calls = [];
+  hub.fail = () => false;
+  const second = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  await pollAll(second);
+  expect(hub.read().flat()).toEqual(Array.from({ length: 190 }, (_, i) => 61 + i));
+  expect(second.closedPulls("o/a", null, 300).pulls.length).toBe(250);
+  // 取り終えた後は、再起動しても洗い出さない
+  hub.calls = [];
+  await pollAll(new Work(hub.gh, () => BASE, new ClosedPulls(db), 0));
+  expect(hub.kinds()).toEqual(["poll"]);
+});
+const work60 = (work: Work) => {
+  const page = work.closedPulls("o/a", null, 100);
+  return [page.pulls.length, page.more];
+};
+
+test("den が止まっている間に閉じた PR は、見回りの 100 件より前に更新されたものも漏れなく残す。前に取り終えた所より古い一覧は読まない", async () => {
+  const db = database();
+  const past = Array.from({ length: 300 }, (_, i) => closedPull(1 + i, 1000 + i));
+  const hub = github(past);
+  await pollAll(new Work(hub.gh, () => BASE, new ClosedPulls(db), 0));
+  hub.calls = [];
+  // 止まっている間に 150 件が閉じ、#300 は開き直された（見回りの 100 件には見えない）
+  hub.rows = [...Array.from({ length: 150 }, (_, i) => closedPull(1000 + i, i)), ...past.slice(0, 299), { ...closedPull(300, 0, 160, "OPEN"), closedAt: null }];
+  const work = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  await pollAll(work);
+  expect(hub.kinds().filter((kind) => kind === "list").length).toBe(2);
+  expect(hub.read().flat().sort((a, b) => a - b)).toEqual(Array.from({ length: 150 }, (_, i) => 1000 + i));
+  const held = numbersOf(work.closedPulls("o/a", null, 500));
+  expect(held.length).toBe(449);
+  expect(held).not.toContain(300);
+});
+
+test("開き直された PR は残した分を消し、また閉じたら取り直す。その間に見回りがなくても、閉じた時刻の違いで取り直す", async () => {
+  const db = database();
+  const hub = github([{ ...closedPull(1, 50), files: ["src/a.ts"] }]);
+  const work = new Work(hub.gh, () => BASE, new ClosedPulls(db), 0);
+  await pollAll(work);
+  expect(work.diff("o/a", 1, "merged")).toMatchObject({ added: 2 });
+  hub.rows = [{ ...closedPull(1, 0, 40, "OPEN"), closedAt: null }];
+  await pollAll(work);
+  expect(work.closedPulls("o/a")).toEqual({ pulls: [], more: false });
+  expect(db.query("SELECT count(*) AS n FROM closed_pull_files").get()).toEqual({ n: 0 });
+  for (const [closed, count] of [[30, 2], [20, 3]] as const) {
+    hub.rows = [{ ...closedPull(1, closed), files: pathsOf(count) }];
+    await pollAll(work);
+    expect(work.diff("o/a", 1, "merged")).toMatchObject({ added: 2 * count });
   }
-  expect(argOf(closedCalls().at(-1)!, "cursor")).toBeUndefined();
-  // 期限を過ぎた読んだ分は、見回り（poll）で消す
-  clock += 61_000;
-  fail = false;
-  await work.poll("o/a");
-  expect((work as unknown as { scans: Map<string, unknown> }).scans.size).toBe(0);
+  expect(hub.read().length).toBe(3);
 });
 
-test("持っている結果に閉じた PR がなければ、見回りで直近の分を GitHub から 1 ページ読んで持つ。閉じた時刻のない PR は返さない", async () => {
+test("失敗した PR は残さず、間を空けて 1 件ずつ取り直し、ほかの PR を巻き込まない。一覧には、残したらリビジョンを上げて出す", async () => {
   let clock = BASE;
-  const seen: string[][] = [];
-  const open = Array.from({ length: 100 }, (_, i) => ({ ...pull(2000 + i), updatedAt: new Date(BASE - i * 60_000).toISOString() }));
-  const closed = [closedPull(10, 200), closedPull(11, 150), { ...closedPull(12, 120), closedAt: null, mergedAt: null, state: "CLOSED" }, closedPull(13, 300)];
-  let fail = false;
-  const work = new Work(async (args) => {
-    seen.push(args);
-    if (isClosedQuery(args)) return fail ? { code: 1, stdout: "", stderr: "HTTP 502" } : { code: 0, stdout: closedPage(args, closed, 50), stderr: "" };
-    return { code: 0, stdout: isPulls(args) ? replyMore(open) : reply("issues", []), stderr: "" };
-  }, () => clock);
-  const searches = () => seen.filter(isClosedQuery).length;
-  // まだ見回っていなければ、何も読まない
-  expect(work.recentClosed("o/a")).toEqual({ pulls: [], more: false });
-  // 見回りは直近の閉じた PR の読みを待たずに終わり、終わったらリビジョンを上げて知らせる
-  const told: string[] = [];
-  work.onChange((repo) => told.push(repo));
-  await work.poll("o/a");
-  const rev = work.rev("o/a");
-  await work.recentSettled("o/a");
-  expect(work.rev("o/a")).toBe(rev + 1);
-  expect(told).toEqual(["o/a", "o/a"]);
-  expect(work.heldClosed("o/a", null, 3)).toMatchObject({ pulls: [], more: true, enough: false });
-  expect(searches()).toBe(1);
-  // 見回りで読んだ分を返し、GitHub には問い合わせない
-  const top = work.recentClosed("o/a");
-  expect(top.pulls.map((row) => row.number)).toEqual([11, 10, 13]);
-  expect(top.more).toBe(false);
-  expect(work.recentClosed("o/a")).toEqual(top);
-  expect(searches()).toBe(1);
-  // 5 分の間は、見回っても読み直さない。過ぎたら読み直す。失敗しても前に読んだ分を返し、また 5 分は読まない
-  clock += 4 * 60_000;
-  await pollAll(work, "o/a");
-  expect(searches()).toBe(1);
-  clock += 2 * 60_000;
-  fail = true;
-  const original = console.error;
-  console.error = () => {};
-  try {
-    await pollAll(work, "o/a");
-    expect(searches()).toBe(2);
-    expect(work.recentClosed("o/a").pulls.map((row) => row.number)).toEqual([11, 10, 13]);
+  const hub = github([closedPull(1, 10), { ...closedPull(2, 20), broken: true }, closedPull(3, 30)]);
+  const work = new Work(hub.gh, () => clock, new ClosedPulls(database()), 0);
+  await quiet(async () => {
+    await pollAll(work);
+    expect(hub.read()).toEqual([[1, 2, 3]]);
+    expect(numbersOf(work.closedPulls("o/a"))).toEqual([]);
+    // 間が空くまでは取らない
+    await pollAll(work);
+    expect(hub.read().length).toBe(1);
+    const rev = work.rev("o/a");
     clock += 60_000;
-    await pollAll(work, "o/a");
-    expect(searches()).toBe(2);
-  } finally {
-    console.error = original;
-  }
-});
-
-test("見回りは直近の閉じた PR の読みを待たずに、マージされた PR の変化を返す", async () => {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  let pulls: object[] = Array.from({ length: 100 }, (_, i) => ({ ...pull(2000 + i), updatedAt: new Date(BASE - i * 60_000).toISOString() }));
-  const work = new Work(async (args) => {
-    if (isClosedQuery(args)) {
-      await held;
-      return { code: 0, stdout: closedPage(args, [], 50), stderr: "" };
-    }
-    return { code: 0, stdout: isPulls(args) ? replyMore(pulls) : reply("issues", []), stderr: "" };
+    work.resumeClosed();
+    await work.closedIdle();
+    // 2 で失敗したら、3 も間を空けてから取る
+    expect(hub.read().slice(1)).toEqual([[1], [2]]);
+    clock += 60_000;
+    work.resumeClosed();
+    await work.closedIdle();
+    expect(hub.read().slice(3)).toEqual([[3]]);
+    expect(numbersOf(work.closedPulls("o/a"))).toEqual([1, 3]);
+    expect(work.rev("o/a")).toBeGreaterThan(rev);
+    hub.rows[1]!.broken = false;
+    clock += 4 * 60_000;
+    work.resumeClosed();
+    await work.closedIdle();
+    expect(numbersOf(work.closedPulls("o/a"))).toEqual([1, 2, 3]);
   });
-  await work.poll("o/a");
-  // 2000 がマージされた。閉じた PR の読みは止めたまま
-  pulls = [{ ...closedPull(2000, 0, 0) }, ...pulls.slice(1)];
-  const changes = await work.poll("o/a");
-  expect(changes.map((change) => [change.pull.number, change.state])).toEqual([[2000, "merged"]]);
-  release();
-  await work.recentSettled("o/a");
 });
 
-test("1 件も返らないページは読み終えた扱い。issue だけが変わっても読んだ分は使い回す。開き直した PR は直近の閉じた PR に出さない", async () => {
+test("GitHub に届かない間は、見回りの一覧にあった PR も、時刻が来るまで次の問い合わせをしない。届いたら取る", async () => {
   let clock = BASE;
-  const seen: string[][] = [];
-  let issues: object[] = [];
-  let pulls: object[] = [...Array.from({ length: 99 }, (_, i) => ({ ...pull(2000 + i), updatedAt: new Date(BASE - i * 60_000).toISOString() })), closedPull(7, 99, 99)];
-  let empty = false;
-  const closed = [closedPull(8, 150), closedPull(9, 200), closedPull(10, 250)];
-  const work = new Work(async (args) => {
-    seen.push(args);
-    if (isClosedQuery(args)) {
-      // 1 件もなく、続きがあると返す（GitHub の検索が返すことがある）
-      if (empty) return { code: 0, stdout: JSON.stringify({ data: { search: { nodes: [], pageInfo: { hasNextPage: true, endCursor: "x" } } } }), stderr: "" };
-      return { code: 0, stdout: closedPage(args, closed, 2), stderr: "" };
-    }
-    return { code: 0, stdout: isPulls(args) ? replyMore(pulls) : reply("issues", issues), stderr: "" };
-  }, () => clock);
-  const searches = () => seen.filter(isClosedQuery).length;
-  await pollAll(work, "o/a");
-  expect(work.recentClosed("o/a").pulls.map((row) => row.number)).toEqual([7, 8, 9]);
-  const after = searches();
-  // issue だけが変わった見回りの後も、読んだ分の続きから読む（初めから読み直さない）
-  issues = [{ number: 1, title: "t", state: "OPEN", url: "u", assignees: { nodes: [] }, labels: { nodes: [] }, updatedAt: "2026-11-09T00:00:00Z" }];
-  await work.poll("o/a");
-  const deeper = await work.closedPulls("o/a", { at: BASE - 200 * 60_000, number: 9 }, 1);
-  expect(deeper?.pulls.map((row) => row.number)).toEqual([10]);
-  expect(searches()).toBe(after);
-  // 7 を開き直した。見回りで読んだ分に残っていても出さない
-  pulls = [{ ...pull(7), updatedAt: new Date(BASE).toISOString() }, ...pulls.slice(0, 99)];
-  await work.poll("o/a");
-  expect(work.recentClosed("o/a").pulls.map((row) => row.number)).not.toContain(7);
-  // 1 件も返らないページで止まる（投げない）
-  empty = true;
-  clock += 2 * 60_000;
-  const page = await work.closedPulls("o/a", { at: BASE - 250 * 60_000, number: 10 }, 3);
-  expect(page).toEqual({ pulls: [], more: false });
+  const hub = github(Array.from({ length: 50 }, (_, i) => closedPull(1 + i, i)));
+  hub.fail = (kind) => kind === "read";
+  const work = new Work(hub.gh, () => clock, new ClosedPulls(database()), 0);
+  const resume = async (after: number) => {
+    clock += after;
+    work.resumeClosed();
+    await work.closedIdle();
+    return hub.read().length;
+  };
+  await quiet(async () => {
+    await pollAll(work);
+    // 20 件のまとまりが 1 回失敗したら、残りの 30 件も試さない
+    expect(hub.read().length).toBe(1);
+    expect(await resume(59_000)).toBe(1);
+    expect(await resume(1_000)).toBe(2);
+    // 続けて失敗したら、間を延ばす
+    expect(await resume(60_000)).toBe(2);
+    hub.fail = () => false;
+    expect(await resume(3 * 60_000)).toBeGreaterThan(2);
+  });
+  expect(work.closedPulls("o/a", null, 100).pulls.length).toBe(50);
 });
 
-test("返せなかった項目のあるページでは、読んだ所を進めず、読み終えたとも見なさない", async () => {
-  const seen: string[][] = [];
-  const open = Array.from({ length: 100 }, (_, i) => ({ ...pull(2000 + i), updatedAt: new Date(BASE - i * 60_000).toISOString() }));
-  const work = new Work(async (args) => {
-    seen.push(args);
-    if (isClosedQuery(args)) return { code: 0, stdout: JSON.stringify({ data: { search: { nodes: [closedPull(10, 200), null], pageInfo: { hasNextPage: false, endCursor: null } } } }), stderr: "" };
-    return { code: 0, stdout: isPulls(args) ? replyMore(open) : reply("issues", []), stderr: "" };
+test("続けて失敗して間が延びた後も、見回りが GitHub に届いたら、新しく閉じた PR をすぐ取る。失敗した PR は自分の時刻が来るまで取らない", async () => {
+  let clock = BASE;
+  const hub = github([closedPull(1, 10)]);
+  hub.fail = (kind) => kind === "read";
+  const work = new Work(hub.gh, () => clock, new ClosedPulls(database()), 0);
+  const resume = async (minutes: number) => {
+    clock = BASE + minutes * 60_000;
+    work.resumeClosed();
+    await work.closedIdle();
+  };
+  await quiet(async () => {
+    await pollAll(work);
+    await resume(1);
+    await resume(5);
   });
-  const original = console.error;
-  console.error = () => {};
-  try {
-    await pollAll(work, "o/a");
-    // 見回りで読んだ 1 ページは欠けていたので、並べられる PR がなく、読めなかった扱い
-    expect(work.recentClosed("o/a")).toEqual({ pulls: [], more: true });
-    // 続けて読んでも、同じ所（持っている結果の一番古い更新）から読み直す
-    expect(await work.closedPulls("o/a", null, 3)).toBeNull();
-  } finally {
-    console.error = original;
-  }
-  const qs = seen.filter(isClosedQuery).map((args) => argOf(args, "q"));
-  expect(qs).toEqual(["repo:o/a is:pr is:closed sort:updated-desc updated:<=2026-11-09T22:21:00Z", "repo:o/a is:pr is:closed sort:updated-desc updated:<=2026-11-09T22:21:00Z"]);
+  // 3 回失敗したので、次は 21 分
+  expect(hub.read()).toEqual([[1], [1], [1]]);
+  hub.fail = () => false;
+  hub.rows.push(closedPull(2, 5));
+  clock = BASE + 6 * 60_000;
+  await pollAll(work);
+  expect(hub.read().slice(3)).toEqual([[2]]);
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([2]);
+  await resume(20);
+  expect(hub.read().length).toBe(4);
+  await resume(21);
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([2, 1]);
 });
 
-test("見回りで返せなかった PR があった結果は、全部持っているとも、一番古い更新より後を全部持っているとも見なさない", async () => {
-  const pulls: Array<object | null> = [closedPull(3, 10), null];
-  const work = new Work(async (args) => {
-    if (isClosedQuery(args)) return { code: 0, stdout: closedPage(args, [closedPull(3, 10), closedPull(4, 20)], 50), stderr: "" };
-    return { code: 0, stdout: isPulls(args) ? reply("pullRequests", pulls) : reply("issues", []), stderr: "" };
+test("ファイルの続きを読めなかった PR と、返せなかった項目のある一覧の分は、取り終えたことにしない", async () => {
+  let clock = BASE;
+  const db = database();
+  const hub = github([{ ...closedPull(1, 10), files: pathsOf(150) }, closedPull(2, 20)]);
+  hub.fail = (kind) => kind === "files";
+  const work = new Work(hub.gh, () => clock, new ClosedPulls(db), 0);
+  const synced = () => new ClosedPulls(db).syncedAt("o/a");
+  await quiet(async () => {
+    await pollAll(work);
+    expect(numbersOf(work.closedPulls("o/a"))).toEqual([2]);
+    expect(synced()).toBeNull();
+    hub.fail = () => false;
+    clock += 60_000;
+    work.resumeClosed();
+    await work.closedIdle();
   });
-  const original = console.error;
-  console.error = () => {};
-  try {
-    await pollAll(work, "o/a");
-  } finally {
-    console.error = original;
-  }
-  expect(work.get("o/a")).toMatchObject({ pulls_whole: false, pulls_complete: false });
-  expect(work.heldClosed("o/a", null, 3).enough).toBe(false);
-  // 見回りで初めから読んだ分を返す
-  expect(work.recentClosed("o/a").pulls.map((row) => row.number)).toEqual([3, 4]);
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([1, 2]);
+  expect(synced()).toBe(BASE - 10 * 60_000);
+  // 洗い出しの一覧に null があれば、取れる分は残し、後で洗い出し直す
+  const partial = database();
+  let holes = true;
+  const other = new Work(async (args) => {
+    const result = await hub.gh(args);
+    return holes && isPulls(args) ? { ...result, stdout: result.stdout.replace('"nodes":[', '"nodes":[null,') } : result;
+  }, () => clock, new ClosedPulls(partial), 0);
+  await quiet(() => pollAll(other));
+  expect(numbersOf(other.closedPulls("o/a"))).toEqual([1, 2]);
+  expect(new ClosedPulls(partial).syncedAt("o/a")).toBeNull();
+  holes = false;
+  clock += 60_000;
+  other.resumeClosed();
+  await other.closedIdle();
+  expect(new ClosedPulls(partial).syncedAt("o/a")).toBe(BASE - 10 * 60_000);
+});
+
+// 閉じた issue を den.db に残す（#1151）
+
+/** issue。`closed` 分前に閉じた（open なら null）、`updated` 分前に更新した。 */
+const issueRow = (number: number, closed: number | null, updated = closed ?? 0, stateReason: string | null = "COMPLETED") => ({
+  number,
+  title: `issue ${number}`,
+  state: closed === null ? "OPEN" : "CLOSED",
+  stateReason: closed === null ? null : stateReason,
+  url: "",
+  createdAt: minutesAgo(10_000 - number),
+  updatedAt: minutesAgo(updated),
+  closedAt: closed === null ? null : minutesAgo(closed),
+});
+
+/** issue と PR を持つ GitHub のふり。PR は `github` のまま。issue は見回り（`poll`）、洗い出し（`list`）、番号での読み（`read`）に答える。 */
+function issueHub(issues: Array<ReturnType<typeof issueRow>>, pulls: FakePull[] = []) {
+  const base = github(pulls);
+  const hub = {
+    issues,
+    pulls: base,
+    calls: [] as string[],
+    gh: async (args: string[]) => {
+      const query = queryOf(args);
+      const numbers = [...query.matchAll(/ issue\(number: (\d+)\)/g)].map((match) => Number(match[1]));
+      const ok = (repository: object) => ({ code: 0, stdout: JSON.stringify({ data: { repository } }), stderr: "" });
+      const start = Number(argOf(args, "cursor") ?? 0);
+      const paged = (all: object[]) => ({ nodes: all.slice(start, start + 100), pageInfo: { hasNextPage: start + 100 < all.length, endCursor: String(start + 100) } });
+      const updated = hub.issues.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      if (numbers.length > 0) {
+        hub.calls.push(`read ${numbers.join(",")}`);
+        return ok(Object.fromEntries(numbers.map((number) => [`i${number}`, hub.issues.find((row) => row.number === number) ?? null])));
+      }
+      if (isClosedIssues(args)) {
+        hub.calls.push("list");
+        return ok({ issues: paged(updated) });
+      }
+      if (!query.includes("issues(first")) return base.gh(args);
+      hub.calls.push("poll");
+      return ok({
+        ...(args.includes("open=true") ? { open: paged(hub.issues.filter((row) => row.state === "OPEN").sort((a, b) => b.createdAt.localeCompare(a.createdAt))) } : {}),
+        ...(args.includes("closed=true") ? { closed: { nodes: updated.filter((row) => row.state === "CLOSED").slice(0, 100) } } : {}),
+      });
+    },
+  };
+  return hub;
+}
+const issueWork = (hub: ReturnType<typeof issueHub>, db = database()) => new Work(hub.gh, () => BASE, new ClosedPulls(db), 0, new ClosedIssues(db));
+const itemsOf = (work: Work, before: ClosedCursor | null = null, limit = 500) => {
+  const { items, more } = work.closedItems("O/A", before, limit);
+  return { numbers: items.map((item) => (item.kind === "issue" ? item.number : item.pull.number)), more };
+};
+
+test("閉じた issue と、issue のない閉じた PR を、閉じた時刻の新しい順に合わせて返し、続きから読める。issue には閉じた PR を添える", async () => {
+  const closes = (...refs: Array<[string, number]>) => ({ closingIssuesReferences: { nodes: refs.map(([name, number]) => ({ number, url: "", repository: { name, owner: { login: "o" } } })) } });
+  const hub = issueHub(
+    [issueRow(1, 50), issueRow(2, 30, 30, "NOT_PLANNED"), issueRow(3, null), issueRow(4, 10)],
+    [
+      { ...closedPull(11, 51), ...closes(["a", 1], ["A", 2]) },
+      { ...closedPull(12, 40, 40, "CLOSED"), ...closes(["a", 1]) },
+      closedPull(13, 30),
+      // ほかのリポジトリの issue だけを閉じる PR は、このリポジトリの一覧では issue がない
+      { ...closedPull(14, 20, 20, "CLOSED"), ...closes(["b", 1]) },
+      { ...closedPull(15, 5), ...closes(["a", 3]) },
+    ],
+  );
+  const work = issueWork(hub);
+  await pollAll(work);
+  expect(itemsOf(work)).toEqual({ numbers: [4, 14, 13, 2, 1], more: false });
+  expect(itemsOf(work, null, 3)).toEqual({ numbers: [4, 14, 13], more: true });
+  // 同じ時刻なら番号の小さい側が手前
+  expect(itemsOf(work, { at: BASE - 30 * 60_000, number: 13 }, 1)).toEqual({ numbers: [2], more: true });
+  expect(itemsOf(work, { at: BASE - 30 * 60_000, number: 2 }, 1)).toEqual({ numbers: [1], more: false });
+  const pull = (number: number, state: string) => ({ number, state, url: `https://github.com/o/a/pull/${number}` });
+  expect(work.closedItems("o/a", { at: BASE - 30 * 60_000, number: 13 }, 10).items).toEqual([
+    { kind: "issue", number: 2, title: "issue 2", state_reason: "not_planned", closed_at: BASE - 30 * 60_000, pulls: [pull(11, "merged")] },
+    { kind: "issue", number: 1, title: "issue 1", state_reason: "completed", closed_at: BASE - 50 * 60_000, pulls: [pull(11, "merged"), pull(12, "closed")] },
+  ] as ClosedItem[]);
+});
+
+test("過去の閉じた issue も残し、再起動しても取り直さない。止まっている間に閉じた分と開き直された分は、次の見回りで合わせる", async () => {
+  const db = database();
+  const past = Array.from({ length: 250 }, (_, i) => issueRow(1 + i, 1000 + i));
+  const hub = issueHub(past);
+  const first = issueWork(hub, db);
+  await pollAll(first);
+  expect(itemsOf(first).numbers).toEqual(Array.from({ length: 250 }, (_, i) => 1 + i));
+  hub.calls = [];
+  const second = issueWork(hub, db);
+  expect(itemsOf(second).numbers).toHaveLength(250);
+  await pollAll(second);
+  expect(hub.calls).toEqual(["poll"]);
+  // 止まっている間に 150 件が閉じ、#250 は開き直された
+  hub.issues = [...Array.from({ length: 150 }, (_, i) => issueRow(1000 + i, i)), ...past.slice(0, 249), issueRow(250, null, 160)];
+  const third = issueWork(hub, db);
+  await pollAll(third);
+  const held = itemsOf(third).numbers;
+  expect(held).toHaveLength(399);
+  expect(held).not.toContain(250);
+});
+
+test("開き直された issue は、閉じた issue の一覧から外れる。また閉じたら、新しい閉じた時刻で戻る", async () => {
+  const hub = issueHub([issueRow(1, 50), issueRow(2, 40)]);
+  const work = issueWork(hub);
+  await pollAll(work);
+  expect(itemsOf(work).numbers).toEqual([2, 1]);
+  const rev = work.rev("o/a");
+  hub.issues = [issueRow(1, null, 30), issueRow(2, 40)];
+  await pollAll(work);
+  expect(itemsOf(work).numbers).toEqual([2]);
+  expect(work.rev("o/a")).toBeGreaterThan(rev);
+  hub.issues = [issueRow(1, 20), issueRow(2, 40)];
+  await pollAll(work);
+  expect(itemsOf(work).numbers).toEqual([1, 2]);
+});
+
+test("open な issue を上限で読み止めても、開き直された issue は一覧から外れる", async () => {
+  // 開き直された #1 は一番古く、見回りの open な issue の 500 件に入らない
+  const open = Array.from({ length: 510 }, (_, i) => issueRow(100 + i, null, 200 + i));
+  const hub = issueHub([issueRow(1, 50), issueRow(2, 40), ...open]);
+  const work = issueWork(hub);
+  await pollAll(work);
+  expect(itemsOf(work).numbers).toEqual([2, 1]);
+  hub.issues = [issueRow(1, null, 30), issueRow(2, 40), ...open];
+  await pollAll(work);
+  expect(work.get("o/a")!.issues.some((issue) => issue.number === 1 && issue.state === "open")).toBe(false);
+  expect(itemsOf(work).numbers).toEqual([2]);
+});
+
+test("閉じた後に変えられたタイトルと閉じた理由は、取り直さずに見回りの結果に合わせる", async () => {
+  const hub = issueHub([issueRow(1, 50)]);
+  const work = issueWork(hub);
+  await pollAll(work);
+  hub.calls = [];
+  hub.issues = [{ ...issueRow(1, 50, 10, "NOT_PLANNED"), title: "新しい題" }];
+  await pollAll(work);
+  expect(hub.calls).toEqual(["poll"]);
+  expect(work.closedItems("o/a", null, 10).items).toMatchObject([{ number: 1, title: "新しい題", state_reason: "not_planned" }]);
+});
+
+test("den.db に書けなくても見回りは続き、書けるようになったら残す", async () => {
+  const closed = new ClosedPulls(database());
+  let clock = BASE;
+  const hub = github([closedPull(1, 10)]);
+  const work = new Work(hub.gh, () => clock, closed, 0);
+  const put = closed.put.bind(closed);
+  closed.put = () => {
+    throw new Error("disk full");
+  };
+  await quiet(() => pollAll(work));
+  expect(work.get("o/a")!.pulls.length).toBe(1);
+  expect(hub.read().length).toBe(1);
+  closed.put = put;
+  clock += 60_000;
+  await pollAll(work);
+  expect(numbersOf(work.closedPulls("o/a"))).toEqual([1]);
 });

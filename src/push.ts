@@ -1,5 +1,5 @@
 /**
- * ブラウザの通知（Web Push）。コンソールの「通知」のシートで登録した購読を `den.db` の表 `push_subscriptions` に持ち、
+ * ブラウザの通知（Web Push）。コンソールの「通知の設定」のシートで登録した購読を `den.db` の表 `push_subscriptions` に持ち、
  * 人格が質問・承認・連絡を登録したら（`ask_question`）、その種類をオンにしている購読に送る。
  * 種類のオン・オフは購読（ブラウザ）ごと。送るのは npm の `web-push` で、VAPID の鍵は初めに作って表 `push_keys` に残す（作り直すと、今の購読はすべて送れなくなる）。
  * 押し先のサービスが「もうない」（404・410）と答えた購読は外し、外したことを記録に残す。
@@ -35,7 +35,7 @@ const KEY_MAX = 200;
 export const SUBSCRIPTIONS_MAX = 50;
 /** 通知の文の長さの上限（字）。超えたら切って「…」を付ける。 */
 export const PUSH_BODY_MAX = 200;
-/** 通知を押したときに開くページ。コンソールのホームを開いてインボックスを重ねる（panel/view-notify.js）。 */
+/** 通知を押したときに開くページ。コンソールのホームを開いて「通知」の画面を重ねる（panel/view-notify.js）。 */
 export const INBOX_URL = "/?inbox";
 /** 押し先のサービスが届けられないときに持っておく時間（秒）。 */
 const TTL_SECONDS = 24 * 3600;

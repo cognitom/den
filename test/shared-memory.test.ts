@@ -56,7 +56,7 @@ test("_shared/ に項目を置くと各リポジトリの MEMORY.md に行が並
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ name: "short-pr", title: "PR は短く", description: "400 字が目安", type: "feedback", created_at: 1000, from: { repo: "den", persona: "den-2" } });
   expect(typeof items[0]!.updated_at).toBe("number");
-  expect(await shared.get("short-pr")).toEqual({ name: "short-pr", title: "PR は短く", description: "400 字が目安", type: "feedback", text: "本文 short-pr\n" });
+  expect(await shared.get("short-pr")).toEqual({ name: "short-pr", title: "PR は短く", description: "400 字が目安", type: "feedback", text: "本文 short-pr\n", bundled: false });
 
   expect(await shared.delete("short-pr")).toEqual({ name: "short-pr", lines_removed: 2, dropped: null });
   expect(await Bun.file(join(root, "_shared", "short-pr.md")).exists()).toBe(false);
@@ -157,7 +157,7 @@ test("write は項目をフロントマターごと書き、MEMORY.md に並べ�
   await Bun.write(join(root, "den", "MEMORY.md"), "");
   const first = await shared.write({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A", from_repo: "den", from_persona: "den-2" }, 2, 1000);
   expect(first).toEqual({ name: "a", created: true, count: 1, capacity: 2 });
-  expect(await shared.get("a")).toEqual({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A\n" });
+  expect(await shared.get("a")).toEqual({ name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A\n", bundled: false });
   await shared.write({ name: "b", title: "題B", description: '"引用"', type: "user", text: "本文B" }, 2, 2000);
   expect((await shared.get("b")).description).toBe('"引用"');
   expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe('- [題A](../_shared/a.md) — 要点A\n- [題B](../_shared/b.md) — "引用"\n');
@@ -239,4 +239,69 @@ test("repos.json から外したリポジトリのメモリを消しても、_sh
   await Bun.write(join(root, "gone", "MEMORY.md"), "x\n");
   expect(await pruneMemory(root, new Set())).toEqual(["gone"]);
   expect(await readdir(join(root, "_shared"))).toEqual(["a.md"]);
+});
+
+test("同梱ルール: _den/ に置き、MEMORY.md に共有のメモリと同じ形の行で先に並べる。版にない _den/ の md は消し、行も消す", async () => {
+  const rules = [
+    { name: "den-a", text: "---\ntitle: 規A\ndescription: 場面A\n---\n\n- 本文A\n" },
+    { name: "den-b", text: "---\ntitle: 規B\ndescription: 場面B\n---\n\n- 本文B\n" },
+  ];
+  const withRules = new SharedMemory(root, rules);
+  await Bun.write(join(root, "den", "MEMORY.md"), "- [自分](own.md) — 自分の\n- [古い](../_den/den-old.md) — 外れた\n");
+  await Bun.write(join(root, "_den", "den-old.md"), "古い版\n");
+  await Bun.write(join(root, "_den", "den-a.md"), "書き換えられた\n");
+  await Bun.write(join(root, "_shared", "short-pr.md"), item("short-pr", "PR は短く", "400 字が目安"));
+  await withRules.sync();
+  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toBe(
+    "- [自分](own.md) — 自分の\n- [規A](../_den/den-a.md) — 場面A\n- [規B](../_den/den-b.md) — 場面B\n- [PR は短く](../_shared/short-pr.md) — 400 字が目安\n",
+  );
+  expect((await readdir(join(root, "_den"))).sort()).toEqual(["den-a.md", "den-b.md"]);
+  expect(await Bun.file(join(root, "_den", "den-a.md")).text()).toBe(rules[0]!.text);
+  // 一覧では項目に混ぜず、bundled に同梱の順で
+  const { items, bundled } = await withRules.list();
+  expect(items.map((one) => one.name)).toEqual(["short-pr"]);
+  expect(bundled).toEqual([
+    { name: "den-a", title: "規A", description: "場面A", index_chars: [..."- [規A](../_den/den-a.md) — 場面A"].length },
+    { name: "den-b", title: "規B", description: "場面B", index_chars: [..."- [規B](../_den/den-b.md) — 場面B"].length },
+  ]);
+  expect(await withRules.get("den-b")).toEqual({ name: "den-b", title: "規B", description: "場面B", type: null, text: "- 本文B\n", bundled: true });
+  // 版から外れると、ファイルも行も消える
+  await new SharedMemory(root, [rules[1]!]).sync();
+  expect(await readdir(join(root, "_den"))).toEqual(["den-b.md"]);
+  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).not.toContain("den-a");
+});
+
+test("同梱ルール: 書き換え・案・削除・コアルールの印は conflict で断り、メモリの容量に数えない", async () => {
+  const withRules = new SharedMemory(root, [{ name: "den-a", text: "---\ntitle: 規A\ndescription: 場面A\n---\n\n- 本文A\n" }]);
+  const input = { name: "den-a", title: "x", description: "y", type: "feedback", text: "z" };
+  await expect(withRules.write(input, 9, 1000)).rejects.toMatchObject({ code: "conflict" });
+  await expect(withRules.propose(input, 1000, async () => 1)).rejects.toMatchObject({ code: "conflict" });
+  await expect(withRules.delete("den-a")).rejects.toMatchObject({ code: "conflict" });
+  await expect(withRules.setCore("den-a", true)).rejects.toMatchObject({ code: "conflict" });
+  expect(await Bun.file(join(root, "_shared", "den-a.md")).exists()).toBe(false);
+  // 容量 1 でも、同梱ルールのほかに 1 項目を足せる
+  expect(await withRules.write({ ...input, name: "a" }, 1, 1000)).toEqual({ name: "a", created: true, count: 1, capacity: 1 });
+});
+
+test("同梱ルール: サポートのメモリの場所には、起動するとき（prepareDir）に並べる", async () => {
+  const withRules = new SharedMemory(root, [{ name: "den-a", text: "---\ntitle: 規A\ndescription: 場面A\n---\n\n- 本文A\n" }]);
+  const dir = join(root, "_support");
+  await withRules.prepareDir(dir, () => mkdir(dir, { recursive: true }));
+  expect(await Bun.file(join(dir, "MEMORY.md")).text()).toBe("- [規A](../_den/den-a.md) — 場面A\n");
+});
+
+test("同梱ルール: _den/ に置けなくても、共有のメモリを書いた後のそろえは続ける", async () => {
+  const withRules = new SharedMemory(root, [{ name: "den-a", text: "---\ntitle: 規A\ndescription: 場面A\n---\n\n- 本文A\n" }]);
+  await Bun.write(join(root, "den", "MEMORY.md"), "");
+  // _den のところにファイルがあって、ディレクトリを作れない
+  await Bun.write(join(root, "_den"), "x\n");
+  const input = { name: "a", title: "題A", description: "要点A", type: "feedback", text: "本文A" };
+  expect(await withRules.write(input, 9, 1000)).toEqual({ name: "a", created: true, count: 1, capacity: 9 });
+  expect(await Bun.file(join(root, "den", "MEMORY.md")).text()).toContain("- [題A](../_shared/a.md) — 要点A");
+  expect(await withRules.delete("a")).toMatchObject({ name: "a", lines_removed: 1 });
+  // 起動するとき（prepareDir）も、行はそろえる
+  await Bun.write(join(root, "_shared", "b.md"), item("b", "題B", "要点B"));
+  const dir = join(root, "_support");
+  await withRules.prepareDir(dir, () => mkdir(dir, { recursive: true }));
+  expect(await Bun.file(join(dir, "MEMORY.md")).text()).toBe("- [規A](../_den/den-a.md) — 場面A\n- [題B](../_shared/b.md) — 要点B\n");
 });

@@ -35,7 +35,7 @@ export type MeetingState = {
 /**
  * `meeting.json` の内容。`frequency_at` は頻度を選んだ日時。
  * `participants` は会議中の参加者（人格の id）、`turned_on` はそのうち会議のために den がオンにした人格（終わったらオフに戻す）。会議中でなければ空。
- * `small` は、会議中の会議が小さな会議（#1107。サポートが相談から開き、議題の項目だけを扱う）か。会議中でなければ false。
+ * `small` は、会議中の会議が小さな会議（#1107。サポートが相談から開き、提出を集めずに、相談に関わる項目を扱う）か。会議中でなければ false。
  */
 type MeetingFile = {
   frequency: MeetingFrequency;

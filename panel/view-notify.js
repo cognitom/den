@@ -1,19 +1,19 @@
-// インボックスの画面のヘッダーの右端のベルから開く「通知」のシート（#1083）。答えを待つ質問・承認と連絡を、ブラウザの通知（Web Push）で知らせる。
+// 通知の画面（view-inbox.js）のヘッダーの右端の歯車から開く「通知の設定」のシート（#1083）。答えを待つ質問・承認と連絡を、ブラウザの通知（Web Push）で知らせる。
 // - 一番上の「ブラウザ通知を有効にする」を初めてオンにしたときにブラウザの許可を求め、購読を den に登録する（set_push）。オフで購読を外す（remove_push）。
 // - その下に、質問・承認・連絡のスイッチを 1 行ずつ置く。種類のオン・オフは購読（ブラウザ）ごとに den に残す。一番上がオフの間は、字を薄くして押せない。
 // - 1 列では下からのシート、ペインを並べる幅では真ん中のダイアログにし、右下に「閉じる」を置く（リポジトリの画面の確認と同じ形）。
-// - 登録した種類はブラウザに覚えておき、開いたときに den が購読を知らなければ、購読し直してその種類で登録する（購読が知らないうちに外れて通知が止まらないように）。
-// - 答え済み・取り下げの質問の通知は、インボックスの質問を読んだら閉じる（notifySweep）。新しい通知を受けたときは service worker が閉じる。
-// - 通知を押すと、service worker（src/site-page.ts）が開いているコンソールにインボックスを開かせる（{ den: 'inbox' }）か、/?inbox を開く。
+// - 登録した種類はブラウザに覚えておき、開いたときにブラウザに購読がないか den が購読を知らなければ、購読し直してその種類で登録する（購読が知らないうちに外れて通知が止まらないように）。
+// - 答え済み・取り下げの質問のブラウザ通知は、通知の画面の質問を読んだら閉じる（notifySweep）。新しいブラウザ通知を受けたときは service worker が閉じる。
+// - ブラウザ通知を押すと、service worker（src/site-page.ts）が開いているコンソールに通知の画面を開かせる（{ den: 'inbox' }）か、/?inbox を開く。
 // 文脈（ctx）を受けて関数を返す。インターフェース（port）と、ほかのモジュールの関数（setInbox・toast・actionFailed・wide）は、使うときに ctx から読む。
 import { html, nothing } from 'lit-html';
 import { $, afterNextRender, set, state } from './common.js';
-import { APPROVE_SVG, BELL_SVG, QUESTION_SVG } from './icons.js';
+import { APPROVE_SVG, BELL_SVG, GEAR_SVG, QUESTION_SVG } from './icons.js';
 import { storage } from './store.js';
 
-/** 通知の状態の初めの形。panel.js の store に足す。 */
+/** ブラウザ通知の状態の初めの形。panel.js の store に足す。 */
 export const NOTIFY_STATE = {
-  notifyOpen: false, // 「通知」のシートを開いているか
+  notifyOpen: false, // 「通知の設定」のシートを開いているか
   // このブラウザの通知の様子。開くたびに読み直す。読むまでは null。{ supported: 通知を使えるブラウザか, on: 購読を den に登録しているか, kinds: オンにしている種類 }
   push: null,
   pushBusy: null, // 呼んでいる間のスイッチ（'main' か種類）
@@ -90,7 +90,7 @@ export function createViewNotify(ctx) {
   }
 
   /**
-   * 「通知」のシートを開き、シートにフォーカスする。開くたびに、このブラウザの様子を読み直す。
+   * 「通知の設定」のシートを開き、シートにフォーカスする。開くたびに、このブラウザの様子を読み直す。
    * 前に開いたときの様子は捨て、読み終えるまでスイッチを押せない形にする（読み終えた古い値で、切り替えた後の値を上書きしない）。
    */
   function openNotify() {
@@ -99,7 +99,7 @@ export function createViewNotify(ctx) {
     afterNextRender(() => { const s = $('notifySheet'); if (s) s.focus({ preventScroll: true }); });
   }
 
-  /** シートを閉じ、フォーカスをベルに戻す。 */
+  /** シートを閉じ、フォーカスを歯車に戻す。 */
   function closeNotify() {
     if (!state.notifyOpen) return;
     set({ notifyOpen: false });
@@ -171,13 +171,13 @@ export function createViewNotify(ctx) {
   }
 
   /* ---------- 描画 ---------- */
-  /** インボックスの画面のヘッダーの右端のベル。押すと「通知」のシートを開く。 */
+  /** 通知の画面のヘッダーの右端の歯車。押すと「通知の設定」のシートを開く。 */
   function notifyButton() {
-    return html`<button type="button" class="iconbtn ibbell" id="notifyBtn" data-notify-open aria-haspopup="dialog" aria-label="通知" title="通知">${BELL_SVG}</button>`;
+    return html`<button type="button" class="iconbtn ibset" id="notifyBtn" data-notify-open aria-haspopup="dialog" aria-label="通知の設定" title="通知の設定">${GEAR_SVG}</button>`;
   }
 
   /**
-   * 「通知」のシート。中身はスイッチの行だけ（一番上に「ブラウザ通知を有効にする」、少し下げて種類ごと）。
+   * 「通知の設定」のシート。中身はスイッチの行だけ（一番上に「ブラウザ通知を有効にする」、少し下げて種類ごと）。
    * 読むまでと、通知を使えないブラウザでは、一番上も押せない。ペインを並べる幅では、右下に「閉じる」。
    */
   function notifySheetView() {
@@ -190,7 +190,7 @@ export function createViewNotify(ctx) {
     return html`<div class="sheetback" data-notify-close></div>
       <section class="sheet rsheet nfsheet${dlg ? ' rdlg' : ''}" id="notifySheet" role="dialog" aria-modal="true" aria-labelledby="notifyTitle" tabindex="-1">
         ${dlg ? '' : html`<div class="sgrab" aria-hidden="true"></div>`}
-        <h2 class="tth" id="notifyTitle">通知</h2>
+        <h2 class="tth" id="notifyTitle">通知の設定</h2>
         <ul class="nflist">
           <li class="nfrow nfmain"><span class="nfl" id="nfMainLabel">ブラウザ通知を有効にする</span>
             <button type="button" class="sswitch" id="nfMain" role="switch" aria-checked="${on}" aria-labelledby="nfMainLabel" ?disabled=${mainOff} aria-busy=${busy === 'main' || !p ? 'true' : nothing} data-notify-main><span class="sknob" aria-hidden="true"></span></button></li>
@@ -205,7 +205,7 @@ export function createViewNotify(ctx) {
   }
 
   /* ---------- 操作の受け口（panel.js の document の受け手から呼ぶ） ---------- */
-  /** click。ベルとシートのものを受けたら true。 */
+  /** click。歯車とシートのものを受けたら true。 */
   function notifyClick(e) {
     const t = e.target;
     if (t.closest('[data-notify-open]')) { openNotify(); return true; }
@@ -225,8 +225,8 @@ export function createViewNotify(ctx) {
   }
 
   /**
-   * 通知を押して開いたとき。アドレスの印（/?inbox）で開いたら、印を外してインボックスを開く。開いているコンソールには、
-   * service worker が { den: 'inbox' } を送るので、受けたらインボックスを開く。開いた後（boot）に 1 回呼ぶ。
+   * ブラウザ通知を押して開いたとき。アドレスの印（/?inbox）で開いたら、印を外して通知の画面を開く。開いているコンソールには、
+   * service worker が { den: 'inbox' } を送るので、受けたら通知の画面を開く。開いた後（boot）に 1 回呼ぶ。
    */
   function notifyStart() {
     const q = new URLSearchParams(location.search);
@@ -234,19 +234,19 @@ export function createViewNotify(ctx) {
       q.delete(INBOX_PARAM);
       const rest = q.toString();
       history.replaceState(history.state, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
-      ctx.setInbox(true);
+      ctx.openInbox();
     }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', e => {
-        if (e.data && e.data.den === 'inbox') ctx.setInbox(true);
+        if (e.data && e.data.den === 'inbox') ctx.openInbox();
       });
     }
     resubscribe();
   }
 
   /**
-   * 開いたときに、通知を許可していてブラウザに購読があるのに den がその購読を知らなければ（送り先が外したか、
-   * service worker が購読の替わりを登録し直せなかった）、覚えておいた種類で登録し直す。覚えがなければ何もしない。
+   * 開いたときに、通知を許可していて種類を覚えているのに、ブラウザに購読がないか、den がその購読を知らなければ（送り先が外したか、
+   * ブラウザが購読を消したか、service worker が購読の替わりを登録し直せなかった）、覚えておいた種類で登録し直す。覚えがなければ何もしない。
    * 今の購読は送り先が失効させたものか、den の前の鍵のものかもしれず、そのまま登録しても届かない。外してから den の今の鍵で購読し直し、新しい購読を登録する。
    */
   async function resubscribe() {
@@ -254,11 +254,11 @@ export function createViewNotify(ctx) {
     if (!kinds || !pushable() || Notification.permission !== 'granted' || !ctx.port) return;
     try {
       const reg = await registration();
-      const old = reg ? await reg.pushManager.getSubscription() : null;
-      if (!old) return;
-      const { public_key: key, kinds: known } = (await ctx.port.call('get_push', { endpoint: old.endpoint })).payload;
-      if (known) return;
-      await old.unsubscribe();
+      if (!reg) return;
+      const old = await reg.pushManager.getSubscription();
+      const { public_key: key, kinds: known } = (await ctx.port.call('get_push', old ? { endpoint: old.endpoint } : {})).payload;
+      if (old && known) return;
+      if (old) await old.unsubscribe();
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesOf(key) });
       rememberKinds((await ctx.port.call('set_push', { subscription: sub.toJSON(), kinds })).payload.kinds);
     } catch {
@@ -266,12 +266,12 @@ export function createViewNotify(ctx) {
     }
   }
 
-  // 最後に通知を見比べ終えたインボックスの並びと、見比べている途中の並び。同じ並びでは見比べ直さない
+  // 最後にブラウザ通知を見比べ終えた、通知の画面の並びと、見比べている途中の並び。同じ並びでは見比べ直さない
   // （登録が取れないか、通知を読めなかったときは、次に描き直したときに同じ並びで見比べ直す）
   let sweptList = null, sweeping = null;
 
   /**
-   * 答え済み・取り下げの質問の通知を閉じる。描き直すたびに呼び（panel.js の render）、インボックスの質問（state.inbox）を新しく読んだら、
+   * 答え済み・取り下げの質問のブラウザ通知を閉じる。描き直すたびに呼び（panel.js の render）、通知の画面の質問（state.inbox）を新しく読んだら、
    * このブラウザに出ている通知のうち、質問の番号（tag の #q12）が答えを待つものにない通知を閉じる。コンソールを開いたときは、最初に読めたときに閉じる。
    * 読み始めた後に出た通知は、まだ並びにない新しい質問のものかもしれないので閉じない（通知の時刻が分からないブラウザでは見分けない）。
    */

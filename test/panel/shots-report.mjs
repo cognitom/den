@@ -1,8 +1,9 @@
-// レポートの画面（ドロワーの「レポート」の行。panel/view-report.js。#1054）を撮って確かめる。shots.mjs から呼ぶ。
+// レポートの画面（レールの「レポート」。panel/view-report.js。#1054）を撮って確かめる。shots.mjs から呼ぶ。
 // 見本（デザインキャンバスの「レポート」の Rp7〜Rp11）の様子を撮る。画像は report-<幅>-<場面>.png。
 //   444px（1 列）: list（一覧。今日は速報だけ、前の日は日次のまとめと速報、4 日前からは「速報 n 本」にたたむ）・doc（日次のまとめの中身。「‹」で一覧に戻る）・flash（速報の中身）・custom（カスタムのレポーターの速報の中身。#1062）
 //   883px（ペインを並べる。ドロワーは重ねる）: wide（一覧と中身）・month（月の絞り込みのメニューを開いた形。Rp11）
 //   1440px（大きな画面。ドロワーを並べる）: wide（Rp10。暗い画面も）・custom
+//   444px と 883px: down（den から応答がないときの通知を、レポートの画面の下に浮かべた形。#1309）・home-down（閉じてホームに戻った形）
 // den のコンソールのツール（list_reports・get_report）は、ページの中の代用品の den（fake-den.mjs）の前に、ここの代用品が答える。
 
 /**
@@ -77,15 +78,15 @@ export function fakeReport() {
 
 /** 撮る幅。444 は見本と同じ（1 列）、883 はペインを並べてドロワーを重ねる幅、1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
 const SIZES = [
-  { width: 444, height: 970, options: { deviceScaleFactor: 2 } },
-  { width: 883, height: 852, options: { deviceScaleFactor: 2, hasTouch: false } },
+  { width: 444, height: 858, options: { deviceScaleFactor: 2 } },
+  { width: 883, height: 727, options: { screen: { width: 883, height: 852 }, deviceScaleFactor: 2, hasTouch: false } },
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2, hasTouch: false } },
 ];
 /** 撮る幅の一覧（shots.mjs が幅ごとに分けて同時に撮る）。 */
 export const REPORT_WIDTHS = SIZES.map((s) => s.width);
 
 /**
- * レポートの画面を撮って確かめる。scene は人格を出す場面（shots.mjs の scenes の 1 つ）、addStub は場面の代用品の den を入れる関数。
+ * レポートの画面を撮って確かめる。scene は人格を出す場面（scenes.mjs の normalScene）、addStub は場面の代用品の den を入れる関数。
  * width の幅だけを撮る。違う点を出し、1 つでもあれば false を返す。
  */
 export async function reportShots({ browser, scene, pageOf, addStub, out, width: only }) {
@@ -99,7 +100,7 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
     page.on("pageerror", (error) => errors.push(error.message));
     await addStub(page, { scope: scene.scope, payloads: scene.payloads, storage: scene.storage, client: scene.client }, () => page.addInitScript(fakeReport));
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     const shoot = async (what) => {
       await page.mouse.move(0, 0);
@@ -113,14 +114,16 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
       }
     };
     const docked = () => page.evaluate(() => document.documentElement.classList.contains("den-dock"));
-    /** ドロワーの「レポート」の行を押す。並べられない幅では、先に「☰」でドロワーを開く。 */
+    /** 「☰」で、レールとリポジトリの一覧を重ねて出す。 */
+    const openDrawer = async () => {
+      await page.click((await docked()) ? "#drawerMenu" : "#drawerBtn");
+      await page.waitForSelector(".drawer.open");
+      await page.waitForTimeout(300);
+    };
+    /** レールの「レポート」を押す。レールを並べられない幅では、先に「☰」でドロワーを開く。 */
     const openReport = async () => {
-      if (!(await docked())) {
-        await page.click("#drawerBtn");
-        await page.waitForSelector(".drawer.open");
-        await page.waitForTimeout(300);
-      }
-      await page.click("#reportRow");
+      if (!(await docked())) await openDrawer();
+      await page.click("#nav-report");
       await page.waitForSelector("#rpList .rpday");
       await page.waitForTimeout(250);
     };
@@ -139,13 +142,9 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
       }));
       const doc = document.querySelector("#rpDoc .rpmd");
       return {
-        rowCur: document.querySelector("#dreport > li")?.classList.contains("cur") ?? null,
-        homeCur: document.querySelector("#dhome > li")?.classList.contains("cur") ?? null,
-        personaCur: !!document.querySelector("#dlist .wsw.cur"),
-        // ホーム → インボックス → レポートの順（#1070）
-        rowAfterHome: [document.getElementById("dhome")?.nextElementSibling?.id, document.getElementById("dhome")?.nextElementSibling?.nextElementSibling?.id].join(),
-        rowText: text(document.getElementById("dreport")),
-        rowSub: !!document.querySelector("#dreport .sub"),
+        // ドロワーで選んだ形にしている項目（レールの項目は id、リポジトリの行は短縮名）
+        // レールを 2 か所に持つ幅（883 と 1440 の固定を外した形）でも、今押せる側のレール（id のある項目）だけを数える
+        cur: [...document.querySelectorAll('#drawer [aria-current="page"]')].map((el) => el.id || el.dataset.navRepo).filter(Boolean).join(),
         title: text(document.querySelector("#reportHead .rtitle")),
         month: text(document.getElementById("rpMonthBtn")),
         monthHeads: [...document.querySelectorAll("#rpList .rpmonth")].map((h) => text(h)),
@@ -156,9 +155,9 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
         h1: doc ? doc.querySelectorAll("h1").length : null,
         h2: doc ? [...doc.querySelectorAll("h2")].map((h) => text(h)) : null,
         docWidth: doc ? Math.round(doc.getBoundingClientRect().width) : null,
-        docColRight: (() => {
-          const col = document.querySelector(".rpdoccol");
-          return col ? Math.round(window.innerWidth - col.getBoundingClientRect().right) : null;
+        docCardRight: (() => {
+          const card = document.getElementById("rpDoc");
+          return card ? Math.round((window.innerWidth - card.getBoundingClientRect().right) / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1)) : null;
         })(),
         listWidth: (() => {
           const col = document.querySelector(".rplistcol");
@@ -173,9 +172,6 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
     await check("開く", async () => {
       await openReport();
       const v = await look();
-      if (v.rowAfterHome !== "dinbox,dreport") wrong.push(`「インボックス」と「レポート」の行が「ホーム」の下にない: ${v.rowAfterHome}`);
-      if (v.rowText !== "レポート" || v.rowSub) wrong.push(`「レポート」の行の字かバッジが違う: ${v.rowText} ${v.rowSub}`);
-      if (!(await page.$("#dreport .hic svg"))) wrong.push("「レポート」の行に書類のアイコンがない");
       if (v.over.length) wrong.push(`横スクロール ${v.over.join(", ")}`);
       if (v.status) wrong.push("下のタブかステータスバーが残っている");
       if (v.title !== "レポート") wrong.push(`バーの見出しが違う: ${v.title}`);
@@ -191,7 +187,7 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
       if (y3.flashes.length !== 0 || y3.more !== "速報 1 本" || y3.warn !== "1") wrong.push(`3 日前の分がたたまれていない: ${JSON.stringify(y3)}`);
       if (!v.monthHeads.length) wrong.push("月が替わるところに月の見出しがない");
       if (v.monthHeads.some((h) => !/^(\d{4}年)?\d{1,2}月$/.test(h))) wrong.push(`月の見出しの字が違う: ${v.monthHeads.join()}`);
-      if (!v.rowCur || v.homeCur || v.personaCur) wrong.push(`ドロワーで「レポート」の行だけを選んだ形にしていない: ${v.rowCur} ${v.homeCur} ${v.personaCur}`);
+      if (v.cur !== "nav-report") wrong.push(`ドロワーで「レポート」だけを選んだ形にしていない: ${v.cur}`);
       if (width === 444) await shoot("list");
     });
 
@@ -274,12 +270,12 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
         await page.waitForSelector("#rpDoc .rpmd");
         const fw = await look();
         if (fw.docHead !== f.docHead || fw.list) wrong.push(`進むで選んでいた速報に戻らない: ${fw.docHead}（${f.docHead} のはず）`);
-        // 中身を開いたまま 2 列に広げても、履歴の項目（中身の層とその下のレポートの層）は残す。狭め直すと中身に戻る
+        // 中身を開いたまま 2 列に広げても、履歴の項目（中身の層）は残す。狭め直すと中身に戻る
         await page.setViewportSize({ width: 883, height });
         await page.waitForSelector(".rpwide");
         await page.waitForTimeout(300);
         const den = await page.evaluate(() => history.state && history.state.den);
-        if (den?.layer !== "reportdoc" || !den?.under?.includes("report")) wrong.push(`2 列に広げたら履歴の項目が変わった: ${JSON.stringify(den)}`);
+        if (den?.layer !== "reportdoc") wrong.push(`2 列に広げたら履歴の項目が変わった: ${JSON.stringify(den)}`);
         await page.setViewportSize({ width, height });
         await page.waitForSelector("#reportBack");
         await page.waitForTimeout(300);
@@ -287,7 +283,7 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
         await page.waitForSelector("#rpList");
         await page.goBack();
         await page.waitForFunction(() => !document.getElementById("report"));
-        await page.waitForSelector("#bhead .bpn");
+        await page.waitForSelector("#repoBody");
       });
     } else {
       await check("一覧と中身を並べる", async () => {
@@ -296,7 +292,8 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
         const v = await look();
         if (!v.list || v.back) wrong.push(`ペインを並べる幅で一覧と中身を並べていない: list=${v.list} back=${v.back}`);
         if (v.listWidth !== 360) wrong.push(`一覧の幅が 360px でない: ${v.listWidth}`);
-        if (v.docColRight !== 0) wrong.push(`中身の列が右端まで伸びていない: ${v.docColRight}`);
+        // 中身のカードは右端まで伸ばし、画面の端との間はほかの列のカードと同じ 12px
+        if (v.docCardRight !== 12) wrong.push(`中身のカードが右端まで伸びていない: 右の余白 ${v.docCardRight}（12 のはず）`);
         const z = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).zoom) || 1);
         if (Math.round(v.docWidth / z) > 760) wrong.push(`本文が 760px を超える: ${v.docWidth}`);
         // 何も選んでいなければ、一番新しい日次のまとめを出す
@@ -339,22 +336,22 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
     }
 
     // 設定の画面には「☰」がないので、ドロワーを並べる幅でだけ起きる
-    if (width === 1440) await check("設定の画面の上から「レポート」の行で戻る", async () => {
+    if (width === 1440) await check("設定の画面の上から「レポート」で戻る", async () => {
       if (!(await page.$("#report"))) await openReport();
-      // レポートの上に設定の画面（リポジトリ）を開き、ドロワーの「レポート」の行を押すと、設定の画面を閉じてレポートを見せる
+      // レポートの上に設定の画面（保存とバックアップ）を開き、レールの「レポート」を押すと、設定の画面を閉じてレポートを見せる
       await page.click("#acctbtn");
       await page.waitForSelector("#acctmenu:not([hidden])");
-      await page.click("#openRepos");
-      await page.waitForSelector("#repos");
+      await page.click("#openStore");
+      await page.waitForSelector("#store");
       await openReport();
-      await page.waitForFunction(() => !document.getElementById("repos") && !!document.getElementById("report"));
+      await page.waitForFunction(() => !document.getElementById("store")&& !!document.getElementById("report"));
       const v = await look();
-      if (!v.rowCur) wrong.push("設定の画面から戻っても「レポート」の行を選んだ形にしていない");
+      if (v.cur !== "nav-report") wrong.push("設定の画面から戻っても「レポート」を選んだ形にしていない");
       if (!(await docked()) && (await page.$(".drawer.open"))) wrong.push("設定の画面から戻ってもドロワーが開いたまま");
       // 戻るで、設定の画面に戻らない（重ねた項目は外した）。もう一度戻るとレポートの画面を閉じる
       await page.goBack();
       await page.waitForTimeout(300);
-      if (await page.$("#repos")) wrong.push("戻るで設定の画面がまた開いた");
+      if (await page.$("#store")) wrong.push("戻るで設定の画面がまた開いた");
     });
 
     if (width !== 1440) {
@@ -365,9 +362,7 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
           await page.waitForTimeout(300);
         }
         if (!(await page.$("#report"))) await openReport();
-        await page.click("#drawerBtn");
-        await page.waitForSelector(".drawer.open");
-        await page.waitForTimeout(300);
+        await openDrawer();
         await page.goBack();
         await page.waitForFunction(() => !document.querySelector(".drawer.open"));
         await page.goBack();
@@ -409,17 +404,74 @@ export async function reportShots({ browser, scene, pageOf, addStub, out, width:
       }
     });
 
-    await check("ホームの行で閉じる", async () => {
-      if (!(await page.$("#report"))) await openReport();
-      if (!(await docked()) && !(await page.$(".drawer.open"))) {
-        await page.click("#drawerBtn");
-        await page.waitForSelector(".drawer.open");
+    /** den から応答がないときの通知が 1 つだけ、画面の下に浮かび、下のタブに重ならないか。 */
+    const banner = async (where) => {
+      const v = await page.evaluate(() => {
+        const all = document.querySelectorAll(".vbanner .banner");
+        const b = all[0]?.getBoundingClientRect();
+        const tab = document.querySelector(".statusbar > .sb:not(.away)")?.getBoundingClientRect();
+        return { n: all.length, low: b ? Math.round(innerHeight - b.bottom) : null, over: b && tab ? Math.round(b.bottom - tab.top) : null, text: all[0]?.textContent.replace(/\s+/g, " ").trim() };
+      });
+      if (v.n !== 1) wrong.push(`${where}: 通知が 1 つでない: ${v.n}`);
+      if (v.low === null || v.low < 0 || v.low > 120) wrong.push(`${where}: 通知が画面の下に浮いていない: 下から ${v.low}px`);
+      if (v.over !== null && v.over > 0) wrong.push(`${where}: 通知が下のタブに重なる: ${v.over}px`);
+      if (!/^den から応答がありません。表示は.+の状態です。 ?読み直す$/.test(v.text ?? "")) wrong.push(`${where}: 通知の文が違う: ${v.text}`);
+    };
+
+    /** den の応答を止めて通知が出るのを待ち、fn を呼ぶ。終わったら（失敗しても）応答を戻し、通知が消えるのを待つ。 */
+    const silent = async (fn) => {
+      try {
+        await page.evaluate(() => window.__sseSilent(true));
+        await page.waitForSelector(".vbanner .banner", { timeout: 15000 });
+        await page.waitForTimeout(300);
+        await fn();
+      } finally {
+        await page.evaluate(() => window.__sseSilent(false));
+        await page.waitForSelector(".vbanner", { state: "detached", timeout: 15000 }).catch(() => wrong.push("応答を戻しても通知が消えない"));
+      }
+    };
+
+    // ホームとレポートの画面でも、応答がないときの通知を画面の下に浮かべる（#1309）
+    if (width !== 1440) await check("応答がないときの通知（レポート）", async () => {
+      if (await page.$(".drawer.open")) {
+        await page.keyboard.press("Escape");
         await page.waitForTimeout(300);
       }
-      await page.click("#dhome .plink");
+      if (!(await page.$("#report"))) await openReport();
+      await silent(async () => {
+        await banner("レポート");
+        await shoot("down");
+      });
+    });
+
+    await check("ホームで閉じる", async () => {
+      if (!(await page.$("#report"))) await openReport();
+      if (!(await docked()) && !(await page.$(".drawer.open"))) await openDrawer();
+      await page.click("#nav-home");
       await page.waitForFunction(() => !document.getElementById("report"));
       const v = await look();
-      if (v.rowCur) wrong.push("閉じても「レポート」の行が選んだ形のまま");
+      if (v.cur !== "nav-home") wrong.push(`閉じても「ホーム」を選んだ形にならない: ${v.cur}`);
+    });
+
+    if (width !== 1440) await check("応答がないときの通知（ホーム）", async () => {
+      if (await page.$(".drawer.open")) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(300);
+      }
+      // 前の確かめが途中で終わっていても、ここでホームに移ってから確かめる
+      if (await page.$("#report")) {
+        if (!(await docked())) await openDrawer();
+        await page.click("#nav-home");
+        await page.waitForFunction(() => !document.getElementById("report"));
+        if (await page.$(".drawer.open")) {
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(300);
+        }
+      }
+      await silent(async () => {
+        await banner("ホーム");
+        await shoot("home-down");
+      });
     });
 
     const fine = errors.length === 0 && wrong.length === 0;

@@ -50,5 +50,5 @@ test("コンソールのページの script は、id の < を逃がし、マー
   new Function("screen", "document", "window", script)({ width: 1440, height: 960 }, { documentElement: { classList: { add: (c: string) => classes.push(c) } } }, window);
   expect(classes).toEqual(["den-large"]);
   expect(window.DEN_SCOPE).toBe("a</script><b");
-  expect(window.DEN_WEB).toMatchObject({ page: "/p/" });
+  expect(window.DEN_WEB).toEqual({ repo: "/r/" });
 });

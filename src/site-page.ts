@@ -12,7 +12,7 @@ export const BG = { light: "#f9f9f7", dark: "#151515" };
 export const PANEL_HEAD = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><title>den</title>
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="den">
-<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">`;
+<link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest">`;
 
 /** service worker を置く script。コンソールのページとログインの画面が読む。 */
 export const SW_SCRIPT = `<script src="/sw-register.js"></script>`;
@@ -39,8 +39,10 @@ html{touch-action:manipulation}
 
 /** ログインの cookie の長さ（ms）。 */
 export const TOKEN_TTL = 90 * 24 * 3_600_000;
-/** 人格のコンソールのパスの頭。`<PAGE_PATH><id を encodeURIComponent したもの>`。 */
+/** 前の人格の画面のパスの頭。`<PAGE_PATH><id を encodeURIComponent したもの>`。リポジトリの画面へ移す（src/site.ts の movedPage）。 */
 export const PAGE_PATH = "/p/";
+/** リポジトリの画面のパスの頭。`<REPO_PATH><リポジトリの短縮名を encodeURIComponent したもの>`。 */
+export const REPO_PATH = "/r/";
 
 /** 大きな画面の、画面の長い辺の下限（CSS の px）。panel/common.js の LARGE_SCREEN と同じ数にする（bun test で確かめる）。 */
 export const LARGE_SCREEN = 1200;
@@ -55,12 +57,12 @@ export const LARGE_SCREEN_SCRIPT = `if(Math.max(screen.width,screen.height)>=${L
 const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
 /**
- * コンソールのページの、人格の id を入れる script の内容。ページの値（window.DEN_WEB: コンソールのパスの頭）も渡す。
- * コンソールは人格を差し替えるときに、この値でアドレスを書く。先頭で大きな画面のマークも付ける（LARGE_SCREEN_SCRIPT）。head に置く。
+ * コンソールのページの、人格の id を入れる script の内容。ページの値（window.DEN_WEB: リポジトリの画面のパスの頭）も渡す。
+ * コンソールはリポジトリを差し替えるときに、この値でアドレスを書く。先頭で大きな画面のマークも付ける（LARGE_SCREEN_SCRIPT）。head に置く。
  * id が null ならコンソールのホーム（人格をまたいだタイムラインと対応中の issue。`/`）。
  */
 export function panelScript(id: string | null): string {
-  const web = { page: PAGE_PATH };
+  const web = { repo: REPO_PATH };
   return `${LARGE_SCREEN_SCRIPT}window.DEN_SCOPE=${scriptJson(id)};window.DEN_WEB=${scriptJson(web)};`;
 }
 
@@ -83,8 +85,8 @@ export function panelDocument(script: string, version?: string, initial?: unknow
   const q = version ? `?v=${version}` : "";
   return `<!doctype html><html lang="ja"><head>${PANEL_HEAD}
 <script>${script}</script><link rel="stylesheet" href="/panel.css${q}"></head><body>
-<div class="layout"><aside id="drawer" class="drawer" aria-label="リポジトリと担当の一覧"></aside><div class="col"><div class="main"><main id="view" class="view" aria-label="人格"></main></div><footer class="statusbar" id="statusbar" aria-label="状態"></footer></div></div>
-<div id="scrim" class="scrim" hidden></div><div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="layout"><aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧"></aside><div class="col"><div class="main"><main id="view" class="view" aria-label="人格"></main></div><footer class="statusbar" id="statusbar" aria-label="状態"></footer></div></div>
+<div id="scrim" class="scrim"></div><div class="toasts" id="toasts" aria-live="polite"></div>
 ${initialScript(initial)}<script src="/panel.js${q}"></script>${SW_SCRIPT}</body></html>`;
 }
 
@@ -138,7 +140,7 @@ export function haltPage(halt: { request: string; url: string; mark: string }): 
     : `${escapeText(request.slice(0, at))}<a href="${escapeText(url)}" target="_blank" rel="noopener noreferrer">${escapeText(url)}</a>${escapeText(request.slice(at + url.length))}`;
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)"><title>den</title>
-<link rel="icon" href="/icons/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="manifest" href="/manifest.webmanifest">
 <style>
 :root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b68;--line:#e1e1df;--surface:#ffffff;--accent:#b85434;--crit:#b1352e;--crit-soft:#f5e1dc}
 @media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f7;--muted:#a3a3a0;--line:#383838;--surface:#20201f;--accent:#d97757;--crit:#ee7a70;--crit-soft:#3a211e}}
@@ -185,8 +187,8 @@ export const NAVIGATION_LIMIT_MS = 8000;
 /**
  * service worker（/sw.js）。受けるのは GET のページの移動だけ。den のレスポンスが NAVIGATION_LIMIT_MS までに届けばそのまま返し、
  * 届かないか UNREACHABLE のレスポンスなら「つながりません」のページを返す。上限に達した取得は abort して接続を残さない。何もキャッシュしない。
- * ブラウザの通知（Web Push。src/push.ts）も受けて、人格の名前と文を出す。出したら、通知に載った答えを待つ番号にない質問の通知（答え済み・取り下げ）を閉じる。押したら、開いているコンソール（ログインのページのほか）があれば前に出してインボックスを開かせ
- * （ページに { den: "inbox" } を送る。panel/view-notify.js）、なければ通知の url（インボックス）を新しく開く。
+ * ブラウザの通知（Web Push。src/push.ts）も受けて、人格の名前と文を出す。出したら、通知に載った答えを待つ番号にない質問の通知（答え済み・取り下げ）を閉じる。押したら、開いているコンソール（ログインのページのほか）があれば前に出して「通知」の画面を開かせ
+ * （ページに { den: "inbox" } を送る。panel/view-notify.js）、なければ通知の url（「通知」の画面）を新しく開く。
  * ブラウザが購読を替えたら（pushsubscriptionchange）、新しい購読を前の購読と同じ種類で den に登録し直し、前の購読を den から外す。
  */
 export const SERVICE_WORKER = `// den の HTTP サーバーの service worker。src/site-page.ts が作る。

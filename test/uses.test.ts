@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, reviewCommandOf, reviewEvent, reviewUseOf, toolNameOf, toolUseOf, useEvent } from "../src/uses.ts";
+import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, reviewArgsOf, reviewCommandOf, reviewEvent, reviewUseOf, toolNameOf, toolUseOf, useEvent } from "../src/uses.ts";
 
 const text = (name: string, input: object, cwd?: string, home = "/home/me") => {
   const use = toolUseOf(name, input, cwd, home);
@@ -59,7 +59,7 @@ test("スキルの名前は、英数字と :・.・-・_ だけで 100 字まで
   expect(toolNameOf("Skill", { skill: "/den:nap" })).toEqual({ name: "den:nap", kind: "skill", server: null });
 });
 
-test("den のツールは turn_on・turn_off・record_findings だけを記録にする。ほかの den のツールと、den でないサーバーの同じ名前は検出しない", () => {
+test("den のツールは turn_on・turn_off・record_findings・import_github_reviews だけを記録にする。ほかの den のツールと、den でないサーバーの同じ名前は検出しない", () => {
   expect(denUseOf("mcp__plugin_den_den__turn_on", { id: " a " })).toEqual({ tool: "den", op: "turn_on", id: "a" });
   expect(denUseOf("mcp__den__turn_off", {})).toEqual({ tool: "den", op: "turn_off", id: null });
   expect(denUseOf("mcp__den__record_findings", { repo: "a", issue: 1, pr: 0, findings: [{}] })).toEqual({
@@ -90,23 +90,59 @@ test("den のツールは turn_on・turn_off・record_findings だけを記録�
   });
 });
 
+test("den のツール import_github_reviews も、record_findings と同じく記録にし、取り込んだ指摘を記録に添える", () => {
+  const names = () => null;
+  const use = denUseOf("mcp__plugin_den_den__import_github_reviews", { repo: "a", issue: 90, pr: 85 })!;
+  expect(use).toEqual({ tool: "den", op: "import_github_reviews", repo: "a", issue: 90, pr: 85, count: null });
+  const repoOf = () => "o/a";
+  expect(denEvent(use, true, names, repoOf)).toEqual({ kind: "tool", text: "PR #85 の GitHub のレビューを取り込んだ（失敗）", tags: ["tool"], url: "https://github.com/o/a/pull/85" });
+  const result = (round: number | null, findings: object[]) => JSON.stringify({ repo_full: "o/a", issue: 90, round, pr: 85, findings });
+  expect(denEvent(finishDenUse(use, result(2, [{ ref: "#85-c", summary: "名前" }]), false), false, names, names)).toEqual({
+    kind: "tool",
+    text: "PR #85 の GitHub のレビューから指摘を 1 件取り込んだ",
+    tags: ["tool"],
+    url: "https://github.com/o/a/pull/85",
+    findings: [{ ref: "#85-c", summary: "名前" }],
+  });
+  expect(denEvent(finishDenUse(use, result(3, []), false), false, names, names).text).toBe("PR #85 の GitHub のレビューを取り込んだ（指摘なし）");
+  expect(denEvent(finishDenUse(use, result(null, []), false), false, names, names).text).toBe("PR #85 の GitHub のレビューに新しいものはなかった");
+  // 主語がなければ、頭に空白を付けない
+  expect(denEvent(denUseOf("mcp__den__import_github_reviews", {})!, false, names, names).text).toBe("GitHub のレビューを取り込んだ");
+});
+
 test("レビューのスキルは、引数の最初の PR の番号か PR の URL を対象にする。対象が PR と読めない呼び出しとほかのスキルは検出しない", () => {
   const review = (args?: unknown, skill = "code-review") => reviewUseOf("Skill", { skill, ...(args === undefined ? {} : { args }) });
-  expect(review("85")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
-  expect(review("high #85 --comment", "/code-review")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
+  expect(review("85")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85, args: "85" });
+  expect(review("high #85 --comment", "/code-review")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85, args: "high #85 --comment" });
   expect(review("--max-findings 3 high 85 86")).toMatchObject({ repo: null, pr: 85 });
-  expect(review("https://github.com/O/a.b/pull/85/files")).toEqual({ tool: "review", skill: "code-review", repo: "O/a.b", pr: 85 });
+  expect(review("--include-pre-existing --include-nits 85")).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85, args: "--include-pre-existing --include-nits 85" });
+  expect(review("https://github.com/O/a.b/pull/85/files")).toEqual({ tool: "review", skill: "code-review", repo: "O/a.b", pr: 85, args: "https://github.com/O/a.b/pull/85/files" });
+  // 引数は 1 行にして伏せ、200 字で切って（後ろに … を付けて）残す
+  expect(review("medium\n  85\t--include-nits")?.args).toBe("medium 85 --include-nits");
+  expect(review(`high 85 ${"x".repeat(300)}`)?.args).toBe(`high 85 ${"x".repeat(192)}…`);
   for (const args of [undefined, "", "high", "--max-findings 85", "fix/85", "src/85.ts", "https://github.com/o/a/issues/85", "0", 85]) expect(review(args)).toBeNull();
   expect(review("85", "engineering:code-review")).toBeNull();
   expect(reviewUseOf("Bash", { skill: "code-review", args: "85" })).toBeNull();
   // 利用者が打ったスラッシュコマンドも、同じ決め方で読む
   const typed = (name: string, args?: string) => `<command-message>x</command-message>\n<command-name>${name}</command-name>${args === undefined ? "" : `\n<command-args>${args}</command-args>`}`;
-  expect(reviewCommandOf(typed("/code-review", "high 85"))).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85 });
+  expect(reviewCommandOf(typed("/code-review", "high 85"))).toEqual({ tool: "review", skill: "code-review", repo: null, pr: 85, args: "high 85" });
+  expect(reviewCommandOf(typed("/code-review", "--include-pre-existing --include-nits 85"))).toEqual({
+    tool: "review",
+    skill: "code-review",
+    repo: null,
+    pr: 85,
+    args: "--include-pre-existing --include-nits 85",
+  });
   expect(reviewCommandOf(typed("/code-review", "https://github.com/o/b/pull/3"))).toMatchObject({ repo: "o/b", pr: 3 });
   for (const text of [typed("/code-review"), typed("/code-review", "high"), typed("/simplify", "85"), typed("/engineering:code-review", "85"), "/code-review 85"]) expect(reviewCommandOf(text)).toBeNull();
-  // 記録は、ほかのスキルと同じ文で、リンク先が PR。番号だけなら呼んだ人格のリポジトリ
-  expect(reviewEvent(review("85")!, false, "o/a")).toEqual({ kind: "tool", text: "code-review を使った", tags: ["tool"], url: "https://github.com/o/a/pull/85" });
-  expect(reviewEvent(review("https://github.com/o/b/pull/3")!, true, "o/a")).toMatchObject({ text: "code-review を使った（失敗）", url: "https://github.com/o/b/pull/3" });
+  // 記録のリンク先は PR。番号だけなら呼んだ人格のリポジトリ
+  // 引数を括弧で添え、引数を読み戻せる（引数を残す前の記録は空文字列）
+  expect(reviewEvent(review("high 85")!, false, "o/a")).toEqual({ kind: "tool", text: "code-review を使った（high 85）", tags: ["tool"], url: "https://github.com/o/a/pull/85" });
+  expect(reviewEvent(review("https://github.com/o/b/pull/3")!, true, "o/a")).toMatchObject({ text: "code-review を使った（https://github.com/o/b/pull/3）（失敗）", url: "https://github.com/o/b/pull/3" });
+  expect(reviewEvent({ tool: "review", skill: "code-review", repo: null, pr: 85 }, false, "o/a").text).toBe("code-review を使った");
+  expect(reviewArgsOf("code-review を使った（medium --include-nits 85）")).toBe("medium --include-nits 85");
+  expect(reviewArgsOf("code-review を使った")).toBe("");
+  for (const text of ["simplify を使った（85）", "code-review を使った（85", "engineering:code-review を使った"]) expect(reviewArgsOf(text)).toBeNull();
 });
 
 test("文に出す語は、1 行にまとめて幅のない空白などを外し、伏せてから 100 字で切る", () => {

@@ -81,7 +81,7 @@ const SIZES = [
 export const STORE_WIDTHS = SIZES.map((s) => s.width);
 
 /**
- * 保存とバックアップの画面を撮って確かめる。scene は人格を出す場面（shots.mjs の scenes の 1 つ）、addStub は場面の代用品の den を入れる関数。
+ * 保存とバックアップの画面を撮って確かめる。scene は人格を出す場面（scenes.mjs の normalScene）、addStub は場面の代用品の den を入れる関数。
  * width を渡せば、その幅だけを撮る。違う点を出し、1 つでもあれば false を返す。
  */
 export async function storeShots({ browser, scene, pageOf, addStub, out, width: only }) {
@@ -105,7 +105,7 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
     });
     await addStub(page, { scope: scene.scope, payloads: scene.payloads, storage: scene.storage, client: scene.client }, () => page.addInitScript(fakeCanon));
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     const shoot = async (what) => {
       await page.mouse.move(0, 0);
@@ -147,7 +147,7 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
       await page.click("#acctbtn");
       await page.waitForSelector("#acctmenu:not([hidden])");
     };
-    /** 人格の画面から、設定のメニューの「保存とバックアップ」で開く。開いていれば「‹」で閉じてから開き直す（読み直す）。 */
+    /** 設定のメニューの「保存とバックアップ」で開く。開いていれば「‹」で閉じてから開き直す（読み直す）。 */
     const openStore = async () => {
       if (await page.$("#storeBack")) {
         await page.click("#storeBack");
@@ -205,6 +205,28 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         pub: text("#storePublic"),
         busy: text("#storeBusy"),
         spin: !!document.querySelector("#storeBusy .zspin"),
+        // カードの盤（会議と共有のメモリの画面と同じ）。地は --ground、ヘッダーの下に線はなく、束は枠のない --card のカード（角 --card-r、左右 12px）。カードの中の行に線はない
+        board: (() => {
+          const vr = document.getElementById("store").getBoundingClientRect();
+          const head = getComputedStyle(document.getElementById("storeHead"));
+          const sec = document.querySelector("#store .ssec");
+          const rootStyle = getComputedStyle(document.documentElement);
+          const line = (el) => ["Top", "Bottom"].some((k) => getComputedStyle(el)[`border${k}Style`] !== "none" && parseFloat(getComputedStyle(el)[`border${k}Width`]) > 0);
+          return {
+            ground: getComputedStyle(document.body).backgroundColor === window.__color("--ground"),
+            headLine: head.borderBottomStyle !== "none" && parseFloat(head.borderBottomWidth) > 0,
+            sec: sec && { size: getComputedStyle(sec).fontSize, color: getComputedStyle(sec).color === window.__color("--muted"), left: Math.round(sec.getBoundingClientRect().left - vr.left) },
+            cards: [...document.querySelectorAll("#store .scard")].map((c) => {
+              const s = getComputedStyle(c);
+              const r = c.getBoundingClientRect();
+              return {
+                bg: s.backgroundColor === window.__color("--card"), border: line(c),
+                radius: s.borderTopLeftRadius === rootStyle.getPropertyValue("--card-r").trim(), left: Math.round(r.left - vr.left),
+              };
+            }),
+            lines: [...document.querySelectorAll("#store .scard > *")].filter(line).map((el) => el.id || el.className),
+          };
+        })(),
         status: !!document.querySelector("#statusbar *"),
         over: [document.documentElement, document.getElementById("storeBody")].filter((el) => el && el.scrollWidth - el.clientWidth > 0).map((el) => el.id || el.tagName),
       };
@@ -218,12 +240,12 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
     };
     const GITHUB_ROWS = ["保存先", "GitHub にバックアップ", "バックアップ先", "公開範囲", "最後のバックアップ"];
 
-    // Store0: 設定のメニューは上から「ログアウト」、区切りの線、「保存とバックアップ」「ログフィルター」「コマンドフィルター」「会議と共有のメモリ」「リポジトリ」
+    // Store0: 設定のメニューは上から「ログアウト」、区切りの線、「保存とバックアップ」「ログフィルター」「コマンドフィルター」「会議と共有のメモリ」
     if (size.all) {
       await check("メニュー", async () => {
         await openMenu();
         const items = await page.$$eval("#acctmenu > *", (els) => els.map((el) => (el.getAttribute("role") === "separator" ? "--" : el.textContent.trim())));
-        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`メニューの項目が違う: ${items.join()}`);
+        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ") wrong.push(`メニューの項目が違う: ${items.join()}`);
         await shoot("menu");
         await page.keyboard.press("Escape");
         if (await page.$(".drawer.open")) {
@@ -243,6 +265,20 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         vis: "非公開", last: "3分前", lastOk: true, sub: null, hint: null, pub: null, status: false,
       });
       if (v.swBg !== v.accent) wrong.push(`バックアップしている: スイッチが --accent でない ${v.swBg}`);
+      // カードの盤。地は --ground、ヘッダーの下に線はない。2 つの束は枠のない --card のカードで、中の行に線はない。
+      // 段の見出しは 15px の --muted で、カードと同じ左に置く。大きな画面は 0.875 倍に縮めるので、大きさと左のあきは小さな画面でだけ見る
+      const b = v.board;
+      if (!b.ground || b.headLine) wrong.push(`バックアップしている: カードの盤でない ${JSON.stringify({ ground: b.ground, headLine: b.headLine })}`);
+      const wantCard = { bg: true, border: false, radius: true, ...(size.all ? { left: 12 } : {}) };
+      if (b.cards.length !== 2) wrong.push(`バックアップしている: カードが ${b.cards.length} 枚`);
+      b.cards.forEach((c, n) => {
+        const got = Object.fromEntries(Object.keys(wantCard).map((k) => [k, c[k]]));
+        if (JSON.stringify(got) !== JSON.stringify(wantCard)) wrong.push(`バックアップしている: ${n + 1} 枚目のカードが違う ${JSON.stringify(got)}`);
+      });
+      if (b.lines.length) wrong.push(`バックアップしている: カードの中の行に線 ${b.lines.join(", ")}`);
+      const wantSec = { color: true, ...(size.all ? { size: "15px", left: 12 } : {}) };
+      const gotSec = b.sec && Object.fromEntries(Object.keys(wantSec).map((k) => [k, b.sec[k]]));
+      if (JSON.stringify(gotSec) !== JSON.stringify(wantSec)) wrong.push(`バックアップしている: 段の見出しが違う ${JSON.stringify(gotSec)}`);
       const focused = await page.evaluate(() => document.activeElement?.id);
       if (focused !== "storeBack") wrong.push(`開いたら「‹」にフォーカスしない: ${focused}`);
       if (size.dock) {
@@ -251,23 +287,50 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
       }
       await shoot("on");
       await shootDark("on");
+      // 1 列の幅で設定の画面の上に重ねたドロワー。ホームから開いたときと同じカードの盤のドロワーで、「☰」は丸い形。444px に広げて撮り、幅を戻して閉じる
+      if (!size.dock) {
+        await page.setViewportSize({ width: 444, height: 858 });
+        await drawerOver();
+        const m = await page.$eval("#drawerMenu", (el) => ({ radius: getComputedStyle(el).borderRadius }));
+        if (m.radius !== "50%") wrong.push(`ドロワーの「☰」が丸い形でない: ${JSON.stringify(m)}`);
+        await page.mouse.move(0, 0);
+        await page.screenshot({ path: `${out}/store-444-drawer.png`, animations: "disabled" });
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => !document.querySelector(".drawer.open"));
+        // 2 列で、レールも重ねて出す幅（830px。列を並べる 800px から、レールを並べる 840px より狭い）では、ドロワーの見出しは画面のヘッダー（--dh-h）と同じ高さ、幅は 352px のまま
+        await page.setViewportSize({ width: 830, height: 858 });
+        await page.waitForTimeout(200);
+        await drawerOver();
+        const two = await page.evaluate(() => ({ head: document.querySelector(".nvh").getBoundingClientRect().height, view: document.getElementById("storeHead").getBoundingClientRect().height, drawer: document.getElementById("drawer").getBoundingClientRect().width }));
+        if (two.head !== two.view || two.drawer !== 352) wrong.push(`2 列で重ねたドロワーの見出しか幅が違う: ${JSON.stringify(two)}`);
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => !document.querySelector(".drawer.open"));
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(200);
+      }
     });
 
-    // 並べたドロワーから、リポジトリの画面と保存とバックアップの画面を行き来する。開くともう一方を閉じ、「‹」で 1 回で人格の画面に戻る
+    // レールの「リポジトリ」の画面（#1204）の上に、設定の画面を開く。ほかの設定の画面から替えても、「‹」で 1 回でリポジトリの画面に戻る
     if (size.dock) {
       await check("リポジトリの画面と行き来", async () => {
-        await page.click("#acctbtn");
-        await page.click("#openRepos");
+        await page.click("#storeBack");
+        await page.waitForFunction(() => !document.getElementById("store") && !history.state?.den?.layer);
+        await page.click("#nav-repos");
         await page.waitForSelector("#repos");
+        await openMenu();
+        await page.click("#openMeeting");
+        await page.waitForSelector("#meeting");
         await openMenu();
         await page.click("#openStore");
         await page.waitForSelector("#storeSync");
-        const v = await page.evaluate(() => ({ repos: !!document.getElementById("repos"), layer: history.state?.den?.layer ?? null }));
-        if (v.repos || v.layer !== "store") wrong.push(`保存とバックアップの画面に替わらない: ${JSON.stringify(v)}`);
+        const v = await page.evaluate(() => ({ under: !!document.getElementById("repos") || !!document.getElementById("meeting"), layer: history.state?.den?.layer ?? null }));
+        if (v.under || v.layer !== "store") wrong.push(`保存とバックアップの画面に替わらない: ${JSON.stringify(v)}`);
         await page.click("#storeBack");
         await page.waitForTimeout(600);
         const w = await page.evaluate(() => ({ repos: !!document.getElementById("repos"), store: !!document.getElementById("store"), layer: history.state?.den?.layer ?? null }));
-        if (w.repos || w.store || w.layer) wrong.push(`「‹」で人格の画面に戻らない: ${JSON.stringify(w)}`);
+        if (!w.repos || w.store || w.layer) wrong.push(`「‹」でリポジトリの画面に戻らない: ${JSON.stringify(w)}`);
+        await page.goBack();
+        await page.waitForSelector("#repos", { state: "detached" });
       });
     }
 
@@ -449,7 +512,7 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         if (JSON.stringify(c) !== JSON.stringify([{ tool: "set_backup_sync", input: { sync: true } }])) wrong.push(`GitHub でないつなぎ先: ON にしたときの呼び出しが違う ${JSON.stringify(c)}`);
       });
 
-      // つないでいる間に人格を移り、断られたら、次に開いたときに打ったバックアップ先と理由を出す
+      // つないでいる間にほかのリポジトリへ移り、断られたら、次に開いたときに打ったバックアップ先と理由を出す
       await check("つないでいる間に移る", async () => {
         await setCanon("off");
         await openStore();
@@ -461,7 +524,7 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         await page.click("#storeSync");
         await page.waitForSelector("#storeBusy");
         await drawerOver();
-        await page.click('#dlist .row:not([aria-current="true"])');
+        await page.click('#dlist .nvrow:not([aria-current="page"])');
         await page.waitForFunction(() => !document.getElementById("store"));
         await page.evaluate(() => window.__canonRelease());
         await page.waitForTimeout(400);
@@ -483,11 +546,11 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         await page.waitForFunction(() => !document.getElementById("store") && !history.state?.den?.layer);
       });
 
-      // リポジトリの画面 → ドロワー → 保存とバックアップの画面 → ドロワーで、表示中の人格の行を押すと、積んだ 3 つをまとめて戻り、どちらの画面も開き直さない
-      await check("重ねた層から人格の画面へ", async () => {
+      // 会議と共有のメモリの画面 → ドロワー → 保存とバックアップの画面 → ドロワーで、表示中のリポジトリの行を押すと、積んだ層をまとめて戻り、どちらの画面も開き直さない
+      await check("重ねた層からリポジトリの画面へ", async () => {
         await openMenu();
-        await page.click("#openRepos");
-        await page.waitForSelector("#repos");
+        await page.click("#openMeeting");
+        await page.waitForSelector("#meeting");
         await page.waitForTimeout(250);
         await drawerOver();
         await page.click("#acctbtn");
@@ -495,13 +558,13 @@ export async function storeShots({ browser, scene, pageOf, addStub, out, width: 
         await page.waitForSelector("#storeSync");
         await page.waitForTimeout(250);
         await drawerOver();
-        await page.click('#dlist .row[aria-current="true"]');
+        await page.click('#dlist .nvrow[aria-current="page"]');
         await page.waitForTimeout(800);
-        const v = await page.evaluate(() => ({ repos: !!document.getElementById("repos"), store: !!document.getElementById("store"), drawer: document.getElementById("drawer").classList.contains("open"), layer: history.state?.den?.layer ?? null }));
-        if (v.repos || v.store || v.drawer || v.layer) wrong.push(`重ねた層から人格の画面に戻らない: ${JSON.stringify(v)}`);
+        const v = await page.evaluate(() => ({ meeting: !!document.getElementById("meeting"), store: !!document.getElementById("store"), drawer: document.getElementById("drawer").classList.contains("open"), layer: history.state?.den?.layer ?? null }));
+        if (v.meeting || v.store || v.drawer || v.layer) wrong.push(`重ねた層からリポジトリの画面に戻らない: ${JSON.stringify(v)}`);
       });
 
-      // 「‹」で人格の画面に戻り、積んだ層を外す
+      // 「‹」で前の画面に戻り、積んだ層を外す
       await openStore();
       await check("戻る", async () => {
         await page.click("#storeBack");

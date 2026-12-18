@@ -9,7 +9,9 @@ import { Canon, subcommand } from "../src/canon.ts";
 import type { Changes } from "../src/changes.ts";
 import { Claude, type Exec } from "../src/claude.ts";
 import { DenError } from "../src/errors.ts";
-import { findingLabel, Findings } from "../src/findings.ts";
+import { findingLabel, Findings, reviewSummary } from "../src/findings.ts";
+import { ClosedIssues } from "../src/closed-issues.ts";
+import { ClosedPulls } from "../src/closed-pulls.ts";
 import { IssueCreators } from "../src/creators.ts";
 import { EDIT_LOG_MAX, Events, EVENTS_RETAIN_MS, loadMarks, type NewEvent } from "../src/events.ts";
 import type { PullHead } from "../src/head.ts";
@@ -17,7 +19,7 @@ import type { Liaison } from "../src/liaison.ts";
 import { LogFilterDesk } from "../src/log-filter.ts";
 import { transcriptPath } from "../src/logs.ts";
 import { MODEL_CHOICES } from "../panel/models.js";
-import { advanceText, DEN_ALLOWED, diaryReadRule, explainText, oyasumiPrompt, Manager, MEETING_TIMEOUT, meetingAskText, meetingSmallAskText, MODELS, NAP_TEXT, napHours, napOffer, noticeText, type PanelVersions, reviewText, SPLIT_DIARY_WAIT, splitAskText, splitFrom, splitPrompt, TITLE_FILL_MS, TOOLS_QUIET_MS, type WorkingIssue } from "../src/manager.ts";
+import { advanceText, DEN_ALLOWED, diaryReadRule, explainText, type IssueListItem, oyasumiPrompt, Manager, MEETING_TIMEOUT, meetingAskText, meetingSmallAskText, MODELS, NAP_TEXT, napHours, napOffer, type PanelVersions, type RepoChanges, type RepoEvent, reviewText, SPLIT_DIARY_WAIT, splitAskText, STALL_TEXT, splitFrom, splitPrompt, TITLE_FILL_MS, TOOLS_QUIET_MS, type WorkingIssue } from "../src/manager.ts";
 import { hasIssueRight, hasMergeRight, type MergeRight, sameMerge } from "../src/merge.ts";
 import { Meeting } from "../src/meeting.ts";
 import { Messages } from "../src/messages.ts";
@@ -29,11 +31,14 @@ import { type Repo, ReposFile, tilde } from "../src/repos.ts";
 import { RULE_TAGS } from "../src/rules.ts";
 import { handle, serveUnix } from "../src/server.ts";
 import { originOf, Store } from "../src/store.ts";
+import { panelStream } from "../src/stream.ts";
 import { SUPPORT_HELLO, SUPPORT_ID, SUPPORT_MORNING, SUPPORT_SKILL, SUPPORT_SKILLS, supportNotes, supportPrompt, supportWakePrompt } from "../src/support.ts";
 import { MAX_PENDING_TOOLS } from "../src/talk.ts";
 import { callTool, PANEL_TOOLS } from "../src/tools.ts";
 import { type GhExec, Work } from "../src/work.ts";
 import { FakeGit } from "./fake-git.ts";
+import { BUNDLED_RULES, type BundledRule } from "../src/bundled-rules.ts";
+import { parseFrontmatter } from "../src/shared-memory.ts";
 
 /** `configDir` は起動したときの `CLAUDE_CONFIG_DIR`。`claude agents` はプロファイルごとに別の一覧を返す。 */
 type Job = { id: string; sessionId: string; pid: number | null; configDir?: string };
@@ -138,6 +143,8 @@ let liaisonOn = false;
 let handoffDir: string | undefined;
 /** あれば、次に作る manager は人格のメモリをここ（`<memoryRoot>/<短縮名>`）に置く。 */
 let memoryRoot: string | undefined;
+/** あれば、次に作る manager はこの同梱ルールを `<memoryRoot>/_den/` に置いて MEMORY.md に並べる。 */
+let bundledRules: BundledRule[] | undefined;
 /** あれば、次に作る manager は正本（`<dir>/config`）を持ち、この偽の git でコミットする。 */
 let canonGit: FakeGit | undefined;
 /** あれば、次に作る manager はこれを `repos.json`（`reposFile`）として持つ。 */
@@ -192,6 +199,7 @@ async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline = 10, 
     logDir: join(dir, "logs"),
     handoffDir: handoffDir ?? join(dir, "handoffs"),
     ...(memoryRoot ? { memoryRoot } : {}),
+    ...(bundledRules ? { bundledRules } : {}),
     caffeinate,
     maxOnline,
     contextLimit: 1000,
@@ -207,7 +215,7 @@ async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline = 10, 
       if (args[0] !== "api" || args[1] !== "user") return gh(args);
       viewerCalls++;
       return ghViewer === null ? { code: 1, stdout: "", stderr: "HTTP 502" } : { code: 0, stdout: JSON.stringify({ login: ghViewer }), stderr: "" };
-    }),
+    }, () => clock, new ClosedPulls(events.database), 0, new ClosedIssues(events.database)),
     pullHead: async (cwd) => (cwd in heads ? heads[cwd]! : branches[cwd] ? { kind: "branch", branch: branches[cwd], repo: null } : null),
     ...(liaisonOn ? { liaison: { state: "running", ensure: async () => undefined, accepts: (gen: string | null) => gen !== "前の印" } as unknown as Liaison } : {}),
     analyzer,
@@ -261,7 +269,7 @@ function reviewed(...numbers: number[]) {
   const findings = new Findings(events!.database);
   for (const number of numbers.length > 0 ? numbers : Array.from({ length: 20 }, (_, index) => 80 + index)) {
     events!.add("a", { at: 0, kind: "tool", text: "code-review を使った", tags: ["tool"], url: `https://github.com/o/a/pull/${number}`, tool: "Skill", failed: 0 });
-    const recorded = findings.record("o/a", number, null, number, [{ source: "skill", source_name: null, summary: "直す", scene: null }], 0);
+    const recorded = findings.record("o/a", number, null, number, [{ source: "skill", source_name: null, summary: "直す", scene: null, pre_existing: false }], 0);
     // 同じ PR に重ねて呼んでも、未定の指摘を残さない
     findings.set("o/a", number, recorded.findings[0]!.label, "fixed", null, null, 0);
   }
@@ -289,6 +297,7 @@ beforeEach(async () => {
   liaisonOn = false;
   handoffDir = undefined;
   memoryRoot = undefined;
+  bundledRules = undefined;
   canonGit = undefined;
   listedFile = undefined;
   support = undefined;
@@ -532,6 +541,36 @@ test("メモリの場所がないか空なら、起動するプロファイル�
   await Bun.write(join(old(null, "a"), "MEMORY.md"), "前の場所に古いセッションが書いた\n");
   await den.split("a", "調査係", "", null);
   expect(await Bun.file(join(memoryRoot, "a", "MEMORY.md")).text()).toBe("既定のプロファイルの a\n");
+});
+
+test("同梱ルール: 新しく起動した人格の MEMORY.md に同梱ルールの行が並び、本文を _den/ から読める（--settings で読む場所に足す）。サポートにも並ぶ", async () => {
+  memoryRoot = join(dir, "config/memory");
+  support = { dir: join(dir, "config") };
+  bundledRules = [...BUNDLED_RULES];
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  const settings = JSON.parse(calls[0]![calls[0]!.indexOf("--settings") + 1]!) as { permissions: { additionalDirectories: string[] } };
+  expect(settings.permissions.additionalDirectories).toEqual([join(memoryRoot, "_shared"), join(memoryRoot, "_den")]);
+  const lines = (await Bun.file(join(memoryRoot, "a", "MEMORY.md")).text()).trimEnd().split("\n");
+  expect(lines).toHaveLength(BUNDLED_RULES.length);
+  for (const [index, rule] of BUNDLED_RULES.entries()) {
+    expect(lines[index]).toStartWith("- [");
+    expect(lines[index]).toContain(`](../_den/${rule.name}.md) — `);
+    expect(await Bun.file(join(memoryRoot, "_den", `${rule.name}.md`)).text()).toBe(rule.text);
+  }
+  await den.turnOn(SUPPORT_ID);
+  expect(await Bun.file(join(memoryRoot, "_support", "MEMORY.md")).text()).toBe(`${lines.join("\n")}\n`);
+});
+
+test("同梱ルール: _den/ を作れなくても人格は起動し、--settings の読む場所には _shared/ だけを足す", async () => {
+  memoryRoot = join(dir, "config/memory");
+  bundledRules = [...BUNDLED_RULES];
+  // _den のところにファイルがあって、ディレクトリを作れない
+  await Bun.write(join(memoryRoot, "_den"), "x\n");
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  const settings = JSON.parse(calls[0]![calls[0]!.indexOf("--settings") + 1]!) as { permissions: { additionalDirectories: string[] } };
+  expect(settings.permissions.additionalDirectories).toEqual([join(memoryRoot, "_shared")]);
 });
 
 test("共有のメモリの行をそろえるとき、メモリの場所のない repos.json のリポジトリにも、前の場所をコピーしてから MEMORY.md を作って共有の行を並べる", async () => {
@@ -2272,6 +2311,32 @@ test("会議: remove_memory は会議中にサポートだけが、共有の項�
   expect(await Bun.file(join(memoryRoot, "a", "MEMORY.md")).text()).not.toContain("../_shared/x.md");
 });
 
+test("同梱ルール: 会議のツールは書き換え・削除できず（conflict）、メモリの容量に数えない。コンソールのツールは bundled で区別して返し、本文も読める", async () => {
+  memoryRoot = join(dir, "memory");
+  liaisonOn = true;
+  support = { dir: join(dir, "config") };
+  meetingOn = true;
+  bundledRules = [...BUNDLED_RULES];
+  const den = await manager([repo("a")]);
+  await den.openMeeting();
+  const rule = BUNDLED_RULES[0]!;
+  const name = rule.name;
+  const input = { name, title: "x", description: "y", type: "feedback", text: "z" };
+  await expect(den.writeSharedMemory(SUPPORT_ID, input)).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.proposeCoreRule(SUPPORT_ID, input)).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.removeMemory(SUPPORT_ID, `_shared/${name}.md`)).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.removeMemory(SUPPORT_ID, `_den/${name}.md`)).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.deleteSharedMemory(name)).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.setSharedMemoryCore(name, true)).rejects.toMatchObject({ code: "conflict" });
+  // 共有のメモリの項目（容量に数えるもの）には混ぜない
+  const listed = await den.listSharedMemory();
+  expect(listed.items).toEqual([]);
+  expect(listed.bundled.map((item) => item.name)).toEqual(BUNDLED_RULES.map((one) => one.name));
+  const { fields, body } = parseFrontmatter(rule.text);
+  expect(listed.bundled[0]).toMatchObject({ name, title: fields.title!, description: fields.description! });
+  expect(await den.getSharedMemory(name)).toEqual({ name, title: fields.title!, description: fields.description!, type: null, text: body, bundled: true });
+});
+
 test("小さな会議: サポートが参加者と議題を指定して開くと、その人格だけに議題が届き、書いた後に閉じる。定期の会議の前回と次の目安は替えない", async () => {
   memoryRoot = join(dir, "memory");
   liaisonOn = true;
@@ -2290,7 +2355,9 @@ test("小さな会議: サポートが参加者と議題を指定して開くと
   const before = await den.getMeeting();
   // 引数を確かめる
   await expect(den.openSmallMeeting("a", ["b"], "x", "直したい")).rejects.toMatchObject({ code: "invalid" });
-  await expect(den.openSmallMeeting(SUPPORT_ID, [], "x", "直したい")).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.openSmallMeeting(SUPPORT_ID, ["b", 1], "x", "直したい")).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.openSmallMeeting(SUPPORT_ID, "b", "x", "直したい")).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.openSmallMeeting(SUPPORT_ID, ["b"], 1, "直したい")).rejects.toMatchObject({ code: "invalid" });
   await expect(den.openSmallMeeting(SUPPORT_ID, [SUPPORT_ID], "x", "直したい")).rejects.toMatchObject({ code: "invalid" });
   await expect(den.openSmallMeeting(SUPPORT_ID, ["b"], "x", " ")).rejects.toMatchObject({ code: "invalid" });
   await expect(den.openSmallMeeting(SUPPORT_ID, ["zz"], "x", "直したい")).rejects.toMatchObject({ code: "not_found" });
@@ -2332,6 +2399,57 @@ test("小さな会議: サポートが参加者と議題を指定して開くと
   // 閉じた後の定期の会議は、今までどおり前回を書く
   const regular = await den.openMeeting();
   expect(regular.last_at).toBe(regular.running!.started_at);
+});
+
+test("小さな会議: 参加者なし・項目なしで開き、項目を 1 つ書き換え、1 つ消し、1 つ足して終えると、共有のメモリと各 MEMORY.md がその通りになる", async () => {
+  memoryRoot = join(dir, "memory");
+  liaisonOn = true;
+  support = { dir: join(dir, "config") };
+  meetingOn = true;
+  const den = await manager([repo("a"), repo("b")]);
+  await online(den, "a");
+  await den.turnOff("a");
+  const entry = (name: string, title: string, description: string) => ({ name, title, description, type: "feedback", text: "本文" });
+  await den.openMeeting();
+  await den.writeSharedMemory(SUPPORT_ID, entry("x", "題 x", "要点 x"));
+  await den.writeSharedMemory(SUPPORT_ID, entry("y", "題 y", "要点 y"));
+  await den.finishMeeting(SUPPORT_ID, 2, 0, 0);
+  await meetingSettled(den);
+  const before = await den.getMeeting();
+
+  // 参加者も項目も渡さずに開ける。誰もオンにせず、誰にも依頼を送らない
+  const opened = await den.openSmallMeeting(SUPPORT_ID, undefined, undefined, "den の版が上がったので、ずれた項目をまとめて直す");
+  expect(opened.participants).toEqual([]);
+  expect(opened.running).not.toBeNull();
+  expect((await den.get("a")).state).toBe("offline");
+  await Bun.write(join(dir, "logs", `${SUPPORT_ID}.log`), `${new Date(clock + 1000).toISOString()} Heartbeat sent\n`);
+  expect((await den.notices(0)).notices.filter((notice) => notice.text.startsWith("den から、小さな会議"))).toEqual([]);
+  expect((await den.timeline()).events.map((event) => event.text)).toContain("小さな会議を開いた（参加者なし）");
+
+  await den.writeSharedMemory(SUPPORT_ID, entry("x", "題 x2", "要点 x2"));
+  await den.removeMemory(SUPPORT_ID, "_shared/y.md");
+  expect((await den.writeSharedMemory(SUPPORT_ID, entry("z", "題 z", "要点 z"))).created).toBe(true);
+  const finished = await den.finishMeeting(SUPPORT_ID, 1, 0, 0);
+  expect(finished).toMatchObject({ running: null, last_at: before.last_at, last_result: before.last_result });
+  await meetingSettled(den);
+
+  const items = (await den.listSharedMemory()).items.map((item) => [item.name, item.title, item.description]);
+  expect(items.sort()).toEqual([
+    ["x", "題 x2", "要点 x2"],
+    ["z", "題 z", "要点 z"],
+  ]);
+  for (const short of ["a", "b"]) {
+    const lines = (await Bun.file(join(memoryRoot, short, "MEMORY.md")).text()).split("\n").filter(Boolean);
+    expect(lines.sort()).toEqual(["- [題 x2](../_shared/x.md) — 要点 x2", "- [題 z](../_shared/z.md) — 要点 z"]);
+  }
+  expect((await den.get("a")).state).toBe("offline");
+});
+
+test("小さな会議: 項目を決めずに参加者を呼ぶと、相談の中身だけを届ける", () => {
+  const text = meetingSmallAskText("🛟 サポート", null, "古い項目をまとめて直す");
+  expect(text).toContain("相談の中身: 古い項目をまとめて直す");
+  expect(text).not.toContain("議題の項目");
+  expect(text).not.toContain("{{");
 });
 
 /** メモリの容量を書く（ほかの会議の様子は既定にする）。 */
@@ -2600,6 +2718,158 @@ test("自動のひと眠り: 対応中の issue があれば頼まない。対�
   await den.setActive("a", 1, false);
   await den.tick();
   expect(await napNotices(den)).toEqual(["a"]);
+});
+
+/** a の今のセッション（000000a0-session）のトランスクリプトの、`at` の行。`text` があれば利用者の入力、なければターンを終えた返事。 */
+const rowOfA = (at: number, text?: string) =>
+  text === undefined
+    ? { type: "assistant", timestamp: new Date(at).toISOString(), message: { role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: "進めます" }] } }
+    : { type: "user", timestamp: new Date(at).toISOString(), message: { role: "user", content: text } };
+const appendOfA = (...rows: object[]) => appendFile(transcriptPath(profileDir(null), "/p/a", "000000a0-session"), rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
+/** 連絡係が受け取る、手が止まったお知らせの宛先。 */
+const stallNotices = async (den: Manager) => (await den.notices(0)).notices.filter((notice) => notice.text === STALL_TEXT).map((notice) => notice.persona);
+/** 「手が止まっていると声をかけた」の記録の数。 */
+const stallEvents = async (den: Manager) => (await den.get("a")).events.filter((event) => event.text === "手が止まっていると声をかけた").length;
+/** 連絡係が届けたお知らせの、トランスクリプトの入力の文。 */
+const relayed = (text: string) => `<cross-session-message from="🦜 連絡係">${text}</cross-session-message>`;
+
+/** 11/16 の 10 時にメイン a をオンにし、10 時にターンを終えた den。`working` なら #1 を対応中にする。`liaison` で連絡係を持つかを変える。 */
+async function stallReady(working = true, liaison = true) {
+  fakeGh({}, { "o/a": [issueNode(1)] });
+  liaisonOn = liaison;
+  clock = day(0, 10);
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  if (working) {
+    await den.pollWork();
+    await den.acceptIssue("a", 1);
+    await den.setActive("a", 1, true);
+  }
+  await transcriptOfA([rowOfA(day(0, 10))]);
+  return den;
+}
+
+test("手が止まったお知らせ: 対応中の issue を持つ人格が 15 分止まると 1 回届き、お知らせ以外の入力が入るまで重ねない（#1249）", async () => {
+  const den = await stallReady();
+  clock = day(0, 10, 14);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  clock = day(0, 10, 16);
+  await den.tick();
+  expect(await stallEvents(den)).toBe(0);
+  expect(await stallNotices(den)).toEqual(["a"]);
+  // 届けたら人格の記録に残す。ホームのタイムラインには出さない（#1250-p）
+  expect(await stallEvents(den)).toBe(1);
+  expect((await den.timeline()).events.some((event) => event.text === "手が止まっていると声をかけた")).toBe(false);
+  // お知らせへの返事のターンは入力に数えない。den を起動し直しても重ねない
+  await appendOfA(rowOfA(day(0, 10, 17), relayed(STALL_TEXT)), rowOfA(day(0, 10, 18)));
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  const again = await manager([repo("a")]);
+  await again.tick();
+  expect(await stallNotices(again)).toEqual([]);
+  // ほかの人格からのメッセージが入れば、また 15 分止まったときにもう一度届く
+  await appendOfA(rowOfA(day(0, 11, 1), "<cross-session-message from=\"b\">続きをお願い</cross-session-message>"), rowOfA(day(0, 11, 2)));
+  clock = day(0, 11, 10);
+  await again.tick();
+  expect(await stallNotices(again)).toEqual([]);
+  clock = day(0, 11, 20);
+  await again.tick();
+  expect(await stallNotices(again)).toEqual(["a"]);
+});
+
+test("手が止まったお知らせ: 答えを待つ質問がある人格には届かない。答えたら届く（#1249）", async () => {
+  const den = await stallReady();
+  const { question } = await den.askQuestion("a", "A と B のどちらで進めますか", ["A", "B"], undefined, undefined);
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  // コンソールから答えたら、答えを届ける前には送らない。届けた後も、渡してから 15 分たつまでは送らない（#1250-k）
+  await den.answerQuestion(question.id, "A");
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  clock = day(0, 11, 16);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual(["a"]);
+});
+
+test("手が止まったお知らせ: 届ける前に入力が入ったら、積んだお知らせも外す（#1250-l）", async () => {
+  const den = await stallReady();
+  clock = day(0, 10, 16);
+  await den.tick();
+  await appendOfA(rowOfA(day(0, 10, 17), "続けて"), rowOfA(day(0, 10, 18)));
+  clock = day(0, 10, 20);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  expect(await stallEvents(den)).toBe(0);
+  clock = day(0, 10, 40);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual(["a"]);
+});
+
+test("手が止まったお知らせ: 答えを待つ連絡がある人格にも届かない（#1250-a）", async () => {
+  const den = await stallReady();
+  await den.askQuestion("a", "#7 を閉じました", [], undefined, undefined, "notice");
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+});
+
+test("手が止まったお知らせ: ひと眠りの通知を届けたセッションには、通知の後に入力が入るまで届かない（#1250-d）", async () => {
+  const den = await stallReady();
+  deliverNap(den, "a");
+  await appendOfA(rowOfA(day(0, 10, 1), relayed(NAP_TEXT)), rowOfA(day(0, 10, 2)));
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  // 眠らずに続け、利用者の入力が入った後にまた止まったら届く
+  await appendOfA(rowOfA(day(0, 11, 1), "続けて"), rowOfA(day(0, 11, 2)));
+  clock = day(0, 11, 20);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual(["a"]);
+});
+
+test("手が止まったお知らせ: 対応中の issue も返事をしていない依頼もない人格には届かない（#1249）", async () => {
+  const den = await stallReady(false);
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+});
+
+test("手が止まったお知らせ: ターンの途中（ツールの結果を待っている）の人格には届かない（#1249）", async () => {
+  const den = await stallReady();
+  await transcriptOfA([{ type: "assistant", timestamp: new Date(day(0, 10)).toISOString(), message: { role: "assistant", stop_reason: "tool_use", content: [] } }]);
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+});
+
+test("手が止まったお知らせ: バックグラウンドの作業の終わりを待っている人格には届かない。終わりの知らせが入ったら届く（#1250-j）", async () => {
+  const den = await stallReady();
+  const at = new Date(day(0, 10)).toISOString();
+  await transcriptOfA([
+    { type: "assistant", timestamp: at, message: { role: "assistant", stop_reason: "tool_use", content: [{ type: "tool_use", id: "toolu_bg", name: "Bash", input: { command: "gh pr checks --watch", run_in_background: true } }] } },
+    { type: "user", timestamp: at, message: { role: "user", content: [{ tool_use_id: "toolu_bg", type: "tool_result", content: "Command running in background", is_error: false }] }, toolUseResult: { backgroundTaskId: "t1" } },
+    rowOfA(day(0, 10)),
+  ]);
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
+  await appendOfA(
+    { type: "attachment", timestamp: new Date(day(0, 11)).toISOString(), attachment: { type: "queued_command", commandMode: "task-notification", prompt: "<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>toolu_bg</tool-use-id>\n<status>completed</status>\n</task-notification>" } },
+  );
+  await den.tick();
+  expect(await stallNotices(den)).toEqual(["a"]);
+});
+
+test("手が止まったお知らせ: 連絡係を持たない den では送らない（#1249）", async () => {
+  const den = await stallReady(true, false);
+  clock = day(0, 11);
+  await den.tick();
+  expect(await stallNotices(den)).toEqual([]);
 });
 
 test("自動のひと眠りは止められない。人格ごとに止めるツールとフィールドはない", async () => {
@@ -3753,7 +4023,7 @@ test("枠が一杯なら turnOn と split を拒否し、最も古い人格を�
   expect((await den.list()).map((row) => row.state)).toEqual(["starting", "starting", "offline"]);
   // 上限が 0 なら、示す人格がない
   const none = await manager([repo("c")], 0);
-  await expect(none.turnOn("c")).rejects.toThrow("スロットが一杯です（上限 0）。どの人格もオンにできません");
+  await expect(none.turnOn("c")).rejects.toThrow("同時にオンにできるのは 0 人までです。どの人格もオンにできません");
 });
 
 test("turnOff は人格を止める", async () => {
@@ -4267,7 +4537,7 @@ test("サポートは利用者の設定を読まずに起動し、利用者の�
         "mcp__plugin_den_den__*",
       ],
       // 共有のメモリは、容量を確かめる den のツールでだけ書く
-      deny: [`Edit(${root}/memory/_shared/**)`],
+      deny: [`Edit(${root}/memory/_shared/**)`, `Edit(${root}/memory/_den/**)`],
       additionalDirectories: [join(dir, ".claude", "projects")],
       blockReadsOutsideWorkingDirectories: true,
     },
@@ -4347,7 +4617,7 @@ test("サポートの issue と PR は空で返し、オンラインでも GitHu
   };
   await den.pollWork();
   expect(asked).toEqual([]);
-  expect(await den.work(SUPPORT_ID)).toMatchObject({ repo: SUPPORT_ID, repo_full: "", issues: [], queues: {}, pulls: [], closed_pulls: [], closed_more: false });
+  expect(await den.work(SUPPORT_ID)).toMatchObject({ repo: SUPPORT_ID, repo_full: "", issues: [], queues: {}, pulls: [], closed_pulls: [] });
   // issue を扱うツールは断り、GitHub に問い合わせない
   expect(await code(den.setActive(SUPPORT_ID, 1, true))).toBe("invalid");
   expect(await code(den.queueIssue(SUPPORT_ID, 1, undefined))).toBe("invalid");
@@ -5072,6 +5342,12 @@ async function messagesOf(den: Manager, id: string) {
   return (await den.get(id)).events.filter((event) => event.kind === "talk" && event.scope === "den");
 }
 
+/** リポジトリ `name` のコンソールに送る、書き換えのリビジョンが `rev` より後の書き換え。差分を出せなければ null。 */
+async function editsOf(den: Manager, name: string, rev: number) {
+  const changes = await den.repoChanges(name, { events: events!.latest(), event_edits: rev });
+  return changes.after === null ? null : changes.edits;
+}
+
 test("1 通のメッセージは、本文を持つ全体の記録 1 件にし、送った側と受けた側には事実の記録を保存する。要約はできた後に書き換えで知らせる", async () => {
   const den = await manager([repo("a"), repo("b")]);
   await den.turnOn("a");
@@ -5102,8 +5378,8 @@ test("1 通のメッセージは、本文を持つ全体の記録 1 件にし、
   const before = 0;
   await messages!.digestPending();
   expect((await messagesOf(den, "a"))[0]).toMatchObject({ seq: message!.seq, digest: "要約: 本文", act: "report", flaggable: true });
-  expect(await den.editsSince("a", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文", act: "report", flagged_at: null, flaggable: true })]);
-  expect(await den.editsSince("b", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文" })]);
+  expect(await editsOf(den, "a", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文", act: "report", flagged_at: null, flaggable: true })]);
+  expect(await editsOf(den, "b", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文" })]);
   // ホームのタイムラインは 1 通 1 件で、届き方を添える
   const timeline = (await den.timeline()).events.filter((event) => event.kind === "talk");
   expect(timeline).toEqual([expect.objectContaining({ seq: message!.seq, status: "delivered", digest: "要約: 本文", persona: null })]);
@@ -5151,7 +5427,7 @@ test("flag_digest で要約にフラグを付け外しし、list_flagged_digests
     expect(flagged).toMatchObject({ message: row!.seq, flagged: true });
     expect(typeof flagged.flagged_at).toBe("number");
     // フラグを付けたら書き換えでコンソールに届く
-    expect(await den.editsSince("a", flagged.rev - 1)).toEqual([expect.objectContaining({ seq: row!.seq, rev: flagged.rev, flagged_at: flagged.flagged_at })]);
+    expect(await editsOf(den, "a", flagged.rev - 1)).toEqual([expect.objectContaining({ seq: row!.seq, rev: flagged.rev, flagged_at: flagged.flagged_at })]);
     expect((await messagesOf(den, "a"))[0]).toMatchObject({ flagged_at: flagged.flagged_at });
     const { digests } = await den.flaggedDigests();
     expect(digests).toEqual([
@@ -7039,6 +7315,26 @@ test("get_persona は新しい 100 件だけ返す。den.db には件数の上�
   });
 });
 
+test("get_persona は id だけなら人格の状態だけを返し、記録は件数か絞り込みを、前のセッションの履歴は sessions_limit を付けたときだけ足す", async () => {
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await append("a", "000000a0-session", peer("🔧 dotfiles"));
+  await den.tick();
+  const call = (args: Record<string, unknown>) => callTool(den, "mcp", "get_persona", { id: "a", ...args });
+  const status = await den.turnOff("a");
+  const bare = await call({});
+  expect(Object.keys(bare).sort()).toEqual(Object.keys(status).sort());
+  expect(bare).toHaveProperty("context_usage");
+  expect(bare).toHaveProperty("compactions");
+  for (const key of ["events", "events_more", "events_range", "versions", "sessions"]) expect(bare).not.toHaveProperty(key);
+  const withEvents = await call({ limit: 5 });
+  expect((withEvents.events as unknown[]).length).toBeGreaterThan(0);
+  expect(withEvents).not.toHaveProperty("sessions");
+  const withSessions = await call({ sessions_limit: 3 });
+  expect(Array.isArray(withSessions.sessions)).toBe(true);
+  expect(withSessions).not.toHaveProperty("events");
+});
+
 test("get_persona は人格の中での seq で after・before を絞り、events_range を付ける", async () => {
   const den = await manager([repo("a"), repo("b")]);
   expect((await den.get("a")).events_range).toEqual({ oldest: null, newest: null });
@@ -7258,17 +7554,39 @@ const isIssueLookup = (args: string[]) => args.some((arg) => arg.includes("issue
 
 /**
  * リポジトリごとの PR と issue を返す `gh`。PR の 1 件は `pulls` から番号かブランチで引く。番号で引く issue は `issues` から引く（なければ、ない番号）。
- * 呼んだ引数を `ghCalls` に残す（issue を番号で引いたものは除く）。
+ * 呼んだ引数を `ghCalls` に残す（issue を番号で引いたものと、閉じた issue を残すために番号で読んだものと、PR の変化量の問い合わせは除く）。
+ * 変化量で聞かれた番号は `diffCalls` に残し、`failDiffs` なら失敗する。閉じた PR を残すために聞かれた番号は `closedCalls` に残す（ファイルを書いていない PR は、ファイルなしで返す）。
  */
+let diffCalls: string[][] = [];
+let closedCalls: string[][] = [];
+let failDiffs = false;
 let ghCalls: string[][];
 function fakeGh(pulls: Record<string, Array<ReturnType<typeof pr>>>, issues: Record<string, object[]> = {}) {
   ghCalls = [];
+  diffCalls = [];
+  closedCalls = [];
+  failDiffs = false;
   gh = async (args) => {
     const { kind, repoFull, target } = graphqlOf(args);
     if (isIssueLookup(args)) {
       const node = (issues[repoFull] ?? []).find((row) => String((row as { number?: number }).number) === target);
       const stdout = JSON.stringify(node ? { data: { repository: { issueOrPullRequest: { __typename: "Issue", ...node } } } } : { data: { repository: { issueOrPullRequest: null } }, errors: [{ type: "NOT_FOUND" }] });
       return { code: node ? 0 : 1, stdout, stderr: "" };
+    }
+    const closedIssues = [...args.find((arg) => arg.startsWith("query="))!.matchAll(/ issue\(number: (\d+)\)/g)].map((match) => Number(match[1]));
+    if (closedIssues.length > 0) {
+      const found = closedIssues.map((number) => [`i${number}`, (issues[repoFull] ?? []).find((row) => (row as { number?: number }).number === number) ?? null]);
+      return { code: 0, stdout: JSON.stringify({ data: { repository: Object.fromEntries(found) } }), stderr: "" };
+    }
+    if (args.some((arg) => arg.includes("changedFiles"))) {
+      const numbers = [...args.find((arg) => arg.startsWith("query="))!.matchAll(/pullRequest\(number: (\d+)\)/g)].map((match) => match[1]!);
+      const closed = args.some((arg) => arg.includes("...pull ...size"));
+      (closed ? closedCalls : diffCalls).push(numbers);
+      const found = numbers.map((number) => {
+        const row = (pulls[repoFull] ?? []).find((row) => String(row.number) === number);
+        return [`p${number}`, row ? { ...(closed ? { changedFiles: 0, files: { nodes: [] } } : {}), ...row } : null];
+      });
+      return failDiffs ? { code: 1, stdout: "", stderr: "HTTP 502" } : { code: 0, stdout: JSON.stringify({ data: { repository: Object.fromEntries(found) } }), stderr: "" };
     }
     ghCalls.push(args);
     if (kind === "pr view") {
@@ -7286,125 +7604,239 @@ async function pullEventsOf(den: Manager, id: string) {
   return (await den.get(id)).events.filter((event) => event.text.includes("された") || event.text.includes("られた")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
 }
 
-test("オンラインの人格のいるリポジトリだけを問い合わせ、open な issue と PR を返す", async () => {
+test("起動した後の最初の問い合わせはオフラインのリポジトリも取り、取れた後はオンラインのリポジトリだけを取り直す（#1138）", async () => {
+  fakeGh({ "o/a": [pr(3, "OPEN")], "o/b": [pr(4, "OPEN")] }, { "o/a": [issueNode(1)], "o/b": [issueNode(2)] });
+  const den = await manager([repo("a"), repo("b")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  expect(ghCalls.map(ghLabel).sort()).toEqual(["issue list o/a", "issue list o/b", "pr list o/a", "pr list o/b"]);
+  const work = await den.work("b");
+  expect(work.issues.map((issue) => issue.number)).toEqual([2]);
+  expect(work.pulls.map((pull) => pull.number)).toEqual([4]);
+  ghCalls = [];
+  await den.pollWork();
+  expect(ghCalls.map(ghLabel).sort()).toEqual(["issue list o/a", "pr list o/a"]);
+});
+
+test("オフラインのリポジトリの issue か PR を取れなければ、ほかのリポジトリは取り、次の回にもう一度取る（#1138）", async () => {
+  fakeGh({ "o/b": [pr(4, "OPEN")], "o/c": [pr(5, "OPEN")] }, { "o/b": [issueNode(2)], "o/c": [issueNode(6)] });
+  const working = gh;
+  // b は PR だけ取れない
+  gh = async (args) => {
+    const result = await working(args);
+    return ghLabel(args) === "pr list o/b" ? { code: 1, stdout: "", stderr: "HTTP 502" } : result;
+  };
+  const den = await manager([repo("b"), repo("c")]);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await den.pollWork();
+  } finally {
+    console.error = original;
+  }
+  expect((await den.work("b")).pulls_at).toBeNull();
+  expect((await den.work("c")).pulls.map((pull) => pull.number)).toEqual([5]);
+  gh = working;
+  ghCalls = [];
+  await den.pollWork();
+  expect(ghCalls.map(ghLabel).sort()).toEqual(["issue list o/b", "pr list o/b"]);
+  expect((await den.work("b")).pulls.map((pull) => pull.number)).toEqual([4]);
+  ghCalls = [];
+  await den.pollWork();
+  expect(ghCalls).toEqual([]);
+});
+
+/** den を動かしているアカウントが作成した PR（オールグリーンを立てられる） */
+const BOT = { login: "cognitom-bot" };
+
+test("人格が立てたオールグリーンは、head が変わるか取り下げるまで list_work とホームに出て、閉じた PR には立てられない（#1147）", async () => {
+  const three = Object.assign(pr(3, "OPEN"), { headRefOid: "aaa", author: BOT, closingIssuesReferences: { nodes: [{ number: 1, url: "https://github.com/o/a/issues/1", repository: { name: "a", owner: { login: "o" } } }] } });
+  const merged = Object.assign(pr(4, "MERGED"), { headRefOid: "ccc" });
+  fakeGh({ "o/a": [three, merged] }, { "o/a": [issueNode(1)] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  const green = async () => (await den.work("a")).pulls.map((pull) => [pull.number, pull.all_green]);
+  expect(await green()).toEqual([[3, false]]);
+
+  const set = await den.setAllGreen("a", 3, true);
+  expect(set).toMatchObject({ repo: "a", pr: 3, all_green: true, head: "aaa" });
+  expect(await green()).toEqual([[3, true]]);
+  // ホームの列の PR の行にも出す
+  await den.acceptIssue("a", 1);
+  await den.setActive("a", 1, true);
+  const home = (await den.workingIssues()).issues.find((row) => row.issue === 1);
+  expect(home?.pulls.map((pull) => [pull.number, pull.all_green ?? false])).toEqual([[3, true]]);
+  expect((await den.get("a")).events.map((event) => event.text)).toContain("PR #3 をオールグリーンにした");
+
+  // 新しい push で head が変わったら、次の見回りで外す
+  three.headRefOid = "bbb";
+  three.updatedAt = "2026-11-07T00:00:00Z";
+  await den.pollWork();
+  expect(await green()).toEqual([[3, false]]);
+  expect((await den.get("a")).events.map((event) => event.text)).toContain("PR #3 の head が変わったので、オールグリーンを外した");
+
+  // 立て直して、取り下げる
+  expect((await den.setAllGreen("a", 3, true)).head).toBe("bbb");
+  expect(await green()).toEqual([[3, true]]);
+  expect((await den.setAllGreen("a", 3, false)).all_green).toBe(false);
+  expect(await green()).toEqual([[3, false]]);
+  expect((await den.get("a")).events.map((event) => event.text)).toContain("PR #3 のオールグリーンを取り下げた");
+
+  // マージされた PR には立てられない。引数の誤りは invalid
+  expect(await code(den.setAllGreen("a", 4, true))).toBe("conflict");
+  expect(await code(den.setAllGreen("a", 0, true))).toBe("invalid");
+  expect(await code(den.setAllGreen("a", 3, "yes"))).toBe("invalid");
+});
+
+test("オールグリーンは、持っている結果の head が古くても立てた直後から出し、PR の取得が欠けた回には外さない。fork と信頼しない PR には立てられない（#1222）", async () => {
+  const three = Object.assign(pr(3, "OPEN"), { headRefOid: "aaa", author: BOT });
+  const fork = Object.assign(pr(5, "OPEN"), { headRefOid: "fff", isCrossRepository: true, author: BOT });
+  const stranger = Object.assign(pr(6, "OPEN"), { headRefOid: "ggg", author: { login: "stranger" } });
+  fakeGh({ "o/a": [three, fork, stranger] });
+  const working = gh;
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  const green = async () => (await den.work("a")).pulls.filter((pull) => pull.number === 3).map((pull) => pull.all_green);
+
+  // GitHub では push 済みだが、持っている結果の head はまだ aaa。立てた head は bbb で、すぐ出す
+  three.headRefOid = "bbb";
+  expect((await den.setAllGreen("a", 3, true)).head).toBe("bbb");
+  expect(await green()).toEqual([true]);
+
+  // PR の一覧を取れなかった回は、持ち続けた古い head（aaa）で外さない
+  gh = async (args) => (ghLabel(args) === "pr list o/a" ? { code: 1, stdout: "", stderr: "HTTP 502" } : working(args));
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await den.pollWork();
+  } finally {
+    console.error = original;
+  }
+  gh = working;
+  expect(await green()).toEqual([true]);
+  three.updatedAt = "2026-11-07T00:00:00Z";
+  await den.pollWork();
+  expect(await green()).toEqual([true]);
+
+  // set_active と同じく、fork から出た PR と、信頼するアカウントが作成していない PR は断る
+  expect(await code(den.setAllGreen("a", 5, true))).toBe("conflict");
+  expect(await code(den.setAllGreen("a", 6, true))).toBe("conflict");
+});
+
+test("オールグリーンの PR が閉じたら、次の見回りで外す。マージ権を付けても外さない（#1147）", async () => {
+  const three = Object.assign(pr(3, "OPEN"), { headRefOid: "aaa", author: BOT });
+  fakeGh({ "o/a": [three] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  await den.setAllGreen("a", 3, true);
+  await den.setMerge("a", "all", []);
+  expect((await den.work("a")).pulls.map((pull) => pull.all_green)).toEqual([true]);
+  three.state = "CLOSED";
+  three.closedAt = "2026-11-07T00:00:00Z";
+  three.updatedAt = "2026-11-07T00:00:00Z";
+  await den.pollWork();
+  expect((await den.work("a")).pulls).toEqual([]);
+  // 開き直しても、閉じたときに外したので出さない
+  three.state = "OPEN";
+  three.closedAt = null;
+  three.updatedAt = "2026-11-08T00:00:00Z";
+  await den.pollWork();
+  expect((await den.work("a")).pulls.map((pull) => pull.all_green)).toEqual([false]);
+});
+
+test("オンラインの人格のいるリポジトリを問い合わせ、open な issue と PR を返す", async () => {
   const issues = [
     { number: 1, title: "開いている", state: "OPEN", url: "https://github.com/o/a/issues/1", author: { login: "bob" }, createdAt: "2026-11-05T00:00:00Z", assignees: { nodes: [{ login: "alice" }] }, labels: { nodes: [{ name: "bug" }] }, updatedAt: "2026-11-06T00:00:00Z" },
     { number: 2, title: "閉じた", state: "CLOSED", url: "https://github.com/o/a/issues/2", assignees: { nodes: [] }, labels: { nodes: [] }, updatedAt: "2026-11-05T00:00:00Z" },
   ];
   fakeGh({ "o/a": [pr(3, "OPEN"), pr(4, "MERGED")] }, { "o/a": issues });
-  const den = await manager([repo("a"), repo("b")]);
+  const den = await manager([repo("a")]);
   await den.turnOn("a");
+  // まだ問い合わせていないので空
+  expect(await den.work("a")).toEqual({ repo: "a", repo_full: "o/a", work_rev: 0, issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [] });
   await den.pollWork();
   expect(ghCalls.map(ghLabel)).toEqual(["issue list o/a", "pr list o/a"]);
   const work = await den.work("a");
   expect(work.issues).toEqual([{ number: 1, title: "開いている", state: "open", url: "https://github.com/o/a/issues/1", assignees: ["alice"], labels: ["bug"], author: "bob", created_at: Date.parse("2026-11-05T00:00:00Z"), updated_at: Date.parse("2026-11-06T00:00:00Z"), external: true, later: false, owner: null, position: null, working: [], created_by: null, colleague: { login: "bob", avatar_url: null } }]);
   expect(work.pulls.map((pull) => pull.number)).toEqual([3]);
   expect(work.issues_at).not.toBeNull();
-  // オフラインのリポジトリは問い合わせていないので空
-  expect(await den.work("b")).toEqual({ repo: "b", repo_full: "o/b", work_rev: 0, issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [], closed_more: false });
   // 閉じた PR は持っている結果から返す
   expect(work.closed_pulls.map((pull) => pull.number)).toEqual([4]);
-  expect(work.closed_more).toBe(false);
   // 返した結果のリビジョン（daemon.work_rev と同じ数）
   expect(work.work_rev).toBe((await den.daemon()).work_rev.a!);
   expect(work.work_rev).toBeGreaterThan(0);
   expect(await code(den.work("nope"))).toBe("not_found");
 });
 
-test("閉じた PR を読む位置を指定すると、持っている結果で足りなければ GitHub に問い合わせ、失敗したら github_failed", async () => {
-  // 持っている結果を上限の 100 件にして、その先を問い合わせさせる
+test("閉じた PR は den.db に残した分から返す。den を起動し直した後も、問い合わせる前から出る（#1139）", async () => {
   const pulls = Array.from({ length: 100 }, (_, i) => {
     const at = new Date(Date.parse("2026-11-06T01:00:00Z") + i * 60_000).toISOString();
     return { ...pr(i + 1, "MERGED"), mergedAt: at, updatedAt: at };
   });
   fakeGh({ "o/a": pulls });
-  morePages();
+  const first = await manager([repo("a")]);
+  await first.turnOn("a");
+  await first.pollWork();
+  await closedIdle(first);
+  expect(closedCalls.flat().length).toBe(100);
+  ghCalls = [];
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await den.pollWork();
-  const calls = ghCalls.length;
   const work = await den.work("a");
   expect(work.closed_pulls.map((pull) => pull.number)).toEqual([100, 99, 98]);
-  expect(work.closed_more).toBe(true);
-  expect(ghCalls.length).toBe(calls);
-  // 足りる間は持っている結果から返す
-  expect((await den.work("a", { before: { at: Date.parse("2026-11-06T01:50:00Z"), number: 51 }, limit: 10 })).closed_pulls.map((pull) => pull.number)).toEqual([50, 49, 48, 47, 46, 45, 44, 43, 42, 41]);
-  expect(ghCalls.length).toBe(calls);
-  // 一番古く更新された 1 は、持っている結果だけでは閉じた時刻の並びが確かでないので、2 の手前は問い合わせる
-  gh = async (args) => {
-    ghCalls.push(args);
-    return { code: 1, stdout: "", stderr: "HTTP 502" };
-  };
-  const original = console.error;
-  console.error = () => {};
-  try {
-    expect(await code(den.work("a", { before: { at: Date.parse("2026-11-06T01:01:00Z"), number: 2 }, limit: 10 }))).toBe("github_failed");
-  } finally {
-    console.error = original;
-  }
-  expect(ghCalls.length).toBe(calls + 1);
+  expect(work.closed_pulls[0]!.diff).toEqual({ many_files: false, added: 0, removed: 0, kinds: [], excluded: { added: 0, removed: 0 } });
+  expect(ghCalls).toEqual([]);
+  await den.pollWork();
+  await closedIdle(den);
+  expect(closedCalls.flat().length).toBe(100);
 });
 
-/** これからの `gh` の PR の一覧のレスポンスに、続きのページがある（リポジトリの PR を全部は取れていない）フラグを付ける。 */
-function morePages() {
-  const inner = gh;
-  gh = async (args) => {
-    const result = await inner(args);
-    if (graphqlOf(args).kind !== "pr list" || !args.some((arg) => arg.includes("pullRequests(first"))) return result;
-    const parsed = JSON.parse(result.stdout);
-    parsed.data.repository.pullRequests.pageInfo = { hasNextPage: true };
-    return { ...result, stdout: JSON.stringify(parsed) };
-  };
-}
-
-test("持っている結果に閉じた PR がなければ、見回りで直近の閉じた PR を GitHub から読み、list_work はそれを返すだけにする", async () => {
-  const open = Array.from({ length: 100 }, (_, i) => ({ ...pr(i + 1, "OPEN"), updatedAt: new Date(Date.parse("2026-11-06T02:00:00Z") + i * 60_000).toISOString() }));
-  fakeGh({ "o/a": open });
-  morePages();
-  const listed = gh;
-  let searches = 0;
-  let fail = false;
-  gh = async (args) => {
-    if (!args.some((arg) => arg.includes("search(query: $q"))) return listed(args);
-    searches++;
-    if (fail) return { code: 1, stdout: "", stderr: "HTTP 502" };
-    const nodes = [{ ...pr(500, "MERGED"), closedAt: "2026-11-05T10:00:00Z", updatedAt: "2026-11-05T10:00:00Z" }];
-    return { code: 0, stdout: JSON.stringify({ data: { search: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } }), stderr: "" };
-  };
-  // 見回りは直近の閉じた PR の読みを切り離して走らせるので、終わるのを待つ
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+test("list_closed_issues は、閉じた issue と issue のない閉じた PR を、オーナーだった人格と閉じた PR を添えて返す。開き直された issue は外れる（#1151）", async () => {
+  const at = (hour: number) => `2026-11-06T0${hour}:00:00Z`;
+  const closed = (number: number, hour: number, stateReason: string) => ({ ...issueNode(number, "CLOSED"), stateReason, closedAt: at(hour), updatedAt: at(hour) });
+  const closes = { closingIssuesReferences: { nodes: [{ number: 1, url: "https://github.com/o/a/issues/1", repository: { name: "a", owner: { login: "o" } } }] } };
+  const pulls = [{ ...pr(5, "MERGED"), ...closes, closedAt: at(3) }, { ...pr(6, "CLOSED"), closedAt: at(2) }];
+  fakeGh({ "o/a": pulls }, { "o/a": [issueNode(1), issueNode(2), closed(3, 1, "COMPLETED")] });
   const den = await manager([repo("a")]);
   await den.turnOn("a");
   await den.pollWork();
-  await settled();
-  expect(searches).toBe(1);
-  // 定期の読み（閉じた PR の位置を付けない list_work）は、何度呼んでも GitHub に問い合わせない
-  for (let i = 0; i < 5; i++) {
-    const work = await den.work("a");
-    expect(work.closed_pulls.map((pull) => pull.number)).toEqual([500]);
-    expect(work.closed_more).toBe(false);
+  for (const n of [1, 2]) {
+    await den.acceptIssue("a", n);
+    await den.queueIssue("a", n, undefined);
   }
-  expect(searches).toBe(1);
-  // 読めなければ、持っている結果だけ（閉じた PR はなく、先がある）で返し、すぐ後の見回りでも読み直さない
-  fail = true;
-  const other = await manager([repo("a")]);
-  await other.turnOn("a");
-  const original = console.error;
-  console.error = () => {};
-  try {
-    await other.pollWork();
-    await settled();
-    expect(searches).toBe(2);
-    const fallback = await other.work("a");
-    expect(fallback.closed_pulls).toEqual([]);
-    expect(fallback.closed_more).toBe(true);
-    await other.pollWork();
-    await settled();
-    expect(searches).toBe(2);
-  } finally {
-    console.error = original;
-  }
+  fakeGh({ "o/a": pulls }, { "o/a": [closed(1, 3, "COMPLETED"), closed(2, 4, "NOT_PLANNED"), closed(3, 1, "COMPLETED")] });
+  await den.pollWork();
+  await closedIdle(den);
+  const row = (number: number, hour: number, rest: object) => ({ number, kind: "issue", title: `issue ${number}`, closed_at: Date.parse(at(hour)), state_reason: "completed", pull_state: null, owner: null, pulls: [], ...rest });
+  const all = await den.closedIssues("a", { before: null, limit: 10 });
+  expect(all).toMatchObject({ repo: "a", repo_full: "o/a", more: false });
+  expect(all.issues).toMatchObject([
+    row(2, 4, { state_reason: "not_planned", owner: { id: "a" } }),
+    row(1, 3, { owner: { id: "a" }, pulls: [{ number: 5, state: "merged", url: "https://github.com/o/a/pull/5" }] }),
+    row(6, 2, { kind: "pull", title: "PR 6", state_reason: null, pull_state: "closed" }),
+    row(3, 1, {}),
+  ]);
+  expect(all.issues[0]!.owner!.name).toBeTruthy();
+  // ツールからは、前に返った一番古いものの続きを読む
+  const page = (args: object) => callTool(den, "panel", "list_closed_issues", { repo: "a", ...args }) as Promise<typeof all>;
+  const first = await page({ limit: 2 });
+  expect([first.issues.map((issue) => issue.number), first.more]).toEqual([[2, 1], true]);
+  const rest = await page({ before: first.issues[1]!.closed_at, before_number: 1 });
+  expect([rest.issues.map((issue) => issue.number), rest.more]).toEqual([[6, 3], false]);
+  expect(await code(page({ before_number: 1 }))).toBe("invalid");
+  expect(await code(page({ limit: 51 }))).toBe("invalid");
+  expect(await code(den.closedIssues("nope", { before: null, limit: 10 }))).toBe("not_found");
+
+  fakeGh({ "o/a": pulls }, { "o/a": [{ ...issueNode(1), updatedAt: at(5) }, closed(2, 4, "NOT_PLANNED"), closed(3, 1, "COMPLETED")] });
+  await den.pollWork();
+  await closedIdle(den);
+  expect((await den.closedIssues("a", { before: null, limit: 10 })).issues.map((issue) => issue.number)).toEqual([2, 6, 3]);
 });
+
+/** 閉じた PR の取得が落ち着くまで待つ。 */
+const closedIdle = (den: Manager) => (den as unknown as { workState: Work }).workState.closedIdle();
 
 test("問い合わせに失敗したら前の結果を持ち続け、次の見回りでやり直す", async () => {
   fakeGh({ "o/a": [pr(3, "OPEN")] });
@@ -7562,18 +7994,19 @@ test("書き換えは人格ごとに新しい EDIT_LOG_MAX 件を覚え、それ
   expect(table.putTitle(seqs[0]!, "別の題")).toBe(false);
   expect(table.editRev("a")).toBe(EDIT_LOG_MAX + 2);
   expect(table.editRev("b")).toBe(0);
-  expect(table.editsSince("a", 0)).toBeNull();
-  expect(table.editsSince("a", 1)).toBeNull();
-  expect(table.editsSince("a", 2)).toHaveLength(EDIT_LOG_MAX);
-  expect(table.editsSince("a", EDIT_LOG_MAX + 1)).toEqual([{ seq: seqs.at(-1)!, rev: EDIT_LOG_MAX + 2, title: `題 ${seqs.at(-1)}` }]);
-  expect(table.editsSince("b", 0)).toEqual([]);
+  const since = (persona: string, rev: number) => table.teamEditsSince({ personas: [persona], repo: null, denSince: null }, rev);
+  expect(since("a", 0)).toBeNull();
+  expect(since("a", 1)).toBeNull();
+  expect(since("a", 2)).toHaveLength(EDIT_LOG_MAX);
+  expect(since("a", EDIT_LOG_MAX + 1)).toEqual([{ seq: seqs.at(-1)!, rev: EDIT_LOG_MAX + 2, title: `題 ${seqs.at(-1)}` }]);
+  expect(since("b", 0)).toEqual([]);
   // おいとましたら覚えた書き換えを消す。リビジョンはそのまま（出せない）
   table.forgetEdits("a");
   expect(table.editRev("a")).toBe(EDIT_LOG_MAX + 2);
-  expect(table.editsSince("a", EDIT_LOG_MAX + 1)).toBeNull();
+  expect(since("a", EDIT_LOG_MAX + 1)).toBeNull();
 });
 
-test("人格の範囲は、その人格の記録に、そのリポジトリの記録を混ぜ、全体の記録は混ぜない（#1105）。タイトルの書き足しも混ぜて引ける", () => {
+test("人格の範囲は、その人格の記録に、そのリポジトリの記録を混ぜ、全体の記録は混ぜない（#1105）。タイトルの書き足しは、リポジトリの範囲で引ける", () => {
   const table = new Events(":memory:");
   const own = table.add("a", { at: 1, kind: "github", text: "自分", tags: ["github"], url: null });
   const mine = table.addShared("o/A", { at: 2, kind: "pr", text: "リポジトリ", tags: ["github"], url: null });
@@ -7585,7 +8018,7 @@ test("人格の範囲は、その人格の記録に、そのリポジトリの�
   expect(table.list("a").map((event) => event.text)).toEqual(["自分"]);
   expect(table.range(view)).toEqual({ oldest: own.seq, newest: mine.seq });
   expect(table.list({ persona: "a", repo: null }).map((event) => event.text)).toEqual(["自分"]);
-  // タイトルの書き足しは、持ち主によらず den 全体の通し番号のリビジョンで引ける。全体の記録の書き足しは混ぜない
+  // タイトルの書き足しは、持ち主によらず den 全体の通し番号のリビジョンで引ける。人格の範囲のリビジョンには、全体の記録の書き足しを混ぜない
   table.putTitle(mine.seq, "題 1");
   table.putTitle(other.seq, "題 2");
   table.putTitle(own.seq, "題 3");
@@ -7593,8 +8026,10 @@ test("人格の範囲は、その人格の記録に、そのリポジトリの�
   expect(table.editRev(view)).toBe(3);
   expect(table.editRev("a")).toBe(3);
   expect(table.editRev({ persona: "b", repo: "o/b" })).toBe(2);
-  expect(table.editsSince(view, 0)).toEqual([{ seq: mine.seq, rev: 1, title: "題 1" }, { seq: own.seq, rev: 3, title: "題 3" }]);
-  expect(table.editsSince(view, 1)).toEqual([{ seq: own.seq, rev: 3, title: "題 3" }]);
+  // リポジトリの範囲は、全体の記録の書き足しも含む
+  const team = { personas: ["a"], repo: "o/a", denSince: null };
+  expect(table.teamEditsSince(team, 0)).toEqual([{ seq: mine.seq, rev: 1, title: "題 1" }, { seq: own.seq, rev: 3, title: "題 3" }, { seq: all.seq, rev: 4, title: "題 4" }]);
+  expect(table.teamEditsSince(team, 3)).toEqual([{ seq: all.seq, rev: 4, title: "題 4" }]);
 });
 
 test("人格の範囲には、送り主か宛先がその人格のメッセージだけを混ぜ、届かなかったメッセージは宛先に混ぜない", () => {
@@ -7649,10 +8084,10 @@ test("タイトルが分からなかった記録には、問い合わせ直し�
   expect(after.event_edits).toBe(before.event_edits + 3);
   expect((await den.get("a")).versions.event_edits).toBe(after.event_edits);
   // 書き足したタイトルは、書き換えのリビジョンの後の分を古い順に引ける。今のリビジョンより大きいリビジョンからは引けない
-  expect((await den.editsSince("a", before.event_edits))!.map((edit) => edit.title)).toEqual(["分かった題", "分かった題", "分かった題"]);
-  expect(await den.editsSince("a", after.event_edits - 1)).toHaveLength(1);
-  expect(await den.editsSince("a", after.event_edits)).toEqual([]);
-  expect(await den.editsSince("a", after.event_edits + 1)).toBeNull();
+  expect((await editsOf(den, "a", before.event_edits))!.map((edit) => edit.title)).toEqual(["分かった題", "分かった題", "分かった題"]);
+  expect(await editsOf(den, "a", after.event_edits - 1)).toHaveLength(1);
+  expect(await editsOf(den, "a", after.event_edits)).toEqual([]);
+  expect(await editsOf(den, "a", after.event_edits + 1)).toBeNull();
   // 足した記録と、それより後の記録（新しい順で「PR #85 を作成」まで）
   const titles = await titlesOf(den, "a");
   expect(titles.slice(0, titles.findIndex(([text]) => text === "PR #85 を作成") + 1)).toEqual([
@@ -7738,7 +8173,7 @@ test("人格以外が立てた issue は「外から」で、accept_issue で受
   expect(await code(den.acceptIssue("a", 0))).toBe("invalid");
 });
 
-test("get_issue は issue の本文を GitHub で引いて返す。「外から」「要検討」と閉じた issue も返し、PR の番号・ない番号は invalid、引けなければ github_failed", async () => {
+test("get_issue は issue と PR の本文を GitHub で引いて返す。「外から」「要検討」と閉じた issue も返し、ない番号は invalid、引けなければ github_failed", async () => {
   const body = "## 見出し\n\n- 項目 `code`\n";
   const html = "<h2>見出し</h2>\n<ul>\n<li>項目 <code>code</code></li>\n</ul>";
   const node = (number: number, state = "OPEN") => ({
@@ -7758,6 +8193,7 @@ test("get_issue は issue の本文を GitHub で引いて返す。「外から�
   expect(await statusOf(den)).toEqual([[1, "external"], [2, "later"]]);
   expect(await den.getIssue("a", 1)).toEqual({
     number: 1,
+    kind: "issue",
     title: "issue 1",
     body,
     body_html: html,
@@ -7770,11 +8206,12 @@ test("get_issue は issue の本文を GitHub で引いて返す。「外から�
   });
   expect((await den.getIssue("O/A", 2)).body).toBe(body);
   expect(await den.getIssue("a", 3)).toMatchObject({ number: 3, state: "closed", body });
-  issueLookup({ 9: "PR", 11: "fail" });
+  issueLookup({ 9: "PR:MERGED:someone", 11: "fail" });
+  // PR も本文まで返す。マージした PR は merged
+  expect(await den.getIssue("a", 9)).toMatchObject({ number: 9, kind: "pull", title: "PR 9", state: "merged", author: "someone", url: "https://github.com/o/a/pull/9" });
   const original = console.error;
   console.error = () => {};
   try {
-    expect(await code(den.getIssue("a", 9))).toBe("invalid");
     expect(await code(den.getIssue("a", 10))).toBe("invalid");
     expect(await code(den.getIssue("a", 11))).toBe("github_failed");
   } finally {
@@ -7823,15 +8260,19 @@ test("レビューの指摘は 2 回に分けて記録しても記号が issue �
   ]);
 
   // 前の回に足すと、記号は続きから振る
-  const added = await call("record_findings", { repo: "a", issue: 9, round: 1, findings: [{ source: "skill", summary: "足した" }] });
-  expect((added.findings as Array<{ ref: string; round: number }>)[0]).toMatchObject({ ref: "#9-d", round: 1 });
-  expect(((await call("list_findings", { repo: "a", issue: 9 })).rounds as Array<{ findings: unknown[] }>).map((round) => round.findings.length)).toEqual([3, 1]);
+  const added = await call("record_findings", { repo: "a", issue: 9, round: 1, findings: [{ source: "skill", summary: "足した", pre_existing: true }] });
+  expect((added.findings as Array<{ ref: string; round: number }>)[0]).toMatchObject({ ref: "#9-d", round: 1, pre_existing: true });
+  const relisted = (await call("list_findings", { repo: "a", issue: 9 })).rounds as Array<{ findings: Array<{ pre_existing: boolean }> }>;
+  expect(relisted.map((round) => round.findings.length)).toEqual([3, 1]);
+  // 前からある不具合の印は、付けなければ false
+  expect(relisted.map((round) => round.findings.map((row) => row.pre_existing))).toEqual([[false, false, true], [false]]);
 
   const fails = (name: string, args: Record<string, unknown>) => code(call(name, args));
   expect(await fails("record_findings", { repo: "a", issue: 9, round: 4, findings: [{ source: "user", summary: "x" }] })).toBe("invalid");
   expect(await fails("record_findings", { repo: "a", issue: 9 })).toBe("invalid");
   expect(await fails("record_findings", { repo: "a", issue: 9, findings: [{ source: "bot", summary: "x" }] })).toBe("invalid");
   expect(await fails("record_findings", { repo: "a", issue: 9, findings: [{ source: "user", summary: "一行\nでない" }] })).toBe("invalid");
+  expect(await fails("record_findings", { repo: "a", issue: 9, findings: [{ source: "user", summary: "x", pre_existing: "yes" }] })).toBe("invalid");
   expect(await fails("set_finding", { repo: "a", finding: "#9-b", state: "declined" })).toBe("invalid");
   expect(await fails("set_finding", { repo: "a", finding: "#9-b", state: "split" })).toBe("invalid");
   expect(await fails("set_finding", { repo: "a", finding: "#9-b", state: "accepted", split_to: "#1" })).toBe("invalid");
@@ -7985,7 +8426,7 @@ function issueLookup(lookup: Record<number, string>, createdAt: Record<number, s
     // PR は「PR」（閉じた PR）か「PR:<状態>:<立てた人>」
     const pull = found.startsWith("PR") ? found.split(":") : null;
     const node = pull
-      ? { __typename: "PullRequest", state: pull[1] ?? "CLOSED", url: `https://github.com/o/a/pull/${number}`, title: `PR ${number}`, ...(pull[2] ? { author: { login: pull[2] } } : {}) }
+      ? { __typename: "PullRequest", number, state: pull[1] ?? "CLOSED", url: `https://github.com/o/a/pull/${number}`, title: `PR ${number}`, ...(pull[2] ? { author: { login: pull[2] } } : {}) }
       : { __typename: "Issue", state: found, ...(createdAt[number] ? { createdAt: createdAt[number] } : {}) };
     return { code: 0, stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: node } } }), stderr: "" };
   };
@@ -8139,6 +8580,13 @@ test("den を動かしているアカウントが取れない間は、編集で�
   fakeGh(pulls, { "o/a": [edited(1, "cognitom-bot"), edited(2, "mallory"), edited(3, "alice"), issueNode(4)] });
   await den.pollWork();
   expect(await statusOf(den)).toEqual([[1, "now"], [2, "now"], [3, "now"], [4, "now"]]);
+  // list_issues は、マージの判定と同じく、確かめられない編集のある issue を「外から」として番号と段階だけを返す
+  expect((await den.listIssues("a", undefined, {})).issues.map((row) => ("title" in row ? [row.number, row.state, row.title] : [row.number, row.state]))).toEqual([
+    [1, "external"],
+    [2, "external"],
+    [3, "ready", "issue 3"],
+    [4, "ready", "issue 4"],
+  ]);
   // 宣言も「要検討」も、編集では止めない。記録も残さない
   expect((await den.setActive("a", 1, true)).working).toHaveLength(1);
   expect(await stateEvents(den)).not.toContainEqual(expect.objectContaining({ text: "#2 が外から書き換えられた" }));
@@ -8580,6 +9028,28 @@ test("URL を出さずに立てたばかりの issue も、set_active・set_late
   expect(pendingTitles()).toEqual([]);
 });
 
+test("list_issues は、受け入れていない issue があれば、呼んだ人格のトランスクリプトを読み、番号の分からない作成と結び付けてから決める", async () => {
+  fakeGh({}, { "o/a": [madeNode(7, "七"), madeNode(9, "九"), madeNode(10, "十")] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  // 取得した後に、作成の記録を den がまだ読んでいない（#7 は URL を出して、#9 は出さずに立てた）
+  await append(
+    "a",
+    "000000a0-session",
+    bash("c1", "gh issue create -t 七 -b y"),
+    bashResult("c1", "https://github.com/o/a/issues/7"),
+    bash("c3", "gh issue create -t 九 -b y | tail -1"),
+    bashResult("c3", "9"),
+  );
+  expect((await den.listIssues("a", undefined, {})).issues.map((row) => [row.number, row.state])).toEqual([
+    [7, "ready"],
+    [9, "ready"],
+    [10, "external"], // 作成の記録のない issue は読んでも「外から」
+  ]);
+  expect(pendingTitles()).toEqual([]);
+});
+
 test("list_work の issue に、立てた人の GitHub のアカウントと、人格が立てた issue ならその人格を付ける", async () => {
   const avatar = "https://avatars.githubusercontent.com/u/9?v=4&s=60";
   const node = (number: number, author: string | null) => ({ ...issueNode(number), author: author === null ? null : { login: author, avatarUrl: avatar } });
@@ -8932,6 +9402,89 @@ test("advance_issue: Ready の issue を人格のキューの末尾に入れ、�
   expect(await code(den.advanceIssue("nope", 3, "a"))).toBe("not_found");
 });
 
+test("advance_issue: 持っている結果が新しければ取り直さず、古ければリポジトリごと取り直して、閉じられた・書き換えられた issue を断る。断った後に受け入れ直せる（#1141-a・c）", async () => {
+  const node = (number: number, extra: object = {}) => ({ ...issueNode(number), createdAt: iso(1_000), ...extra });
+  fakeGh({}, { "o/a": [1, 2, 3].map((n) => node(n)) });
+  liaisonOn = true;
+  const den = await manager([repo("a")]);
+  // オフラインのまま、1 度だけ取る
+  await den.pollWork();
+  for (const n of [1, 2, 3]) await den.acceptIssue("a", n);
+  fakeGh({}, { "o/a": [node(1), node(2, { state: "CLOSED" }), node(3, { lastEditedAt: iso(clock + 60_000), editor: { login: "mallory" } })] });
+  expect((await den.advanceIssue("a", 1, "a")).position).toBe(1);
+  expect(ghCalls).toEqual([]);
+  clock += 10 * 60_000;
+  expect(await code(den.advanceIssue("a", 2, "a"))).toBe("conflict");
+  expect(await code(den.advanceIssue("a", 3, "a"))).toBe("conflict");
+  // 取り直すのは古い間の 1 回だけで、一覧も新しくなる
+  expect(ghCalls.map(ghLabel).sort()).toEqual(["issue list o/a", "pr list o/a"]);
+  expect(await statusOf(den)).toEqual([[1, "now"], [3, "external"]]);
+  await den.acceptIssue("a", 3);
+  expect((await den.advanceIssue("a", 3, "a")).position).toBe(2);
+});
+
+test("オフラインの間にマージされた PR は、キューに入れる前に取り直して断る（#1141-d）", async () => {
+  const mine = (number: number, state: string) => ({ ...pr(number, state), author: { login: "cognitom-bot" } });
+  fakeGh({ "o/a": [mine(3, "OPEN"), mine(4, "OPEN")] });
+  const den = await manager([repo("a")]);
+  await den.pollWork();
+  fakeGh({ "o/a": [mine(3, "MERGED"), mine(4, "OPEN")] });
+  issueLookup({ 3: "PR:MERGED:cognitom-bot" });
+  clock += 10 * 60_000;
+  await expect(den.queueIssue("a", 3, undefined)).rejects.toThrow("PR #3 はマージ済み");
+  await expect(den.setActive("a", 3, true)).rejects.toThrow("PR #3 はマージ済み");
+  expect((await den.queueIssue("a", 4, undefined)).position).toBe(1);
+});
+
+test("accept_issue: 受け入れの間に結果が入れ替わっても、コンソールで見ていない後の編集までは受け入れない（#1141-e）", async () => {
+  const created = { createdAt: iso(1_000) };
+  fakeGh({}, { "o/a": [{ ...issueNode(1), ...created }] });
+  const den = await manager([repo("a")]);
+  await den.pollWork();
+  fakeGh({}, { "o/a": [{ ...issueNode(1), ...created, lastEditedAt: iso(clock + 60_000), editor: { login: "mallory" } }] });
+  clock += 10 * 60_000;
+  await den.acceptIssue("a", 1);
+  expect(await statusOf(den)).toEqual([[1, "external"]]);
+  // 取り直した一覧を見て、もう一度受け入れれば Ready になる
+  await den.acceptIssue("a", 1);
+  expect(await statusOf(den)).toEqual([[1, "now"]]);
+});
+
+test("set_merge: 閉じた後に開き直された issue に付けたマージ権は、古い「閉じた」の結果で外れない（#1141-f）", async () => {
+  fakeGh({}, { "o/a": [issueNode(1, "CLOSED")], "o/b": [] });
+  const den = await manager([repo("a"), repo("b")]);
+  await den.turnOn("b");
+  await den.pollWork();
+  fakeGh({}, { "o/a": [issueNode(1)], "o/b": [] });
+  clock += 10 * 60_000;
+  await den.setMerge("a", undefined, undefined, { add: 1 });
+  // b だけを取り直しても、a の結果で外さない
+  await den.pollWork();
+  expect((await den.get("a")).merge).toMatchObject({ mode: "issues", issues: [1] });
+});
+
+test("持っている結果が古くて取り直せなければ、止めずに持っている結果で進める（#1141-g）", async () => {
+  fakeGh({}, { "o/a": [issueNode(1)] });
+  const den = await manager([repo("a")]);
+  await den.pollWork();
+  await den.acceptIssue("a", 1);
+  let calls = 0;
+  gh = async () => {
+    calls++;
+    return { code: 1, stdout: "", stderr: "network" };
+  };
+  clock += 10 * 60_000;
+  const original = console.error;
+  console.error = () => {};
+  try {
+    expect((await den.setLater("a", 1, true)).later).toBe(true);
+  } finally {
+    console.error = original;
+  }
+  expect(calls).toBeGreaterThan(0);
+  expect(await statusOf(den)).toEqual([[1, "later"]]);
+});
+
 test("advance_issue: 連絡係を起動しない den（DEN_LIAISON=false）では unavailable で断り、並びも変えない", async () => {
   fakeGh({}, { "o/a": [issueNode(1)] });
   const den = await manager([repo("a")]);
@@ -9104,11 +9657,122 @@ test("対応中の項目は、マージ先がデフォルトブランチ以外�
   const { issues } = await den.workingIssues();
   const byIssue = new Map(issues.map((item) => [item.issue, item]));
   expect(byIssue.get(1)!.pulls).toEqual([
-    { number: 6, state: "open", url: "https://github.com/o/a/pull/6", non_default_base: "release-2.0" },
-    { number: 7, state: "open", url: "https://github.com/o/a/pull/7" },
+    { number: 6, state: "open", url: "https://github.com/o/a/pull/6", branch: "fix/6", non_default_base: "release-2.0" },
+    { number: 7, state: "open", url: "https://github.com/o/a/pull/7", branch: "fix/7" },
   ]);
   expect(byIssue.get(1)!.non_default_base).toBeUndefined();
   expect(byIssue.get(5)).toMatchObject({ kind: "pull", non_default_base: "release-2.0", pulls: [] });
+});
+
+/** 見回って、切り離して読む変化量と閉じた PR が落ち着くまで待つ。 */
+async function pollDiffs(den: Manager) {
+  await den.pollWork();
+  await Bun.sleep(20);
+  await closedIdle(den);
+}
+
+test("変化量（diff）は、対応中の open な PR と直近にマージされた PR だけに添える。閉じた PR は、閉じたと分かったときに 1 回だけ取る（#1133・#1139）", async () => {
+  const sized = { changedFiles: 2, files: { nodes: [{ path: "src/a.ts", additions: 3, deletions: 1 }, { path: "test/a.test.ts", additions: 5, deletions: 0 }] } };
+  const diff = { many_files: false, added: 3, removed: 1, kinds: [{ name: ".ts", added: 3, removed: 1 }], excluded: { added: 5, removed: 0 } };
+  const closedAt = (hour: number) => ({ closedAt: `2026-11-06T0${hour}:00:00Z` });
+  const own = (number: number) => ({ ...pr(number, "OPEN"), ...sized, author: { login: "cognitom-bot" } });
+  const pulls = (six: string) => [
+    own(5), // 対応中の PR
+    { ...closing(6, [1], six), ...sized, ...(six === "OPEN" ? {} : closedAt(4)) }, // 対応中の #1 を閉じる PR
+    closing(7, [1]), // 同じく。ファイルの一覧が取れない
+    own(8), // キューにあるだけの PR
+    { ...closing(9, [2]), ...sized }, // キューにあるだけの #2 を閉じる PR
+    { ...pr(10, "MERGED"), ...sized, ...closedAt(3) },
+    { ...pr(11, "CLOSED"), ...sized, ...closedAt(2) },
+  ];
+  fakeGh({ "o/a": pulls("OPEN") }, { "o/a": [issueNode(1), issueNode(2)] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  await den.acceptIssue("a", 1);
+  await den.acceptIssue("a", 2);
+  await den.setActive("a", 1, true);
+  await den.setActive("a", 5, true);
+  await den.queueIssue("a", 2, undefined);
+  await den.queueIssue("a", 8, undefined);
+  await Bun.sleep(20);
+  expect(closedCalls).toEqual([["10", "11"]]);
+  diffCalls = [];
+  closedCalls = [];
+  await pollDiffs(den);
+  // 閉じた #10 と #11 は、前の見回りで残してある
+  expect([diffCalls, closedCalls]).toEqual([[["5", "6", "7"]], []]);
+  const withDiff = async () => {
+    const { pulls, closed_pulls } = await den.work("a");
+    return [pulls, closed_pulls].map((rows) => rows.filter((pull) => pull.diff).map((pull) => pull.number).sort((a, b) => a - b));
+  };
+  expect(await withDiff()).toEqual([[5, 6], [10]]);
+  const byIssue = new Map((await den.workingIssues()).issues.map((item) => [item.issue, item]));
+  expect(byIssue.get(1)!.pulls.map((pull) => [pull.number, pull.diff])).toEqual([[6, diff], [7, undefined]] as never);
+  expect(byIssue.get(1)!.diff).toBeUndefined();
+  expect(byIssue.get(5)).toMatchObject({ kind: "pull", diff, pulls: [] });
+
+  // #6 がマージされて #1 が閉じる。マージ後に 1 回だけ取り直し、ホームの直近に閉じた項目にも添える
+  fakeGh({ "o/a": pulls("MERGED") }, { "o/a": [issueNode(1, "CLOSED"), issueNode(2)] });
+  await pollDiffs(den);
+  await pollDiffs(den);
+  expect([diffCalls, closedCalls]).toEqual([[["5"], ["5"]], [["6"]]]);
+  expect(await withDiff()).toEqual([[5], [6, 10]]);
+  const done = (await den.workingIssues()).issues.find((item) => item.issue === 1)!;
+  expect(done.closed_at).not.toBeNull();
+  expect(done.pulls.find((pull) => pull.number === 6)).toMatchObject({ state: "merged", diff });
+});
+
+test("対象外フォルダを変えたら、次の見回りを待たずに、残した行数から変化量を数え直す。GitHub には問い合わせない（#1135・#1139）", async () => {
+  const files = ["spec/a.rb", "res/solr/test/b.rb", "docs/spec/c.rb"].map((path, i) => ({ path, additions: 10 ** i, deletions: 0 }));
+  const sized = { changedFiles: 3, files: { nodes: files } };
+  fakeGh({ "o/a": [{ ...pr(10, "MERGED"), ...sized, closedAt: "2026-11-06T03:00:00Z" }] });
+  await writeRepos(["a"]);
+  const den = await listedManager();
+  await den.turnOn("a");
+  await pollDiffs(den);
+  await pollDiffs(den);
+  const counts = async () => {
+    const diff = (await den.work("a")).closed_pulls[0]!.diff!;
+    return diff.many_files ? null : [diff.excluded.added, diff.added];
+  };
+  expect(await counts()).toEqual([10, 101]);
+  const rev = (await den.work("a")).work_rev;
+  await den.editRepo("a", { excluded_dirs: ["spec"] });
+  expect(await counts()).toEqual([1, 110]);
+  expect((await den.work("a")).work_rev).toBe(rev + 1);
+  await den.editRepo("a", { excluded_dirs: ["spec"], emoji: "🦊" });
+  expect((await den.work("a")).work_rev).toBe(rev + 1);
+  expect([diffCalls, closedCalls]).toEqual([[], [["10"]]]);
+});
+
+test("変化量の問い合わせだけが失敗しても、open な PR の一覧は更新される。閉じた PR は、情報とファイルがそろうまで出さない（#1133・#1139）", async () => {
+  const sized = { changedFiles: 1, files: { nodes: [{ path: "src/a.ts", additions: 3, deletions: 1 }] } };
+  const own = (number: number, state = "OPEN") => ({ ...pr(number, state), ...sized, author: { login: "cognitom-bot" } });
+  fakeGh({ "o/a": [own(5), own(6)] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  await den.setActive("a", 5, true);
+  await pollDiffs(den);
+  expect((await den.work("a")).pulls.find((pull) => pull.number === 5)!.diff).toBeDefined();
+  fakeGh({ "o/a": [own(5), { ...own(6, "MERGED"), closedAt: "2026-11-06T01:00:00Z" }, own(7)] });
+  failDiffs = true;
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await pollDiffs(den);
+  } finally {
+    errors.mockRestore();
+  }
+  expect([diffCalls, closedCalls]).toEqual([[["5"]], [["6"]]]);
+  const { pulls, closed_pulls } = await den.work("a");
+  expect(pulls.map((pull) => [pull.number, pull.diff]).sort()).toEqual([[5, undefined], [7, undefined]] as never);
+  expect(closed_pulls).toEqual([]);
+  // 間を空けて取り直し、そろったら出す
+  failDiffs = false;
+  clock += 60_000;
+  await pollDiffs(den);
+  expect((await den.work("a")).closed_pulls.map((pull) => [pull.number, pull.state, pull.diff?.added])).toEqual([[6, "merged", 3]]);
 });
 
 test("記録のブランチが PR のブランチと同じなら、その PR に結ぶ。番号を含まないブランチでも、PR を出す前の記録も（#724）", async () => {
@@ -9388,7 +10052,7 @@ test("list_timeline はオンラインかによらず人格の記録を新しい
 
   const { issues } = await den.workingIssues();
   expect(issues.map(({ repo, issue, title, owner, working, pulls }) => ({ repo, issue, title, owner, working: working.map((row) => row.id), pulls }))).toEqual([
-    { repo: "a", issue: 7, title: null, owner: { id: "a", name: "表示A" }, working: ["a"], pulls: [{ number: 85, state: "open", url: "https://github.com/o/a/pull/85" }] },
+    { repo: "a", issue: 7, title: null, owner: { id: "a", name: "表示A" }, working: ["a"], pulls: [{ number: 85, state: "open", url: "https://github.com/o/a/pull/85", branch: "fix/85" }] },
   ]);
   expect(issues[0]!.events.map((event) => event.seq)).toEqual(linked.map((event) => event.seq));
   expect(issues[0]!.events_more).toBe(false);
@@ -9442,6 +10106,218 @@ test("list_timeline はオンラインかによらず人格の記録を新しい
   expect(again.personas).toBeGreaterThan(off.personas);
 });
 
+/** リポジトリ a にメインと担当 a--x1y2z、リポジトリ b にメインのいる den。 */
+async function teamDen() {
+  await Bun.write(
+    join(dir, "personas.json"),
+    JSON.stringify([{ id: "a--x1y2z", repo: "a", role: "調査係", group: null, origin: { from: "a", at: 1 }, offByHand: false, sessionId: null, jobId: null, edited: [] }]),
+  );
+  return manager([repo("a"), repo("b")]);
+}
+
+/** 人格 `persona` が `peer` へ送った・`peer` から受けたメッセージを記録し、メッセージの記録の seq を返す。 */
+const addTalk = (persona: string, direction: "sent" | "received", peer: string | undefined, hash: string, text = "x") =>
+  events!.add(persona, { at: clock, kind: "talk", text, tags: ["talk"], direction, ...(peer ? { peer } : {}), msg_hash: hash, body: `本文 ${hash}` }).message!;
+
+/** リポジトリ 1 つ分のイベントストリームにつなぎ、届いた `repo` を順に `onRepo` に渡す。返す関数で切る。 */
+function followRepo(den: Manager, name: string, since: Record<string, number>, onRepo: (changes: RepoChanges) => void): () => void {
+  const controller = new AbortController();
+  const response = panelStream(den, name, since, { settleMs: 1, signal: controller.signal });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  void (async () => {
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      // 切った後に届いた分は、コンソールには届かない
+      if (done || controller.signal.aborted) return;
+      buffer += value;
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop()!;
+      for (const block of blocks) if (block.startsWith("event: repo\n")) onRepo(JSON.parse(block.slice(block.indexOf("data: ") + 6)));
+    }
+  })();
+  return () => controller.abort();
+}
+
+async function eventually(check: () => boolean) {
+  const end = Date.now() + 3000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error("届きません");
+    await Bun.sleep(2);
+  }
+}
+
+test("list_repo_timeline は、オフラインのメンバーも含めた記録とリポジトリと全体の記録を新しい順に返し、二人のメンバーのメッセージを 1 通 1 件にする", async () => {
+  const den = await teamDen();
+  const own = events!.add("a", { at: 1, kind: "den", text: "メイン", tags: ["den"] }).seq;
+  const role = events!.add("a--x1y2z", { at: 2, kind: "den", text: "担当", tags: ["den"] }).seq;
+  events!.add("b", { at: 3, kind: "den", text: "ほかのリポジトリの人格", tags: ["den"] });
+  const shared = events!.addShared("O/A", { at: 4, kind: "pr", text: "リポジトリ", tags: ["github"] }).seq;
+  events!.addShared("o/b", { at: 5, kind: "pr", text: "ほかのリポジトリ", tags: ["github"] });
+  const whole = events!.addShared(null, { at: 6, kind: "den", text: "全体", tags: ["den"] }).seq;
+  const inside = addTalk("a", "sent", "a--x1y2z", "h1");
+  expect(addTalk("a--x1y2z", "received", "a", "h1")).toBe(inside);
+  const out = addTalk("a", "sent", "b", "h2");
+  const into = addTalk("b", "sent", "a--x1y2z", "h3", "調査係にメッセージ（届かず）");
+  addTalk("b", "sent", undefined, "h4");
+
+  const all = await den.repoTimeline("a");
+  expect(all.events.map((event) => [event.seq, event.persona, event.from_persona ?? null, event.to_persona ?? null, event.status ?? null])).toEqual([
+    [into, null, "b", "a--x1y2z", "undelivered"],
+    [out, null, "a", "b", "sent"],
+    [inside, null, "a", "a--x1y2z", "delivered"],
+    [whole, null, null, null, null],
+    [shared, null, null, null, null],
+    [role, "a--x1y2z", null, null, null],
+    [own, "a", null, null, null],
+  ]);
+  expect(all).toMatchObject({ repo: "a", more: false, versions: { events: events!.latest(), event_edits: 0 } });
+  // 追加読み込み
+  const first = await callTool(den, "panel", "list_repo_timeline", { repo: "o/a", limit: 3 });
+  expect(first).toMatchObject({ repo: "a", more: true });
+  const rest = await den.repoTimeline("a", inside);
+  expect([...(first.events as RepoEvent[]), ...rest.events]).toEqual(all.events);
+  await expect(den.repoTimeline("zzz")).rejects.toMatchObject({ code: "not_found" });
+  // 索引の順に読み、表をなめず、並べ替えのために全部を読まない
+  const plan = events!.teamPlan({ personas: ["a", "a--x1y2z"], repo: "o/a", denSince: 1 }, { before: 100 }, 10);
+  expect(plan.filter((detail) => /^SCAN (events|e)\b(?!.*INDEX)|TEMP B-TREE/.test(detail))).toEqual([]);
+});
+
+test("リポジトリのイベントストリームは、切れてつなぎ直しても記録と書き換えに抜けも重なりもない", async () => {
+  const den = await teamDen();
+  const notify = () => (den as unknown as { changes: { notify(): void } }).changes.notify();
+  // 決まった順の乱数（失敗したら同じ順でやり直せる）
+  let seed = 1149;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+
+  /** コンソールの代わり。届いた順に当てはめる。 */
+  const held = new Map<number, RepoEvent>();
+  let versions: Record<string, number> = {};
+  let replaced = 0;
+  const doubled: number[] = [];
+  const onRepo = (changes: RepoChanges) => {
+    if (changes.after === null) {
+      replaced++;
+      held.clear();
+    }
+    for (const event of changes.events) {
+      if (held.has(event.seq)) doubled.push(event.seq);
+      held.set(event.seq, event);
+    }
+    for (const event of changes.updated) held.set(event.seq, event);
+    for (const { seq, rev: _rev, ...patch } of changes.edits) {
+      const row = held.get(seq);
+      // null はフィールドを外す
+      const cleared = Object.entries(patch).flatMap(([key, value]) => (value === null ? [key] : []));
+      if (row) held.set(seq, Object.fromEntries(Object.entries({ ...row, ...patch }).filter(([key]) => !cleared.includes(key))) as RepoEvent);
+    }
+    versions = changes.versions;
+  };
+
+  const people = ["a", "a--x1y2z", "b"];
+  /** 片方の側だけが記録したメッセージ。もう片方は後で記録する。 */
+  const half: Array<() => void> = [];
+  const talks: number[] = [];
+  const github: number[] = [];
+  let n = 0;
+  const step = () => {
+    n++;
+    const from = people[random(3)]!;
+    const to = people[(people.indexOf(from) + 1 + random(2)) % 3]!;
+    const kind = random(9);
+    if (kind === 0) events!.add(from, { at: clock, kind: "den", text: `動き ${n}`, tags: ["den"] });
+    else if (kind === 1) github.push(events!.add(from, { at: clock, kind: "github", text: `操作 ${n}`, tags: ["github"] }).seq);
+    else if (kind === 2) events!.addShared(random(2) ? "o/a" : "o/b", { at: clock, kind: "pr", text: `リポジトリ ${n}`, tags: ["github"] });
+    else if (kind === 3) github.push(events!.addShared(null, { at: clock, kind: "den", text: `全体 ${n}`, tags: ["den"] }).seq);
+    else if (kind === 4) {
+      talks.push(addTalk(from, "sent", to, `h${n}`));
+      const hash = `h${n}`;
+      half.push(() => addTalk(to, "received", from, hash));
+    } else if (kind === 5) {
+      // 受けた側が先で、送り主がまだ分からない
+      talks.push(addTalk(to, "received", undefined, `h${n}`));
+      const hash = `h${n}`;
+      half.push(() => addTalk(from, "sent", to, hash));
+    } else if (kind === 6) half.splice(random(half.length || 1), 1)[0]?.();
+    else if (kind === 7 && github.length) events!.putTitle(github.splice(random(github.length), 1)[0]!, `題 ${n}`);
+    else if (kind === 8 && talks.length) {
+      const seq = talks[random(talks.length)]!;
+      events!.database.query("INSERT INTO talk_digests (seq, digest) VALUES ($seq, $digest) ON CONFLICT (seq) DO UPDATE SET digest = excluded.digest").run({ seq, digest: `要約 ${n}` });
+      events!.noteTalkEdit(seq);
+    }
+    notify();
+  };
+
+  for (let i = 0; i < 10; i++) step();
+  for (let round = 0; round < 15; round++) {
+    const close = followRepo(den, "a", versions, onRepo);
+    for (let i = random(12); i > 0; i--) {
+      step();
+      if (random(2)) await Bun.sleep(random(4));
+    }
+    close();
+    // 切れている間にも増える
+    for (let i = random(8); i > 0; i--) step();
+  }
+  const close = followRepo(den, "a", versions, onRepo);
+  for (const other of half) other();
+  const last = events!.add("a", { at: clock, kind: "den", text: "最後", tags: ["den"] }).seq;
+  notify();
+  await eventually(() => held.has(last));
+  close();
+
+  expect(doubled).toEqual([]);
+  expect(replaced).toBe(1); // 初めの 1 回のほかは差分だけ
+  const now = await den.repoTimeline("a", undefined, 200);
+  expect(now.more).toBe(false);
+  expect([...held.values()].sort((x, y) => y.seq - x.seq)).toEqual(now.events);
+});
+
+test("リポジトリのイベントストリームは、差分を出せなければ一番新しいものから送り直し、ほかのリポジトリの記録だけでは送らず、なければ gone を送る", async () => {
+  const den = await teamDen();
+  const notify = () => (den as unknown as { changes: { notify(): void } }).changes.notify();
+  const add = (persona: string) => events!.add(persona, { at: clock, kind: "den", text: "x", tags: ["den"] }).seq;
+  add("a");
+  const { versions } = await den.repoTimeline("a");
+  const got: RepoChanges[] = [];
+  const follow = async (since: Record<string, number>) => {
+    got.length = 0;
+    const close = followRepo(den, "a", since, (changes) => got.push(changes));
+    await eventually(() => got.length === 1);
+    return close;
+  };
+  // 差分が空でも、つないだ直後に 1 回送る
+  const close = await follow(versions);
+  expect(got[0]).toMatchObject({ after: versions.events, events: [], updated: [], edits: [] });
+  add("b");
+  notify();
+  await Bun.sleep(30);
+  expect(got.length).toBe(1);
+  const seq = add("a--x1y2z");
+  notify();
+  await eventually(() => got.length === 2);
+  expect(got[1]!.events.map((event) => event.seq)).toEqual([seq]);
+  close();
+  // 起動し直した、表がリビジョンより前で終わる、覚えていない書き換え
+  for (const since of [{ ...versions, started: versions.started - 1 }, { ...versions, events: 999 }, { ...versions, event_edits: 9 }]) {
+    (await follow(since))();
+    expect(got[0]).toMatchObject({ after: null, more: false });
+    expect(got[0]!.events.length).toBe(2);
+  }
+  // 上限を超えて増えた
+  for (let i = 0; i < 201; i++) add("a");
+  (await follow(versions))();
+  expect(got[0]).toMatchObject({ after: null, more: true });
+  expect(got[0]!.events.length).toBe(200);
+
+  const controller = new AbortController();
+  const reader = panelStream(den, "zzz", {}, { signal: controller.signal }).body!.getReader();
+  let text = "";
+  while (!text.includes("event: gone")) text += new TextDecoder().decode((await reader.read()).value);
+  expect(text).toContain('event: gone\ndata: {"repo":"zzz"}');
+  controller.abort();
+});
+
 test("list_working_issues は、オフラインの人格が対応中にした PR を対応中に出さず、オンラインにすると出す", async () => {
   fakeGh({ "o/a": [Object.assign(pr(85, "OPEN"), { author: { login: "cognitom-bot" } })] }, { "o/a": [] });
   const den = await manager([repo("a")]);
@@ -9456,6 +10332,48 @@ test("list_working_issues は、オフラインの人格が対応中にした PR
   await online(den, "a");
   expect(await shown()).toEqual([[85, "pull"]]);
   expect((await den.homeVersions()).working).toBe(1);
+});
+
+test("list_activity は、人格ごとの対応中と、オン・オフ、ひと眠り、日記、リポジトリの記録を飛ばした直近の記録を返す（#1204）", async () => {
+  fakeGh({}, { "o/a": [issueNode(7)] });
+  const den = await manager([repo("a"), repo("b")]);
+  const of = async (id: string) => (await den.activity()).personas.find((row) => row.id === id);
+  await online(den, "a");
+  await den.pollWork();
+  await den.acceptIssue("a", 7);
+  await den.setActive("a", 7, true);
+  expect(await of("a")).toMatchObject({ working: [{ number: 7, kind: "issue" }], last: { text: "#7 を対応中にした" } });
+  expect(await of("b")).toEqual({ id: "b", working: [], last: null });
+
+  const add = (kind: "den" | "merge" | "command" | "tool", text: string, summary?: string) => events!.add("a", { at: clock, kind, text, tags: [kind], ...(summary ? { summary } : {}) });
+  const worked = add("command", "bun test");
+  for (const text of ["日記を保存した", "ひと眠りした（前のセッション 000000a0）", "「テスト」を増やすため、日記を頼んだ", "対応中の issue があるので、会議の後もオンのままにした", "ディレクトリを trust した", "グループを 指定なし から work に移した"]) add("den", text);
+  events!.addShared("o/a", { at: clock, kind: "pr", text: "PR #8 をマージ", tags: ["github"] });
+  expect((await of("a"))!.last!.text).toBe("bun test");
+  // オフにすると、オフの記録と、それに伴うマージ権の記録が付く。対応中はオフラインの間は出さない
+  await den.setMerge("a", "all", []);
+  await den.turnOff("a");
+  expect(await of("a")).toMatchObject({ working: [], last: { text: "マージ権を ON（すべて）" } });
+  expect((await den.get("a")).events[0]!.text).toContain("オフにしたため");
+
+  // 飛ばす記録が続いても、その前の記録までさかのぼる
+  events!.database.query("DELETE FROM events WHERE seq > $seq").run({ seq: worked.seq });
+  for (let i = 0; i < 120; i++) add("den", i % 2 ? "オフにした" : "同じセッションを再開した");
+  expect((await of("a"))!.last).toEqual({ seq: worked.seq, at: worked.at, text: "bun test" });
+  // サブエージェントの結果は、要約を添える
+  add("tool", "サブエージェントが返した", "直す所は 2 つ");
+  expect((await of("a"))!.last!.text).toBe("サブエージェントが返した: 直す所は 2 つ");
+  // 連絡係のお知らせは飛ばし、ほかの人格とのメッセージは出す
+  const talk = (text: string, direction: "sent" | "received", from: { peer?: string; peer_name: string }, hash: string) =>
+    events!.add("a", { at: clock, kind: "talk", text, tags: ["talk"], direction, ...from, msg_hash: hash, body: "本文" });
+  const liaison = { peer_name: "🦜 連絡係" };
+  talk("🦜 連絡係 からメッセージ", "received", liaison, "h1");
+  expect((await of("a"))!.last!.text).toBe("サブエージェントが返した: 直す所は 2 つ");
+  talk("💻 b からメッセージ", "received", { peer: "b", peer_name: "💻 b" }, "h2");
+  talk("🦜 連絡係 からメッセージ", "received", liaison, "h3");
+  expect((await of("a"))!.last!.text).toBe("💻 b からメッセージ");
+  talk("💻 b にメッセージ", "sent", { peer: "b", peer_name: "💻 b" }, "h4");
+  expect((await of("a"))!.last!.text).toBe("💻 b にメッセージ");
 });
 
 test("list_working_issues は、claude の立て直しを待つ間の人格の対応中を出したままにする", async () => {
@@ -9554,7 +10472,7 @@ test("list_working_issues は対応中の後ろに、受け持ちのあった is
   fakeGh({ "o/a": [later(86), later(87), later(88)] }, { "o/a": issuesA([2, 3, 4]), "o/b": [b9("CLOSED")] });
   await den.pollWork();
   expect((await den.work("a")).closed_pulls.map((pull) => pull.number)).not.toContain(85);
-  expect((await den.workingIssues()).issues.find((issue) => issue.issue === 4)!.pulls).toEqual([{ number: 85, state: "merged", url: "https://github.com/o/a/pull/85" }]);
+  expect((await den.workingIssues()).issues.find((issue) => issue.issue === 4)!.pulls).toMatchObject([{ number: 85, state: "merged", url: "https://github.com/o/a/pull/85" }]);
 
   // 開き直した issue（持っている結果で open）は除き、その次に閉じたものを出す
   fakeGh({ "o/a": [merged] }, { "o/a": issuesA([2, 4]), "o/b": [b9("CLOSED")] });
@@ -9588,6 +10506,111 @@ test("list_working_issues の直近に閉じた issue は GitHub の閉じた理
   fakeGh({}, { "o/a": [node(1)] });
   await den.pollWork();
   expect(await reasons()).toEqual([[1, null], [4, null], [3, "not_planned"], [2, "completed"]]);
+});
+
+test("get_issue_log は、対応中・キュー・Ready・要検討・外から・閉じた issue と issue のない PR のどれでも、番号で引いて list_working_issues の 1 件と同じ形で返す（#1150）", async () => {
+  const own = (number: number, state = "OPEN") => ({ ...pr(number, state), author: { login: "cognitom-bot" } });
+  const open = [1, 2, 3, 4, 5].map((n) => issueNode(n));
+  const pulls = [closing(21, [1]), { ...closing(22, [2]), isCrossRepository: true }, own(30), { ...own(31, "MERGED"), closedAt: "2026-11-06T01:00:00Z" }];
+  fakeGh({ "o/a": pulls }, { "o/a": [...open, issueNode(6)] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  for (const n of [1, 2, 3, 4, 6]) await den.acceptIssue("a", n);
+  await den.setLater("a", 4, true);
+  await den.queueIssue("a", 6, undefined);
+  await den.queueIssue("a", 2, undefined);
+  await den.setActive("a", 1, true);
+  await den.askQuestion("a", "#3 はどちらにしますか", ["A", "B"], undefined, undefined);
+  for (const n of [3, 5]) await den.recordFindings("a", n, undefined, undefined, [{ source: "skill", summary: `#${n} の指摘` }]);
+  for (const n of [4, 5, 30, 31]) events!.add("a", { at: clock, kind: "talk", text: "x", tags: ["talk"], direction: "received", msg_hash: `h${n}`, body: `#${n} の件` });
+  fakeGh({ "o/a": pulls }, { "o/a": [...open, { ...issueNode(6, "CLOSED"), stateReason: "COMPLETED", closedAt: "2026-11-06T04:00:00Z" }] });
+  await den.pollWork();
+  await closedIdle(den);
+
+  // 対応中は、ホームの 1 件とそのまま同じ
+  const home = (await den.workingIssues()).issues;
+  expect(await den.issueLog("a", 1)).toEqual(home.find((item) => item.issue === 1)!);
+  const a = { id: "a", name: "表示A" };
+  const shape = async (n: number) => {
+    const item = await den.issueLog("a", n);
+    return {
+      kind: item.kind,
+      title: item.title,
+      owner: item.owner,
+      closed: item.closed_at,
+      state: item.pull_state ?? item.state_reason,
+      pulls: item.pulls.map((pull) => pull.number),
+      talks: item.events.flatMap((event) => (event.kind === "talk" ? [event.body] : [])),
+      questions: item.questions.length,
+      findings: item.findings.length,
+    };
+  };
+  const base = { kind: "issue", owner: null, closed: null, state: null, pulls: [], talks: [], questions: 0, findings: 0 };
+  expect(await shape(2)).toEqual({ ...base, title: "issue 2", owner: a, pulls: [22] } as never);
+  expect(await shape(3)).toEqual({ ...base, title: "issue 3", questions: 1, findings: 1 } as never);
+  expect(await shape(4)).toEqual({ ...base, title: "issue 4", talks: ["#4 の件"] } as never);
+  expect(await shape(5)).toEqual({ ...base, title: "issue 5", talks: ["#5 の件"], findings: 1 } as never);
+  expect(await shape(6)).toEqual({ ...base, title: "issue 6", owner: a, closed: Date.parse("2026-11-06T04:00:00Z"), state: "completed" } as never);
+  // issue のない PR は、キューに入れていなくても PR 自身に結ぶ
+  expect(await shape(30)).toEqual({ ...base, kind: "pull", title: "PR 30", state: "open", talks: ["#30 の件"] } as never);
+  expect(await shape(31)).toEqual({ ...base, kind: "pull", title: "PR 31", closed: Date.parse("2026-11-06T01:00:00Z"), state: "merged", talks: ["#31 の件"] } as never);
+
+  // ブランチの記録を結ばない fork の PR は branch を持たない（#1212）
+  const branches = async (n: number) => (await den.issueLog("a", n)).pulls.map((pull) => pull.branch);
+  expect([await branches(1), await branches(2)]).toEqual([["fix/21"], [undefined]]);
+
+  // オフラインの人格の対応中も返す。短縮名のほか owner/repo でも引ける
+  await den.turnOff("a");
+  expect((await den.issueLog("o/a", 1)).working.map((row) => row.id)).toEqual(["a"]);
+  expect(await code(den.issueLog("a", 99))).toBe("not_found");
+  expect(await code(den.issueLog("nope", 1))).toBe("not_found");
+  expect(await code(den.issueLog("a", 0))).toBe("invalid");
+});
+
+test("get_issue_log は、持っている結果から外れた閉じた issue も den.db から引き、閉じた PR を closes から探して、その PR の記録も結ぶ（#1150）", async () => {
+  const at = (day: number) => ({ closedAt: `2026-11-0${day}T00:00:00Z`, updatedAt: `2026-11-0${day}T00:00:00Z` });
+  const sized = { changedFiles: 1, files: { nodes: [{ path: "src/a.ts", additions: 3, deletions: 1 }] } };
+  const merged = { ...closing(85, [7], "MERGED"), ...at(1), ...sized, headRefName: "feature-x" };
+  // 同じブランチで後から出し直した PR。#7 を閉じない
+  const reused = { ...closing(89, [8], "MERGED"), createdAt: "2026-11-05T12:00:00Z", ...at(6), headRefName: "feature-x" };
+  const later = [86, 87, 88].map((number) => ({ ...pr(number, "CLOSED"), ...at(number - 79) }));
+  fakeGh({ "o/a": [merged, reused, ...later] }, { "o/a": [{ ...issueNode(7, "CLOSED"), stateReason: "NOT_PLANNED", ...at(2) }] });
+  const first = await manager([repo("a")]);
+  await first.turnOn("a");
+  await first.pollWork();
+  await closedIdle(first);
+  const talk = (body: string, rest: object = {}) => events!.add("a", { at: Date.parse("2026-10-31T00:00:00Z"), kind: "talk", text: "x", tags: ["talk"], direction: "received", msg_hash: body, body, ...rest });
+  talk("PR #85 を見てください");
+  talk("ブランチの記録", { branch: "feature-x" });
+  talk("出し直した後の記録", { branch: "feature-x", at: Date.parse("2026-11-05T13:00:00Z") });
+
+  // 起動し直した直後は、メモリに持っている結果がない
+  const den = await manager([repo("a")]);
+  const item = await den.issueLog("a", 7);
+  expect(item).toMatchObject({ issue: 7, kind: "issue", title: "issue 7", owner: null, working: [], closed_at: Date.parse("2026-11-02T00:00:00Z"), state_reason: "not_planned" });
+  expect(item.pulls).toMatchObject([{ number: 85, state: "merged", url: "https://github.com/o/a/pull/85", branch: "feature-x", diff: { added: 3, removed: 1 } }]);
+  // PR を番号で引いたときは、項目が自身のブランチを持つ（#1212）
+  expect(await den.issueLog("a", 85)).toMatchObject({ kind: "pull", branch: "feature-x", pulls: [] });
+  expect(item.events.map((event) => event.body)).toEqual(["ブランチの記録", "PR #85 を見てください"]);
+});
+
+test("get_issue_log の記録は before と limit でさかのぼって読める。番号が同じ別のものの記録が続いても止まらない（#1150）", async () => {
+  fakeGh({ "o/a": [closing(85, [7])] }, { "o/a": [issueNode(7), issueNode(8)] });
+  const den = await manager([repo("a"), repo("b")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  const add = (text: string, url: string) => events!.add("a", { at: clock, kind: "github", text, tags: ["github"], url }).seq;
+  const linked = Array.from({ length: 30 }, (_, i) => add(`古い ${i}`, "https://github.com/o/a/issues/7"));
+  // 番号 7 の PR は持っていないので、#7 の記録の候補になるが結ばない
+  for (let i = 0; i < 200; i++) add("候補", "https://github.com/o/a/pull/7");
+  linked.push(add("新しい", "https://github.com/o/a/pull/85"));
+  const want = linked.reverse();
+  const seqs = (item: { events: Array<{ seq: number }> }) => item.events.map((event) => event.seq);
+  const first = await den.issueLog("a", 7);
+  expect([seqs(first), first.events_more]).toEqual([want.slice(0, 20), true]);
+  const rest = (await callTool(den, "panel", "get_issue_log", { repo: "a", issue: 7, before: want[19], limit: 11 })) as typeof first;
+  expect([seqs(rest), rest.events_more]).toEqual([want.slice(20), false]);
 });
 
 test("list_working_issues の結んだ記録は、人格どうしのメッセージをメッセージの記録で 1 通 1 件にする", async () => {
@@ -9712,10 +10735,11 @@ test("list_personas の daemon に、リポジトリごとの issue と PR の�
   expect((await den.daemon()).work_rev).toEqual({ a: 0, b: 0 });
   await den.turnOn("a");
   await den.pollWork();
-  expect((await den.daemon()).work_rev).toEqual({ a: 1, b: 0 });
+  // オフラインの b も、最初の 1 回は取る
+  expect((await den.daemon()).work_rev).toEqual({ a: 1, b: 1 });
   // 変わらなければ増やさない
   await den.pollWork();
-  expect((await den.daemon()).work_rev).toEqual({ a: 1, b: 0 });
+  expect((await den.daemon()).work_rev).toEqual({ a: 1, b: 1 });
   fakeGh({ "o/a": [pr(3, "OPEN")] }, { "o/a": [issue(9, "OPEN")] });
   await den.pollWork();
   expect((await den.daemon()).work_rev.a).toBe(2);
@@ -9792,17 +10816,10 @@ test("versions は人格に関わる今のリビジョンを返す。since と 1
   expect(await code(waitChanges(den, "nope", now, 5_000))).toBe("not_found");
 });
 
-test("コンソールへの送り出しは、一覧の行から詳細を作り（detailFrom）、記録からリビジョンを引く（personaVersions）。いない人格は not_found", async () => {
+test("panelHead は、den を起動した時刻と、人格の一覧の今のリビジョンを返す", async () => {
   const den = await manager([repo("a")]);
   await den.turnOn("a");
-  const row = (await den.list()).find((p) => p.id === "a")!;
-  const { context_usage: _usage, ...detail } = await den.get("a", { after: 0 });
-  const { context_usage: _usage2, ...from } = await den.detailFrom(row, { after: 0 });
-  expect(from).toEqual(detail);
-  expect(await den.personaVersions("a")).toEqual(await den.versions("a"));
   expect(den.panelHead()).toEqual({ started: (await den.daemon()).started_at, personas: (await den.versions("a")).versions.personas });
-  expect(await code(den.detailFrom({ ...row, id: "nope" }))).toBe("not_found");
-  expect(await code(den.personaVersions("o/a"))).toBe("not_found");
 });
 
 test("変化がなければリビジョンは変わらず、購読を止めたら待っている側から外れる", async () => {
@@ -9880,7 +10897,8 @@ test("ほかの人格の記録と、ほかのリポジトリの issue と PR の
   expect(Date.now() - started).toBeGreaterThanOrEqual(290);
   const moved = await waitChanges(den, "b");
   expect(moved.events).toBeGreaterThan(other.events);
-  expect(moved.work).toBe(other.work + 1);
+  // マージで 1 つ進み、閉じた PR を den.db に残したらもう 1 つ進む
+  expect(moved.work).toBeGreaterThan(other.work);
 });
 
 test("人格の一覧のリビジョンは、ロックの中の操作が終わるたびに増やす。失敗した操作でも増やす。読むだけでは増やさない", async () => {
@@ -10263,6 +11281,138 @@ test("set_merge でマージ権を付け外しし、変更後の merge を返す
   ]);
 });
 
+test("list_merge_rights は、マージ権の種類と、許可リストの番号ごとに閉じる open な PR の番号を返す", async () => {
+  fakeGh({ "o/a": [closing(1108, [1107]), closing(1110, [1109], "CLOSED"), Object.assign(pr(1111, "OPEN"), { author: { login: "cognitom-bot" } })] }, { "o/a": [issue(1107, "OPEN"), issue(1109, "OPEN")] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  const pullsAt = (await den.listMergeRights("a")).pulls_at!;
+  expect(typeof pullsAt).toBe("number");
+  // マージ権がなければ、種類がなしで一覧は空
+  expect(await callTool(den, "mcp", "list_merge_rights", { id: "a" })).toEqual({ id: "a", mode: "none", pulls_at: pullsAt, items: [] });
+  await den.setMerge("a", "issues", [1107]);
+  const listed = (await callTool(den, "mcp", "list_merge_rights", { id: "a" })) as Awaited<ReturnType<Manager["listMergeRights"]>>;
+  // 「イシュー」のときは呼んだときに問い合わせ直す
+  expect(listed.pulls_at).toBeGreaterThan(pullsAt);
+  expect(listed).toEqual({
+    id: "a",
+    mode: "issues",
+    pulls_at: listed.pulls_at,
+    items: [{ number: 1107, pr: false, pulls: [1108], text: "#1107 → PR #1108" }],
+  });
+  // 閉じた PR は並べない。「なし」には問い合わせた時刻を添える。PR の番号はその PR を並べる
+  await den.setMerge("a", "issues", [1107, 1109, 1111]);
+  const rights = await den.listMergeRights("a");
+  expect(rights.items.map((item) => item.text)).toEqual([
+    "#1107 → PR #1108",
+    `#1109 → 閉じる open な PR なし（${new Date(rights.pulls_at!).toISOString()} の問い合わせの時点）`,
+    "PR #1111",
+  ]);
+  const lastAt = rights.pulls_at!;
+  // 「すべて」と「なし」は問い合わせ直さない
+  await den.setMerge("a", "all", undefined);
+  expect(await den.listMergeRights("a")).toEqual({ id: "a", mode: "all", pulls_at: lastAt, items: [] });
+  // 空の「イシュー」はなし
+  await den.setMerge("a", "issues", []);
+  expect(await den.listMergeRights("a")).toEqual({ id: "a", mode: "none", pulls_at: lastAt, items: [] });
+});
+
+test("list_merge_rights は、呼んだときに PR を問い合わせ直し、出したばかりの PR も並べる。問い合わせられないか時間を過ぎたら持っている結果で返す", async () => {
+  const pulls = [closing(1108, [1107])];
+  fakeGh({ "o/a": pulls }, { "o/a": [issue(1107, "OPEN"), issue(1109, "OPEN")] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  await den.setMerge("a", "issues", [1107, 1109]);
+  // 見回りの後に出した PR
+  pulls.push(closing(1110, [1109]));
+  expect((await den.listMergeRights("a")).items.map((item) => item.text)).toEqual(["#1107 → PR #1108", "#1109 → PR #1110"]);
+  // 問い合わせられなければ、前に取った結果で返す
+  const before = (await den.listMergeRights("a")).pulls_at!;
+  pulls.push(closing(1111, [1107]));
+  const working = gh;
+  gh = async () => ({ code: 1, stdout: "", stderr: "network" });
+  expect(await den.listMergeRights("a")).toMatchObject({ pulls_at: before, items: [{ number: 1107, pulls: [1108] }, { number: 1109, pulls: [1110] }] });
+  // 問い合わせが 3 秒を過ぎたら、待たずに前に取った結果で返す（問い合わせは走らせたまま）
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  gh = async (args) => {
+    await held;
+    return working(args);
+  };
+  const started = Date.now();
+  expect(await den.listMergeRights("a")).toMatchObject({ pulls_at: before, items: [{ number: 1107, pulls: [1108] }, { number: 1109, pulls: [1110] }] });
+  expect(Date.now() - started).toBeLessThan(5_000);
+  gh = working;
+  release();
+  // 走らせたままの問い合わせが終わるのを待ってから閉じる
+  await den.pollWork();
+}, 10_000);
+
+test("list_merge_rights は、PR を一度も問い合わせられていなければ PR か issue かを決めず、信頼しないアカウントの PR はマージできるものとして並べない", async () => {
+  fakeGh({ "o/a": [closing(1108, [1107]), Object.assign(pr(1112, "OPEN"), { author: { login: "mallory" } })] }, { "o/a": [issue(1107, "OPEN")] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  // 問い合わせる前（起動と turn_on の直後）に付けた番号は、問い合わせ直せなければ PR か issue か分からない
+  await den.setMerge("a", "issues", [1107, 1112]);
+  const working = gh;
+  gh = async () => ({ code: 1, stdout: "", stderr: "network" });
+  expect(await den.listMergeRights("a")).toEqual({
+    id: "a",
+    mode: "issues",
+    pulls_at: null,
+    items: [
+      { number: 1107, pr: null, pulls: [], text: "#1107（den が PR をまだ問い合わせていないので、PR か issue かと、閉じる PR が分からない）" },
+      { number: 1112, pr: null, pulls: [], text: "#1112（den が PR をまだ問い合わせていないので、PR か issue かと、閉じる PR が分からない）" },
+    ],
+  });
+  gh = working;
+  expect((await den.listMergeRights("a")).items).toEqual([
+    { number: 1107, pr: false, pulls: [1108], text: "#1107 → PR #1108" },
+    { number: 1112, pr: true, pulls: [], text: "PR #1112（信頼するアカウントの PR でない）" },
+  ]);
+});
+
+test("list_issues は、open な issue の段階・キューの位置・対応中・閉じる PR・許可リストを list_work と同じに返し、外からの issue は番号と段階だけ", async () => {
+  const labeled = (number: number) => ({ ...issue(number, "OPEN"), title: `秘密 ${number}`, labels: { nodes: [{ name: "bug" }] }, assignees: { nodes: [{ login: "alice" }] } });
+  fakeGh({ "o/a": [closing(20, [3]), closing(21, [3], "CLOSED")] }, { "o/a": [labeled(5), labeled(3), labeled(1), labeled(2), issue(4, "CLOSED")] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  // 問い合わせる前は空
+  expect(await den.listIssues("a", undefined, {})).toEqual({ id: "a", repo: "a", repo_full: "o/a", issues_at: null, pulls_at: null, issues: [] });
+  await den.pollWork();
+  for (const n of [1, 2, 3]) await den.acceptIssue("a", n);
+  await den.setLater("a", 1, true);
+  await den.queueIssue("a", 2, undefined);
+  await den.setActive("a", 3, true);
+  await den.setMerge("a", "issues", [3]);
+  const all = (await callTool(den, "mcp", "list_issues", { id: "a" })) as Awaited<ReturnType<Manager["listIssues"]>>;
+  const work = await den.work("a");
+  expect(all).toMatchObject({ id: "a", repo: "a", repo_full: "o/a", issues_at: work.issues_at, pulls_at: work.pulls_at });
+  const owner = { id: "a", name: expect.any(String) };
+  expect(all.issues).toEqual([
+    { number: 1, title: "秘密 1", state: "later", labels: ["bug"], assignees: ["alice"], owner: null, position: null, working: false, pulls: [], merge: false },
+    { number: 2, title: "秘密 2", state: "ready", labels: ["bug"], assignees: ["alice"], owner, position: 2, working: false, pulls: [], merge: false },
+    { number: 3, title: "秘密 3", state: "ready", labels: ["bug"], assignees: ["alice"], owner, position: 1, working: true, pulls: [20], merge: true },
+    { number: 5, state: "external" },
+  ]);
+  // 盤（list_work）と同じ段階・位置・対応中
+  type Row = [number, string, number | null, boolean];
+  const board = work.issues.map((row): Row => [row.number, row.external ? "external" : row.later ? "later" : "ready", row.position, row.working.length > 0]).sort((a, b) => a[0] - b[0]);
+  expect(all.issues.map((row: IssueListItem): Row => [row.number, row.state, "position" in row ? row.position : null, "working" in row ? row.working : false])).toEqual(board);
+  // 絞り込み。repo は短縮名でも owner/repo でも
+  expect((await den.listIssues("a", "O/A", { state: "ready" })).issues.map((row) => row.number)).toEqual([2, 3]);
+  expect((await den.listIssues("a", undefined, { owner: "a" })).issues.map((row) => row.number)).toEqual([2, 3]);
+  // owner は owner/repo（そのメイン）でも
+  expect((await callTool(den, "mcp", "list_issues", { id: "o/a", owner: "o/a" }) as { issues: IssueListItem[] }).issues.map((row) => row.number)).toEqual([2, 3]);
+  expect(await code(den.listIssues("a", undefined, { owner: "nobody" }))).toBe("not_found");
+  expect((await den.listIssues("a", "a", { issues: [5, 1, 4] })).issues.map((row) => row.number)).toEqual([1, 5]);
+  expect((await den.listIssues("a", undefined, { state: "external", owner: "a" })).issues).toEqual([]);
+  expect(await code(callTool(den, "mcp", "list_issues", { id: "a", state: "now" }))).toBe("invalid");
+  expect(await code(callTool(den, "mcp", "list_issues", { id: "a", issues: [0] }))).toBe("invalid");
+  expect(await code(den.listIssues("a", "nope", {}))).toBe("not_found");
+});
+
 test("連絡係のお知らせ: オンラインの人格のマージ権の変化を 1 通にまとめて返し、同じものは 2 回返さない。オフラインの人格の分はオンラインになってから返す", async () => {
   const den = await manager([repo("a")]);
   await online(den, "a");
@@ -10316,6 +11466,30 @@ async function online(den: Manager, id: string) {
   await den.turnOn(id);
   await Bun.write(join(dir, "logs", `${id}.log`), `${new Date(2_000_000).toISOString()} Heartbeat sent\n`);
 }
+
+/** マージ権が `at`（省くと今の `clock`）に変わったお知らせの文。 */
+function noticeText(lines: readonly string[], at = clock): string {
+  const time = new Date(at).toLocaleTimeString("en-GB", { hour12: false });
+  return ["den から、マージ権が変わったお知らせです。", ...lines.map((line) => `- ${time} ${line}`)].join("\n");
+}
+
+test("連絡係のお知らせ: 各行の頭にマージ権が変わった時刻を付け、同じ番号を付け直しても前と違う文にする。記録の文には付けない", async () => {
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  const texts: string[] = [];
+  for (const [issues, text] of [[[90], "マージ権を ON #90"], [[], "マージ権を OFF #90"], [[90], "マージ権を ON #90"]] as const) {
+    await den.setMerge("a", issues.length > 0 ? "issues" : "none", issues.length > 0 ? [...issues] : undefined);
+    const changed = clock;
+    // お知らせを作るのが後でも、時刻は変わったときのもの
+    clock += 5_000;
+    const { notices } = await den.notices(0);
+    expect(notices.map((notice) => notice.text)).toEqual([noticeText([text], changed)]);
+    expect(notices[0]!.text).toMatch(/\n- \d\d:\d\d:\d\d マージ権を /);
+    texts.push(notices[0]!.text);
+  }
+  expect(texts[2]).not.toBe(texts[0]!);
+  expect((await mergeEventsOf(den, "a")).map((event) => event.text)).toEqual(["マージ権を ON #90", "マージ権を OFF #90", "マージ権を ON #90"]);
+});
 
 test("連絡係のお知らせ: オフにして外れた「すべて」は、オンにした新しいセッションに知らせない", async () => {
   const den = await manager([repo("a")]);
@@ -10644,7 +11818,7 @@ test("質問: 登録すると #q の番号を返し、番号を付けると文�
   expect(shape(onlyB.personas as never)).toEqual([["b", "b", [["#q2", "waiting"]]]]);
   expect(onlyB.questions_rev).toEqual({ b: 1 });
   expect(await code(panel("list_questions", { repo: "nope" }))).toBe("not_found");
-  // waiting なら答えを待つものだけ（インボックス）。答えを待つもののない人格は返さない
+  // waiting なら答えを待つものだけ（「通知」の画面）。答えを待つもののない人格は返さない
   const open = await panel("list_questions", { waiting: true });
   expect(shape(open.personas as never)).toEqual([
     ["b", "b", [["#q2", "waiting"]]],
@@ -11555,7 +12729,7 @@ test("マージを許すブランチを決めたリポジトリでは、ほか�
   expect(await check("gh pr merge 85")).toEqual({ decision: "allow" });
   expect(await check("gh pr merge 86")).toEqual({
     decision: "deny",
-    reason: "PR #86 の向き先 develop は、マージを許すブランチ（main）にないのでブロックしました。マージを許すブランチはコンソールの「リポジトリと担当」で設定します",
+    reason: "PR #86 の向き先 develop は、マージを許すブランチ（main）にないのでブロックしました。マージを許すブランチはコンソールの「リポジトリ」で設定します",
   });
   expect((await den.get("a")).events[0]).toMatchObject({ text: "マージを許さないブランチなので停止（PR #86）", url: "https://github.com/o/a/pull/86" });
   // ワイルドカード。* は / をまたがない
@@ -11714,6 +12888,99 @@ test("マージされたお知らせは、積んだ後の見回りまで取っ�
   await append("a", "000000a0-session", bash("b1", "gh pr merge 86"), bashResult("b1", ""));
   await den.tick();
   expect((await den.notices(0)).notices.map((notice) => notice.text)).toEqual([mergedText(87)]);
+});
+
+const pullNoticeText = (number: number, what: string) => `den から、PR のお知らせです。\nPR #${number}（https://github.com/o/a/pull/${number}）${what}。`;
+/** 今の時計（`clock`）の時刻の行にする。 */
+const now = <T extends object>(row: T) => ({ ...row, timestamp: new Date(clock).toISOString() });
+
+test("キューに入れた issue を閉じる PR が新しく出たら、オーナーに知らせる。自分で作成した PR と fork から出た PR は知らせない（#1245）", async () => {
+  const issues = { "o/a": [issueNode(90)] };
+  fakeGh({ "o/a": [] }, issues);
+  liaisonOn = true;
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  await den.pollWork();
+  await den.acceptIssue("a", 90);
+  await den.queueIssue("a", 90, undefined);
+  await den.notices(0);
+  // #85 は外で出た PR、#86 はオーナーが自分で作成した PR、#87 は fork から出た PR。どれも #90 を閉じる
+  fakeGh({ "o/a": [closing(85, [90]), closing(86, [90]), { ...closing(87, [90]), isCrossRepository: true }] }, issues);
+  clock += 60_000;
+  await den.pollWork();
+  // 積んだ後の見回りでトランスクリプトを読み終えてから届ける
+  expect((await den.notices(0)).notices).toEqual([]);
+  await append("a", "000000a0-session", bash("b1", "gh pr create --title t --body b"), bashResult("b1", "https://github.com/o/a/pull/86"));
+  await den.tick();
+  expect((await den.notices(0)).notices).toEqual([{ persona: "a", to: expect.any(String), address: expect.any(String), text: pullNoticeText(85, "が出ました") }]);
+  // 同じ PR が続いても重ねない
+  await den.pollWork();
+  await den.tick();
+  expect((await den.notices(0)).notices).toEqual([]);
+});
+
+test("キューに入れた PR の head が前の取得から変わったら、オーナーに知らせる。自分で push した PR は知らせない（#1245）", async () => {
+  const author = { login: "cognitom-bot" };
+  const pulls = (head: string) => [{ ...pr(85, "OPEN"), headRefOid: `${head}85`, author }, { ...pr(86, "OPEN"), headRefOid: `${head}86`, author }];
+  fakeGh({ "o/a": pulls("a") });
+  liaisonOn = true;
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  await den.pollWork();
+  await den.queueIssue("a", 85, undefined);
+  await den.queueIssue("a", 86, undefined);
+  await den.notices(0);
+  // 前の取得より前の push は、本人の push とみなさない
+  await append("a", "000000a0-session", now(bash("b0", "git push")), now(bashResult("b0", "To github.com:o/a.git\n   1111111..2222222  fix/85 -> fix/85")));
+  await den.tick();
+  clock += 10 * 60_000;
+  await den.pollWork();
+  // #86 はオーナーが自分で push した
+  clock += 60_000;
+  await append("a", "000000a0-session", now(bash("b1", "git push")), now(bashResult("b1", "To github.com:o/a.git\n   1111111..2222222  fix/86 -> fix/86")));
+  fakeGh({ "o/a": pulls("b") });
+  await den.pollWork();
+  await den.tick();
+  expect((await den.notices(0)).notices.map((notice) => notice.text)).toEqual([pullNoticeText(85, "に push されました")]);
+  // 同じ head のままなら重ねない。もう一度 push されたら、もう一度知らせる
+  await den.pollWork();
+  await den.tick();
+  expect((await den.notices(0)).notices).toEqual([]);
+  fakeGh({ "o/a": pulls("c") });
+  await den.pollWork();
+  await den.tick();
+  expect((await den.notices(0)).notices.map((notice) => notice.text)).toEqual([pullNoticeText(85, "に push されました")]);
+});
+
+test("push されたお知らせを届ける前に、本人も push しても、外からの push の分は届ける。ブランチの分からない push の記録は本人の push とみなさない（#1245）", async () => {
+  const author = { login: "cognitom-bot" };
+  const pulls = (head: string) => [{ ...pr(85, "OPEN"), headRefOid: `${head}85`, author }, { ...pr(86, "OPEN"), headRefOid: `${head}86`, author }];
+  fakeGh({ "o/a": pulls("a") });
+  liaisonOn = true;
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  await den.pollWork();
+  await den.queueIssue("a", 85, undefined);
+  await den.queueIssue("a", 86, undefined);
+  await den.notices(0);
+  // 外から #85・#86 に push された。届ける前の見回りを待つ間に
+  clock += 10 * 60_000;
+  fakeGh({ "o/a": pulls("b") });
+  await den.pollWork();
+  // 本人が #85 のブランチに push し、ブランチの分からない push もした
+  clock += 10 * 60_000;
+  await append(
+    "a",
+    "000000a0-session",
+    now(bash("b1", "git push")),
+    now(bashResult("b1", "To github.com:o/a.git\n   1111111..2222222  fix/85 -> fix/85")),
+    now(bash("b2", "git push")),
+    now(bashResult("b2", "")),
+  );
+  fakeGh({ "o/a": pulls("c") });
+  await den.pollWork();
+  await den.tick();
+  expect((await den.notices(0)).notices.map((notice) => notice.text).sort()).toEqual([pullNoticeText(85, "に push されました"), pullNoticeText(86, "に push されました")]);
 });
 
 test("issues は、指定した issue を閉じる PR だけを通す。番号がなければ今のブランチの PR を引く", async () => {
@@ -12416,7 +13683,7 @@ const undecided = (pull: number, refs: string) => ({
 });
 const noReview = (pull: number) => ({
   decision: "deny" as const,
-  reason: `PR #${pull} のレビューがないのでブロックしました。code-review スキルを PR の番号を付けて呼ぶか（/code-review ${pull}）、PR を作成していないほかの人格にレビューを頼み、record_findings で pr を付けて記録してもらってください`,
+  reason: `PR #${pull} のレビューがないのでブロックしました。code-review スキルを PR の番号を付けて呼ぶか（/code-review ${pull}）、PR を作成していないほかの人格にレビューを頼み、record_findings で pr を付けて記録してもらってください。PR の作成者でないアカウントが GitHub でレビューしていれば、import_github_reviews で取り込んでもかまいません`,
 });
 
 test("レビューのない PR は止める。PR を対象にレビューのスキルを呼んだ後は、自分が作成した PR も通す", async () => {
@@ -12436,7 +13703,7 @@ test("レビューのない PR は止める。PR を対象にレビューのス�
   // 見回りの前でも、レビューの直後のマージは、トランスクリプトを読んでから決める
   await append("a", "000000a0-session", ...reviewCall("r1", "high 85 --comment"));
   expect(await check("gh pr merge 85")).toEqual({ decision: "allow" });
-  expect((await den.get("a")).events.find((event) => event.tool === "Skill")).toMatchObject({ kind: "tool", text: "code-review を使った", url: "https://github.com/o/a/pull/85" });
+  expect((await den.get("a")).events.find((event) => event.tool === "Skill")).toMatchObject({ kind: "tool", text: "code-review を使った（high 85 --comment）", url: "https://github.com/o/a/pull/85" });
   // 対象が PR と読めない呼び出し、ほかの PR の呼び出し、失敗した呼び出しは、その PR のレビューにしない
   await append("a", "000000a0-session", ...reviewCall("r2", undefined), ...reviewCall("r3", "high --max-findings 86"), ...reviewCall("r4", "85"), ...reviewCall("r5", "86", true));
   expect(await check("gh pr merge 86")).toEqual(noReview(86));
@@ -12522,6 +13789,272 @@ test("PR を作成した人格でもマージする人格でもない人格が r
   expect(await check("gh pr merge 87")).toEqual(noReview(87));
 });
 
+test("ほかの人格が記録した回でも、ほかのエージェントと利用者の指摘しかない回はレビューにしない。人格の指摘か、指摘のない回ならレビューにする", async () => {
+  fakeGh({ "o/a": [closing(85, [90]), closing(86, [90])] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  const worker = await den.split("a", "担当", "", null);
+  await den.pollWork();
+  clock = AFTER_PULLS;
+  await den.setMerge("a", "all", undefined);
+  const check = (command: string) => den.mergeCheck("000000a0-session", command, "/p/a");
+  // 担当が record_findings で記録し、その呼び出しと結果がトランスクリプトに残る
+  const recorded = async (id: string, pull: number, findings: Array<Record<string, unknown>>) => {
+    const result = await den.recordFindings("a", 90, undefined, pull, findings);
+    await append("a", worker.session_id!, tool(id, "mcp__plugin_den_den__record_findings", { repo: "a", issue: 90, pr: pull, findings }), toolResult(id, JSON.stringify(result)));
+    return result.findings.map((finding) => finding.ref);
+  };
+  const decline = (refs: string[]) => Promise.all(refs.map((ref) => den.setFinding("a", ref, "declined", "見送る", undefined)));
+  // agent には名前か URL が要る
+  await expect(den.recordFindings("a", 90, undefined, 85, [{ source: "agent", summary: "x" }])).rejects.toMatchObject({ code: "invalid" });
+  await decline(await recorded("f1", 85, [{ source: "agent", source_name: "https://claude.ai/code/session_x", summary: "エージェントの指摘" }, { source: "user", summary: "利用者の指摘" }]));
+  await den.tick();
+  expect(await check("gh pr merge 85")).toEqual(noReview(85));
+  // 人格の指摘のある回はレビューにする
+  await decline(await recorded("f2", 85, [{ source: "agent", source_name: "調べ役", summary: "もう一つ" }, { source: "persona", source_name: "担当", summary: "人格の指摘" }]));
+  await den.tick();
+  expect(await check("gh pr merge 85")).toEqual({ decision: "allow" });
+  // 指摘のない回もレビューにする
+  await recorded("f3", 86, []);
+  await den.tick();
+  expect(await check("gh pr merge 86")).toEqual({ decision: "allow" });
+  // 一覧では、出どころと名前がそのまま出る
+  const rounds = (await den.listFindings("a", 90, 85)).rounds;
+  expect(rounds[0]!.findings.map(({ source, source_name }) => ({ source, source_name }))).toEqual([
+    { source: "agent", source_name: "https://claude.ai/code/session_x" },
+    { source: "user", source_name: null },
+  ]);
+});
+
+/**
+ * PR のレビューの問い合わせに `reviews`（PR の作成者は `author`）で答え、ほかの問い合わせは前の `gh` に任せる。
+ * 行ごとの指摘の続きの問い合わせには `more`（レビューの id ごと）で答える。聞かれたレビューの問い合わせの数を返す。
+ */
+function reviewsGh(reviews: () => object[], author: string | null = "cognitom-bot", more: Record<string, object[]> = {}) {
+  const inner = gh;
+  const asked = { reviews: 0, comments: 0 };
+  gh = async (args) => {
+    const query = args.find((arg) => arg.startsWith("query="))!;
+    const reply = (data: object) => ({ code: 0, stdout: JSON.stringify({ data }), stderr: "" });
+    if (query.includes("reviews(first")) {
+      asked.reviews++;
+      return reply({ repository: { pullRequest: { author: author === null ? null : { login: author }, reviews: { nodes: reviews(), pageInfo: { hasNextPage: false } } } } });
+    }
+    if (query.includes("node(id:")) {
+      asked.comments++;
+      const id = args.find((arg) => arg.startsWith("id="))!.slice(3);
+      return reply({ node: { comments: { nodes: more[id] ?? [], pageInfo: { hasNextPage: false } } } });
+    }
+    return inner(args);
+  };
+  return asked;
+}
+
+/** GitHub のレビューの 1 件。`comments` は行ごとの指摘。 */
+const ghReview = (id: number, account: string, body: string, comments: object[], state = "COMMENTED", next = false) => ({
+  id: `R${id}`,
+  state,
+  url: `https://github.com/o/a/pull/85#pullrequestreview-${id}`,
+  body,
+  author: { login: account },
+  comments: { nodes: comments, pageInfo: next ? { hasNextPage: true, endCursor: `c${id}` } : { hasNextPage: false } },
+});
+const ghComment = (id: number, body: string, path = "src/a.ts", line: number | null = 10, replyTo: object | null = null) => ({
+  url: `https://github.com/o/a/pull/85#discussion_r${id}`,
+  body,
+  path,
+  line,
+  originalLine: 7,
+  replyTo,
+});
+
+test("GitHub のレビューの行ごとの指摘と全体へのコメントを、1 回の呼び出しで 1 つの回に取り込む。続けて呼んでも増えない。PR の作成者でないアカウントのレビューの回だけで、マージの判定のレビューが通る", async () => {
+  fakeGh({ "o/a": [Object.assign(closing(85, [90]), { author: { login: "cognitom-bot" } })] });
+  let reviews: object[] = [
+    ghReview(1, "alice", "", [ghComment(11, "ここは null を返しうる\n\n詳しくは…"), ghComment(12, "返事", "src/a.ts", 10, { id: "x" }), ghComment(13, "  ")]),
+    ghReview(2, "alice", "全体に読みやすい", []),
+    ghReview(3, "alice", "書きかけ", [ghComment(31, "まだ")], "PENDING"),
+  ];
+  const asked = reviewsGh(() => reviews);
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  clock = AFTER_PULLS;
+  await den.setMerge("a", "all", undefined);
+  const check = () => den.mergeCheck("000000a0-session", "gh pr merge 85", "/p/a");
+  expect(await check()).toEqual(noReview(85));
+  const first = await den.importGithubReviews("a", 90, 85);
+  expect(first).toMatchObject({ repo: "a", repo_full: "o/a", issue: 90, round: 1, pr: 85, author: "cognitom-bot" });
+  expect(first.findings.map(({ ref, source, source_name, source_url, summary, scene, state }) => ({ ref, source, source_name, source_url, summary, scene, state }))).toEqual([
+    {
+      ref: "#85-a",
+      source: "github",
+      source_name: "alice",
+      source_url: "https://github.com/o/a/pull/85#discussion_r11",
+      summary: "ここは null を返しうる",
+      scene: "src/a.ts:10\nここは null を返しうる\n\n詳しくは…",
+      state: "open",
+    },
+    { ref: "#85-b", source: "github", source_name: "alice", source_url: "https://github.com/o/a/pull/85#pullrequestreview-2", summary: "全体に読みやすい", scene: "全体に読みやすい", state: "open" },
+  ]);
+  // 続けて呼んでも、新しいものがなければ回を作らない
+  const again = await den.importGithubReviews("a", 90, 85);
+  expect(again).toMatchObject({ round: null, findings: [] });
+  expect((await den.listFindings("a", 90, undefined)).rounds.map((round) => round.findings.length)).toEqual([2]);
+  expect(asked.reviews).toBe(2);
+  // 取り込んだ回だけで、レビューは通る（未定の指摘は決める）
+  expect(await check()).toEqual(undecided(85, "#85-a、#85-b"));
+  for (const ref of ["#85-a", "#85-b"]) await den.setFinding("a", ref, "accepted", undefined, undefined);
+  expect(await check()).toEqual({ decision: "allow" });
+  // 後から付いたものだけを、次の回にする
+  reviews = [...reviews, ghReview(4, "bob", "", [ghComment(41, "名前が分かりにくい", "src/b.ts", null)])];
+  const later = await den.importGithubReviews("a", 90, 85);
+  expect(later.round).toBe(2);
+  expect(later.findings.map(({ ref, source_name, scene }) => ({ ref, source_name, scene }))).toEqual([{ ref: "#85-c", source_name: "bob", scene: "src/b.ts:7\n名前が分かりにくい" }]);
+  // record_findings では、出どころを github にできない
+  await expect(den.recordFindings("a", 90, undefined, 85, [{ source: "github", source_name: "alice", summary: "x" }])).rejects.toMatchObject({ code: "invalid" });
+});
+
+test("本文のない Approve は指摘にせず、ほかに指摘がなければ指摘のない回を 1 つ作る。作成者でないアカウントの Approve の回だけで、マージの判定のレビューが通る。2 度取り込まない", async () => {
+  fakeGh({ "o/a": [Object.assign(closing(85, [90]), { author: { login: "cognitom-bot" } })] });
+  let reviews: object[] = [ghReview(1, "cognitom-bot", "", [], "APPROVED"), ghReview(2, "alice", "", [], "APPROVED"), ghReview(3, "bob", "", [], "COMMENTED")];
+  reviewsGh(() => reviews);
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  clock = AFTER_PULLS;
+  await den.setMerge("a", "all", undefined);
+  const check = () => den.mergeCheck("000000a0-session", "gh pr merge 85", "/p/a");
+  const url = (id: number) => `https://github.com/o/a/pull/85#pullrequestreview-${id}`;
+  const first = await den.importGithubReviews("a", 90, 85);
+  expect(first).toMatchObject({ round: 1, findings: [], approvals: [{ account: "cognitom-bot", url: url(1) }, { account: "alice", url: url(2) }] });
+  expect(await den.importGithubReviews("a", 90, 85)).toMatchObject({ round: null, findings: [], approvals: [] });
+  expect((await den.listFindings("a", 90, undefined)).rounds.map(({ round, approvals, findings }) => ({ round, approvals, findings }))).toEqual([
+    { round: 1, approvals: [{ account: "cognitom-bot", url: url(1) }, { account: "alice", url: url(2) }], findings: [] },
+  ]);
+  expect(await check()).toEqual({ decision: "allow" });
+  // 指摘があれば、Approve はその回に含め、別の回は作らない
+  reviews = [...reviews, ghReview(4, "carol", "", [], "APPROVED"), ghReview(5, "carol", "", [ghComment(51, "ここだけ直す")])];
+  const later = await den.importGithubReviews("a", 90, 85);
+  expect(later).toMatchObject({ round: 2, approvals: [{ account: "carol", url: url(4) }] });
+  expect(later.findings.map((finding) => finding.summary)).toEqual(["ここだけ直す"]);
+  expect((await den.listFindings("a", 90, undefined)).rounds).toHaveLength(2);
+});
+
+test("PR の作成者だけが Approve した回は、マージの判定のレビューにしない", async () => {
+  fakeGh({ "o/a": [Object.assign(closing(85, [90]), { author: { login: "cognitom-bot" } })] });
+  reviewsGh(() => [ghReview(1, "cognitom-bot", "", [], "APPROVED")]);
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  clock = AFTER_PULLS;
+  await den.setMerge("a", "all", undefined);
+  expect((await den.importGithubReviews("a", 90, 85)).round).toBe(1);
+  expect(await den.mergeCheck("000000a0-session", "gh pr merge 85", "/p/a")).toEqual(noReview(85));
+});
+
+test("GitHub のレビューの要約は、コードフェンスの行・HTML のコメント・Markdown の記号だけの行を飛ばした最初の行。フェンスの中の行は、外に行がないときだけ", () => {
+  expect(reviewSummary("```suggestion\nconst x = 1;\n```\nここは定数にする")).toBe("ここは定数にする");
+  expect(reviewSummary("<!-- bot: id=1\n続き -->\n\n> \n---\n## 名前が分かりにくい")).toBe("## 名前が分かりにくい");
+  expect(reviewSummary("<!-- 印 --> 行の中のコメントを除く")).toBe("行の中のコメントを除く");
+  expect(reviewSummary("```suggestion\nreturn null;\n```")).toBe("return null;");
+  expect(reviewSummary("<!-- だけ -->")).toBe("<!-- だけ -->");
+});
+
+test("PR の作成者のアカウントのレビューだけを取り込んだ回は、マージの判定のレビューにしない。作成者が分からないときも", async () => {
+  fakeGh({ "o/a": [Object.assign(closing(85, [90]), { author: { login: "cognitom-bot" } }), closing(86, [90])] });
+  reviewsGh(() => [ghReview(1, "Cognitom-Bot", "自分で見た", [ghComment(11, "直す")])]);
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  clock = AFTER_PULLS;
+  await den.setMerge("a", "all", undefined);
+  await den.importGithubReviews("a", 90, 85);
+  for (const ref of ["#85-a", "#85-b"]) await den.setFinding("a", ref, "accepted", undefined, undefined);
+  expect(await den.mergeCheck("000000a0-session", "gh pr merge 85", "/p/a")).toEqual(noReview(85));
+  // 作成者の分からない PR（#86）は、ほかのアカウントのレビューでも数えない
+  reviewsGh(() => [{ ...ghReview(2, "alice", "見た", []), url: "https://github.com/o/a/pull/86#pullrequestreview-2" }], null);
+  expect((await den.importGithubReviews("a", 90, 86)).findings).toHaveLength(1);
+  await den.setFinding("a", "#86-a", "accepted", undefined, undefined);
+  expect(await den.mergeCheck("000000a0-session", "gh pr merge 86", "/p/a")).toEqual(noReview(86));
+});
+
+test("GitHub のレビューの行ごとの指摘が 1 ページに収まらなければ、続きも取り込む。取得できなければ github_failed で、回を作らない", async () => {
+  fakeGh({ "o/a": [Object.assign(closing(85, [90]), { author: { login: "cognitom-bot" } })] });
+  const asked = reviewsGh(() => [ghReview(1, "alice", "", [ghComment(11, "一つ目")], "COMMENTED", true)], "cognitom-bot", { R1: [ghComment(12, "二つ目")] });
+  const den = await manager([repo("a")]);
+  const result = await den.importGithubReviews("a", 90, 85);
+  expect(result.findings.map((finding) => finding.summary)).toEqual(["一つ目", "二つ目"]);
+  expect(asked.comments).toBe(1);
+  gh = async () => ({ code: 1, stdout: "", stderr: "HTTP 502" });
+  await quietly(async () => {
+    await expect(den.importGithubReviews("a", 90, 85)).rejects.toMatchObject({ code: "github_failed" });
+  });
+  await expect(den.importGithubReviews("a", 90, undefined)).rejects.toMatchObject({ code: "invalid" });
+  expect((await den.listFindings("a", 90, undefined)).rounds).toHaveLength(1);
+});
+
+test("スキルの回の引数は、記録した人格（とそのサブエージェント）が、その PR の前のスキルの回より後、その回より前に呼んだ一番新しいレビューのスキルの記録から引く", async () => {
+  fakeGh({ "o/a": [closing(85, [90]), closing(86, [90]), closing(87, [90])] });
+  const den = await manager([repo("a")]);
+  await den.turnOn("a");
+  const other = await den.split("a", "担当", "", null);
+  await den.pollWork();
+  const session = "000000a0-session";
+  /** 行の時刻を `at`（ミリ秒）にする。 */
+  const at = (ms: number, row: object) => ({ ...row, timestamp: new Date(ms).toISOString() });
+  const called = (id: string, args: string, ms: number) => [at(ms, tool(id, "Skill", { skill: "code-review", args })), at(ms, toolResult(id, "ok"))];
+  const recorded = async (id: string, pull: number, findings: Array<Record<string, unknown>>, ms: number, who = session) => {
+    const result = await den.recordFindings("a", 90, undefined, pull, findings);
+    await append("a", who, at(ms, tool(id, "mcp__plugin_den_den__record_findings", { repo: "a", issue: 90, pr: pull, findings })), at(ms, toolResult(id, JSON.stringify(result))));
+    return result.round;
+  };
+  const listed = () => den.listFindings("a", 90, undefined);
+  const argsOf = async (round: number) => (await listed()).rounds.find((row) => row.round === round)!.skill_args;
+  await den.tick();
+  // 記録の文に引数を残す。den がトランスクリプトを読むまでは、回の引数は null
+  await append("a", session, ...called("r1", "high 85", 2_000_000));
+  const first = await recorded("f1", 85, [{ source: "skill", summary: "スキルの指摘" }], 2_100_000);
+  expect(await argsOf(first)).toBeNull();
+  await den.tick();
+  expect(await argsOf(first)).toBe("high 85");
+  expect((await den.get("a")).events.find((event) => event.tool === "Skill")).toMatchObject({ text: "code-review を使った（high 85）", url: "https://github.com/o/a/pull/85" });
+  // 前のスキルの回より前の呼び出しは、次の回には使わない
+  const second = await recorded("f2", 85, [{ source: "skill", summary: "もう一つ" }], 2_200_000);
+  await den.tick();
+  expect(await argsOf(second)).toBeNull();
+  // 人格の指摘だけの回は引数を持たず、範囲の区切りにもならない。指摘のない回は引数を持つ
+  await append("a", session, ...called("r2", "low 85", 2_300_000), ...called("r3", "medium --include-nits 85", 2_400_000));
+  const own = await recorded("f3", 85, [{ source: "persona", summary: "自分の指摘" }], 2_500_000);
+  const empty = await recorded("f4", 85, [], 2_600_000);
+  await den.tick();
+  expect(await argsOf(own)).toBeNull();
+  expect(await argsOf(empty)).toBe("medium --include-nits 85");
+  // ほかの PR と、ほかの人格の呼び出しは使わない。PR のない回の記録と、記録しなかった呼び出しは、ほかの PR の回の範囲を区切らない
+  await append("a", other.session_id!, ...called("o1", "max 86", 2_700_000));
+  await append("a", session, ...called("r4", "86", 2_710_000), ...called("r5", "high 87", 2_720_000));
+  const noPr = await den.recordFindings("a", 90, undefined, undefined, [{ source: "skill", summary: "PR のない回" }]);
+  await append("a", session, at(2_730_000, tool("f5", "mcp__plugin_den_den__record_findings", { repo: "a", issue: 90, findings: [] })), at(2_730_000, toolResult("f5", JSON.stringify(noPr))));
+  const later = await recorded("f6", 87, [{ source: "skill", summary: "87 の回" }], 2_800_000);
+  await den.tick();
+  expect(await argsOf(noPr.round)).toBeNull();
+  expect(await argsOf(later)).toBe("high 87");
+  // サブエージェントの呼び出しは人格の記録の後に読むが、記録済みの回に付き、コンソールに読み直させる
+  const sub = await recorded("f7", 86, [{ source: "skill", summary: "サブエージェントの回" }], 3_100_000);
+  await den.tick();
+  expect(await argsOf(sub)).toBe("86");
+  const before = (await listed()).findings_rev;
+  await appendSubagent("a", session, "rev", { agentType: "general-purpose", description: "レビュー" }, called("s1", "xhigh https://github.com/o/a/pull/86", 3_000_000));
+  await den.tick();
+  expect(await argsOf(sub)).toBe("xhigh https://github.com/o/a/pull/86");
+  expect((await listed()).findings_rev).toBe(before + 1);
+  // 利用者が打ったスラッシュコマンドの引数も使う
+  await append("a", session, at(3_200_000, { type: "user", message: { role: "user", content: "<command-name>/code-review</command-name>\n<command-args>medium 86 --comment</command-args>" } }));
+  const slash = await recorded("f8", 86, [{ source: "skill", summary: "打った回" }], 3_300_000);
+  await den.tick();
+  expect(await argsOf(slash)).toBe("medium 86 --comment");
+});
+
 test("PR が作成される前に付けたマージ権は、レビューに指摘か採用が 1 件もなければ止めて、その PR を通すマージ権を外す。後に付けたマージ権は通す", async () => {
   fakeGh({ "o/a": [closing(85, [90]), closing(86, [91]), closing(87, [92])] });
   const den = await manager([repo("a")]);
@@ -12531,7 +14064,7 @@ test("PR が作成される前に付けたマージ権は、レビューに指�
   const check = (command: string) => den.mergeCheck("000000a0-session", command, "/p/a");
   const denied = (pull: number, lack: string) => ({
     decision: "deny" as const,
-    reason: `PR #${pull} のレビューに${lack}のでブロックし、PR #${pull} を通すマージ権を外しました。数えるのは、record_findings に pr を付けて記録した回の指摘だけです。コンソールの持ち主に PR を見てもらい、マージ権を付け直してもらってください`,
+    reason: `PR #${pull} のレビューに${lack}のでブロックし、PR #${pull} を通すマージ権を外しました。数えるのは、record_findings に pr を付けて記録した回の指摘だけで、前からある不具合の指摘（pre_existing）は採用に数えません。コンソールの持ち主に PR を見てもらい、マージ権を付け直してもらってください`,
   });
   await append("a", "000000a0-session", ...reviewCall("r1", "85"), ...reviewCall("r2", "86"), ...reviewCall("r3", "87"));
   // 「すべて」も、PR より前に付けていれば止めて none に戻す
@@ -12555,6 +14088,18 @@ test("PR が作成される前に付けたマージ権は、レビューに指�
   expect(await check("gh pr merge 86")).toEqual(denied(86, "採用した指摘が 1 件もない"));
   expect((await den.get("a")).merge).toMatchObject({ mode: "issues", issues: [92] });
   expect((await mergeEventsOf(den, "a"))[0]).toMatchObject({ text: "マージ権を OFF #91（PR #86 のレビューに採用した指摘が 1 件もない）" });
+  // 前からある不具合の指摘は、別の issue に分けても採用に数えない
+  await den.setMerge("a", undefined, undefined, { add: 91 });
+  await call("record_findings", { repo: "a", issue: 91, pr: 86, findings: [{ source: "skill", summary: "前から", pre_existing: true }] });
+  await call("set_finding", { repo: "a", finding: "#86-c", state: "split", split_to: "#101" });
+  expect(await check("gh pr merge 86")).toEqual(denied(86, "採用した指摘が 1 件もない"));
+  expect((await den.get("a")).merge).toMatchObject({ mode: "issues", issues: [92] });
+  // その PR の変更の指摘を分けたら通す
+  await den.setMerge("a", undefined, undefined, { add: 91 });
+  await call("record_findings", { repo: "a", issue: 91, pr: 86, findings: [{ source: "skill", summary: "この PR の", pre_existing: false }] });
+  await call("set_finding", { repo: "a", finding: "#86-d", state: "split", split_to: "#102" });
+  expect(await check("gh pr merge 86")).toEqual({ decision: "allow" });
+  await den.setMerge("a", "issues", [92]);
   // ほかの issue の回でも、その PR の回に採用があれば通す
   await call("record_findings", { repo: "a", issue: 99, pr: 87, findings: [{ source: "skill", summary: "直す" }] });
   await call("record_findings", { repo: "a", issue: 92, pr: 87, findings: [{ source: "skill", summary: "分ける" }] });

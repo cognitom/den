@@ -17,7 +17,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS issue_queue (
   PRIMARY KEY (repo, number)
 )`;
 
-/** 閉じたので並びから外した issue の、外す前の受け持ち。コンソールのホームの直近に閉じた issue（`list_working_issues`）に使う。 */
+/** 閉じたので並びから外した issue の、外す前の受け持ち。消さずに残し、コンソールのホームの直近に閉じた issue（`list_working_issues`）と、閉じたイシューの一覧（`list_closed_issues`）に使う。 */
 const CLOSED_SCHEMA = `CREATE TABLE IF NOT EXISTS issue_closed (
   repo TEXT NOT NULL,
   number INTEGER NOT NULL,
@@ -37,8 +37,8 @@ export type ClosedPull = { number: number; state: "open" | "merged" | "closed"; 
 /** 閉じた理由（GitHub の `stateReason`。`work.ts` の `IssueReason` と同じ）。 */
 export type ClosedReason = "completed" | "not_planned";
 
-/** `issue_closed` に残す行の数（閉じた時刻の新しいものから）。コンソールは 3 件だけ出すが、おいとました人格や開き直した issue を除くので多めに残す。 */
-const CLOSED_KEPT = 100;
+/** `closed` が返す行の数（閉じた時刻の新しいものから）。コンソールは 3 件だけ出すが、おいとました人格や開き直した issue を除くので多めに返す。 */
+const CLOSED_RECENT = 100;
 
 /** 並びに入れた PR（#723）の閉じ方。 */
 export type PullEnd = "merged" | "closed";
@@ -77,7 +77,7 @@ export class Queues {
   /**
    * 閉じたので並びから外した issue の受け持ちを残す（`rows` は外した行、`titles` は分かればタイトル、`pulls` は issue を閉じる PR、`reasons` は分かれば閉じた理由）。同じ issue はあとの方で置き換える。
    * PR の行（#723）は種類を PR にし、`ends` の閉じ方を残す。
-   * PR と理由を残すのは、den が持つ直近の閉じた PR・issue から外れた後も、どう閉じたかを出せるようにするため。閉じた時刻の新しいものから `CLOSED_KEPT` 件だけ残す。
+   * PR と理由を残すのは、den が持つ直近の閉じた PR・issue から外れた後も、どう閉じたかを出せるようにするため。
    */
   recordClosed(
     repo: string,
@@ -106,24 +106,31 @@ export class Queues {
           pull_state: row.kind === "pull" ? (ends.get(row.number) ?? null) : null,
         });
       }
-      this.db
-        .query("DELETE FROM issue_closed WHERE rowid NOT IN (SELECT rowid FROM issue_closed ORDER BY closed_at DESC, number DESC LIMIT $kept)")
-        .run({ kept: CLOSED_KEPT });
     })();
   }
 
-  /** 閉じた issue の受け持ちを、閉じた時刻の新しい順に（リポジトリによらず）。 */
+  /** 閉じた issue と PR の `numbers` の、外す前の受け持ちの人格（番号ごと）。分からないものは入れない。 */
+  closedOwners(repo: string, numbers: readonly number[]): Map<number, string> {
+    const rows = this.db
+      .query("SELECT number, persona FROM issue_closed WHERE repo = $repo AND number IN (SELECT value FROM json_each($numbers))")
+      .all({ repo: key(repo), numbers: JSON.stringify(numbers) }) as Array<{ number: number; persona: string }>;
+    return new Map(rows.map((row) => [row.number, row.persona]));
+  }
+
+  /** 直近に閉じた issue の受け持ちを、閉じた時刻の新しい順に `CLOSED_RECENT` 件まで（リポジトリによらず）。 */
   closed(): ClosedRow[] {
-    const rows = this.db.query("SELECT repo, number, persona, title, closed_at, pulls, reason, kind, pull_state FROM issue_closed ORDER BY closed_at DESC, number DESC").all() as Array<
-      Omit<ClosedRow, "pulls" | "reason" | "kind" | "pull_state"> & { pulls: string; reason: string | null; kind: string; pull_state: string | null }
-    >;
-    return rows.map((row) => ({
-      ...row,
-      pulls: parsePulls(row.pulls),
-      reason: row.reason === "completed" || row.reason === "not_planned" ? row.reason : null,
-      kind: row.kind === "pull" ? "pull" : "issue",
-      pull_state: row.kind === "pull" && (row.pull_state === "merged" || row.pull_state === "closed") ? row.pull_state : null,
-    }));
+    const rows = this.db
+      .query("SELECT repo, number, persona, title, closed_at, pulls, reason, kind, pull_state FROM issue_closed ORDER BY closed_at DESC, number DESC LIMIT $limit")
+      .all({ limit: CLOSED_RECENT }) as RawClosedRow[];
+    return rows.map(toClosedRow);
+  }
+
+  /** 閉じた issue（か PR）1 件の、外す前の受け持ち。なければ null。 */
+  closedRow(repo: string, number: number): ClosedRow | null {
+    const row = this.db
+      .query("SELECT repo, number, persona, title, closed_at, pulls, reason, kind, pull_state FROM issue_closed WHERE repo = $repo AND number = $number")
+      .get({ repo: key(repo), number }) as RawClosedRow | null;
+    return row && toClosedRow(row);
   }
 
   /** 受け持ちが 1 つでもあるか。 */
@@ -226,6 +233,19 @@ export class Queues {
     const update = this.db.query("UPDATE issue_queue SET position = $position WHERE repo = $repo AND number = $number AND persona = $persona");
     numbers.forEach((number, index) => update.run({ repo: key(repo), number, persona, position: index + 1 }));
   }
+}
+
+/** `issue_closed` の行そのまま。 */
+type RawClosedRow = Omit<ClosedRow, "pulls" | "reason" | "kind" | "pull_state"> & { pulls: string; reason: string | null; kind: string; pull_state: string | null };
+
+function toClosedRow(row: RawClosedRow): ClosedRow {
+  return {
+    ...row,
+    pulls: parsePulls(row.pulls),
+    reason: row.reason === "completed" || row.reason === "not_planned" ? row.reason : null,
+    kind: row.kind === "pull" ? "pull" : "issue",
+    pull_state: row.kind === "pull" && (row.pull_state === "merged" || row.pull_state === "closed") ? row.pull_state : null,
+  };
 }
 
 /** `issue_closed` の `pulls`（JSON）を読む。読めない・形の違う項目は捨てる。 */

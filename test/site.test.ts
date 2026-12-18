@@ -26,15 +26,16 @@ const manager = {
     if (!ids.includes(id)) throw new DenError("not_found", `人格が見つかりません: ${id}`);
     return { id, repo: "den", versions: VERSIONS };
   },
-  personaVersions: async (id: string) => ({ id, repo: "den", versions: VERSIONS }),
+  repoVersions: async (repo: string) => {
+    if (repo !== "den") throw new DenError("not_found", `リポジトリが見つかりません: ${repo}`);
+    return { repo, versions: VERSIONS };
+  },
+  repoChanges: async (repo: string) => ({ repo, after: null, events: [], more: false, updated: [], edits: [], versions: { started: 1, events: 0, event_edits: 0 } }),
   panelHead: () => ({ started: 1, personas: 1 }),
   changeGeneration: () => 0,
   homeVersions: async () => ({ started: 1, events: 0, event_edits: 0, work: 0, personas: 1, working: 0 }),
-  get: async (id: string) => ({ id, events: [], events_more: false, events_range: { oldest: null, newest: null }, versions: { events: 0, event_edits: 0 } }),
-  detailFrom: async ({ id }: { id: string }) => ({ id, events: [], events_more: false, events_range: { oldest: null, newest: null }, versions: { events: 0, event_edits: 0 } }),
   work: async (repo: string) => ({ repo, work_rev: 0, title: "</script><b>" }),
   eventsOf: async (id: string) => ({ id, events: [], events_more: false, events_range: { oldest: null, newest: null }, versions: { events: 0, event_edits: 0 } }),
-  editsSince: () => [],
   subscribe: () => () => {},
   addRepo: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
   cloneRepo: async (name: string) => ({ name, present: true }),
@@ -105,15 +106,15 @@ test("/api/add_repo と /api/clone_repo だけ、ログインしていればア�
   expect(timeouts).toEqual([["/api/add_repo", 0], ["/api/clone_repo", 0]]);
 });
 
-test("/api/events は cookie で確かめ、GET だけを受け、Origin が付いていれば自分のサイトのものだけ。リビジョンが整数でなければ 400。いない人格は gone で伝える", async () => {
+test("/api/events は cookie で確かめ、GET だけを受け、Origin が付いていれば自分のサイトのものだけ。リビジョンが整数でなければ 400。ないリポジトリは gone で伝える", async () => {
   const cookie = await session();
   const events = (query: string, init: RequestInit = {}) => call(`/api/events${query}`, { ...init, headers: { Cookie: cookie, ...(init.headers as Record<string, string>) } });
-  expect((await call("/api/events?id=den")).status).toBe(401);
-  expect((await events("?id=den", { method: "POST" })).status).toBe(405);
-  expect((await events("?id=den", { headers: { Origin: "https://evil.example" } })).status).toBe(403);
+  expect((await call("/api/events?repo=den")).status).toBe(401);
+  expect((await events("?repo=den", { method: "POST" })).status).toBe(405);
+  expect((await events("?repo=den", { headers: { Origin: "https://evil.example" } })).status).toBe(403);
   expect((await events("?events=1.5")).status).toBe(400);
-  expect((await events("?id=den&events=1.5")).status).toBe(400);
-  // id がなければコンソールのホーム。人格の一覧とホームのリビジョンを送り、gone は送らない
+  expect((await events("?repo=den&events=1.5")).status).toBe(400);
+  // repo がなければコンソールのホーム。人格の一覧とホームのリビジョンを送り、gone は送らない
   const homeStop = new AbortController();
   const home = await events("", { signal: homeStop.signal });
   expect(home.status).toBe(200);
@@ -124,19 +125,19 @@ test("/api/events は cookie で確かめ、GET だけを受け、Origin が付�
   expect(homeText).not.toContain("event: gone");
   homeStop.abort();
   await homeRead.cancel();
-  expect((await events("?id=den&work=x")).status).toBe(400);
-  // いない人格でもつなぐ（人格の一覧を送り、いないことを gone で伝える）
+  expect((await events("?repo=den&work=x")).status).toBe(400);
+  // ないリポジトリでもつなぐ（人格の一覧を送り、ないことを gone で伝える）
   const gone = new AbortController();
-  const nope = await events("?id=nope", { signal: gone.signal });
+  const nope = await events("?repo=nope", { signal: gone.signal });
   expect(nope.status).toBe(200);
   const read = nope.body!.getReader();
   let text = "";
   while (!text.includes("event: gone")) text += new TextDecoder().decode((await read.read()).value);
-  expect(text).toContain('event: gone\ndata: {"id":"nope"}');
+  expect(text).toContain('event: gone\ndata: {"repo":"nope"}');
   gone.abort();
   await read.cancel();
   const controller = new AbortController();
-  const open = await events("?id=den&events=3", { headers: { Origin: ORIGIN }, signal: controller.signal });
+  const open = await events("?repo=den&events=3", { headers: { Origin: ORIGIN }, signal: controller.signal });
   expect(open.status).toBe(200);
   expect(open.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
   expect(open.headers.get("cache-control")).toBe("no-cache, no-transform");
@@ -173,8 +174,27 @@ test("/health、ログインの画面、manifest、アイコンは cookie なし
   expect(text).toContain(LOGIN_STYLE);
   expect(LOGIN_STYLE).toContain("env(safe-area-inset-top");
   expect(page.headers.get("content-security-policy")).toContain("script-src 'self'");
-  for (const path of ["/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/sw.js", "/sw-register.js"]) {
+  for (const path of ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/sw.js", "/sw-register.js"]) {
     expect((await call(path)).status).toBe(200);
+  }
+});
+
+test("DEN_ANDROID_CERTS があれば、ログインなしで assetlinks.json を返す。なければ返さない", async () => {
+  expect((await call("/.well-known/assetlinks.json")).status).not.toBe(200);
+  process.env.DEN_ANDROID_CERTS = "AA:BB, CC:DD";
+  try {
+    site = new Site({ manager, auth: store, origin: ORIGIN, now: () => clock });
+    const response = await call("/.well-known/assetlinks.json");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(await response.json()).toEqual([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: { namespace: "android_app", package_name: "io.github.cognitom.den", sha256_cert_fingerprints: ["AA:BB", "CC:DD"] },
+      },
+    ]);
+  } finally {
+    delete process.env.DEN_ANDROID_CERTS;
   }
 });
 
@@ -388,7 +408,7 @@ test("ログインの画面と「つながりません」の画面は、タイ�
 
 test("cookie がないか違えば、ページはログインの画面へ、/api は 401", async () => {
   for (const headers of [{}, { Cookie: "__Host-den=wrong" }] as Record<string, string>[]) {
-    for (const path of ["/", "/p/den", "/panel.js", "/panel.css"]) {
+    for (const path of ["/", "/p/den", "/r/den", "/panel.js", "/panel.css"]) {
       const response = await call(path, { headers });
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe("/login");
@@ -418,7 +438,7 @@ test("ログインの失敗は 401、同じコードの使い回しも弾く。9
   const cookie = await session();
   expect((await login()).status).toBe(401); // 同じコード
   clock += 90 * 24 * 3_600_000;
-  expect((await call("/p/den", { headers: { Cookie: cookie } })).status).toBe(303);
+  expect((await call("/r/den", { headers: { Cookie: cookie } })).status).toBe(303);
 });
 
 test("ログインのあとの保存に失敗したら「保存できませんでした」の画面で、トークンは残さず、同じコードは通さず、次のコードでやり直せる", async () => {
@@ -449,8 +469,8 @@ test("/logout は POST だけで、自分のサイトの Origin だけを受け�
   const out = await call("/logout", { method: "POST", headers: { Cookie: cookie, Origin: ORIGIN } });
   expect(out.status).toBe(303);
   expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
-  expect((await call("/p/den", { headers: { Cookie: cookie } })).status).toBe(303);
-  expect((await call("/p/den", { headers: { Cookie: other } })).status).toBe(200);
+  expect((await call("/r/den", { headers: { Cookie: cookie } })).status).toBe(303);
+  expect((await call("/r/den", { headers: { Cookie: other } })).status).toBe(200);
 });
 
 test("/ はコンソールのホーム（DEN_SCOPE が null のコンソールのページ）を返し、最後に開いた人格の cookie を書かない", async () => {
@@ -467,15 +487,36 @@ test("/ はコンソールのホーム（DEN_SCOPE が null のコンソール�
   expect(response.headers.get("content-security-policy")).toContain(`script-src 'self' 'sha256-${sha}'`);
 });
 
-test("/p/<id> は人格の id を入れたコンソールのページを返し、CSP で id の script だけを許す", async () => {
+test("/p/<id> は、その人格の列を見せたメンバーの画面へ移す。選んでいた記録とイシューも引き継ぐ", async () => {
   const cookie = await session();
-  const response = await call("/p/den--b", { headers: { Cookie: cookie } });
+  const moved = {
+    "/p/den": "/r/den?view=members",
+    "/p/den--b": "/r/den?view=members&of=den--b",
+    "/p/den--b?view=log": "/r/den?view=members&of=den--b",
+    "/p/den--b?view=detail&at=7": "/r/den?view=members&at=7&of=den--b",
+    "/p/den--b?view=issues": "/r/den?view=issues",
+    "/p/den--b?view=issue&issue=12&at=7": "/r/den?view=issues&issue=12",
+    "/p/den?view=issue&issue=x": "/r/den?view=issues",
+    "/p/den?at=x": "/r/den?view=members",
+    [`/p/${encodeURIComponent("den--調査")}`]: `/r/den?view=members&of=${encodeURIComponent("den--調査")}`,
+  };
+  for (const [path, to] of Object.entries(moved)) {
+    const response = await call(path, { headers: { Cookie: cookie } });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(to);
+  }
+  for (const path of ["/p/", "/p/den/x", "/p/%E0%A4%A"]) expect((await call(path, { headers: { Cookie: cookie } })).status).toBe(404);
+});
+
+test("/r/<短縮名> はメインの id を入れたコンソールのページを返し、CSP で id の script だけを許す", async () => {
+  const cookie = await session();
+  const response = await call("/r/den", { headers: { Cookie: cookie } });
   expect(response.status).toBe(200);
   const text = await response.text();
-  expect(text).toContain('window.DEN_SCOPE="den--b";window.DEN_WEB=');
+  expect(text).toContain('window.DEN_SCOPE="den";window.DEN_WEB=');
   // コンソールが人格を差し替えるときに書くアドレスは、den が使う値と同じ。最後に開いた人格の cookie は書かない（/ はホーム）
   const web = JSON.parse(/window\.DEN_WEB=(\{.*?\});/.exec(text)![1]!);
-  expect(web).toEqual({ page: "/p/" });
+  expect(web).toEqual({ repo: "/r/" });
   expect(response.headers.get("set-cookie")).toBeNull();
   expect(text).toContain('<link rel="manifest" href="/manifest.webmanifest">');
   // ステータスバーの色はコンソールの地の色（明暗）。iOS のホーム画面のアプリは地を一番上まで広げ、名前は den
@@ -507,11 +548,10 @@ test("/p/<id> は人格の id を入れたコンソールのページを返し�
   // ページは開くたびに den が作るので ETag を付けない（If-None-Match にも 304 を返さない）。no-store にはしない（戻る・進むで bfcache から戻せる）
   expect(response.headers.get("cache-control")).toBe("private, no-cache");
   expect(response.headers.get("etag")).toBeNull();
-  expect((await call("/p/den--b", { headers: { Cookie: cookie, "If-None-Match": "*" } })).status).toBe(200);
-  const headOnly = await call("/p/den--b", { method: "HEAD", headers: { Cookie: cookie } });
+  expect((await call("/r/den", { headers: { Cookie: cookie, "If-None-Match": "*" } })).status).toBe(200);
+  const headOnly = await call("/r/den", { method: "HEAD", headers: { Cookie: cookie } });
   expect(headOnly.status).toBe(200);
   expect(await headOnly.text()).toBe("");
-  expect((await call("/p/%E0%A4%A", { headers: { Cookie: cookie } })).status).toBe(404);
 });
 
 /** ページに埋め込んだ最初の表示の内容。 */
@@ -520,21 +560,20 @@ const initialOf = (text: string) => {
   return found ? JSON.parse(found[1]!) : null;
 };
 
-test("/p/<id> は最初の表示の内容（一覧、詳細と記録、issue と PR、リビジョン）をコンソールの JS より前に JSON で埋め込み、< を逃がす", async () => {
+test("/r/<短縮名> は最初の表示の内容（一覧、issue と PR、リビジョン）をコンソールの JS より前に JSON で埋め込み、< を逃がす", async () => {
   const cookie = await session();
-  const response = await call("/p/den--b?view=detail&at=7", { headers: { Cookie: cookie } });
+  const response = await call("/r/den?view=members&at=7", { headers: { Cookie: cookie } });
   const text = await response.text();
   const initial = initialOf(text);
   expect(text.indexOf('id="den-initial"')).toBeLessThan(text.indexOf('<script src="/panel.js'));
-  expect(initial.id).toBe("den--b");
+  expect(initial.id).toBe("den");
   expect(initial.versions).toEqual(VERSIONS);
   expect(initial.personas.personas.map((p: { id: string }) => p.id)).toEqual(ids);
-  expect(initial.persona.id).toBe("den--b");
   expect(initial.work).toEqual({ repo: "den", work_rev: 0, title: "</script><b>" });
   // アドレスの詳細の中心（at）の前後を、コンソールが呼ぶのと同じ引数で読んだ答え
   expect(initial.calls.map((c: { input: unknown }) => c.input)).toEqual([
-    { id: "den--b", events_only: true, before: 8, limit: 5 },
-    { id: "den--b", events_only: true, after: 7, oldest_first: true, limit: 5 },
+    { id: "den", events_only: true, before: 8, limit: 5 },
+    { id: "den", events_only: true, after: 7, oldest_first: true, limit: 5 },
   ]);
   // 値の中の </script> で script が終わらない
   expect(text).not.toContain("</script><b>");
@@ -544,17 +583,29 @@ test("/p/<id> は最初の表示の内容（一覧、詳細と記録、issue と
   expect(response.headers.get("content-security-policy")).toContain(`'sha256-${new Bun.CryptoHasher("sha256").update(script).digest("base64")}'`);
 });
 
+test("/r/<短縮名> はメインを表示する人格にしたコンソールのページを返す。ホームでは表示する人格を入れず、担当の id は受けない", async () => {
+  const cookie = await session();
+  expect((await call("/r/den")).headers.get("location")).toBe("/login");
+  const text = await (await call("/r/den?view=members&at=7", { headers: { Cookie: cookie } })).text();
+  expect(text).toContain('window.DEN_SCOPE="den";window.DEN_WEB=');
+  expect(initialOf(text).id).toBe("den");
+  const home = await (await call("/r/den?view=home", { headers: { Cookie: cookie } })).text();
+  expect(home).toContain("window.DEN_SCOPE=null;window.DEN_WEB=");
+  expect(initialOf(home)).toBeNull();
+  for (const path of ["/r/", "/r/den--b", "/r/den/x", "/r/%E0%A4%A"]) expect((await call(path, { headers: { Cookie: cookie } })).status).toBe(404);
+});
+
 test("いない人格のページは一覧と gone を埋め込む。den が内容を読めなければ埋め込まない", async () => {
   const cookie = await session();
-  const gone = initialOf(await (await call("/p/nobody", { headers: { Cookie: cookie } })).text());
-  expect(gone).toMatchObject({ id: "nobody", gone: true, persona: null, versions: { started: 1, personas: 1 } });
+  const gone = initialOf(await (await call("/r/nobody", { headers: { Cookie: cookie } })).text());
+  expect(gone).toMatchObject({ id: "nobody", gone: true, versions: { started: 1, personas: 1 } });
   const list = manager.list;
   const spy = spyOn(console, "error").mockImplementation(() => {});
   manager.list = async () => {
     throw new Error("broken");
   };
   try {
-    const page = await call("/p/den", { headers: { Cookie: cookie } });
+    const page = await call("/r/den", { headers: { Cookie: cookie } });
     expect(page.status).toBe(200);
     expect(initialOf(await page.text())).toBeNull();
   } finally {
@@ -598,7 +649,7 @@ test("マイグレーションが止まった den は、manager なしで、コ�
   expect((await call("/")).headers.get("location")).toBe("/login");
   expect((await call("/api/list_personas", { method: "POST" })).status).toBe(401);
   const cookie = await session();
-  for (const path of ["/", "/p/den"]) {
+  for (const path of ["/", "/p/den", "/r/den"]) {
     const page = await call(path, { headers: { Cookie: cookie } });
     // service worker が「つながりません」にしないよう、200 で返す
     expect(page.status).toBe(200);
@@ -627,7 +678,7 @@ test("マイグレーションが止まった den は、manager なしで、コ�
   expect(((await api.json()) as { error: string }).error).toBe("halted");
   // service worker とアイコンは配る
   expect((await call("/sw.js")).status).toBe(200);
-  expect((await call("/icons/icon.svg")).status).toBe(200);
+  expect((await call("/icons/icon-192.png")).status).toBe(200);
 });
 
 test("止まっていない den の /health は halted を持たない", async () => {

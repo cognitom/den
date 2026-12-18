@@ -6,6 +6,9 @@ import m2 from "../migrations/0003-digest-kinds.ts";
 import m3 from "../migrations/0004-switch-files.ts";
 import m4 from "../migrations/0005-part-columns.ts";
 import m5 from "../migrations/0006-question-kind.ts";
+import m6 from "../migrations/0007-finding-pre-existing.ts";
+import m7 from "../migrations/0008-round-recorder.ts";
+import m8 from "../migrations/0009-finding-source-url.ts";
 
 export const BUNDLED: readonly Migration[] = [
   { id: "0001-subagent-columns", run: m0 },
@@ -14,4 +17,7 @@ export const BUNDLED: readonly Migration[] = [
   { id: "0004-switch-files", run: m3 },
   { id: "0005-part-columns", run: m4 },
   { id: "0006-question-kind", run: m5 },
+  { id: "0007-finding-pre-existing", run: m6 },
+  { id: "0008-round-recorder", run: m7 },
+  { id: "0009-finding-source-url", run: m8 },
 ];

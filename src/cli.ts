@@ -16,7 +16,7 @@ import { isDir } from "./fs-util.ts";
 import { INIT_USAGE, runInit } from "./init.ts";
 import { trustedAccounts } from "./issue-state.ts";
 import { mergeHook, refreshHook, UNREACHABLE } from "./hook.ts";
-import { Manager, napHours } from "./manager.ts";
+import { Manager, napHours, WORK_INTERVAL } from "./manager.ts";
 import { claudeDigest, claudeReturnDigest, Messages } from "./messages.ts";
 import { relayMcp } from "./mcp-stdio.ts";
 import { Peers } from "./peers.ts";
@@ -25,6 +25,7 @@ import { Reporter } from "./report.ts";
 import { ReportShelf } from "./report-shelf.ts";
 import { CustomReporters } from "./reporters.ts";
 import { memoryRoot } from "./memory.ts";
+import { BUNDLED_RULES } from "./bundled-rules.ts";
 import { haltRequest, haltUrl, migrate } from "./migrations.ts";
 import { BUNDLED } from "./migrations-bundled.ts";
 import { ReposFile } from "./repos.ts";
@@ -41,8 +42,6 @@ import { tailscaleHost } from "./tailscale.ts";
 import { generateSecret, totpUri } from "./totp.ts";
 
 const TICK_INTERVAL = 30_000;
-/** GitHub の issue と PR を問い合わせる間隔。 */
-const WORK_INTERVAL = 5 * 60_000;
 const IDLE_TIMEOUT_SECONDS = 120;
 const MAX_BODY = 1024 * 1024;
 /** `POST /restart` で終わるときの終了コード。サービスの定義（`den service install`）がこれで起動し直す。 */
@@ -102,6 +101,8 @@ async function serve(): Promise<void> {
     handoffDir: join(stateDir, "handoffs"),
     // 人格のメモリの置き場所（設定のディレクトリの memory/）。リポジトリごとに memory/<短縮名>/ を、どのプロファイルのセッションにも渡す
     memoryRoot: memoryRoot(userRulesDir()),
+    // 場面ごとのルール（prompts/rules/）。memory/_den/ に置き、共有のメモリと同じ形で MEMORY.md に並べる
+    bundledRules: BUNDLED_RULES,
     // 会議（共有のメモリを見直す集まり）の頻度と様子
     meeting: new Meeting({ file: join(stateDir, "meeting.json") }),
     // 速報。材料は状態のディレクトリに置き（設定の git に入れない）、速報は設定のディレクトリの reports/ に den が移す。DEN_REPORT=false なら頼まず、カスタムのレポーターも回さない

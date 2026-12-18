@@ -136,6 +136,8 @@ test("den の MCP のツールは、ツールごとに決めた形の入力を�
   expect(den("accept_issue", { repo: "den", issue: 356 })).toBe("den#356");
   expect(den("set_active", { id: "den--8c955", issue: 290, active: true })).toBe("den--8c955#290");
   expect(den("set_active", { id: "den", issue: 290, active: false })).toBe("den#290 off");
+  expect(den("set_all_green", { id: "den", pr: 98, all_green: true })).toBe("den#98");
+  expect(den("set_all_green", { id: "den", pr: 98, all_green: false })).toBe("den#98 off");
   expect(den("set_active", { id: "den", issue: 290, active: "yes" })).toBe('{"id":"den","issue":290,"active":"yes"}');
   expect(den("queue_issue", { id: "den--8c955", issue: 290 })).toBe("den--8c955#290");
   expect(den("queue_issue", { id: "den", issue: 290, position: 2 })).toBe("den#290 @2");
@@ -154,6 +156,7 @@ test("den の MCP のツールは、ツールごとに決めた形の入力を�
   // マージを許すブランチは , でつなぐ。空にしたときは値なし（#1089）
   expect(den("edit_repo", { name: "den", merge_branches: ["main", "release/*"] })).toBe("den merge_branches=main,release/*");
   expect(den("edit_repo", { name: "den", merge_branches: [] })).toBe("den merge_branches=");
+  expect(den("edit_repo", { name: "den", excluded_dirs: ["spec", "e2e"] })).toBe("den excluded_dirs=spec,e2e");
   expect(den("edit_repo", { name: "den" })).toBe("den");
   // 合わない形なら入力の JSON
   expect(den("add_repo", { repo: "o/den" })).toBe('{"repo":"o/den"}');

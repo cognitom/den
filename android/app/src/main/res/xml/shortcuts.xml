@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="server" android:shortcutShortLabel="@string/change_server">
+        <intent android:action="io.github.cognitom.den.SETUP"
+            android:targetPackage="io.github.cognitom.den"
+            android:targetClass="io.github.cognitom.den.MainActivity" />
+    </shortcut>
+</shortcuts>

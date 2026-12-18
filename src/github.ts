@@ -148,7 +148,7 @@ export type MergeCall = { repo: string | null; explicit: boolean; number: number
  * マージ権の判定のために、コマンドの `gh pr merge` を読む。迷ったら止める側に倒す。
  * - `merges`: 読めた `gh pr merge`。自動マージの予約（`--auto`）も含め、取り消し（`--disable-auto`）は含めない。
  * - `unclear`: 同じ単純コマンドに `gh` と `merge` があるのに、確かに読めない（シェルや `eval` に渡す、`xargs`・`sudo` などのラッパー、
- *   `gh pr` と `merge` の間の知らないオプション、`gh api` の引数に merge がある）。
+ *   `gh pr` と `merge` の間の知らないオプション、`gh api` でのマージ）。
  * - `variable`: リポジトリ（`-R`・`GH_REPO`）や PR の番号・ブランチに `$` を含む（変数、`$( … )`）。読めない形の 1 つで、`unclear` も立てる。
  * - `moved`: 同じコマンドに `cd`・`pushd`・`popd`・`git -C` があり、リポジトリや今のブランチがフックの `cwd` と変わりうる。
  */
@@ -298,6 +298,9 @@ export function optionParts(option: string): [string, string | null] {
   return option.length > 2 ? [option.slice(0, 2), option.slice(2).replace(/^=/, "")] : [option, null];
 }
 
+/** `gh api` の引数のうち、マージするもの。GraphQL のミューテーションか、`/merge`・`/merges` で終わる REST のパス（後ろの `?…` は除く）。メソッドは見分けない。 */
+const API_MERGE = /mergePullRequest|mergeBranch|enablePullRequestAutoMerge|\/merges?(?:\?.*)?$/;
+
 /** 1 つの単純コマンドを読む。マージでなければ null。リポジトリや PR に `$` を含めば `variable`。 */
 function mergeCallOf({ words, assigned }: SimpleCommand): MergeCall | "unclear" | "variable" | null {
   const head = commandHead(words, 0, BASIC_PREFIXES, assigned);
@@ -324,7 +327,7 @@ function mergeCallOf({ words, assigned }: SimpleCommand): MergeCall | "unclear" 
   };
   while (i < args.length && args[i]!.startsWith("-")) if (!repoFlag()) return "unclear";
   const sub = args[i];
-  if (sub === "api") return args.slice(i + 1).some((arg) => /merge/i.test(arg)) ? "unclear" : null;
+  if (sub === "api") return args.slice(i + 1).some((arg) => API_MERGE.test(arg)) ? "unclear" : null;
   if (sub !== "pr") return null;
   i += 1;
   while (i < args.length && args[i]!.startsWith("-")) if (!repoFlag()) return "unclear";

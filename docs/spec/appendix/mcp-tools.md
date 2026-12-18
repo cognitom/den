@@ -16,33 +16,40 @@ den のツールの一覧。ルールは仕様（[インターフェース](../i
 | `delete_shared_memory(name)` | 🖥️ | 共有のメモリの 1 項目を消す。 |
 | `disconnect_backup` | 🖥️ | 設定のリモートを削除する。 |
 | `dismiss_question(id)` | 🖥️ | 答えを待つ質問を取り下げ、連絡係で人格に配信する。 |
-| `edit_repo(name, emoji?, display_name?, group?, merge_branches?)` | 🖥️ 🛟 | リポジトリの絵文字・表示名・グループ・マージを許すブランチ（🖥️ だけ）を書き換える。 |
+| `edit_repo(name, emoji?, display_name?, group?, merge_branches?, excluded_dirs?)` | 🖥️ 🛟 | リポジトリの絵文字・表示名・グループ・マージを許すブランチ（🖥️ だけ）・対象外フォルダ（どの人格も）を書き換える。 |
 | `explain_command(persona, seq)` | 🖥️ | 人格が打った Bash のコマンドの解説を、連絡係でサポートに頼む。 |
 | `finish_meeting(id, added, restored, removed)` | 💬 | 議長のサポートが会議を終え、結果を書く。 |
 | `flag_digest(message, flagged)` | 🖥️ | メッセージの要約にフラグを付ける・解除する。 |
 | `get_backup` | 🖥️ | 設定のリモートと、push の状態を返す。 |
 | `get_custom_filter` | 🖥️ | カスタムフィルターのフィルター定義と、ビルドの状態を返す。 |
-| `get_issue(repo, issue)` | 🖥️ | issue を 1 件、本文まで GitHub から取得して返す。 |
+| `get_issue(repo, issue)` | 🖥️ | issue か PR を 1 件、本文まで GitHub から取得して返す。 |
+| `get_issue_log(repo, issue, before?, limit?)` | 🖥️ | 番号を指定した issue か PR 1 件の、オーナー、PR、関連付けた記録、質問、レビューの指摘を、対応中かどうかによらず返す。 |
 | `get_meeting` | 🖥️ | 会議の頻度と状態と、前の会議の結果を返す。 |
-| `get_persona(id, limit?, after?, before?, until_at?, oldest_first?, at_order?, events_only?, sessions_limit?)` | 💬 🖥️ | 1 人格の詳細と記録と前のセッションを返す。 |
+| `get_persona(id, limit?, after?, before?, until_at?, oldest_first?, at_order?, events_only?, sessions_limit?)` | 💬 🖥️ | 1 人格の状態を返す。記録は絞り込みか件数を付けたときだけ、前のセッションは `sessions_limit` を付けたときだけ足す。 |
 | `get_push(endpoint?)` | 🖥️ | Web Push の公開鍵と、ブラウザの購読が通知する種類を返す。 |
 | `get_report(name)` | 🖥️ | 速報か日次のまとめの 1 本の md を返す。 |
 | `get_shared_memory(name)` | 🖥️ | 共有のメモリの 1 項目の内容を返す。 |
+| `import_github_reviews(repo, issue, pr)` | 💬 | PR の GitHub のレビューのうち、まだ取り込んでいないものを、issue のレビューの指摘の 1 つの回として取り込む。 |
+| `list_activity` | 🖥️ | 人格ごとの、対応中の issue と PR と、直近の記録を返す。 |
+| `list_closed_issues(repo, limit?, before?, before_number?)` | 🖥️ | リポジトリのクローズした issue と、イシューのないクローズした PR を、新しい順に返す。 |
 | `list_filters` | 🖥️ | 標準フィルターのフィルター定義と、OFF にしたルールを返す。 |
 | `list_findings(repo, issue, pr?)` | 💬 🖥️ | issue のレビューの指摘を回ごとに返す。 |
 | `list_flagged_digests` | 💬 🖥️ | フラグを付けたメッセージの要約を、作り直す前と後の要約と返す。 |
+| `list_issues(id, repo?, state?, owner?, issues?)` | 💬 | リポジトリの open な issue ごとに、段階（Ready・要検討・外から）、オーナーとキューの位置、対応中か、閉じる open な PR、マージ権の許可リストに入っているかを、den のキャッシュから返す。外からの issue は番号と段階だけを返す。 |
 | `list_log_filter` | 🖥️ | ログフィルターの一覧を返す。 |
+| `list_merge_rights(id)` | 💬 | 自分のマージ権の種類と、許可リストの issue ごとにそれを閉じる open な PR の番号を返す。許可リストの番号が PR なら、その PR 自身を返す。 |
 | `list_my_questions(id)` | 💬 | 答えを待つ自分の質問を返す。 |
 | `list_personas` | 💬 🖥️ | 全人格とデーモンの状態を返す。 |
 | `list_questions(repo?)` | 🖥️ | 人格ごとの質問を、答え済み・取り下げも含めて返す。 |
 | `list_reports(month?, before?, limit?)` | 🖥️ | 速報と日次のまとめを、新しい日から日ごとに返す。 |
+| `list_repo_timeline(repo, before?, limit?)` | 🖥️ | リポジトリのメンバー全員の記録と、リポジトリの記録と、全体の記録を、新しい順に返す。 |
 | `list_repos` | 🖥️ 🛟 | `repos.json` のリポジトリを、clone 先があるかを添えて返す。 |
 | `list_shared_memory` | 🖥️ | 共有のメモリの項目の一覧を返す。 |
 | `list_timeline(before?, limit?)` | 🖥️ | コンソールのホームのタイムラインの記録を、新しい順に返す。 |
-| `list_work(repo, closed_limit?, closed_before?, closed_before_number?)` | 🖥️ | リポジトリの open な issue と PR、人格ごとのキュー、閉じた PR を返す。 |
+| `list_work(repo)` | 🖥️ | リポジトリの open な issue と PR、人格ごとのキュー、閉じた PR を返す。 |
 | `list_working_issues` | 🖥️ | コンソールのホームの、対応中と最近クローズした issue と PR を返す。 |
 | `open_meeting` | 🖥️ | 会議をすぐ開く。 |
-| `open_small_meeting(id, participants, item, topic)` | 💬 | サポートが、関わる人格だけを呼ぶ小さな会議を開き、共有のメモリの 1 項目を直す。 |
+| `open_small_meeting(id, topic, participants?, item?)` | 💬 | サポートが、利用者との相談から小さな会議を開き、共有のメモリの項目をまとめて直す。参加者は要るときだけ呼ぶ。 |
 | `preview_scan(dir?)` | 🖥️ 🛟 | ディレクトリの下のリポジトリを、登録せずに探して返す。 |
 | `propose_core_rule(id, name, title, description, type, text, from_repo?, from_persona?)` | 💬 | 議長のサポートが、コアルールの項目の直しの案を出し、利用者の承認を待つ。 |
 | `queue_issue(id, issue, position?)` | 💬 | issue を人格のキューに入れる・並べ替える・移す。 |
@@ -66,6 +73,7 @@ den のツールの一覧。ルールは仕様（[インターフェース](../i
 | `set_push(subscription, kinds)` | 🖥️ | ブラウザの通知の購読を登録し、通知する種類を置き換える。 |
 | `set_shared_memory_core(name, core)` | 🖥️ | 共有のメモリの 1 項目を、コアルールに入れる・外す。 |
 | `set_active(id, issue, active)` | 💬 | オーナーの人格が issue を対応中にする・対応中を解除する。 |
+| `set_all_green(id, pr, all_green)` | 💬 | 人格が PR にオールグリーンを立てる・取り下げる。 |
 | `step_memory_capacity(delta)` | 🖥️ | メモリの容量を 1 つ増やす・減らす。 |
 | `split(repo, name, from?, group?)` | 💬 🖥️ | 担当を増やす。 |
 | `turn_off(id)` | 💬 🖥️ | 人格をオフにし、自動復帰の対象にしない。 |

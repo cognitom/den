@@ -30,7 +30,7 @@ async function serveHalt({ request, url }) {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       return res.end(JSON.stringify(control.halted ? { ok: true, halted: control.mark } : { ok: true }));
     }
-    if (path === "/" || path.startsWith("/p/")) {
+    if (path === "/" || path.startsWith("/r/")) {
       control.pages++;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       return res.end(control.halted ? haltPage({ request, url, mark: control.mark }) : `<!doctype html><html lang="ja"><meta charset="utf-8"><title>den</title><h1 id="board">盤</h1></html>`);
@@ -66,7 +66,7 @@ export async function haltShots({ browser, out, kind, colorScheme, check }) {
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: den.origin });
       const page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
-      await page.goto(`${den.origin}/p/den`, { waitUntil: "load" });
+      await page.goto(`${den.origin}/r/den`, { waitUntil: "load" });
       const seen = await page.evaluate(() => ({
         title: document.querySelector("h1")?.textContent,
         lead: document.querySelector(".lead")?.textContent,

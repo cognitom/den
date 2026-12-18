@@ -1,13 +1,12 @@
-// コンソールの、den の中のページへのリンク（#662、#667）。ホームのタイムラインと issue の列、人格のログ、詳細のタイムラインで同じ部品を使う。
-// 文脈（ctx）を受けて関数を返す。アドレスの作り方（addressOf）と移り方（openIssueOf、openLogOf）は、使うときに ctx から読む。
-// - 文の中の「#621」「PR #622」「owner/repo#12」を茶色の字のリンクにし、押すとその issue（PR ならその PR）を受け持つ人格のイシューの詳細を開く。
+// コンソールの、den の中のページへのリンク（#662、#667）。ホームのタイムラインと issue の列、メンバーの列、詳細のタイムラインで同じ部品を使う。
+// 文脈（ctx）を受けて関数を返す。アドレスの作り方（personaAddress、issueAddress）と移り方（goIssue、goMember）は、使うときに ctx から読む。
+// - 文の中の「#621」「PR #622」「owner/repo#12」を茶色の字のリンクにし、押すとそのリポジトリのイシューで、その issue か PR を選ぶ（#1165）。
 // - issue・PR の記録の ↗ も同じ行き先。ほかの記録の ↗ は今までどおりそのリンク。
-// - ホームの issue の列のバー・カードのタイトル・PR の行も同じ行き先（#683）。
-// - 人格の名前を、その人格のページ（ログ）へのリンクにする。表示中の人格自身と、den の外の相手はリンクにしない。
+// - ホームの issue の列のバー・カードのタイトル・PR の行も同じ行き先（#683）。issue のカードの PR の行は、PR ではなくその issue（#1197）。
+// - 人格の名前を、メンバーのその人格の列へのリンクにする。den の外の相手はリンクにしない。
 // - 記録の文のフィールド。パスの記録（を編集した・に書き込んだ）は、パスの頭の側を切る（#788）。
 import { html, nothing } from 'lit-html';
-import { arr, closedList, ownerOf as workOwner } from './apply.js';
-import { byId, digestDots, eventUrl, isReturned, mainOf, RETURNED_TEXT, scopedTo, state } from './common.js';
+import { byId, digestDots, eventUrl, isReturned, RETURNED_TEXT, state } from './common.js';
 import { EXT_SVG } from './icons.js';
 import { refParts, urlRef } from './timeline.js';
 
@@ -17,17 +16,13 @@ const PATH_EVENT = /^(.+?)( (?:を編集した|に書き込んだ)(?:（失敗�
 const PATH_TOOLS = new Set(['Edit', 'NotebookEdit', 'Write']);
 
 export function createLinks(ctx) {
-  /** 人格のページ（ログ）のアドレス（address.js と同じ形）。 */
-  const logHref = id => ctx.addressOf(id, 'log');
-  /** 名前をリンクにする人格か。den の人格で、表示中の人格でないもの。 */
-  const linkable = id => !!id && id !== scopedTo && !!byId(id);
   /**
-   * 人格の名前（内容 inner）を、その人格のページ（ログ）へのリンク（class は cls と tlp）にする。
-   * リンクにしない（den の外の相手、表示中の人格）ときは、cls があれば同じ class の span、なければ内容のまま。title は詰めた名前の全体。
+   * 人格の名前（内容 inner）を、メンバーのその人格の列へのリンク（class は cls と tlp）にする。
+   * den の外の相手はリンクにせず、cls があれば同じ class の span、なければ内容のまま。title は詰めた名前の全体。
    */
   function personaLink(id, inner, cls = '', title = null) {
     const t = title ?? nothing;
-    if (linkable(id)) return html`<a class="${cls ? `${cls} tlp` : 'tlp'}" href="${logHref(id)}" title=${t} data-go-persona="${id}">${inner}</a>`;
+    if (id && byId(id)) return html`<a class="${cls ? `${cls} tlp` : 'tlp'}" href="${ctx.personaAddress(id)}" title=${t} data-go-persona="${id}">${inner}</a>`;
     return cls ? html`<span class="${cls}" title=${t}>${inner}</span>` : inner;
   }
 
@@ -36,57 +31,18 @@ export function createLinks(ctx) {
     const key = repo.toLowerCase();
     return state.personas.filter(p => typeof p.repo_full === 'string' && p.repo_full.toLowerCase() === key);
   };
-  /** 表示中の人格の一覧（list_work）での、番号 n の受け持ち。{ id（issue と open な PR の受け持ち。いなければ表示中の人格）, pr（PR として一覧にあるか） }。一覧に issue も PR もなければ null。 */
-  function inWork(n) {
-    const { work } = state;
-    if (!work) return null;
-    const issue = arr(work.issues).find(i => i && i.number === n);
-    if (issue) {
-      const w = workOwner(state, issue);
-      return { id: w && byId(w.id) ? w.id : scopedTo, pr: false };
-    }
-    // 作業中に入った PR（list_work の pulls の owner。#723）は、受け持ちの人格の詳細に（#730）
-    const open = arr(work.pulls).find(x => x && x.number === n);
-    if (open) {
-      const w = workOwner(state, open);
-      return { id: w && byId(w.id) ? w.id : scopedTo, pr: true };
-    }
-    const pull = closedList(state).items.some(x => x && x.number === n);
-    return pull ? { id: scopedTo, pr: true } : null;
-  }
   /**
    * 番号（`{ repo, number, pr }`。repo が null なら persona のリポジトリ）の行き先 { href, id（den の中なら人格 id、GitHub なら null）, n }。
-   * den のリポジトリなら、その issue（PR ならその PR）を受け持つ人格のイシューの詳細。受け持ちは、ホームではホームの対応中と直近に閉じた issue の列（PR はその issue の PR）から、
-   * 人格のページでは表示中の人格のリポジトリなら表示中の人格の一覧から（受け持ちがいなければ表示中の人格。その場で出す）引き、引けなければリポジトリのメイン。
-   * repos.json にないリポジトリと、どこにもない PR（イシューの詳細で出せるとは限らない）は GitHub。リポジトリが分からなければ null。
+   * den のリポジトリなら、そのリポジトリのイシュー（どの一覧にもない PR も、そこで出せる。view-issue.js）。repos.json にないリポジトリは GitHub。リポジトリが分からなければ null。
    */
   function refTarget(ref, persona) {
     const home = byId(persona);
     const repo = ref.repo ?? (home && home.repo_full ? home.repo_full : null);
     if (!repo) return null;
     const n = ref.number;
-    const github = { href: `https://github.com/${repo}/${ref.pr ? 'pull' : 'issues'}/${n}`, id: null, n };
-    const mine = personasOf(repo);
-    if (!mine.length) return github;
-    let id = null, found = false;
-    if (!scopedTo) {
-      // ホーム: 対応中と直近に閉じた issue の列から（人格のページでは読み直さないので、古い列を使わない）
-      const key = repo.toLowerCase();
-      const item = arr(state.home && state.home.issues).find(i => String(i.repo_full).toLowerCase() === key && (i.issue === n || arr(i.pulls).some(pr => pr.number === n)));
-      if (item) found = true;
-      if (item && item.owner && byId(item.owner.id)) id = item.owner.id;
-    } else {
-      const cur = byId(scopedTo);
-      if (cur && mine.includes(cur)) {
-        // 人格のページで表示中の人格のリポジトリ: 表示中の人格の一覧（list_work）から。一覧にない issue も、表示中の人格のイシューの詳細にその番号で出す
-        const w = inWork(n);
-        if (w) found = true;
-        if (w || !ref.pr) id = w ? w.id : scopedTo;
-      }
-    }
-    if (ref.pr && !found) return github;
-    id ??= (mainOf(mine[0].repo) || mine[0]).id;
-    return { href: ctx.addressOf(id, 'issue', n), id, n };
+    const mine = personasOf(repo)[0];
+    if (!mine) return { href: `https://github.com/${repo}/${ref.pr ? 'pull' : 'issues'}/${n}`, id: null, n };
+    return { href: ctx.issueAddress(mine.id, n), id: mine.id, n };
   }
 
   /** 文の中の分けた字の覚え（描き直すたびに分けない）。 */
@@ -165,8 +121,8 @@ export function createLinks(ctx) {
     if (!el) return false;
     if (el.tagName === 'A' && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !ctx.port)) return true;
     e.preventDefault();
-    if (issue) ctx.openIssueOf(issue.dataset.goOwner, Number(issue.dataset.goIssue));
-    else ctx.openLogOf(persona.dataset.goPersona);
+    if (issue) ctx.goIssue(issue.dataset.goOwner, Number(issue.dataset.goIssue));
+    else ctx.goMember(persona.dataset.goPersona);
     return true;
   }
 

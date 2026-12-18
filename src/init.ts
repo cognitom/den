@@ -57,7 +57,7 @@ export async function runInit(args: string[], options: InitOptions): Promise<num
     if (parsed.clone) return (await cloneMissing(options)) ? 0 : 1;
     const missing = rows.filter((row) => !row.present && !row.blocked);
     const blocked = rows.filter((row) => !row.present && row.blocked);
-    if (missing.length > 0) out(`ローカルにないリポジトリが ${missing.length} 件あります（${missing.map((row) => row.name).join("、")}）。コンソールの「設定 › リポジトリ」の「クローン」で clone してください`);
+    if (missing.length > 0) out(`ローカルにないリポジトリが ${missing.length} 件あります（${missing.map((row) => row.name).join("、")}）。コンソールの「リポジトリ」の「クローン」で clone してください`);
     for (const row of blocked) out(`${row.name} はローカルになく、${row.path} に${row.blocked}。どけるまで clone できません`);
     return 0;
   } catch (error) {

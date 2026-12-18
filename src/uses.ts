@@ -1,6 +1,6 @@
 /**
  * 人格が使ったツールとスキルを、ツールごとの文で検出する。Bash、SendMessage は検出しない（ほかの仕組みが出す）。
- * den のツールは `turn_on`・`turn_off`・`record_findings` だけ、den のスキルは `den:nap` だけを検出する。
+ * den のツールは `turn_on`・`turn_off`・`record_findings`・`import_github_reviews` だけ、den のスキルは `den:nap` だけを検出する。
  * PR を対象にしたレビューのスキル（`code-review`）の呼び出しは、マージの判定のために、リンク先を PR にして検出する。
  * WebFetch・WebSearch は Web の閲覧（`web.ts`）として検出する。
  */
@@ -16,19 +16,29 @@ export type RecordedFinding = { ref: string; summary: string };
 
 /**
  * 結果を待っている den のツールの使用。`turn_on`・`turn_off` は相手の `id`（入力のまま。なければ null）。
- * `record_findings` は入力の `repo`・`issue`・`pr` と指摘の数（失敗したときの文に使う）と、結果が届いて読めたら `done`（結果のリポジトリ・issue・PR と記録した指摘）。
+ * `record_findings`・`import_github_reviews` は入力の `repo`・`issue`・`pr` と指摘の数（失敗したときの文に使う。取り込みは呼ぶまで分からないので null）と、
+ * 結果が届いて読めたら `done`（結果のリポジトリ・issue・PR と記録した指摘。`round` は記録した回で、取り込むものがなかった取り込みにはない）。
  */
 export type DenUse =
   | { tool: "den"; op: "turn_on" | "turn_off"; id: string | null }
   | {
       tool: "den";
-      op: "record_findings";
+      op: FindingsOp;
       repo: string | null;
       issue: number | null;
       pr: number | null;
       count: number | null;
-      done?: { repo_full: string; issue: number; pr: number | null; findings: RecordedFinding[] };
+      done?: { repo_full: string; issue: number; round?: number; pr: number | null; findings: RecordedFinding[] };
     };
+
+/** 指摘を回に記録する den のツール。記録した指摘を記録に添える。 */
+export type FindingsOp = "record_findings" | "import_github_reviews";
+
+/** 指摘を回に記録する den のツールの使用。 */
+export type FindingsUse = Exclude<DenUse, { op: "turn_on" | "turn_off" }>;
+
+/** 指摘を回に記録する den のツールの使用か。 */
+export const isFindingsUse = (use: DenUse): use is FindingsUse => use.op === "record_findings" || use.op === "import_github_reviews";
 
 /** den のツールのほかの使用。Web の閲覧か、記録の文（伏せて切ったもの）。 */
 export type PlainUse = WebVisit | { tool: "use"; text: string };
@@ -36,8 +46,9 @@ export type PlainUse = WebVisit | { tool: "use"; text: string };
 /**
  * PR を対象にしたレビューのスキル（`code-review`）の呼び出し。マージの判定が、その PR のレビューとして見る。
  * `repo` は対象の `owner/repo`（番号だけで呼んだら null で、呼んだ人格のリポジトリ）、`pr` は PR の番号。
+ * `args` は呼び出しの引数（段階とオプション。1 行にして伏せ、切ったもの）。引数を持つ前に読みかけで残した呼び出しにはない。
  */
-export type ReviewUse = { tool: "review"; skill: string; repo: string | null; pr: number };
+export type ReviewUse = { tool: "review"; skill: string; repo: string | null; pr: number; args?: string };
 
 /** 結果を待っているツールの使用。Web の閲覧か、記録の文か、den のツールか、PR のレビュー。結果が届くまでトランスクリプトの読み取り位置と一緒に残す。 */
 export type ToolUse = PlainUse | DenUse | ReviewUse;
@@ -58,7 +69,7 @@ const SHOWN_DEN_SKILLS: ReadonlySet<string> = new Set(["den:nap"]);
 const hiddenSkill = (skill: string): boolean => skill.startsWith("den:") && !SHOWN_DEN_SKILLS.has(skill);
 
 /** 記録にする den のツール。 */
-const DEN_OPS: ReadonlySet<string> = new Set(["turn_on", "turn_off", "record_findings"]);
+const DEN_OPS: ReadonlySet<string> = new Set(["turn_on", "turn_off", "record_findings", "import_github_reviews"]);
 
 /** den の MCP サーバー（`plugin_den_den` など、名前が `den` で終わるもの）。 */
 const isDenServer = (server: string): boolean => /(^|_)den$/.test(server);
@@ -202,7 +213,7 @@ const positive = (value: unknown): number | null => (typeof value === "number" &
 const trimmed = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 /**
- * den のツールの呼び出しから、記録にする使用（`turn_on`・`turn_off`・`record_findings`）。ほかは null。ログフィルターでは外さない（一覧に取得しない）。
+ * den のツールの呼び出しから、記録にする使用（`turn_on`・`turn_off`・`record_findings`・`import_github_reviews`）。ほかは null。ログフィルターでは外さない（一覧に取得しない）。
  * 相手の id とリポジトリは入力のまま持ち、記録を書くときに den が呼び名と `owner/repo` に直す。
  */
 export function denUseOf(name: unknown, input: unknown): DenUse | null {
@@ -215,13 +226,14 @@ export function denUseOf(name: unknown, input: unknown): DenUse | null {
     return { tool: "den", op: mcp.tool, id: id === null ? null : [...id].slice(0, MAX_ID_LENGTH).join("") };
   }
   const repo = trimmed(fields.repo);
+  const op = mcp.tool === "import_github_reviews" ? "import_github_reviews" : "record_findings";
   return {
     tool: "den",
-    op: "record_findings",
+    op,
     repo: repo === null ? null : [...repo].slice(0, MAX_ID_LENGTH).join(""),
     issue: positive(fields.issue),
     pr: positive(fields.pr),
-    count: Array.isArray(fields.findings) ? fields.findings.length : null,
+    count: op === "record_findings" && Array.isArray(fields.findings) ? fields.findings.length : null,
   };
 }
 
@@ -258,22 +270,43 @@ export function reviewCommandOf(text: string): ReviewUse | null {
   return args ? reviewTarget(args[1]!) : null;
 }
 
-/** レビューのスキルの引数から、対象の PR。 */
+/** 回に残すスキルの引数の長さ（字数）の上限。 */
+const MAX_ARGS_LENGTH = 200;
+
+/** レビューのスキルの引数から、対象の PR。引数は 1 行にして伏せ、切って持つ。 */
 function reviewTarget(args: string): ReviewUse | null {
   const words = args.trim().split(/\s+/);
+  const kept = clipChars(redact(oneLine(args)), MAX_ARGS_LENGTH);
   for (const [index, text] of words.entries()) {
     if (index > 0 && REVIEW_VALUE_FLAGS.has(words[index - 1]!)) continue;
     const url = PULL_URL.exec(text);
-    if (url) return { tool: "review", skill: REVIEW_SKILL, repo: url[1]!, pr: Number(url[2]) };
+    if (url) return { tool: "review", skill: REVIEW_SKILL, repo: url[1]!, pr: Number(url[2]), args: kept };
     const number = /^#?([1-9]\d{0,14})$/.exec(text);
-    if (number) return { tool: "review", skill: REVIEW_SKILL, repo: null, pr: Number(number[1]) };
+    if (number) return { tool: "review", skill: REVIEW_SKILL, repo: null, pr: Number(number[1]), args: kept };
   }
   return null;
 }
 
-/** PR のレビューの記録。ほかのスキルと同じ文で、リンク先を PR にする。`own` は呼んだ人格のリポジトリ（`owner/repo`）。 */
+/** PR のレビューの記録の文の頭。後ろに引数（「（high 85）」）と失敗の印が続く。 */
+const REVIEW_TEXT = `${REVIEW_SKILL} を使った`;
+
+/**
+ * PR のレビューの記録。ほかのスキルと同じ文の後ろに引数（段階とオプション）を括弧で添え、リンク先を PR にする。`own` は呼んだ人格のリポジトリ（`owner/repo`）。
+ * 引数は、その人格がその後に記録したスキルの回の引数になる（`reviewArgsOf` で読み戻す）。
+ */
 export function reviewEvent(use: ReviewUse, failed: boolean, own: string): { kind: "tool"; text: string; tags: string[]; url: string } {
-  return { kind: "tool", text: `${use.skill} を使った${failed ? "（失敗）" : ""}`, tags: ["tool"], url: `https://github.com/${use.repo ?? own}/pull/${use.pr}` };
+  const args = use.args ? `（${use.args}）` : "";
+  return { kind: "tool", text: `${REVIEW_TEXT}${args}${failed ? "（失敗）" : ""}`, tags: ["tool"], url: `https://github.com/${use.repo ?? own}/pull/${use.pr}` };
+}
+
+/**
+ * 記録の文が成功した PR のレビューの記録（`reviewEvent` の `failed` が false のもの）の文なら、その引数（引数を残す前の記録は空文字列）。ほかの文は null。
+ * 失敗した記録は文の印では見分けない（引数そのものが「失敗」のこともある）。呼ぶ側が記録の `failed` で外す。
+ */
+export function reviewArgsOf(text: string): string | null {
+  if (text === REVIEW_TEXT) return "";
+  if (!text.startsWith(`${REVIEW_TEXT}（`) || !text.endsWith("）")) return null;
+  return text.slice(REVIEW_TEXT.length + 1, -1);
 }
 
 /** `owner/repo` の形。 */
@@ -286,11 +319,11 @@ const FINDING_REF = /^#\d+-[a-z]+$/;
 const MAX_SUMMARY_LENGTH = 300;
 
 /**
- * den のツールの結果が届いた。`record_findings` は結果（`{repo_full, issue, pr, findings}` の JSON）を読み、記録した指摘を `done` に持つ。
+ * den のツールの結果が届いた。`record_findings`・`import_github_reviews` は結果（`{repo_full, issue, round, pr, findings}` の JSON）を読み、記録した指摘を `done` に持つ。
  * 失敗したもの、読めない結果は、呼び出しのときの使用のまま。
  */
 export function finishDenUse(use: DenUse, result: string, failed: boolean): DenUse {
-  if (use.op !== "record_findings" || failed) return use;
+  if (!isFindingsUse(use) || failed) return use;
   let body: unknown;
   try {
     body = JSON.parse(result);
@@ -298,7 +331,7 @@ export function finishDenUse(use: DenUse, result: string, failed: boolean): DenU
     return use;
   }
   if (typeof body !== "object" || body === null) return use;
-  const { repo_full: repoFull, issue, pr, findings } = body as Record<string, unknown>;
+  const { repo_full: repoFull, issue, round, pr, findings } = body as Record<string, unknown>;
   const number = positive(issue);
   if (typeof repoFull !== "string" || !REPO_FULL.test(repoFull) || number === null || !Array.isArray(findings)) return use;
   const prNumber = positive(pr);
@@ -310,10 +343,11 @@ export function finishDenUse(use: DenUse, result: string, failed: boolean): DenU
     const text = typeof summary === "string" ? oneLine(summary) : "";
     rows.push({ ref, summary: clipChars(redact(text), MAX_SUMMARY_LENGTH) });
   }
-  return { ...use, done: { repo_full: repoFull, issue: number, pr: prNumber, findings: rows } };
+  const roundNumber = positive(round);
+  return { ...use, done: { repo_full: repoFull, issue: number, ...(roundNumber !== null ? { round: roundNumber } : {}), pr: prNumber, findings: rows } };
 }
 
-/** den のツールの記録。`findings` は記録した指摘（指摘のある `record_findings` だけ）。 */
+/** den のツールの記録。`findings` は記録した指摘（指摘のある `record_findings`・`import_github_reviews` だけ）。 */
 export type DenEvent = { kind: "tool"; text: string; tags: string[]; url: string | null; findings?: RecordedFinding[] };
 
 /**
@@ -322,7 +356,7 @@ export type DenEvent = { kind: "tool"; text: string; tags: string[]; url: string
  */
 export function denEvent(use: DenUse, failed: boolean, nameOf: (id: string) => string | null, repoOf: (repo: string) => string | null): DenEvent {
   const mark = failed ? "（失敗）" : "";
-  if (use.op !== "record_findings") {
+  if (!isFindingsUse(use)) {
     const name = use.id === null ? null : (nameOf(use.id) ?? word(use.id));
     const verb = use.op === "turn_on" ? "起こした" : "オフにした";
     return { kind: "tool", text: `${name ?? "人格"} を${verb}${mark}`, tags: ["tool"], url: null };
@@ -333,11 +367,25 @@ export function denEvent(use: DenUse, failed: boolean, nameOf: (id: string) => s
   const pr = done ? done.pr : use.pr;
   const count = done ? done.findings.length : use.count;
   const subject = pr !== null ? `PR #${pr} の` : issue !== null ? `#${issue} の` : "";
-  const what = count === null ? "指摘を記録した" : count === 0 ? "指摘なしを記録した" : `指摘を ${count} 件記録した`;
+  const what =
+    use.op === "import_github_reviews"
+      ? !done
+        ? "GitHub のレビューを取り込んだ"
+        : done.round === undefined
+          ? "GitHub のレビューに新しいものはなかった"
+          : count === 0
+            ? "GitHub のレビューを取り込んだ（指摘なし）"
+            : `GitHub のレビューから指摘を ${count} 件取り込んだ`
+      : count === null
+        ? "指摘を記録した"
+        : count === 0
+          ? "指摘なしを記録した"
+          : `指摘を ${count} 件記録した`;
   const url = repo === null ? null : pr !== null ? `https://github.com/${repo}/pull/${pr}` : issue !== null ? `https://github.com/${repo}/issues/${issue}` : null;
   return {
     kind: "tool",
-    text: `${subject}${what}${mark}`,
+    // 英字で始まる文（GitHub の…）は、主語の「の」との間を空ける
+    text: `${subject}${subject !== "" && /^[A-Za-z]/.test(what) ? " " : ""}${what}${mark}`,
     tags: ["tool"],
     url,
     ...(done && done.findings.length > 0 ? { findings: done.findings } : {}),

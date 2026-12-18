@@ -1,19 +1,61 @@
 // コンソールのホーム（#624。panel/home.js）を撮って確かめる。shots.mjs から呼ぶ。
 // 見本（デザインキャンバスの「全体の動き（検討）」の Tl1〜Tl4）と同じ大きさで、明暗それぞれ撮る。画像は home-<明暗>-<幅>[-<場面>].png。
-//   1440（Tl1。大きな画面の 1440×960、ドロワーを並べる）・883（Tl2。折りたたみ端末を開いた 883×852）・444（Tl3。閉じた 444×970 のタイムライン）・
-//   444-issue（Tl4。下のスイッチで #621 の列に替えた所）
+//   1440（Tl1。大きな画面の 1440×960、ドロワーを並べる）・883（Tl2。折りたたみ端末を開いた 883×727）・852（それを横に持った 852×883。#1286）・444（Tl3。閉じた 444×858 のタイムライン）・
+//   444-swipe（#618 の列へ払っている途中）・444-issue（Tl4。下のスイッチで #621 の列に替えた所）・feed（どの幅も。絞り込みのメニューを開いた所）
 // 人格の一覧とホームの内容（list_timeline・list_working_issues）は、ページの中の代用品の den（fake-den.mjs）に、ここの代用品が渡す。
 import { fakeTransport } from "./fake-den.mjs";
 import { pressedName } from "./press.mjs";
+import { midSwipe } from "./swipe.mjs";
 
 const MIN = 60_000;
 
-/** 撮る大きさ。1440 は大きな画面（0.875 倍）、883・444 は折りたたみ端末（倍率 2.438）。 */
+/** 撮る大きさ。1440 は大きな画面（0.875 倍）、883・852・444 は折りたたみ端末（倍率 2.438）。 */
 const SIZES = [
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2 } },
-  { width: 883, height: 852, options: { screen: { width: 883, height: 852 }, deviceScaleFactor: 2.438, hasTouch: true } },
-  { width: 444, height: 970, options: { screen: { width: 444, height: 970 }, deviceScaleFactor: 2.438, hasTouch: true } },
+  { width: 883, height: 727, options: { screen: { width: 883, height: 852 }, deviceScaleFactor: 2.438, hasTouch: true } },
+  // 横に持った形の上下の帯の高さは測っていないので、帯を除く前の高さのまま
+  { width: 852, height: 883, options: { screen: { width: 852, height: 883 }, deviceScaleFactor: 2.438, hasTouch: true } },
+  { width: 444, height: 858, options: { screen: { width: 444, height: 970 }, deviceScaleFactor: 2.438, hasTouch: true } },
 ];
+/** 1 列の下のスイッチで、鍵 key（"timeline" か "example/den#621" など）の列に替える。列の並び（#hone）が横に動いて、その列に止まるまで待つ。 */
+async function tabTo(page, key) {
+  await page.click(`#hswitch [data-home-tab="${key}"]`);
+  await page.waitForFunction((key) => {
+    const bar = document.getElementById("hone"), el = bar && [...bar.children].find((c) => c.dataset.homePane === key);
+    return !!el && Math.abs(el.getBoundingClientRect().left - bar.getBoundingClientRect().left) < 1;
+  }, key, { timeout: 5000 });
+}
+/**
+ * 1 列の下のスイッチの issue のアイコンに重ねた丸。鍵（"key"。マージ権がオン、#1116）か、チェック（"ok"。オールグリーン、#1333）か、なし（""）。
+ * 丸の位置・大きさ・縁が鍵の丸と同じで、色が鍵はアクセント、チェックは --ok であることも確かめ、違えば理由を値にする。
+ */
+function switchBadges(page) {
+  return page.evaluate(() => {
+    const probe = (v) => {
+      const el = document.createElement("span");
+      el.style.color = `var(${v})`;
+      document.body.append(el);
+      const c = getComputedStyle(el).color;
+      el.remove();
+      return c;
+    };
+    const color = { key: probe("--accent"), ok: probe("--ok") };
+    return Object.fromEntries([...document.querySelectorAll("#hswitch [data-home-tab]")].filter((b) => b.dataset.homeTab !== "timeline").map((b) => {
+      const marks = b.querySelectorAll(".hkey");
+      if (!marks.length) return [b.dataset.homeTab, ""];
+      if (marks.length > 1) return [b.dataset.homeTab, "丸が 2 つ"];
+      const m = marks[0], s = getComputedStyle(m);
+      const kind = m.querySelector('svg[data-icon="key"]') ? "key" : "ok";
+      const r = m.getBoundingClientRect(), icon = m.parentElement.getBoundingClientRect();
+      const z = document.documentElement.currentCSSZoom || 1;
+      const place = [Math.round((r.right - icon.right) / z), Math.round((r.bottom - icon.bottom) / z), Math.round(r.width / z)].join(",");
+      if (place !== "6,5,13") return [b.dataset.homeTab, `${kind} の丸の位置・大きさが違う: ${place}`];
+      if (s.backgroundColor !== color[kind] || s.color !== "rgb(255, 255, 255)") return [b.dataset.homeTab, `${kind} の丸の色が違う: ${s.backgroundColor} ${s.color}`];
+      return [b.dataset.homeTab, kind];
+    }));
+  });
+}
+
 /** 撮る組（大きさと明暗）。shots.mjs は 1 組を 1 つの仕事にする。 */
 export const HOME_SIZES = ["dark", "light"].flatMap((colorScheme) => SIZES.map((s) => ({ ...s, colorScheme })));
 
@@ -277,6 +319,13 @@ export function homeStub(data) {
   };
   const pageRead = (tool, input) => {
     if (tool === "get_persona") return personaOf(input);
+    // リポジトリ 1 つ分の記録（メンバーの列）。タイムラインのそのリポジトリの分を、list_repo_timeline の形にする
+    if (tool === "list_repo_timeline") {
+      const all = data.timeline.filter((e) => e.persona && repoOf(e.persona) === input.repo).map(({ persona, persona_name: _n, repo: _r, issues: _i, direction: _d, peer, peer_name: _p, ...e }) => (e.kind === "talk"
+        ? { ...e, scope: "den", persona: null, from_persona: persona, to_persona: peer, status: "delivered" } : { ...e, scope: "persona", persona })).sort((a, b) => b.seq - a.seq);
+      const matched = all.filter((e) => input.before === undefined || e.seq < input.before), limit = input.limit ?? 100;
+      return structuredClone({ repo: input.repo, events: matched.slice(0, limit), more: matched.length > limit, versions: { started: 1000, events: all[0]?.seq ?? 0, event_edits: 0 } });
+    }
     if (tool === "list_work") {
       const repo = input.repo ?? input.id?.split("--")[0];
       return { repo, repo_full: `example/${repo}`, issues_at: null, pulls_at: null, issues: [], pulls: [] };
@@ -354,22 +403,28 @@ export function homeStub(data) {
   });
 }
 
-/** 列（sel）の中の、レビューの指摘の回。見出しの行、置いた位置（列の何番目の行か）、幅いっぱいか、指摘の行（指し方、マーク、バッジ、出どころ）。 */
+/** 列（sel）の中の、レビューの指摘の回のカード。見出し、置いた位置（点線を除いて、列の何番目の行か）、形が PR の枠と同じか、指摘の行（指し方、マーク、バッジ、出どころ）。 */
 function reviewOf(page, sel) {
   return page.evaluate((sel) => {
     const box = document.querySelector(sel);
     const feed = box?.querySelector(".hfeed");
     if (!feed) return null;
     const text = (el) => el?.textContent.replace(/\s+/g, " ").trim() ?? null;
-    const rows = [...feed.children];
-    const head = feed.querySelector(".hrh");
-    const scroll = box.querySelector(".hscroll") ?? box;
+    const rows = [...feed.children].filter((li) => !li.classList.contains("gline"));
+    const round = feed.querySelector(".hrv"), card = round?.querySelector(".hrvb"), head = card?.querySelector(".hrvh");
+    /** 枠の形（左端、幅、地、枠線、角丸）。 */
+    const look = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      return [Math.round(r.left), Math.round(r.width), s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.borderRadius].join(" ");
+    };
     return {
       head: text(head),
-      at: rows.indexOf(head),
-      // 見出しは並びの幅いっぱいで、並びは列の左端から（字下げしない）
-      full: !!head && Math.abs(head.getBoundingClientRect().width - feed.getBoundingClientRect().width) <= 0.5 && Math.abs(feed.getBoundingClientRect().left - scroll.getBoundingClientRect().left) <= 0.5,
-      gray: head ? getComputedStyle(head).backgroundColor : null,
+      bold: head ? Number(getComputedStyle(head).fontWeight) >= 600 : false,
+      at: rows.indexOf(round),
+      look: look(card),
+      frame: look(box.querySelector(".hcard .hprs")),
+      lone: card?.children.length === 1,
       rows: [...feed.querySelectorAll(".hfr")].map((r) => [text(r.querySelector(".frf")), r.querySelector(".fmk")?.className, text(r.querySelector(".fst")), text(r.querySelector(".hfo")), text(r.querySelector(".fwhy"))]),
       count: rows.length,
       recorded: feed.textContent.includes("指摘を 3 件記録"),
@@ -383,9 +438,8 @@ async function checkReview(page, sel, wrong) {
   const r = await reviewOf(page, sel);
   if (!r) return wrong.push(`#621 の列（${sel}）がない`);
   // 一番上の報告（たった今）の次、6 分より前の依頼の前（5 分前に記録した回）
-  if (r.head !== "レビュー · PR #622 の 1 回目 · 3 件5分前" || r.at !== 1) wrong.push(`指摘の回の見出しが違う: ${JSON.stringify([r.head, r.at])}`);
-  if (!r.full) wrong.push("指摘の回の見出しが列の幅いっぱいでない");
-  if (!r.gray || r.gray === "rgba(0, 0, 0, 0)") wrong.push(`指摘の回の見出しに地がない: ${r.gray}`);
+  if (r.head !== "レビュー · PR #622 の 1 回目 · 3 件" || !r.bold || r.at !== 1) wrong.push(`指摘の回の見出しが違う: ${JSON.stringify([r.head, r.bold, r.at])}`);
+  if (!r.look || r.look !== r.frame) wrong.push(`指摘の回のカードの形が PR の枠と違う: ${JSON.stringify([r.look, r.frame])}`);
   const want = [
     ["#622-a", "fmk accepted", "採用", "レビュースキル", null],
     ["#622-b", "fmk declined", "見送り", "🦊 den/サブ", "見送り: 選択肢が 1 つなら質問にしない"],
@@ -445,16 +499,15 @@ async function checkLinks(page, wrong) {
       nameLook: name ? [name.tagName, getComputedStyle(name).color === fg || getComputedStyle(name).color, getComputedStyle(name).textDecorationLine] : null,
     };
   });
-  const p = (id, q) => `/p/${encodeURIComponent(id)}?${q}`;
   const wantLinks = [
-    `PR #622 ${p("den--サブ", "view=issue&issue=622")}`,
-    `#618 ${p("den", "view=issue&issue=618")}`,
-    `#88 ${p("api", "view=issue&issue=88")}`,
+    `PR #622 ${issueUrl("den", 622)}`,
+    `#618 ${issueUrl("den", 618)}`,
+    `#88 ${issueUrl("api", 88)}`,
     "other/lib#7 https://github.com/other/lib/issues/7 _blank",
-    // 列にない PR は GitHub、列にない issue はメインのイシューの詳細
-    "PR #91 https://github.com/example/api/pull/91 _blank",
-    `#5 ${p("api", "view=issue&issue=5")}`,
-    `#621 ${p("den--サブ", "view=issue&issue=621")}`,
+    // 列にない issue と PR も、den のリポジトリならイシューの画面
+    `PR #91 ${issueUrl("api", 91)}`,
+    `#5 ${issueUrl("api", 5)}`,
+    `#621 ${issueUrl("den", 621)}`,
   ];
   for (const w of wantLinks) if (!got.links.includes(w)) wrong.push(`文の中の番号のリンクがない: ${w} / ${JSON.stringify(got.links)}`);
   if (!got.look) wrong.push("文の中の番号が茶色の字（下線なし、字の大きさと行の高さは周りの文のまま）でない");
@@ -466,9 +519,9 @@ async function checkLinks(page, wrong) {
     return null;
   });
   if (clip) wrong.push(`送り先の名前を押したときの地が切れる: ${clip}`);
-  if (!got.exts.includes(`PR #622 を作成 ${p("den--サブ", "view=issue&issue=622")}`)) wrong.push(`PR の出来事の ↗ が den の中のページを開かない: ${JSON.stringify(got.exts)}`);
+  if (!got.exts.includes(`PR #622 を作成 ${issueUrl("den", 622)}`)) wrong.push(`PR の出来事の ↗ が den の中のページを開かない: ${JSON.stringify(got.exts)}`);
   if (!got.exts.includes("polar/618 に push https://github.com/example/den/tree/polar/618 _blank")) wrong.push(`push の ↗ が今までどおりでない: ${JSON.stringify(got.exts)}`);
-  for (const id of ["den", "den--サブ", "den--デザイン", "api", "polar"]) if (!got.names.includes(p(id, "view=log"))) wrong.push(`人格の名前が ${id} のログへのリンクでない: ${JSON.stringify(got.names)}`);
+  for (const id of ["den", "den--サブ", "den--デザイン", "api", "polar"]) if (!got.names.includes(memberUrl(id))) wrong.push(`人格の名前が ${id} の列を見せるメンバーの画面へのリンクでない: ${JSON.stringify(got.names)}`);
   if (got.names.some((h) => h.includes("session-"))) wrong.push(`den の外の送り主をリンクにした: ${JSON.stringify(got.names)}`);
   if (!got.nameLook || got.nameLook[0] !== "A" || got.nameLook[1] !== true || got.nameLook[2] !== "none") wrong.push(`段の見出しの名前の見た目が変わった: ${JSON.stringify(got.nameLook)}`);
 
@@ -481,16 +534,26 @@ async function checkLinks(page, wrong) {
     await page.waitForFunction(() => location.pathname === "/" && document.querySelector("#tlStream > li"), null, { timeout: 5000 })
       .catch(async () => wrong.push(`${what}から戻るでホームに戻らない: ${await page.evaluate(() => location.pathname + location.search)}`));
   };
-  const enc = (id) => `/p/${encodeURIComponent(id)}`;
-  await go("吹き出しの PR #622 ", `#tlStream .tlref[href="${p("den--サブ", "view=issue&issue=622")}"] >> nth=0`, enc("den--サブ"), "view=issue&issue=622");
-  await go("PR の出来事の ↗ ", `#tlStream .evrow .ext[href="${p("den--サブ", "view=issue&issue=622")}"] >> nth=0`, enc("den--サブ"), "view=issue&issue=622");
-  await go("段の見出しの名前 ", `#tlStream .sep a.bwho[href="${p("den--デザイン", "view=log")}"] >> nth=0`, enc("den--デザイン"), "view=log");
+  await go("吹き出しの PR #622 ", `#tlStream .tlref[href="${issueUrl("den", 622)}"] >> nth=0`, "/r/den", "view=issues&issue=622");
+  await go("PR の出来事の ↗ ", `#tlStream .evrow .ext[href="${issueUrl("den", 622)}"] >> nth=0`, "/r/den", "view=issues&issue=622");
+  await go("段の見出しの名前 ", `#tlStream .sep a.bwho[href="${memberUrl("den--デザイン")}"] >> nth=0`, "/r/den", "view=members");
+}
+
+/** ホームで、人格 id の記録 seq の詳細を開いたアドレス。 */
+const recordUrl = ({ id, seq }) => `/?at=${seq}&of=${encodeURIComponent(id)}`;
+/** 人格 id の列を見せるメンバーの画面と、リポジトリ repo の issue（か PR）n を選んだイシューの画面のアドレス（view-rail.js と同じ形）。 */
+function memberUrl(id) {
+  const repo = id.split("--")[0];
+  return `/r/${repo}?view=members${id === repo ? "" : `&of=${encodeURIComponent(id)}`}`;
+}
+function issueUrl(repo, n) {
+  return `/r/${repo}?view=issues&issue=${n}`;
 }
 
 /**
  * issue の列のリンク（#667）。#621 の列で、投稿と記録の行の文の中の番号はタイムラインと同じ茶色の字のリンク、
- * issue・PR の記録の ↗ は den の中のページ、送り主と宛先の人格の名前はログへのリンク。
- * 列のバーとカードのタイトルは #621 の、PR の行は PR #622 の、受け持ち（den/サブ）のイシューの詳細へのリンク（#683）。タイトルの見た目は前のまま、押したときに薄い地。
+ * issue・PR の記録の ↗ は den の中のページ、送り主と宛先の人格の名前はメンバーのその人格の列へのリンク。
+ * 列のバーとカードのタイトルと PR の行は、どれも #621 を選んだイシューの画面へのリンク（#683・#1197）。タイトルの見た目は前のまま、押したときに薄い地。
  * 番号・バー・タイトル・PR の行を押すと移り、戻るでホームの同じ列に戻る。
  */
 async function checkColumnLinks(page, sel, wrong, shot) {
@@ -518,16 +581,15 @@ async function checkColumnLinks(page, sel, wrong, shot) {
     };
   }, sel);
   if (!got) return wrong.push(`issue の列がない: ${sel}`);
-  const p = (id, q) => `/p/${encodeURIComponent(id)}?${q}`;
-  for (const w of [`PR #622 ${p("den--サブ", "view=issue&issue=622")}`, `#621 ${p("den--サブ", "view=issue&issue=621")}`]) {
+  for (const w of [`PR #622 ${issueUrl("den", 622)}`, `#621 ${issueUrl("den", 621)}`]) {
     if (!got.links.includes(w)) wrong.push(`issue の列の文の中の番号のリンクがない: ${w} / ${JSON.stringify(got.links)}`);
   }
   if (!got.look) wrong.push("issue の列の文の中の番号が茶色の字（下線なし、字の大きさは周りの文のまま）でない");
-  for (const w of [`PR #622 を作成 ${p("den--サブ", "view=issue&issue=622")}`, `issue #621 を立てました ${p("den--サブ", "view=issue&issue=621")}`]) {
+  for (const w of [`PR #622 を作成 ${issueUrl("den", 622)}`, `issue #621 を立てました ${issueUrl("den", 621)}`]) {
     if (!got.exts.includes(w)) wrong.push(`issue の列の issue・PR の出来事の ↗ が den の中のページを開かない: ${w} / ${JSON.stringify(got.exts)}`);
   }
-  for (const id of ["den--デザイン", "den--サブ", "polar"]) if (!got.from.includes(p(id, "view=log"))) wrong.push(`issue の列の送り主の名前が ${id} のログへのリンクでない: ${JSON.stringify(got.from)}`);
-  if (!got.to.includes(p("den--サブ", "view=log"))) wrong.push(`issue の列の宛先の名前がログへのリンクでない: ${JSON.stringify(got.to)}`);
+  for (const id of ["den--デザイン", "den--サブ", "polar"]) if (!got.from.includes(memberUrl(id))) wrong.push(`issue の列の送り主の名前が ${id} の列へのリンクでない: ${JSON.stringify(got.from)}`);
+  if (!got.to.includes(memberUrl("den--サブ"))) wrong.push(`issue の列の宛先の名前がその人格の列へのリンクでない: ${JSON.stringify(got.to)}`);
   // バー・タイトル・PR の行（#683）。バーは、1 列ではページのバー（#hband）、2 列以上では列のバー（.hib）
   const band = sel === "#hissue" ? "#hband .hhead" : `${sel} .hib .hhead`;
   const heads = await page.evaluate(({ band, sel }) => {
@@ -541,10 +603,10 @@ async function checkColumnLinks(page, sel, wrong, shot) {
       titleLook: title ? [getComputedStyle(title).color === getComputedStyle(title.parentElement).color, getComputedStyle(title).textDecorationLine] : null,
     };
   }, { band, sel });
-  const issue621 = `A ${p("den--サブ", "view=issue&issue=621")}`;
+  const issue621 = `A ${issueUrl("den", 621)}`;
   if (heads.band !== issue621) wrong.push(`issue の列の帯が #621 のイシューの詳細へのリンクでない: ${heads.band}`);
   if (heads.title !== issue621) wrong.push(`issue の列の題が #621 のイシューの詳細へのリンクでない: ${heads.title}`);
-  if (JSON.stringify(heads.prs) !== JSON.stringify([`A ${p("den--サブ", "view=issue&issue=622")}`])) wrong.push(`issue の列の PR の行が PR #622 のイシューの詳細へのリンクでない: ${JSON.stringify(heads.prs)}`);
+  if (JSON.stringify(heads.prs) !== JSON.stringify([issue621])) wrong.push(`issue の列の PR の行が #621 のイシューの詳細へのリンクでない: ${JSON.stringify(heads.prs)}`);
   if (!heads.titleLook || heads.titleLook[0] !== true || heads.titleLook[1] !== "none") wrong.push(`issue の列の題の見た目が変わった: ${JSON.stringify(heads.titleLook)}`);
   // バーとタイトルを押したときの薄い地が切れない。PR の行は枠の中が薄い地になる
   for (const [what, s, file] of [["帯", band, "band"], ["題", `${sel} .hcard .htitle`, "title"]]) {
@@ -578,13 +640,13 @@ async function checkColumnLinks(page, sel, wrong, shot) {
   }
   // 押して移り、戻るでホームの同じ列に戻る（文の中の番号、バー、タイトル、PR の行）
   for (const [what, s, n] of [
-    ["#621 ", `${sel} .tlref[href="${p("den--サブ", "view=issue&issue=621")}"] >> nth=0`, 621],
+    ["#621 ", `${sel} .tlref[href="${issueUrl("den", 621)}"] >> nth=0`, 621],
     ["帯", band, 621],
     ["題", `${sel} .hcard .htitle`, 621],
-    ["PR の行", `${sel} .hcard a.hpr`, 622],
+    ["PR の行", `${sel} .hcard a.hpr`, 621],
   ]) {
     await page.click(s).catch(() => {});
-    await page.waitForFunction((n) => location.pathname === `/p/${encodeURIComponent("den--サブ")}` && location.search.includes(`view=issue&issue=${n}`), n, { timeout: 5000 })
+    await page.waitForFunction((to) => location.pathname + location.search === to, issueUrl("den", n), { timeout: 5000 })
       .catch(async () => wrong.push(`issue の列の${what}を押しても移らない: ${await page.evaluate(() => location.pathname + location.search)}`));
     await page.goBack();
     await page.waitForFunction((sel) => location.pathname === "/" && document.querySelector(`${sel} .hcard`), sel, { timeout: 5000 })
@@ -594,7 +656,7 @@ async function checkColumnLinks(page, sel, wrong, shot) {
 
 /**
  * 最後に（ホームを離れるので）確かめる。#621 に、失敗した record_findings の記録（1 行で出す）と、返さなかった古い回（findings_more）を足す。
- * 一番古い回の下に「古い回はイシューの詳細で」を出し、押すと受け持ち（den/サブ）のページへ移って #621 をイシューの詳細に出す。
+ * 一番古い回の下に「古い回はイシューの詳細で」を出し、押すと #621 を選んだイシューの画面へ移る。
  */
 async function checkOlderRounds(page, width, wrong) {
   await page.evaluate(() => window.__homeBump((d) => {
@@ -607,23 +669,21 @@ async function checkOlderRounds(page, width, wrong) {
     i.findings.unshift({ ...second, round: 2, at: second.at - 60_000 });
     i.findings_more = true;
   }, "personas"));
-  if (width <= 800) await page.click('#hswitch [data-home-tab="example/den#621"]');
+  if (width <= 800) await tabTo(page, "example/den#621");
   const sel = width > 800 ? '.hiss[aria-label="den #621"]' : "#hissue";
   await page.waitForSelector(`${sel} .hfopen`, { timeout: 8000 }).catch(() => wrong.push("古い回があるのに「古い回はイシューの詳細で」を出さない"));
   const got = await page.evaluate((sel) => {
     const feed = document.querySelector(`${sel} .hfeed`);
     const rows = [...(feed?.children ?? [])];
     const fold = feed?.querySelector(".hfold");
-    const lastRound = [...(feed?.querySelectorAll(".hrh") ?? [])].at(-1);
-    // 一番古い回（最後の見出し）の指摘の行のすぐ後
-    let after = lastRound?.nextElementSibling;
-    while (after?.classList.contains("hfr")) after = after.nextElementSibling;
-    return { failed: !!feed?.textContent.includes("指摘の記録に失敗"), fold: fold?.textContent.trim() ?? null, place: after === fold, folds: feed?.querySelectorAll(".hfold").length ?? 0, n: rows.length };
+    // 一番古い回（最後のカード）のすぐ後
+    const lastRound = [...(feed?.querySelectorAll(".hrv") ?? [])].at(-1);
+    return { failed: !!feed?.textContent.includes("指摘の記録に失敗"), fold: fold?.textContent.trim() ?? null, place: !!fold && lastRound?.nextElementSibling === fold, folds: feed?.querySelectorAll(".hfold").length ?? 0, n: rows.length };
   }, sel);
   if (!got.failed) wrong.push("失敗した record_findings の出来事を issue の列から除いた");
   if (got.fold !== "古い回はイシューの詳細で" || !got.place || got.folds !== 1) wrong.push(`「古い回はイシューの詳細で」の行が違う: ${JSON.stringify(got)}`);
   await page.click(`${sel} .hfopen`).catch(() => {});
-  await page.waitForFunction(() => location.pathname.endsWith(`/p/${encodeURIComponent("den--サブ")}`) && location.search.includes("issue=621"), null, { timeout: 5000 })
+  await page.waitForFunction((to) => location.pathname + location.search === to, issueUrl("den", 621), { timeout: 5000 })
     .catch(async () => wrong.push(`「古い回はイシューの詳細で」を押しても、#621 のイシューの詳細を開かない: ${await page.evaluate(() => location.pathname + location.search)}`));
 }
 
@@ -669,6 +729,11 @@ async function checkColumnSwipe(page, context, touch, wrong) {
   };
   // issue の列は、883 の幅でも初めから見える 1 つ目（タイムラインの右）で確かめる
   const cols = [["タイムライン", "#htl"], ["issue の列", ".hiss .hscroll"]];
+  // 列が全部入る幅では、右に空の列を足して横にスクロールさせる（確かめた後に外す）
+  await page.evaluate(() => {
+    const box = document.getElementById("hcols");
+    if (box.scrollWidth <= box.clientWidth) box.insertAdjacentHTML("beforeend", '<div class="__spare" style="flex: 0 0 600px"></div>');
+  });
   // 列の中に広いもの（長い URL など）がある場合も確かめる。置いた広いものは確かめた後に外す
   const wide = (sel, on) => page.evaluate(([s, put]) => {
     const el = document.querySelector(s);
@@ -698,7 +763,7 @@ async function checkColumnSwipe(page, context, touch, wrong) {
   await wheel(at, 0, 600);
   const out = await page.evaluate(() => ({ cols: [document.getElementById("hcols").scrollTop, document.getElementById("hcols").scrollLeft], page: [document.scrollingElement.scrollTop, scrollY] }));
   if (out.cols.some(Boolean) || out.page.some(Boolean)) wrong.push(`タイムラインの中の縦のスクロールが、端で外へ抜ける: ${JSON.stringify(out)}`);
-  await page.evaluate(() => { document.getElementById("htl").scrollTop = 0; });
+  await page.evaluate(() => { document.getElementById("htl").scrollTop = 0; document.querySelector("#hcols > .__spare")?.remove(); });
   await cdp?.detach();
 }
 
@@ -712,15 +777,15 @@ export async function homeShots({ browser, origin, out, size }) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const data = homeData(Date.now());
+  const data = { ...homeData(Date.now()), pages: true };
   await page.addInitScript(fakeTransport);
   await page.addInitScript(homeStub, data);
   await page.goto(`${origin}/`, { waitUntil: "load" });
   const wrong = [];
   await page.waitForSelector("#tlStream > li", { timeout: 8000 }).catch(() => wrong.push("タイムラインが出ない"));
-  await page.waitForSelector("#dlist #dhome", { state: "attached" });
+  await page.waitForSelector("#nav-home", { state: "attached" });
   // 4 件ずつ読ませるので、スクロールできない高さの間は続きを読み足す（初めの読み足しは失敗させ、間をおいて読み直す）。全部（13 件）読み終えるまで待つ
-  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length === 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
+  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
     .catch(() => wrong.push("スクロールできない高さのまま、続きを読み足さない（読み足しに失敗した後に読み直さない？）"));
   if (!(await page.evaluate(() => window.__olderFailed))) wrong.push("読み足しを失敗させられなかった（続きを読み足していない）");
   await page.evaluate(() => document.fonts.ready);
@@ -734,21 +799,28 @@ export async function homeShots({ browser, origin, out, size }) {
     path: location.pathname,
     events: window.__calls.filter((c) => c.tool === "events").map((c) => c.input.id ?? null),
     reads: window.__calls.filter((c) => c.tool === "list_timeline" || c.tool === "list_working_issues").map((c) => c.tool),
-    home: document.querySelector("#dhome li")?.getAttribute("aria-label") ?? null,
-    current: document.querySelector("#dhome .hrow")?.getAttribute("aria-current") ?? null,
+    current: [...document.querySelectorAll(".nvrail [aria-current][id], .nvrow[aria-current]")].map((el) => el.id),
   }));
   if (opened.path !== "/") wrong.push(`アドレスが / でない: ${opened.path}`);
   if (!opened.events.length || opened.events.some((id) => id !== null)) wrong.push(`変化の知らせを id なしでつながない: ${JSON.stringify(opened.events)}`);
   if (!opened.reads.includes("list_timeline") || !opened.reads.includes("list_working_issues")) wrong.push(`ホームの中身を読まない: ${JSON.stringify(opened.reads)}`);
-  if (opened.home !== "ホーム（対応中 3）" || opened.current !== "true") wrong.push(`ドロワーの「ホーム」の行が違う: ${opened.home} ${opened.current}`);
+  if (opened.current.join() !== "nav-home") wrong.push(`レールで「ホーム」だけを選んだ形でない: ${opened.current.join()}`);
 
   // タイムライン: 新しいものが上、人格ごとの段。den と polar の会話は、最初の吹き出しの下に返事をぶら下げ（間の polar の push も中に）、最初の吹き出しの送り先は出さない
   const tl = await page.evaluate(() => {
     const items = [...document.querySelectorAll("#tlStream > li")];
     const text = (el) => el?.textContent.replace(/\s+/g, " ").trim() ?? null;
     const th = document.querySelector("#tlStream > .th");
+    const stampOf = (li) => li.textContent.trim().split(" ").at(-1);
     return {
-      seps: items.filter((li) => li.classList.contains("sep")).map((li) => text(li.querySelector(".bwho"))),
+      // 点線の下で置き直した、同じ人の段は 1 つに数える（点線の位置は、撮った時刻で変わる）
+      seps: items.filter((li) => li.classList.contains("sep")).map((li) => text(li.querySelector(".bwho"))).filter((who, i, all) => who !== all[i - 1]),
+      // 点線。一番上には入れず、下には段が続く。刻み（時刻の最後の桁を除いた所）は重ならない
+      lines: items.flatMap((li, i) => (li.classList.contains("gline") ? [{ i, next: items[i + 1]?.className, at: stampOf(li) }] : [])),
+      // 段の名前は左に寄せる（点線の左端とそろえる）
+      left: new Set([...document.querySelectorAll("#tlStream > .sep > .bwho, #tlStream > .gline")].map((el) => Math.round(el.getBoundingClientRect().left))).size,
+      times: document.querySelectorAll("#tlStream :is(.btime, .rt), .hiss .hfeed .htm, #hissue .hfeed .htm").length,
+      rules: items.filter((li) => parseFloat(getComputedStyle(li).borderTopWidth) || parseFloat(getComputedStyle(li).borderBottomWidth)).length,
       first: text(items[1]?.querySelector(".bub")),
       firstTo: text(items[2]?.classList.contains("tlto") ? items[2] : null),
       thread: th ? [...th.querySelectorAll(".rp")].map((rp) => [text(rp.querySelector(".rw")), rp.querySelectorAll(".bub").length, rp.querySelectorAll(".ev").length]) : null,
@@ -759,9 +831,12 @@ export async function homeShots({ browser, origin, out, size }) {
   });
   const wantSeps = ["🦊den/デザイン", "🦊den", "🐧polar", "🦊den/サブ", "🐧polar", "🔌api", "🛟サポート", "🐧polar", "🦊den/サブ"];
   if (JSON.stringify(tl.seps) !== JSON.stringify(wantSeps)) wrong.push(`タイムラインの段が違う: ${JSON.stringify(tl.seps)}`);
+  if (!tl.lines.length || tl.lines.some((l) => l.i === 0 || l.next !== "sep who" || !/^\d{1,2}:\d{2}$/.test(l.at)) || new Set(tl.lines.map((l) => l.at.slice(0, -1))).size !== tl.lines.length) wrong.push(`タイムラインの点線が違う: ${JSON.stringify(tl.lines)}`);
+  if (tl.left !== 1) wrong.push("段の名前と点線の左端がそろわない");
+  if (tl.times || tl.rules) wrong.push(`記録の間に、行ごとの時刻か横線が残っている: ${JSON.stringify([tl.times, tl.rules])}`);
   if (tl.first !== "PR #622 の見た目を撮って見ました。直す点はありません。") wrong.push(`一番上の吹き出しが違う（issue の札は付けない）: ${tl.first}`);
   if (tl.firstTo !== "→ 🦊 den/サブ · 報告") wrong.push(`送り先の行が違う: ${tl.firstTo}`);
-  if (JSON.stringify(tl.thread) !== JSON.stringify([["🐧polar返事2分前", 1, 1], ["🦊den返事1分前", 1, 0]])) wrong.push(`ぶら下げた返事が違う: ${JSON.stringify(tl.thread)}`);
+  if (JSON.stringify(tl.thread) !== JSON.stringify([["🐧polar返事", 1, 1], ["🦊den返事", 1, 0]])) wrong.push(`ぶら下げた返事が違う: ${JSON.stringify(tl.thread)}`);
   if (tl.threadPrev?.[0] !== "msg tlmsg" || tl.threadPrev?.[1] !== "#618 の bun test が 2 件落ちています。見てもらえますか。") wrong.push(`返事は最初の吹き出し（送り先なし）の下にぶら下げる: ${JSON.stringify(tl.threadPrev)}`);
   // 吹き出しと記録の行には issue のバッジを付けない
   if (tl.tags !== 0) wrong.push(`タイムラインに issue の札が出ている: ${tl.tags}`);
@@ -787,6 +862,7 @@ export async function homeShots({ browser, origin, out, size }) {
         widths: [...box.children].map((c) => Math.round(c.getBoundingClientRect().width / (document.documentElement.currentCSSZoom || 1))),
         heads: [...box.querySelectorAll(".hiss .hib")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
         scrolls: box.scrollWidth > box.clientWidth,
+        beside: document.documentElement.matches(".den-dock:not(.den-thin)"),
         feed: [...box.querySelectorAll(".hiss")].map((c) => !!c.querySelector("#feedPick")),
         band: !!box.querySelector(".htl #feedPick"),
         bandH: Math.round(box.querySelector(".hiss .hib").getBoundingClientRect().height / (document.documentElement.currentCSSZoom || 1)),
@@ -796,9 +872,10 @@ export async function homeShots({ browser, origin, out, size }) {
     });
     if (JSON.stringify(cols.widths) !== JSON.stringify([460, 330, 330, 330])) wrong.push(`列の幅が違う: ${JSON.stringify(cols.widths)}`);
     if (JSON.stringify(cols.heads) !== JSON.stringify(["🦊 den#618", "🦊 den#621", "🔌 api#88"])) wrong.push(`issue の列の帯が違う: ${JSON.stringify(cols.heads)}`);
-    if (!cols.scrolls) wrong.push("列を画面の幅にそろえている（横にスクロールしない）");
+    // 1440 ではレールの右に全部の列（1450px）が入る。リポジトリの一覧を固定して並べているとき（初めの形。#1292）は入らず、横にスクロールする
+    if (cols.scrolls !== (width < 1440 || cols.beside)) wrong.push(`列の並びの横のスクロールが違う: ${cols.scrolls}`);
     if (!cols.band || cols.feed.some(Boolean)) wrong.push("絞り込みはタイムラインの列の帯だけに置く");
-    if (cols.bandH !== 56) wrong.push(`issue の列の帯が 56px でない: ${cols.bandH}`);
+    if (cols.bandH !== 68) wrong.push(`issue の列の帯が 68px でない: ${cols.bandH}`);
     // バーの下の線は、タイムラインのバー、issue の列のバー、（並べているときは）ドロワーの見出しでそろう
     const lines = await page.evaluate(() => [document.getElementById("hband"), document.querySelector(".hiss .hib"), document.querySelector("html.den-dock .dhead")].filter(Boolean).map((el) => Math.round(el.getBoundingClientRect().bottom)));
     if (new Set(lines).size !== 1) wrong.push(`帯の下の線がそろわない: ${JSON.stringify(lines)}`);
@@ -810,14 +887,17 @@ export async function homeShots({ browser, origin, out, size }) {
     const review = await checkReview(page, sel621, wrong);
     // 指摘のなかった回は、件数の所を「指摘なし」にした見出しだけ（行は足さない）
     const zero = await reviewOf(page, '.hiss[aria-label="api #88"]');
-    if (zero?.head !== "レビュー · PR #90 の 1 回目 · 指摘なし20分前" || zero?.rows.length !== 0) wrong.push(`指摘のなかった回が違う: ${JSON.stringify([zero?.head, zero?.rows])}`);
+    if (zero?.head !== "レビュー · PR #90 の 1 回目 · 指摘なし" || !zero.lone || zero.look !== zero.frame || zero.rows.length !== 0) wrong.push(`指摘のなかった回が違う: ${JSON.stringify([zero?.head, zero?.rows])}`);
     await shoot();
     if (review) await checkReviewChange(page, sel621, review, wrong);
     await checkColumnLinks(page, sel621, wrong, `${out}/home-${colorScheme}-${width}`);
-    // 絞り込みはタイムラインにだけ効く（「重要」では吹き出しを出さない。issue の列はそのまま）
+    // 絞り込みはタイムラインにだけ効く（「選択解除」では吹き出しを出さない。issue の列はそのまま）
     const before = await page.evaluate(() => [document.querySelectorAll("#tlStream .msg").length, document.querySelectorAll(".hiss .hp, .hiss .hl").length]);
     await page.click("#feedPick");
-    await page.click("#feedMain");
+    const items = await page.$$eval("#feedMenu [role^=menuitem], #feedMenu [role=separator]", (els) => els.map((el) => el.textContent.trim() || "-").slice(0, 4).join());
+    if (items !== "選択解除,全選択,-,important") wrong.push(`絞り込みのメニューの並びが違う: ${items}`);
+    await shoot("feed");
+    await page.click("#feedNone");
     await page.keyboard.press("Escape");
     const after = await page.evaluate(() => [document.querySelectorAll("#tlStream .msg").length, document.querySelectorAll(".hiss .hp, .hiss .hl").length]);
     if (!(before[0] > 0 && after[0] === 0) || before[1] !== after[1]) wrong.push(`絞り込みがタイムラインだけに効かない: ${JSON.stringify([before, after])}`);
@@ -846,12 +926,22 @@ export async function homeShots({ browser, origin, out, size }) {
     if (s1.on !== "タイムライン" || !s1.feed || !s1.band?.startsWith("ホーム")) wrong.push(`初めはタイムライン（帯にホームと絞り込み）でない: ${JSON.stringify(s1)}`);
     if (!s1.scrolls) wrong.push("スイッチが横にスクロールしない（入りきる幅）");
     if (s1.overflow) wrong.push("ページが横にはみ出す");
-    // 1 列の列の中は、縦も横も止める（横の動きが根元まで抜けて、トラックパッドで履歴の戻る・進むにならないように。#664）
-    const one = await page.evaluate(() => { const el = document.querySelector(".hsec > .hscroll"); if (!el) return null; const s = getComputedStyle(el); return [s.overscrollBehaviorY, s.overscrollBehaviorX, s.overflowX]; });
-    if (JSON.stringify(one) !== JSON.stringify(["contain", "contain", "hidden"])) wrong.push(`1 列の列の中の overscroll-behavior（縦・横）と overflow-x が違う: ${JSON.stringify(one)}`);
+    // 1 列の列の中は縦を止め、横の動きは列の並び（#hone）へ渡す。並びは横を止める（横の動きが根元まで抜けて、トラックパッドで履歴の戻る・進むにならないように。#664・#1255）
+    const one = await page.evaluate(() => {
+      const el = document.querySelector(".hsec > .hscroll"), bar = document.getElementById("hone");
+      if (!el || !bar) return null;
+      const s = getComputedStyle(el);
+      return [s.overscrollBehaviorY, s.overscrollBehaviorX, s.overflowX, getComputedStyle(bar).overscrollBehaviorX];
+    });
+    if (JSON.stringify(one) !== JSON.stringify(["contain", "auto", "hidden", "contain"])) wrong.push(`1 列の列の中の overscroll-behavior（縦・横）と overflow-x、並びの overscroll-behavior（横）が違う: ${JSON.stringify(one)}`);
     await shoot();
+    await page.click("#feedPick");
+    await shoot("feed");
+    await page.keyboard.press("Escape");
+    // 払っている途中。タイムラインと #618 の列の間に 10px の地（#1273）
+    await midSwipe(page, "#hone", () => shoot("swipe"), wrong);
     await page.evaluate(() => { document.getElementById("hswitch").scrollLeft = 1000; });
-    await page.click('#hswitch [data-home-tab="example/den#621"]');
+    await tabTo(page, "example/den#621");
     await page.waitForSelector("#hissue .hcard");
     const s2 = await sw();
     if (s2.on !== "den #621" || s2.feed || s2.band !== "🦊 den#621") wrong.push(`#621 に替えた帯が違う（issue を出し、絞り込みは出さない）: ${JSON.stringify(s2)}`);
@@ -880,7 +970,7 @@ export async function homeShots({ browser, origin, out, size }) {
     const top = d.timeline[0];
     d.timeline.unshift({ ...top, seq: top.seq + 1, at: Date.now(), kind: "den", text: `新しい出来事 ${i}`, tags: ["den"], issues: [], persona: "den", persona_name: "den", repo: "den" });
   }), i);
-  await page.click('[data-home-tab="timeline"]').catch(() => {});
+  await tabTo(page, "timeline").catch(() => {});
   await bump(1);
   await page.waitForFunction(() => document.querySelector("#tlStream")?.textContent.includes("新しい出来事 1"), null, { timeout: 5000 }).catch(() => wrong.push("版が変わっても、新しい出来事を読まない"));
   await bump(2);
@@ -963,29 +1053,26 @@ async function checkFresh(page, wrong, shoot) {
   }
   if ((await older()) !== older0) wrong.push("下げたときに古い記録を読み足した（撮る場面が変わる）");
   await shoot("fresh");
-  // 人格のページへ移っている間に届いた記録も、戻って読んでいた位置に戻ったら数える
-  await page.evaluate(() => document.querySelector("#dlist .row[data-go] .sub").click());
-  await page.waitForFunction(() => location.pathname !== "/", null, { timeout: 5000 }).catch(() => wrong.push("ドロワーの行で人格のページへ移れない"));
+  // メンバーへ移っている間に届いた記録も、戻って読んでいた位置に戻ったら数える
+  await page.evaluate(() => document.getElementById("nav-members").click());
+  await page.waitForFunction(() => location.pathname !== "/", null, { timeout: 5000 }).catch(() => wrong.push("レールの「担当」で移れない"));
   await page.evaluate(() => window.__homeBump((d) => {
     const top = d.timeline[0];
     d.timeline.unshift({ ...top, seq: top.seq + 1, at: Date.now(), kind: "den", text: "新しい出来事 6", tags: ["den"], issues: [], persona: "den", persona_name: "den", repo: "den" });
   }));
   await page.goBack();
   await page.waitForFunction(() => document.querySelector("#view .hfresh .freshpill .tn")?.textContent === "4", null, { timeout: 8000 })
-    .catch(async () => wrong.push(`人格のページから戻ったら、離れている間に届いた記録を数えない: ${(await pill())?.text ?? "バッジなし"}`));
+    .catch(async () => wrong.push(`メンバーから戻ったら、離れている間に届いた記録を数えない: ${(await pill())?.text ?? "バッジなし"}`));
   await page.click("#view .hfresh .freshpill").catch(() => {});
   await page.waitForFunction(() => document.getElementById("htl")?.scrollTop === 0 && !document.querySelector("#view .hfresh"), null, { timeout: 5000 })
     .catch(() => wrong.push("新しい記録のバッジを押しても、一番上へ移ってバッジを消さない"));
 }
 
-/** 記録の行と吹き出しを押して詳細を開く場面（#696）を撮る大きさ。1 列（444）と 3 列（1440）。 */
-export const HOME_OPEN_SIZES = HOME_SIZES.filter((s) => s.width === 444 || s.width === 1440);
-
 /**
- * ホームのタイムラインの記録の行と吹き出しを押すと、その人格のページへ移り、押した記録を中心に詳細を開く（#696）。
- * 押す前のホーム（open-before）、移った後の詳細（open-detail）、戻った後のホーム（open-back。読んでいた位置）を撮る。
- * 1 列は詳細のタブで開き、見出しのバーの「‹」でも、ブラウザの戻るでもホームの読んでいた位置へ戻る。3 列はログを一番新しいところに置いたまま、詳細の列に開く。
- * 吹き出しは話した側の人格のページで開く。押したときの地は人格のログの行と同じ。
+ * ホームのタイムラインと issue の列の記録を押すと、ホームのまま、押した記録を中心に詳細を開く（#696・#1190。view-record.js）。
+ * 押す前のホーム（open-before）、タイムラインの記録から開いた詳細（open-detail）、issue の列のログから開いた詳細（open-issue）、戻った後のホーム（open-back）を撮る。1440px は固定した形（open-pin）も撮る。
+ * 1 列は詳細を全面に、列を並べる幅は右に重ねて開く。開けても、違うリポジトリの記録に替えても、閉じても、列のスクロールの位置は動かない。
+ * 吹き出しは話した側の人格の記録として開く。押したときの地は --surface-2。
  */
 export async function homeOpen({ browser, origin, out, size }) {
   const { width, height, options, colorScheme } = size;
@@ -999,7 +1086,7 @@ export async function homeOpen({ browser, origin, out, size }) {
   await page.goto(`${origin}/`, { waitUntil: "load" });
   const wrong = [];
   const one = width < 800;
-  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length === 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
+  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
     .catch(() => wrong.push("タイムラインを読み終えない"));
   await page.evaluate(() => document.fonts.ready);
   const shoot = async (suffix) => {
@@ -1029,7 +1116,7 @@ export async function homeOpen({ browser, origin, out, size }) {
     if (before?.scrolls && before.top <= 0) wrong.push("押す行の所までタイムラインをスクロールできない");
     await shoot("before");
 
-    // 押したときの地は、人格のログの行（.evrow:hover）と同じ --surface-2
+    // 押したときの地は --surface-2
     const look = await page.evaluate((sel) => {
       const row = document.querySelector(sel)?.closest(".evrow");
       if (!row) return null;
@@ -1042,72 +1129,123 @@ export async function homeOpen({ browser, origin, out, size }) {
     }, sel);
     await page.hover(sel);
     const got = await page.evaluate((sel) => { const r = document.querySelector(sel)?.closest(".evrow"); return r ? getComputedStyle(r).backgroundColor : null; }, sel);
-    if (!look || got !== look) wrong.push(`押したときの行の地が人格のログの行と違う: ${got} / ${look}`);
+    if (!look || got !== look) wrong.push(`押したときの行の地が違う:${got} / ${look}`);
     await page.mouse.move(0, 0);
 
-    const path = `/p/${encodeURIComponent(target.id)}`;
-    /** 押して、その人格のページで、押した記録を中心に詳細を開く。 */
+    /** 記録 seq の詳細を開いたか。見出しは「🦊 den/デザイン」の形の名前。列を並べる幅では、押した行に色が付く。 */
+    const opened = async (what, to) => {
+      const url = recordUrl(to);
+      await page.waitForFunction((want) => location.pathname + location.search === want, url, { timeout: 5000 })
+        .catch(async () => wrong.push(`${what}: 押しても ${url} にならない: ${await page.evaluate(() => location.pathname + location.search)}`));
+      await page.waitForSelector(`#record #zoomScroll li.zi.sel[data-seq="${to.seq}"]`, { timeout: 5000 }).catch(() => wrong.push(`${what}: 押した出来事を詳細の中心（印）にしない`));
+      const now = await page.evaluate(() => ({
+        name: document.querySelector("#record .rcname")?.textContent, pin: !!document.getElementById("recordPin"), tabs: !!document.getElementById("hswitch"),
+        picked: [...document.querySelectorAll("#homeBody .picked")].map((x) => Number(x.dataset.tlSeq ?? x.closest("[data-record]").dataset.recordSeq)),
+      }));
+      const name = `${data.personas.find((p) => p.id === to.id).emoji} ${to.id.replace("--", "/")}`;
+      if (now.name !== name || now.pin !== (width === 1440) || now.tabs) wrong.push(`${what}: 見出しの名前（${name}）か、ピンか、下のスイッチの出し方が違う: ${JSON.stringify(now)}`);
+      if (!now.picked.length || now.picked.some((seq) => seq !== to.seq)) wrong.push(`${what}: 色の付いた行が押した記録でない: ${JSON.stringify(now.picked)}`);
+    };
+    /** 行を押して、押した記録を中心に詳細を開く。 */
     const open = async (what) => {
       await page.click(sel);
-      await page.waitForFunction(({ path, seq }) => location.pathname === path && location.search.includes(`at=${seq}`), { path, seq: target.seq }, { timeout: 5000 })
-        .catch(async () => wrong.push(`${what}: 押しても ${path} の詳細（at=${target.seq}）へ移らない: ${await page.evaluate(() => location.pathname + location.search)}`));
-      await page.waitForSelector(`#zoomScroll li.zi.sel[data-seq="${target.seq}"]`, { timeout: 5000 }).catch(() => wrong.push(`${what}: 押した出来事を詳細の中心（印）にしない`));
+      await opened(what, target);
       await page.waitForTimeout(300);
       return page.evaluate((seq) => {
         const z = document.getElementById("zoomScroll");
-        const li = z?.querySelector(`li.zi.sel[data-seq="${seq}"]`);
-        const flow = document.getElementById("flow");
-        const r = li?.getBoundingClientRect(), b = z?.getBoundingClientRect();
-        return {
-          view: new URLSearchParams(location.search).get("view"),
-          back: !!document.getElementById("backBtn"),
-          cols: document.querySelector("#view .wcols")?.className ?? null,
-          inView: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1,
-          logBottom: flow ? flow.scrollHeight - flow.scrollTop - flow.clientHeight <= 1 : null,
-          entries: history.length,
-        };
+        const r = z?.querySelector(`li.zi.sel[data-seq="${seq}"]`)?.getBoundingClientRect(), b = z?.getBoundingClientRect();
+        return { full: !!document.querySelector("#record.full"), inView: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 };
       }, target.seq);
     };
-    /** ホームの読んでいた位置に戻ったか。 */
-    const backed = async (what) => {
-      await page.waitForFunction(() => location.pathname === "/" && document.querySelector("#tlStream > li"), null, { timeout: 5000 })
-        .catch(async () => wrong.push(`${what}: ホームに戻らない: ${await page.evaluate(() => location.pathname + location.search)}`));
-      await page.waitForTimeout(200);
+    /** タイムラインが読んでいた位置のままか。 */
+    const kept = async (what) => {
       const now = await where();
-      if (!now || !before || Math.abs(now.top - before.top) > 1 || Math.abs(now.y - before.y) > 1) wrong.push(`${what}: ホームの読んでいた位置に戻らない: ${JSON.stringify([before, now])}`);
+      if (!now || !before || Math.abs(now.top - before.top) > 1 || Math.abs(now.y - before.y) > 1) wrong.push(`${what}: タイムラインの位置が動いた: ${JSON.stringify([before, now])}`);
+    };
+    /** 詳細を閉じて、ホームの読んでいた位置のままか。 */
+    const closed = async (what) => {
+      await page.waitForFunction(() => location.pathname + location.search === "/" && !document.getElementById("record"), null, { timeout: 5000 })
+        .catch(async () => wrong.push(`${what}: 詳細を閉じたホームにならない: ${await page.evaluate(() => location.pathname + location.search)}`));
+      await page.waitForTimeout(200);
+      if (await page.$("#homeBody .picked")) wrong.push(`${what}: 押した行の色が残る`);
     };
 
     const d1 = await open("行");
-    if (one) {
-      if (d1.view !== "detail" || !d1.back) wrong.push(`1 列で詳細のタブに開かない: ${JSON.stringify(d1)}`);
-    } else {
-      if (!d1.cols?.includes("c3") || d1.view !== "detail") wrong.push(`3 列で詳細の列に開かない: ${JSON.stringify(d1)}`);
-      if (!d1.logBottom) wrong.push("3 列で、ログが一番新しいところを出していない");
-    }
+    if (d1.full !== one) wrong.push(`詳細の出し方が違う（1 列は全面、ほかは重ねる）: ${JSON.stringify(d1)}`);
     if (!d1.inView) wrong.push("押した出来事が詳細の見える所にない");
+    await kept("詳細を開いた");
+    const box = await page.locator("#record").boundingBox();
+    if (one ? box.x !== 0 || box.y !== 0 || box.width !== width || box.height !== height : Math.abs(box.x + box.width - width) > 1) wrong.push(`詳細の置き場所が違う（1 列は全面、ほかは右端）: ${JSON.stringify(box)}`);
     await shoot("detail");
-    if (one) {
-      // 見出しのバーの「‹」でホームへ戻る。戻るで外す（項目を積まない）ので、履歴の数は開いた後と同じで、進むでまた詳細に着く
-      await page.click("#backBtn");
-      await backed("「‹」");
-      const len = await page.evaluate(() => history.length);
-      if (len !== d1.entries) wrong.push(`「‹」で履歴に項目を積んだ（戻るで外していない）: 開いた後 ${d1.entries}、戻った後 ${len}`);
-      await shoot("back");
-      await page.goForward();
-      await page.waitForFunction(({ path, seq }) => location.pathname === path && location.search.includes(`at=${seq}`), { path, seq: target.seq }, { timeout: 5000 })
-        .catch(async () => wrong.push(`「‹」で戻った後に、進むで詳細へ着かない（戻るで外していない）: ${await page.evaluate(() => location.pathname + location.search)}`));
-      await page.goBack();
-      await backed("「‹」の後の進む・戻る");
-      await open("行（2 回目）");
-      await page.goBack();
-      await backed("ブラウザの戻る");
+    await page.goBack();
+    await closed("ブラウザの戻る");
+    await kept("ブラウザの戻る");
+    await shoot("back");
+    await page.goForward();
+    await opened("進む", target);
+    await kept("進む");
+
+    if (!one) {
+      // 違うリポジトリの記録を続けて押すと、詳細だけを替える。固定しても外しても、列は縦にも横にも動かない。重ねた詳細に隠れない左端を押す
+      await page.evaluate(() => { document.querySelectorAll(".hiss .hscroll").forEach((el) => { el.scrollTop = 40; }); });
+      const spots = () => page.evaluate(() => [...document.querySelectorAll("#hcols, #hcols .hscroll")].map((el) => [el.scrollLeft, el.scrollTop].map(Math.round)).join(" "));
+      const was = await spots();
+      const other = await page.evaluate((id) => {
+        const view = document.getElementById("htl").getBoundingClientRect();
+        const el = [...document.querySelectorAll("#tlStream [data-tl-open]")].find((x) => { const r = x.getBoundingClientRect(); return x.dataset.tlOpen.split("--")[0] !== id.split("--")[0] && r.top > view.top + 20 && r.bottom < view.bottom - 20; });
+        return el ? { id: el.dataset.tlOpen, seq: Number(el.dataset.tlSeq) } : null;
+      }, target.id);
+      if (!other) wrong.push("見える所に、ほかのリポジトリの記録がない");
+      else {
+        await page.evaluate(() => { window.__same = document.getElementById("record"); });
+        const steps = await page.evaluate(() => history.length);
+        await page.locator(`#tlStream [data-tl-seq="${other.seq}"]`).click({ position: { x: 4, y: 8 } });
+        await opened("ほかのリポジトリの記録", other);
+        if (!(await page.evaluate((n) => window.__same === document.getElementById("record") && history.length === n, steps))) wrong.push("ほかの記録を押すと、詳細の要素を作り直すか、履歴に積む");
+        if (await page.$("#recordPin")) {
+          await page.click("#recordPin");
+          await page.waitForSelector("#record.pin");
+          await page.waitForTimeout(200);
+          const side = await page.evaluate(() => [document.getElementById("hcols").getBoundingClientRect().right, document.getElementById("record").getBoundingClientRect().left]);
+          if (Math.abs(side[0] - side[1]) > 1) wrong.push(`固定した詳細が列の右に並ばない: ${side}`);
+          await shoot("pin");
+          await page.click(sel);
+          await opened("固定したまま別の記録", target);
+          if ((await spots()) !== was) wrong.push(`固定すると列の位置が動く: ${was} → ${await spots()}`);
+          await page.click("#recordPin");
+          await page.waitForSelector("#record:not(.pin)");
+        }
+        if ((await spots()) !== was) wrong.push(`詳細を替えると列の位置が動く: ${was} → ${await spots()}`);
+      }
+      // ✕ で閉じると、フォーカスは押した行に戻る
+      await page.click("#recordClose");
+      await closed("✕");
+      if ((await spots()) !== was) wrong.push(`閉じると列の位置が動く: ${was} → ${await spots()}`);
+      await page.evaluate(() => { document.querySelectorAll(".hiss .hscroll").forEach((el) => { el.scrollTop = 0; }); });
     } else {
-      await page.goBack();
-      await backed("ブラウザの戻る");
-      await shoot("back");
+      await page.click("#recordClose");
+      await closed("✕");
+      await tabTo(page, "example/den#618");
+      await page.waitForSelector("#hissue .hfeed");
     }
 
-    // 吹き出しは話した側の人格のページで開く（一番上の吹き出しは den/デザイン が送ったもの）。
+    // issue の列のログ（投稿と 1 行の記録）。名前と番号を避けて、行頭の絵文字の所を押す
+    const column = one ? "#hissue" : '.hiss[aria-label="den #618"]';
+    for (const [what, row] of [["issue の列の投稿", ".hp[data-record]"], ["issue の列の記録", ".hl[data-record]"]]) {
+      const li = page.locator(`${column} ${row}`).first();
+      const to = await li.evaluate((el) => ({ id: el.dataset.record, seq: Number(el.dataset.recordSeq) }));
+      await li.locator(".hav, .hle").click();
+      await opened(what, to);
+      if (row.startsWith(".hl")) await shoot("issue");
+      await page.keyboard.press("Escape");
+      await closed(`${what}を開いて Esc`);
+    }
+    if (one) {
+      await tabTo(page, "timeline");
+      await page.waitForSelector("#tlStream > li");
+    }
+
+    // 吹き出しは話した側の人格の記録として開く（一番上の吹き出しは den/デザイン が送ったもの）。
     // 長押しで字を選べるよう、button にせず div の role="button"（フォーカスでき、字を選べる）
     const BUB = "#tlStream > li.msg > .bub[data-tl-open]";
     const bub = await page.evaluate((BUB) => {
@@ -1118,11 +1256,9 @@ export async function homeOpen({ browser, origin, out, size }) {
     else {
       if (bub.tag !== "DIV" || bub.role !== "button" || bub.tab !== 0 || bub.select !== "text") wrong.push(`吹き出しが、字を選べてフォーカスできる div の role="button" でない: ${JSON.stringify(bub)}`);
       const arrived = async (what) => {
-        await page.waitForFunction(({ path, seq }) => location.pathname === path && location.search.includes(`at=${seq}`), { path: `/p/${encodeURIComponent(bub.id)}`, seq: bub.seq }, { timeout: 5000 })
-          .catch(async () => wrong.push(`${what}: den/デザイン の詳細へ移らない: ${await page.evaluate(() => location.pathname + location.search)}`));
-        await page.waitForSelector(`#zoomScroll li.zi.sel[data-seq="${bub.seq}"]`, { timeout: 5000 }).catch(() => wrong.push(`${what}: 吹き出しの出来事を詳細の中心にしない`));
+        await opened(what, bub);
         await page.goBack();
-        await page.waitForFunction(() => location.pathname === "/" && document.querySelector("#tlStream > li"), null, { timeout: 5000 }).catch(() => wrong.push(`${what}: 戻るでホームに戻らない`));
+        await closed(`${what}、戻る`);
       };
       // 番号（PR #622）のリンクを避け、文の字（リンクでない最後の字）を押す
       await page.evaluate(() => { document.getElementById("htl").scrollTop = 0; });
@@ -1152,6 +1288,12 @@ export async function homeOpen({ browser, origin, out, size }) {
         await page.keyboard.press(key);
         await arrived(`吹き出しで ${key}`);
       }
+      // 開いたまま読み直しても、開いたまま
+      await page.focus(BUB);
+      await page.keyboard.press("Enter");
+      await opened("読み直す前", bub);
+      await page.reload({ waitUntil: "load" });
+      await opened("読み直した", bub);
     }
   }
   if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
@@ -1169,9 +1311,9 @@ export async function homeOpen({ browser, origin, out, size }) {
 function headLines(page, scope) {
   return page.evaluate(({ scope }) => {
     const rules = [
-      { sel: ".hp .hpm", fixed: ".ta, .tg, .htm", names: ".hpn, .to" },
-      { sel: "#tlStream > .sep.who", fixed: ".btime, .bem", names: ".bname" },
-      { sel: "#tlStream .th .rw", fixed: ".ra, .rt, .bem", names: ".rn" },
+      { sel: ".hp .hpm", fixed: ".ta, .tg", names: ".hpn, .to" },
+      { sel: "#tlStream > .sep.who", fixed: ".bem", names: ".bname" },
+      { sel: "#tlStream .th .rw", fixed: ".ra, .bem", names: ".rn" },
       { sel: "#tlStream > .tlto", fixed: ".tk", names: ".tn" },
     ];
     const bad = [];
@@ -1241,8 +1383,18 @@ export async function homeLong({ browser, origin, out, size }) {
   await page.addInitScript(homeStub, homeData(Date.now(), true));
   await page.goto(`${origin}/`, { waitUntil: "load" });
   const wrong = [];
-  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
-    .catch(() => wrong.push("タイムラインを読み終えない"));
+  // 画面が埋まると読み足さないので、下へスクロールして読み終えさせる。撮る前に一番上へ戻す
+  await page.waitForFunction(() => {
+    const el = document.getElementById("htl");
+    if (el) el.scrollTop = el.scrollHeight;
+    return document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore");
+  }, null, { timeout: 8000, polling: 200 }).catch(() => wrong.push("タイムラインを読み終えない"));
+  // 上へ戻したスクロールの処理が済んでから撮る
+  await page.evaluate(async () => {
+    const el = document.getElementById("htl");
+    if (el) el.scrollTop = 0;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
   await page.evaluate(() => document.fonts.ready);
   const shoot = async (suffix) => {
     await page.mouse.move(0, 0);
@@ -1267,7 +1419,7 @@ export async function homeLong({ browser, origin, out, size }) {
     await check("#htl", "タイムライン");
     await shoot();
     for (const n of [618, 621]) {
-      await page.click(`#hswitch [data-home-tab="example/den#${n}"]`);
+      await tabTo(page, `example/den#${n}`);
       await page.waitForSelector(`#hissue .hcard`);
       await page.waitForFunction((n) => document.getElementById("hband")?.textContent.includes(`#${n}`), n);
       await check("#hissue", `#${n} の列`);
@@ -1319,8 +1471,11 @@ export async function homeOutside({ browser, origin, out, size }) {
     // 段ごとに、見出しと、段の中の吹き出しと送り先の行
     const seps = [];
     for (const li of items) {
-      if (li.classList.contains("sep")) seps.push({ who: text(li.querySelector(".bwho")), bubs: [], tos: [], th: [], evs: [] });
-      else if (li.classList.contains("ev")) {
+      if (li.classList.contains("sep")) {
+        // 点線の下で置き直した、同じ人の段は、上の段の続きとみなす（点線の位置は、撮った時刻で変わる）
+        const who = text(li.querySelector(".bwho"));
+        if (seps.at(-1)?.who !== who) seps.push({ who, bubs: [], tos: [], th: [], evs: [] });
+      } else if (li.classList.contains("ev")) {
         const open = li.querySelector("button.evopen");
         seps.at(-1)?.evs.push({ text: text(li.querySelector(".evopen")), open: open ? open.dataset.tlOpen : null, color: getComputedStyle(li.querySelector(".evt")).color });
       } else if (li.classList.contains("msg")) seps.at(-1)?.bubs.push(text(li.querySelector(".bub")));
@@ -1361,7 +1516,7 @@ export async function homeOutside({ browser, origin, out, size }) {
   await page.screenshot({ path: `${out}/home-outside-${colorScheme}-${width}.png`, animations: "disabled" });
   // issue の列でも、連絡係のメッセージは「🦜 連絡係から」とさえずりの 1 行（#1103）。吹き出しの投稿（「→ 🦊 den · 通知」）にしない
   if (width < 800) {
-    await page.click(`#hswitch [data-home-tab="example/den#618"]`);
+    await tabTo(page, "example/den#618");
     await page.waitForSelector("#hissue .hcard");
   }
   const col = await page.evaluate((wide) => {
@@ -1382,6 +1537,53 @@ export async function homeOutside({ browser, origin, out, size }) {
   if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
   await context.close();
   const name = `home-outside-${colorScheme}-${width}`;
+  if (wrong.length) console.log(`FAIL ${name}\n  ${wrong.join("\n  ")}`);
+  else console.log(`ok   ${name}`);
+  return !wrong.length;
+}
+
+/**
+ * 一番新しい記録が昨日のものの場面（#1214-a）。タイムラインの一番上に「昨日 18:32」の点線を入れる。444 の明るい画面だけを撮る（home-yesterday-light-444.png）。
+ * 今日の記録が上に届いても、点線は同じ要素のまま、文も下の段との並びも変わらない。
+ */
+export async function homeYesterday({ browser, origin, out }) {
+  const { width, height, options, colorScheme } = HOME_SIZES.find((s) => s.width === 444 && s.colorScheme === "light");
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme, ...options });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const last = new Date();
+  last.setDate(last.getDate() - 1);
+  last.setHours(18, 32, 0, 0);
+  await page.addInitScript(fakeTransport);
+  await page.addInitScript(homeStub, homeData(last.getTime()));
+  await page.goto(`${origin}/`, { waitUntil: "load" });
+  const wrong = [];
+  // 4 件ずつ読ませるので、画面が埋まるまで続きを読み足すのを待つ
+  await page.waitForFunction(() => { const el = document.getElementById("htl"); return document.querySelector("#tlStream > li") && el.scrollHeight > el.clientHeight + 100; }, null, { timeout: 8000 }).catch(() => wrong.push("タイムラインが画面を埋めるまで出ない"));
+  await page.evaluate(() => document.fonts.ready);
+  const first = await page.evaluate(() => {
+    const li = document.querySelector("#tlStream > li");
+    window.__line = li;
+    return { cls: li?.className, text: li?.textContent.trim(), next: li?.nextElementSibling?.dataset.k };
+  });
+  if (first.cls !== "gline" || first.text !== "昨日 18:32") wrong.push(`一番上に「昨日 18:32」の点線がない: ${JSON.stringify(first)}`);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${out}/home-yesterday-${colorScheme}-${width}.png`, animations: "disabled" });
+  await page.evaluate(() => window.__homeBump((d) => {
+    const top = d.timeline[0];
+    d.timeline.unshift({ ...top, seq: top.seq + 1, at: Date.now(), kind: "den", text: "今日の出来事", tags: ["den"], issues: [], persona: "den", persona_name: "den", repo: "den" });
+  }));
+  await page.waitForFunction(() => document.querySelector("#tlStream")?.textContent.includes("今日の出来事"), null, { timeout: 8000 }).catch(() => wrong.push("今日の記録が届かない"));
+  const after = await page.evaluate(() => {
+    const items = [...document.querySelectorAll("#tlStream > li")];
+    const i = items.indexOf(window.__line);
+    return { above: items.slice(0, i).map((li) => li.className.split(" ")[0]), text: items[i]?.textContent.trim(), next: items[i + 1]?.dataset.k };
+  });
+  if (after.above.join() !== "sep,ev" || after.text !== first.text || after.next !== first.next) wrong.push(`今日の記録が届いたら、昨日の点線が変わった: ${JSON.stringify([first, after])}`);
+  if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
+  await context.close();
+  const name = `home-yesterday-${colorScheme}-${width}`;
   if (wrong.length) console.log(`FAIL ${name}\n  ${wrong.join("\n  ")}`);
   else console.log(`ok   ${name}`);
   return !wrong.length;
@@ -1546,7 +1748,7 @@ export async function homeQuestions({ browser, origin, out, size }) {
 
 /**
  * 質問・承認・連絡のカードが並ぶホーム（#1070。見本はキャンバスの Ib4）。homeQuestions と同じタイムラインに、答えを待つ den/バグ の質問 #q33、
- * polar の承認 #q34、api の連絡 #q35 を、質問した人格の段に聞いた時刻の位置で出す。ドロワーを並べない幅では「☰」にインボックスの数（3）。
+ * polar の承認 #q34、api の連絡 #q35 を、質問した人格の段に聞いた時刻の位置で出す。ドロワーを並べない幅では「☰」に通知の数（3）。
  * 撮る（home-kinds-<明暗>-<幅>.png）。
  */
 export async function homeKinds({ browser, origin, out, size }) {
@@ -1575,10 +1777,15 @@ export async function homeKinds({ browser, origin, out, size }) {
     cards: [...document.querySelectorAll("#tlStream > .q")].map((li) => [li.dataset.qid, li.className]),
     badge: document.querySelector("#drawerBtn .ibadge")?.textContent ?? null,
     menu: !!document.getElementById("drawerBtn"),
+    full: [...document.querySelectorAll("#hcols > *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1; }).length,
   }));
+  // レールを並べても、ホームは 2 列以上が切れずに並ぶ（#1189）
+  if (width === 883 && (r.menu || r.full < 2)) wrong.push(`開いた Fold の見出しに「☰」があるか、2 列以上で並ばない: ${r.menu} ${r.full}`);
+  // 横に持った開いた Fold（852）でも、レールを並べる（#1286）
+  if (width === 852 && r.menu) wrong.push("横に持った開いた Fold の見出しに「☰」がある（レールを並べていない）");
   const want = [["#q35", "q wait notice"], ["#q34", "q wait approval"], ["#q33", "q wait question"]];
   if (JSON.stringify(r.cards) !== JSON.stringify(want)) wrong.push(`カードが違う: ${JSON.stringify(r.cards)}`);
-  if (r.menu && r.badge !== "3") wrong.push(`「☰」のインボックスの数が違う: ${r.badge}`);
+  if (r.menu && r.badge !== "3") wrong.push(`「☰」の通知の数が違う: ${r.badge}`);
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${out}/home-kinds-${colorScheme}-${width}.png`, animations: "disabled" });
@@ -1595,7 +1802,7 @@ export async function homeKinds({ browser, origin, out, size }) {
  * 直近に閉じた issue の場面（#657。見本はキャンバスの Cl1〜Cl3）。対応中の後ろに、閉じた issue を同じ列の形で並べる。
  * バーのアイコンは、PR をマージしたものはマージのアイコン（--merged）、ほかは閉じた理由で、完了は丸囲みのチェック（--merged）、見送りは丸に斜線（--muted）（見本は Ic1〜Ic3）。
  * カードの PR には「マージ」「閉じた」のバッジ。
- * 1 列では、下のスイッチにも対応中の後ろに同じアイコンで並べる。ドロワーの「対応中 n」には数えない。
+ * 1 列では、下のスイッチにも対応中の後ろに同じアイコンで並べる。
  * closed は "one"（対応中 1 件と閉じた 3 件）か "idle"（対応中 0 件と閉じた 3 件）。撮る（home-closed|home-idle-<明暗>-<幅>[-issue].png）。
  */
 export async function homeClosed({ browser, origin, out, size }) {
@@ -1611,15 +1818,12 @@ export async function homeClosed({ browser, origin, out, size }) {
   const wrong = [];
   await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
     .catch(() => wrong.push("タイムラインを読み終えない"));
-  await page.waitForSelector("#dlist #dhome", { state: "attached" });
   await page.evaluate(() => document.fonts.ready);
   const shoot = async (suffix) => {
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `${out}/${[scene, colorScheme, width, suffix].filter(Boolean).join("-")}.png`, animations: "disabled" });
+    await page.screenshot({ path: `${out}/${[scene,colorScheme, width, suffix].filter(Boolean).join("-")}.png`, animations: "disabled" });
   };
   const working = closed === "one" ? 1 : 0;
-  const home = await page.evaluate(() => document.querySelector("#dhome li")?.getAttribute("aria-label") ?? null);
-  if (home !== `ホーム（対応中 ${working}）`) wrong.push(`ドロワーの「対応中 n」に閉じた issue を数えている: ${home}`);
   // アイコンの色（文字の色）。比べる色は、その場に置いた見本の要素で測る
   const colors = () => page.evaluate(() => {
     const probe = (v) => {
@@ -1681,7 +1885,7 @@ export async function homeClosed({ browser, origin, out, size }) {
     if (s1.overflow) wrong.push("ページが横にはみ出す");
     await shoot();
     // マージした #652 に替える。バーにもマージのアイコンを出す
-    await page.click('#hswitch [data-home-tab="example/den#652"]');
+    await tabTo(page, "example/den#652");
     await page.waitForSelector("#hissue .hcard");
     const s2 = await sw();
     if (s2.band !== "🦊 den#652" || JSON.stringify(s2.bandIcon) !== JSON.stringify(["hic merged", want.merged])) wrong.push(`#652 に替えた帯が違う: ${JSON.stringify(s2)}`);
@@ -1701,7 +1905,7 @@ export async function homeClosed({ browser, origin, out, size }) {
 export const HOME_CLOSED_SIZES = ["one", "idle"].flatMap((closed) => HOME_SIZES.map((s) => ({ ...s, closed })));
 
 /** マージ権のスイッチの場面（homeMerge）を撮る大きさ。見本（キャンバスの「ホームのマージ権」の Hm22〜Hm25・Hm29・Hm30）と同じ 1440 と 444 を明暗で。 */
-export const HOME_MERGE_SIZES = HOME_SIZES.filter((s) => s.width !== 883);
+export const HOME_MERGE_SIZES = HOME_SIZES.filter((s) => s.width !== 883 && s.width !== 852);
 
 /**
  * マージ権のスイッチの場面（#1022）。issue の列の PR の枠の右の欄に、オーナーの人格のマージ権（「イシュー」の許可リスト）に issue が入っているかのスイッチ。
@@ -1719,7 +1923,9 @@ export async function homeMerge({ browser, origin, out, size }) {
   data.personas.find((p) => p.id === "den--サブ").merge = { mode: "issues", issues: [621], rev: 1 };
   // api は「すべて」。api#88 のスイッチはオンで押せない
   data.personas.find((p) => p.id === "api").merge = { mode: "all", issues: [], rev: 1 };
-  data.issues[1].pulls = [{ number: 619, state: "closed", url: "https://github.com/example/den/pull/619" }, ...data.issues[1].pulls];
+  // #621 の PR #622 はオールグリーン（#1333。マージ権がオンなので、下のスイッチには鍵だけ）
+  const i621 = data.issues.find((i) => i.issue === 621);
+  i621.pulls = [{ number: 619, state: "closed", url: "https://github.com/example/den/pull/619" }, ...i621.pulls.map((pr) => (pr.number === 622 ? { ...pr, all_green: true } : pr))];
   data.issues.push({ ...data.issues[0], issue: 652, title: "盤のホームのタイムラインから、吹き出しと出来事の行の issue の札を外す", owner: { id: "den--デザイン", name: "den/デザイン" },
     url: "https://github.com/example/den/issues/652", working: [], closed_at: now - 3 * MIN, state_reason: "completed", events: [],
     pulls: [{ number: 654, state: "merged", url: "https://github.com/example/den/pull/654" }] });
@@ -1753,7 +1959,7 @@ export async function homeMerge({ browser, origin, out, size }) {
       const f = frame?.getBoundingClientRect(), r = cell?.getBoundingClientRect(), s = sw?.getBoundingClientRect();
       const knob = sw?.querySelector(".sknob");
       return {
-        no: c.closest(".hiss, #hissue")?.querySelector(".hno")?.textContent ?? document.querySelector("#hband .hno")?.textContent ?? null,
+        no: c.closest(".hiss, .hsec")?.querySelector(".hno")?.textContent ?? null,
         prs: [...c.querySelectorAll(".hprl > .hpr")].map(text),
         on: sw ? sw.getAttribute("aria-checked") : null,
         label: sw ? sw.getAttribute("aria-label") : null,
@@ -1820,17 +2026,23 @@ export async function homeMerge({ browser, origin, out, size }) {
     await shoot("toggled");
   } else {
     for (const [repo, n] of [["den", "621"], ["den", "618"], ["den", "652"], ["api", "88"]]) {
-      await page.click(`#hswitch [data-home-tab="example/${repo}#${n}"]`);
+      await tabTo(page, `example/${repo}#${n}`);
       await page.waitForFunction((n) => document.querySelector("#hband .hno")?.textContent === `#${n}` && document.querySelector("#hissue .hcard"), n, { timeout: 5000 })
         .catch(() => wrong.push(`#${n} の列に替わらない`));
       check(await cards(), `#${n}`);
       await shoot(`issue-${n}`);
     }
+    // 下のスイッチの丸（#1116・#1333）。#621 は PR #622 がオールグリーンでも、マージ権がオンなので鍵だけ
+    const badges = (where, want) => switchBadges(page).then((got) => {
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${where}: 下のスイッチの丸が違う: ${JSON.stringify(got)}`);
+    });
+    await badges("初め", { "example/den#618": "", "example/den#621": "key", "example/api#88": "key", "example/den#652": "" });
     await pressAll();
-    await page.click('#hswitch [data-home-tab="example/den#618"]');
+    await tabTo(page, "example/den#618");
     await page.waitForFunction(() => document.querySelector("#hband .hno")?.textContent === "#618", null, { timeout: 5000 }).catch(() => {});
     await press(618, { id: "den", add_issue: 618 });
     check(await cards(), "押した後", { "#618": { on: "true" } });
+    await badges("押した後", { "example/den#618": "key", "example/den#621": "key", "example/api#88": "key", "example/den#652": "" });
     await shoot("issue-618-on");
   }
   if (await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) wrong.push("ページが横にはみ出す");
@@ -1844,7 +2056,7 @@ export async function homeMerge({ browser, origin, out, size }) {
 
 /**
  * 着手した PR の場面（#725。見本はキャンバスの「ホームの PR の列（#725）」の Pc1〜Pc3）。作業中に入れて着手した PR を、issue の列と混ぜて番号の順に並べる。
- * バーは PR のアイコン（open は --accent、ドラフトは --muted）と「🦊 den #617」と「PR」のピル。カードはタイトル・受け持ちと「PR #617」の行（ドラフトなら「ドラフト」のバッジ）。ブランチ名は出さない。
+ * バーは PR のアイコン（open は --ok、ドラフトは --muted）と「🦊 den #617」と「PR」のピル。カードはタイトル・受け持ちと「PR #617」の行（ドラフトなら「ドラフト」のバッジ）。ブランチ名は出さない。
  * 直近に閉じた PR は、マージしたらマージのアイコン（--merged）、閉じたら閉じた PR のアイコン（--muted）。1 列の下のスイッチは PR のアイコンと「den #617」だけ（ピルは付けない）。
  * 撮る（home-pulls-<明暗>-<幅>.png。1 列では PR の列を開いた -pr（ドラフト）・-pr-open・-pr-merged・-pr-closed も）。
  */
@@ -1860,14 +2072,11 @@ export async function homePulls({ browser, origin, out, size }) {
   const wrong = [];
   await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
     .catch(() => wrong.push("タイムラインを読み終えない"));
-  await page.waitForSelector("#dlist #dhome", { state: "attached" });
   await page.evaluate(() => document.fonts.ready);
   const shoot = async (suffix) => {
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${out}/${["home-pulls", colorScheme, width, suffix].filter(Boolean).join("-")}.png`, animations: "disabled" });
   };
-  const home = await page.evaluate(() => document.querySelector("#dhome li")?.getAttribute("aria-label") ?? null);
-  if (home !== "ホーム（対応中 4）") wrong.push(`ドロワーの「対応中 n」が違う: ${home}`);
   const want = await page.evaluate(() => {
     const probe = (v) => {
       const el = document.createElement("span");
@@ -1877,11 +2086,11 @@ export async function homePulls({ browser, origin, out, size }) {
       el.remove();
       return c;
     };
-    return { ok: probe("--ok"), accent: probe("--accent"), merged: probe("--merged"), muted: probe("--muted") };
+    return { ok: probe("--ok"), merged: probe("--merged"), muted: probe("--muted") };
   });
   const wantNos = ["#617", "#618", "#621", "#623", "#611", "#609", "#607"];
   // [class, 色]。#617 はドラフト、#623 は open、#611 はマージ、#609 は閉じた、#607 は閉じ方が分からない（閉じた形）
-  const wantIcons = [["hic shut", want.muted], ["hic", want.ok], ["hic", want.ok], ["hic pr", want.accent], ["hic merged", want.merged], ["hic shut", want.muted], ["hic shut", want.muted]];
+  const wantIcons = [["hic shut", want.muted], ["hic", want.ok], ["hic", want.ok], ["hic pr", want.ok], ["hic merged", want.merged], ["hic shut", want.muted], ["hic shut", want.muted]];
   if (width > 800) {
     const cols = await page.evaluate(() => {
       const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
@@ -1946,12 +2155,12 @@ export async function homePulls({ browser, origin, out, size }) {
     // PR の列をそれぞれ開いて撮る。ドラフト（-pr）、open（-pr-open）、マージした（-pr-merged）、閉じた（-pr-closed）
     const opens = [
       { n: 617, suffix: "pr", icon: ["hic shut", want.muted], card: "PR #617ドラフト" },
-      { n: 623, suffix: "pr-open", icon: ["hic pr", want.accent], card: "PR #623" },
+      { n: 623, suffix: "pr-open", icon: ["hic pr", want.ok], card: "PR #623" },
       { n: 611, suffix: "pr-merged", icon: ["hic merged", want.merged], card: "PR #611マージ" },
       { n: 609, suffix: "pr-closed", icon: ["hic shut", want.muted], card: "PR #609閉じた" },
     ];
     for (const o of opens) {
-      await page.click(`#hswitch [data-home-tab="example/den#${o.n}"]`);
+      await tabTo(page, `example/den#${o.n}`);
       await page.waitForFunction((n) => document.getElementById("hissue")?.dataset.hk === `example/den#${n}` && document.querySelector("#hissue .hcard"), o.n);
       const s = await sw();
       if (s.band !== `🦊 den#${o.n}PR`) wrong.push(`#${o.n} に替えた帯が違う: ${s.band}`);
@@ -1988,7 +2197,7 @@ export async function homeBase({ browser, origin, out, size }) {
     .catch(() => wrong.push("タイムラインを読み終えない"));
   await page.evaluate(() => document.fonts.ready);
   if (width < 800) {
-    await page.click('#hswitch [data-home-tab="example/den#621"]');
+    await tabTo(page, "example/den#621");
     await page.waitForFunction(() => document.getElementById("hissue")?.dataset.hk === "example/den#621" && document.querySelector("#hissue .hcard"));
   }
   const got = await page.evaluate(() => {
@@ -2006,7 +2215,8 @@ export async function homeBase({ browser, origin, out, size }) {
     const [warn, mono] = probe("color", "--warn");
     const [warnSoft] = probe("background", "--warn-soft");
     return {
-      rows: [...document.querySelectorAll(".hcard .hpr")].map((p) => {
+      // 1 列では、選んだ #621 の列だけ（ほかの列も横に並べて描いてある）
+      rows: [...document.querySelectorAll(document.getElementById("hissue") ? "#hissue .hcard .hpr" : ".hcard .hpr")].map((p) => {
         const tag = p.querySelector(".wbase");
         const s = tag && getComputedStyle(tag);
         const t = tag?.getBoundingClientRect(), b = p.getBoundingClientRect();
@@ -2047,6 +2257,117 @@ export async function homeBase({ browser, origin, out, size }) {
   return !wrong.length;
 }
 
+/**
+ * PR の変化量の場面（#1133）。カードの PR の行の番号のすぐ後ろ、マージ先のバッジの前に「+38 −15」を、ファイルが 100 を超える PR は「100+ files」だけを出す。
+ * マージされた PR（#611 と、直近に閉じた #652 の PR #654）にも出し、マージせずに閉じた PR には出さない。幅が足りなければ、変化量は縮めずにマージ先のバッジを「…」に詰め、それでも入らなければバッジを次の行に折り返す。着手した PR の列（#617・#623）も同じ形。
+ * 撮る（home-diff-<明暗>-<幅>.png と、#621・#623 の列まで横に送った -issue、#611・#652 の列まで送った -merged。1 列では、PR が複数の issue の列 -issue、着手した PR の列 -pr・-pr-many、マージされた PR の列 -pr-merged・-merged）。
+ */
+export async function homeDiff({ browser, origin, out, size }) {
+  const { width, height, options, colorScheme } = size;
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme, ...options });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const data = { ...homeData(Date.now(), false, false, false, "pulls"), pages: true };
+  const lines = (added, removed) => ({ many_files: false, added, removed, kinds: [], excluded: { added: 51, removed: 7 } });
+  const many = { many_files: true, added: 1996, removed: 249 };
+  const of = (n) => data.issues.find((i) => i.issue === n);
+  const url = (n) => `https://github.com/example/den/pull/${n}`;
+  Object.assign(of(617), { diff: lines(1204, 386), non_default_base: HOME_LONG_BASE });
+  // #623（着手した PR の列）と #622 はオールグリーン（#1147）。番号の後ろに緑の丸のチェックを出す（want では ✓）
+  Object.assign(of(623), { diff: many, all_green: true });
+  of(611).diff = lines(212, 8);
+  // 直近に閉じた issue を、マージされた #611 の隣に
+  data.issues.splice(data.issues.indexOf(of(611)) + 1, 0, {
+    ...of(621), issue: 652, title: "ホームのタイムラインから、出来事の行の issue の札を外す", url: "https://github.com/example/den/issues/652",
+    working: [], closed_at: Date.now() - 40 * 60_000, state_reason: "completed", events: [], questions: [], findings: [],
+    pulls: [{ number: 653, state: "closed", url: url(653) }, { number: 654, state: "merged", url: url(654), diff: lines(64, 120) }],
+  });
+  of(621).pulls = [
+    { number: 619, state: "closed", url: url(619) },
+    { number: 622, state: "open", url: url(622), diff: lines(38, 15), non_default_base: HOME_LONG_BASE, all_green: true },
+    { number: 624, state: "open", url: url(624), diff: many, non_default_base: "release-2.0" },
+    { number: 625, state: "open", url: url(625) },
+  ];
+  await page.addInitScript(fakeTransport);
+  await page.addInitScript(homeStub, data);
+  await page.goto(`${origin}/`, { waitUntil: "load" });
+  const wrong = [];
+  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
+    .catch(() => wrong.push("タイムラインを読み終えない"));
+  await page.evaluate(() => document.fonts.ready);
+  const want = {
+    617: [`PR #617|+1,204 −386|→ ${HOME_LONG_BASE}|ドラフト`],
+    621: ["PR #619|閉じた", `PR #622|✓|+38 −15|→ ${HOME_LONG_BASE}`, "PR #624|100+ files|→ release-2.0", "PR #625"],
+    623: ["PR #623|✓|100+ files"],
+    611: ["PR #611|+212 −8|マージ"],
+    652: ["PR #653|閉じた", "PR #654|+64 −120|マージ"],
+    609: ["PR #609|閉じた"],
+  };
+  /** root の中のカードの PR の行が want のとおりか。 */
+  const check = async (n, root) => {
+    const rows = await page.evaluate(([n, root]) => {
+      const col = [...document.querySelectorAll(root)].find((c) => !n || c.querySelector(".hno")?.textContent === `#${n}`);
+      return [...(col?.querySelectorAll(".hcard .hpr") ?? [])].map((p) => {
+        const b = p.getBoundingClientRect();
+        const diff = p.querySelector(".wdiff"), base = p.querySelector(".wbase");
+        const inside = [...p.children].every((x) => x.getBoundingClientRect().right <= b.right + 0.5);
+        return {
+          // オールグリーンの印（.agreen。字のない緑の丸のチェック）は ✓ と書く
+          text: [...p.children].filter((x) => x.localName === "span").map((x) => (x === diff ? [...x.children].map((y) => y.textContent.trim()).join(" ") : x.classList.contains("agreen") ? "✓" : x.textContent.trim())).join("|"),
+          href: p.getAttribute("href"), inside, whole: !diff || (diff.scrollWidth <= diff.clientWidth + 1 && diff.getBoundingClientRect().height < 30), cut: !!base && base.scrollWidth > base.clientWidth,
+        };
+      });
+    }, [n, root]);
+    if (JSON.stringify(rows.map((r) => r.text)) !== JSON.stringify(want[n ?? ""] ?? want[current])) wrong.push(`#${n ?? current} の PR の行が違う: ${JSON.stringify(rows.map((r) => r.text))}`);
+    for (const r of rows) {
+      // issue の列は、PR が複数でも直近に閉じたものでも、どの行もその issue。着手した PR の列は、その PR（#1197）
+      if (r.href !== issueUrl("den", n ?? current)) wrong.push(`${r.text} が #${n ?? current} のイシューの詳細へのリンクでない: ${r.href}`);
+      if (!r.inside) wrong.push(`${r.text} が枠からはみ出す`);
+      if (!r.whole) wrong.push(`${r.text} の変化量が縮むか折り返す`);
+      if (r.text.includes(HOME_LONG_BASE) && !r.cut) wrong.push(`${r.text} のマージ先を「…」に詰めていない`);
+    }
+  };
+  let current = null;
+  const shoot = async (suffix) => {
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path: `${out}/${["home-diff", colorScheme, width, suffix].filter(Boolean).join("-")}.png`, animations: "disabled" });
+  };
+  if (width > 800) {
+    for (const n of Object.keys(want)) await check(n, ".hiss");
+    await shoot();
+    // #621 と #623、#611 と #652 の列が見える所まで横に送る
+    for (const [n, suffix] of [[623, "issue"], [652, "merged"]]) {
+      await page.evaluate((n) => [...document.querySelectorAll(".hiss")].find((c) => c.querySelector(".hno")?.textContent === `#${n}`).scrollIntoView({ inline: "end", block: "nearest", behavior: "instant" }), n);
+      await shoot(suffix);
+    }
+  } else {
+    // 下のスイッチの丸（#1333）。マージ権がオフで、開いた PR #622 がオールグリーンの #621 と、オールグリーンの着手した PR #623 にチェック
+    const got = await switchBadges(page);
+    const wantBadges = Object.fromEntries(Object.keys(got).map((k) => [k, ["example/den#621", "example/den#623"].includes(k) ? "ok" : ""]));
+    if (JSON.stringify(got) !== JSON.stringify(wantBadges)) wrong.push(`下のスイッチの丸が違う: ${JSON.stringify(got)}`);
+    for (const [n, suffix] of [[621, "issue"], [617, "pr"], [623, "pr-many"], [611, "pr-merged"], [652, "merged"], [609, null]]) {
+      current = n;
+      await tabTo(page, `example/den#${n}`);
+      await page.waitForFunction((k) => document.getElementById("hissue")?.dataset.hk === `example/den#${k}` && document.querySelector("#hissue .hcard"), n);
+      await check(null, "#hissue");
+      if (suffix) await shoot(suffix);
+    }
+  }
+  if (await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) wrong.push("ページが横にはみ出す");
+  // 着手した PR の列の PR の行を押すと、その PR を開く（1 列では、最後に開いた #609 の列）
+  const pull = issueUrl("den", width > 800 ? 617 : 609);
+  await page.click(`.hcard a.hpr[href="${pull}"]`, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction((to) => location.pathname + location.search === to, pull, { timeout: 5000 })
+    .catch(async () => wrong.push(`着手した PR の列の PR の行を押しても ${pull} へ移らない: ${await page.evaluate(() => location.pathname + location.search)}`));
+  if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
+  await context.close();
+  const name = `home-diff-${colorScheme}-${width}`;
+  if (wrong.length) console.log(`FAIL ${name}\n  ${wrong.join("\n  ")}`);
+  else console.log(`ok   ${name}`);
+  return !wrong.length;
+}
+
 /** 要約待ちの場面（#740）で、要約（digest）をまだ持たないメッセージの本文。一番上の den/デザイン の報告（#621）と、#618 でぶら下げた den の返事。 */
 const PENDING_BODIES = ["PR #622 の見た目を撮って見ました。直す点はありません。", "ありがとう。PR を出したら知らせてください。"];
 /** 要約待ちの場面の、メッセージ本体と結び付かない人格の talk の記録（届かずの通知）の文。 */
@@ -2055,7 +2376,7 @@ const UNLINKED_TEXT = "💻 polar にメッセージ（届かず）";
 /**
  * 要約待ちの場面（#740。見本はキャンバスの「ホームの要約待ち」の Dt1・Dt2）。要約がまだないメッセージ本体の記録は、人格のログと同じ点 3 つの明滅だけを出し、
  * 送った側の見出し（summary）は出さない。タイムラインの吹き出し（最初の吹き出しとぶら下げた返事）は点に合わせて小さくなり、issue の列の投稿は枠がないので点だけ。
- * 吹き出しを押すと、話した側の人格のページで詳細を開く。
+ * 吹き出しを押すと、話した側の人格の記録として詳細を開く。
  * メッセージ本体と結び付かない人格の talk の記録（api の届かずの通知。タイムラインと api#88 の列）は要約が付かないので、記録の文を出す。
  * 撮る（home-pending-<明暗>-<幅>.png。1 列では #621 の列に替えた所も -issue で撮る）。
  */
@@ -2089,7 +2410,7 @@ export async function homePending({ browser, origin, out, size }) {
   await page.goto(`${origin}/`, { waitUntil: "load" });
   const wrong = [];
   const one = width < 800;
-  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length === 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
+  await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 9 && !document.querySelector("#htl .hmore"), null, { timeout: 8000 })
     .catch(() => wrong.push("タイムラインを読み終えない"));
   await page.evaluate(() => document.fonts.ready);
   const shoot = async (suffix) => {
@@ -2130,7 +2451,7 @@ export async function homePending({ browser, origin, out, size }) {
   // issue の列の #621 の投稿（den/デザイン の報告）は、枠がないので点だけ
   if (one) {
     await shoot("");
-    await page.click('#hswitch [data-home-tab="example/den#621"]');
+    await tabTo(page, "example/den#621");
     await page.waitForFunction(() => document.getElementById("hissue")?.dataset.hk === "example/den#621" && document.querySelector("#hissue .hcard"));
   }
   const sel = one ? "#hissue" : '.hiss[aria-label="den #621"]';
@@ -2157,7 +2478,7 @@ export async function homePending({ browser, origin, out, size }) {
   await shoot(one ? "issue" : "");
   // api#88 の列の、メッセージ本体と結び付かない talk の記録の投稿は、記録の文
   if (one) {
-    await page.click('#hswitch [data-home-tab="example/api#88"]');
+    await tabTo(page, "example/api#88");
     await page.waitForFunction(() => document.getElementById("hissue")?.dataset.hk === "example/api#88" && document.querySelector("#hissue .hcard"));
   }
   const plain = await page.evaluate(({ sel, text }) => {
@@ -2165,9 +2486,9 @@ export async function homePending({ browser, origin, out, size }) {
     return box ? [...box.querySelectorAll(".hp .hpx")].filter((x) => x.textContent.trim() === text && !x.querySelector(".dots")).length : null;
   }, { sel: one ? "#hissue" : '.hiss[aria-label="api #88"]', text: UNLINKED_TEXT });
   if (plain !== 1) wrong.push(`api#88 の列で、メッセージ本体と結び付かない talk の出来事に出来事の文を出していない: ${plain}`);
-  // 押すと、話した側の人格のページで、そのメッセージを中心に詳細を開く
+  // 押すと、話した側の人格の、そのメッセージを中心に詳細を開く
   if (one) {
-    await page.click('#hswitch [data-home-tab="timeline"]').catch(() => {});
+    await tabTo(page, "timeline").catch(() => {});
     await page.waitForSelector("#tlStream .bub .dots", { timeout: 5000 }).catch(() => wrong.push("タイムラインに戻せない"));
   }
   const target = await page.evaluate(() => {
@@ -2177,64 +2498,12 @@ export async function homePending({ browser, origin, out, size }) {
   if (!target) wrong.push("押せる要約待ちの吹き出しがない");
   else {
     await page.click("#tlStream > li.msg > .bub[data-tl-open]:has(.dots)");
-    await page.waitForFunction(({ path, seq }) => location.pathname === path && location.search.includes(`at=${seq}`), { path: `/p/${encodeURIComponent(target.id)}`, seq: target.seq }, { timeout: 5000 })
-      .catch(async () => wrong.push(`要約待ちの吹き出しを押しても、話した側の人格のページの詳細へ移らない: ${await page.evaluate(() => location.pathname + location.search)}`));
+    await page.waitForFunction((url) => location.pathname + location.search === url && document.getElementById("record"), recordUrl(target), { timeout: 5000 })
+      .catch(async () => wrong.push(`要約待ちの吹き出しを押しても、話した側の人格の記録の詳細を開かない: ${await page.evaluate(() => location.pathname + location.search)}`));
   }
   if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
   await context.close();
   const name = `home-pending-${colorScheme}-${width}`;
-  if (wrong.length) console.log(`FAIL ${name}\n  ${wrong.join("\n  ")}`);
-  else console.log(`ok   ${name}`);
-  return !wrong.length;
-}
-
-/** ホームのタイムラインを左へ払っている途中を撮る大きさ（1 列の 444px。明暗それぞれ）。画像は home-<明暗>-444-swipe.png */
-export const HOME_SWIPE_SIZES = HOME_SIZES.filter((s) => s.width === 444);
-
-/**
- * ホームのタイムラインを指で左へ 140px 払ったまま撮る（#663。見本の Sw1）。本文（#hpanel）がずれ、空いた右の端から、
- * 並びの最初のオンラインの人格（🦊 den）の名前がのぞく。離さずに取り消し、ホームのまま本文が戻ることも確かめる。
- */
-export async function homeSwipe({ browser, origin, out, size }) {
-  const { width, height, options, colorScheme } = size;
-  const context = await browser.newContext({ viewport: { width, height }, colorScheme, ...options, isMobile: true });
-  const page = await context.newPage();
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.addInitScript(fakeTransport);
-  await page.addInitScript(homeStub, homeData(Date.now()));
-  await page.goto(`${origin}/`, { waitUntil: "load" });
-  const wrong = [];
-  await page.waitForSelector("#hpanel #htl #tlStream > li", { timeout: 8000 }).catch(() => wrong.push("1 列のホームにタイムラインが出ない"));
-  await page.waitForSelector("#dlist .row", { state: "attached" });
-  await page.evaluate(() => document.fonts.ready);
-  const cdp = await context.newCDPSession(page);
-  const x = width - 60, y = Math.round(height * 0.6), dx = -140;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / 10, y }] });
-  await page.waitForTimeout(150);
-  const at = await page.evaluate(() => {
-    const peek = document.getElementById("swipePeek");
-    const shown = peek && !peek.hidden;
-    const r = shown ? peek.getBoundingClientRect() : null;
-    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
-    return { t: document.getElementById("hpanel")?.style.transform ?? null, text: shown ? peek.textContent : null, icon: !!peek?.querySelector(".swic:not([hidden]) svg"), left: r && r.left, z, w: innerWidth, size: peek && getComputedStyle(peek).fontSize };
-  });
-  if (at.t !== `translateX(${dx / at.z}px)`) wrong.push(`本文が指についてずれない: ${at.t}`);
-  if (at.text !== "🦊 den") wrong.push(`最初のオンラインの人格（🦊 den）の名前がのぞかない: ${at.text}`);
-  else {
-    if (Math.abs(at.left - (at.w + dx + 16 * at.z)) >= 1) wrong.push(`名前が本文の端の外側（16px）にない: ${at.left}`);
-    if (at.size !== "15px") wrong.push(`名前の字が 15px でない: ${at.size}`);
-    if (at.icon) wrong.push("人格の名前に家のアイコンが付いている");
-  }
-  await page.screenshot({ path: `${out}/home-${colorScheme}-${width}-swipe.png`, animations: "disabled" });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-  await page.waitForTimeout(400);
-  const after = await page.evaluate(() => ({ path: location.pathname, t: document.getElementById("hpanel")?.style.transform ?? null, peek: document.getElementById("swipePeek")?.hidden === false }));
-  if (after.path !== "/" || after.t || after.peek) wrong.push(`取り消してもホームのまま本文が戻らない: ${JSON.stringify(after)}`);
-  if (errors.length) wrong.push(`ページのエラー: ${errors.join(" / ")}`);
-  await context.close();
-  const name = `home-${colorScheme}-${width}-swipe`;
   if (wrong.length) console.log(`FAIL ${name}\n  ${wrong.join("\n  ")}`);
   else console.log(`ok   ${name}`);
   return !wrong.length;

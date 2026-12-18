@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PWA のアイコン（maskable）と同じ大きさに見えるよう、黒い円をランチャーの円の 8 割ほどにする -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/den_icon"
+    android:inset="11.75%" />

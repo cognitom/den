@@ -13,8 +13,6 @@ export const ZOOM_OPEN = 5;
 export const zoomQueries = {
   /** 中心の記録（seq）の前（その記録を含む）と後。 */
   around: seq => [{ before: seq + 1, limit: ZOOM_OPEN }, { after: seq, oldest_first: true, limit: ZOOM_OPEN }],
-  /** 一番新しい記録を 1 件（何も押していない詳細の中心を決める）。 */
-  latest: () => ({ limit: 1 }),
 };
 
 /**
@@ -88,17 +86,16 @@ export function dayLabel(t, now = Date.now()) {
 
 /**
  * タイムラインの並び（items）と、外した pr の付け替え先（pairs。zoomPlan）、事実の記録で決めたメッセージの届き方（notices。apply.js の talkStatuses）。
- * items の項目は { kind: 'ev', key, e, line }、{ kind: 'day', key, label }、{ kind: 'branch', key, branch }。
+ * items の項目は { kind: 'ev', key, e }、{ kind: 'day', key, label }、{ kind: 'branch', key, branch }。
  * 記録は seq の順（den が知った順）に並べる。一番上の項目の前にその日付の区切りを、それまでに出た日付のうち一番新しいものより先の日付へ進んだ所に
  * 日付の区切りを挟む（後から取り込んだ前の日の記録では戻さない）。ブランチ（branch のフィールド）が前の記録と変わったところにブランチのバーを挟む。
  * ブランチを持たない会話（メッセージの記録）は飛ばして比べ、変わる前に会話が続いていれば、バーは最初の会話の前（前の記録との境）に置く。
- * line は項目の上に区切りの線を引くか（区切りやバーのすぐ下は引かない）。
  * 1 つのコマンドから続けてできた記録（sameCall）は 1 つの項目にまとめ、group にその記録を並べる（e は最初の記録）。
  */
 export function zoomBuild(events, now = Date.now()) {
   const sorted = bySeq(events);
   const { list, pairs } = zoomPlan(sorted);
-  /** @type {{ kind: string, key: string, e?: any, group?: any[], line?: boolean, label?: string, branch?: string }[]} */
+  /** @type {{ kind: string, key: string, e?: any, group?: any[], label?: string, branch?: string }[]} */
   const out = [];
   let lastDay = null, lastBranch = null;
   // ブランチを持たない会話（メッセージの記録）が続いている所の、最初の会話の項目の位置。バーはその前（前の記録との境）に置く
@@ -109,24 +106,17 @@ export function zoomBuild(events, now = Date.now()) {
       out[out.length - 1] = { ...prev, group: [...(prev.group ?? [prev.e]), e] };
       continue;
     }
-    let line = out.length > 0;
     const day = dayKey(e.at);
     if (lastDay === null || day > lastDay) {
       out.push({ kind: 'day', key: `d${e.seq}`, label: dayLabel(e.at, now) });
-      line = false;
       lastDay = day;
     }
     const hasBranch = typeof e.branch === 'string' && e.branch;
     if (hasBranch) {
       if (lastBranch !== null && e.branch !== lastBranch) {
         const band = { kind: 'branch', key: `b${e.seq}`, branch: e.branch };
-        if (talkRun === null) {
-          out.push(band);
-          line = false;
-        } else {
-          out.splice(talkRun, 0, band);
-          out[talkRun + 1] = { ...out[talkRun + 1], line: false };
-        }
+        if (talkRun === null) out.push(band);
+        else out.splice(talkRun, 0, band);
       }
       lastBranch = e.branch;
     }
@@ -135,7 +125,7 @@ export function zoomBuild(events, now = Date.now()) {
     } else {
       talkRun = null;
     }
-    out.push({ kind: 'ev', key: `e${e.seq}`, e, line });
+    out.push({ kind: 'ev', key: `e${e.seq}`, e });
   }
   return { items: out, pairs, notices: talkStatuses(sorted) };
 }

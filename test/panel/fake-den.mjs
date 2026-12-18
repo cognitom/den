@@ -1,16 +1,14 @@
 // 確かめ（events.mjs、shots.mjs）で、コンソールの本物のインターフェース（panel/web-port.js）がページの中の代用品の den を呼ぶための入口。
 // ページの fetch を差し替え、同じサイトの /api/<ツールの名前>（POST）と /api/events（SSE）にページの中で答える。ほかは本物の fetch に渡す。
 // ツールの答えとリビジョンは代用品が渡す（__installDen）。SSE の送り方は den（src/stream.ts）と同じ: つないだ直後に hello と、持っているリビジョンからの差分を送り、
-// __push() で変わった内容だけを送る（den の変化の通知）。表示する人格が一覧にいなければ gone を送る。合図（コメント行）は den.beat ごとに送る。
+// __push() で変わった内容だけを送る（den の変化の通知）。表示するリポジトリの人格が一覧にいなければ gone を送る。合図（コメント行）は den.beat ごとに送る。
 
 /**
  * addInitScript で入れる。window.__installDen(den) を置く。den は:
- * - call(tool, input, signal): /api/<tool> の答え（Promise も可）。{ code, message } を投げると失敗（tool_error は 400、ほかは 503）
- * - read(tool, input): 送り出しが読む今の内容（list_personas、get_persona、list_work）。すぐ返す
+ * - call(tool, input, signal): /api/<tool> の答え（Promise も可）。{ code, message } を投げると失敗（den が断る種類は本物と同じ 4xx、ほかは 503）
+ * - read(tool, input): 送り出しが読む今の内容（list_personas、list_work、list_repo_timeline）。すぐ返す
  * - versions(): 今のリビジョン { started, personas, events, event_edits, work }
- * - home(): コンソールのホームのリビジョン（hello の home と home の通知。省くと hello の home は null で、home は送らない）。クエリに id がなければ（ホーム）、一覧とホームのリビジョンだけを送る
- * - editsSince(rev): 書き換えのリビジョンが rev より後の書き換え [{ seq, rev?, title | digest・act・flagged_at・flaggable }]。出せなければ null（省くと null）
- * - allow(type): その通知（persona、work）を今送るか（省くと送る）。送らなかった分は、次に送るときに差分で送る
+ * - home(): コンソールのホームのリビジョン（hello の home と home の通知。省くと hello の home は null で、home は送らない）。クエリに repo がなければ（ホーム）、一覧とホームのリビジョンだけを送る
  * - open(query): つなぐのを断るなら { status, body }（省くとつなぐ）
  * - log(entry): 送ったもの（{ tool: "push:<通知>", input }）とつないだもの（{ tool: "events", input: クエリ }）を残す（省くと残さない）
  * - beat: 合図の間隔（ms。省くと 300）
@@ -23,6 +21,8 @@ export function fakeTransport() {
     const beat = den.beat ?? 300;
     const log = den.log ?? (() => {});
     const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    // den が断ったとき（4xx）のステータス（src/errors.ts の ERROR_STATUS と同じ）。コンソールには code が tool_error、result.error がこの種類で届く
+    const STATUS = { tool_error: 400, invalid: 400, forbidden: 403, not_found: 404, unknown_tool: 404, conflict: 409, slots_full: 409, unavailable: 409, gone: 410 };
     const abortError = () => new DOMException("aborted", "AbortError");
     const aborted = (signal) => new Promise((_, reject) => {
       if (signal.aborted) reject(abortError());
@@ -45,7 +45,7 @@ export function fakeTransport() {
       } catch (error) {
         if (error && error.name === "AbortError") throw error;
         const code = error?.code ?? "tool_error";
-        return json(code === "tool_error" ? 400 : 503, { error: code, message: error?.message ?? String(error) });
+        return json(STATUS[code] ?? 503, { error: code, message: error?.message ?? String(error) });
       }
     };
 
@@ -90,25 +90,20 @@ export function fakeTransport() {
       return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     }
 
-    /** 1 本の SSE に、変わった内容を送る（つないだ直後は hello と、持っているリビジョンからの差分）。force なら、一覧と詳細は変わっていなくても送る。 */
+    /** 1 本の SSE に、変わった内容を送る（つないだ直後は hello と、持っているリビジョンからの差分）。force なら、一覧は変わっていなくても送る。 */
     function push(s, force = false) {
       if (s.closed || window.__denSilent) return;
       const q = s.query;
       const v = den.versions();
       if (!s.st) {
         const same = num(q, "started") === v.started;
-        s.st = {
-          personas: null, detail: null, personaSent: false, workKey: undefined,
-          events: num(q, "events"),
-          edits: num(q, "event_edits") === null ? null : same ? num(q, "event_edits") : -1,
-          work: same ? num(q, "work") : null,
-        };
+        s.st = { personas: null, workKey: undefined, events: num(q, "events"), work: same ? num(q, "work") : null };
         const home = den.home ? den.home() : null;
         s.st.home = JSON.stringify(home);
         s.send("hello", { heartbeat: beat, versions: v, home });
       }
       const st = s.st;
-      // ホームのリビジョン（den.home。省くと送らない）は、表示する人格によらず、変わったときに送る
+      // ホームのリビジョン（den.home。省くと送らない）は、表示するリポジトリによらず、変わったときに送る
       if (den.home) {
         const home = den.home();
         const key = JSON.stringify(home);
@@ -125,63 +120,47 @@ export function fakeTransport() {
         s.send("personas", list);
         st.personas = listKey;
       }
-      // id がなければコンソールのホーム。人格の一覧とホームのリビジョンだけを送る
-      if (!q.id) return;
-      // 表示する人格が一覧にいなければ、いないことを 1 回伝え、ほかは送らない
-      if (Array.isArray(list?.personas) && !list.personas.some((p) => p.id === q.id)) {
-        if (!st.gone) {
-          log({ tool: "push:gone", input: { id: q.id } });
-          s.send("gone", { id: q.id });
-        }
+      // リポジトリの画面（repo）では、リポジトリ 1 つ分の記録と issue と PR も送る。repo がなければホーム
+      if (q.repo) pushTeam(s, q.repo, v, list);
+    }
+
+    function pushWork(s, repo) {
+      const st = s.st;
+      const w = den.read("list_work", { repo });
+      const key = workKey(w);
+      // コンソールが同じリビジョンを持っていれば、初めは送らない
+      const held = st.workKey === undefined && st.work !== null && w && st.work === w.work_rev;
+      if (w && !held && key !== st.workKey) {
+        log({ tool: "push:work", input: {} });
+        s.send("work", w);
+      }
+      st.workKey = key;
+    }
+
+    /** リポジトリ 1 つ分の記録（list_repo_timeline）の差分。つないだ直後は必ず 1 回送り、リビジョンを渡されていなければ after を null にして一番新しいものから送る。書き換えは送らない。 */
+    function pushTeam(s, repo, v, list) {
+      const st = s.st;
+      if (Array.isArray(list?.personas) && !list.personas.some((p) => p.repo === repo)) {
+        if (!st.gone) s.send("gone", { repo });
         st.gone = true;
-        st.detail = null;
+        st.teamSent = false;
         return;
       }
       st.gone = false;
-      if (!den.allow || den.allow("persona", s)) {
-        let after = st.events;
-        let input = after === null ? { id: q.id } : { id: q.id, after };
-        let d = den.read("get_persona", input);
-        // den の記録が、送った一番新しい seq より前で終わっている。絞らずに送り直す
-        if (d && after !== null && (d.events_range?.newest ?? 0) < after) {
-          after = null;
-          input = { id: q.id };
-          d = den.read("get_persona", input);
-        }
-        if (d) {
-          const { events = [], events_more: _more, events_range: _range, versions: _versions, ...rest } = d;
-          const detailKey = JSON.stringify(rest);
-          const reset = st.events !== null && after === null;
-          if (force || !st.personaSent || reset || events.length || detailKey !== st.detail) {
-            log({ tool: "push:persona", input });
-            s.send("persona", { ...d, after });
-            st.personaSent = true;
-          }
-          st.detail = detailKey;
-          st.events = Math.max(after ?? 0, events[0]?.seq ?? 0, after === null ? (d.versions?.events ?? 0) : 0);
-        }
+      if (st.teamSent === undefined && num(s.query, "started") !== v.started) st.events = null;
+      const after = st.events;
+      const page = den.read("list_repo_timeline", { repo, limit: 200 });
+      const events = after === null ? page.events : page.events.filter((e) => e.seq > after);
+      if (!st.teamSent || events.length) {
+        log({ tool: "push:repo", input: { repo, after } });
+        s.send("repo", { ...page, events, after, updated: [], edits: [] });
       }
-      if (st.edits === null) st.edits = v.event_edits;
-      else if (st.edits !== v.event_edits) {
-        const edits = den.editsSince ? den.editsSince(st.edits) : null;
-        log({ tool: "push:edits", input: { event_edits: st.edits } });
-        s.send("edits", { event_edits: v.event_edits, edits });
-        st.edits = v.event_edits;
-      }
-      if (!den.allow || den.allow("work", s)) {
-        const w = den.read("list_work", { repo: q.id.split("--")[0] });
-        const key = workKey(w);
-        // コンソールが同じリビジョンを持っていれば、初めは送らない
-        const held = st.workKey === undefined && st.work !== null && w && st.work === w.work_rev;
-        if (w && !held && key !== st.workKey) {
-          log({ tool: "push:work", input: {} });
-          s.send("work", w);
-        }
-        st.workKey = key;
-      }
+      st.teamSent = true;
+      st.events = page.versions.events;
+      pushWork(s, repo);
     }
 
-    /** den の変化の通知。つないでいる SSE のすべてに、変わった内容を送る。force なら、一覧と詳細は変わっていなくても送る。 */
+    /** den の変化の通知。つないでいる SSE のすべてに、変わった内容を送る。force なら、一覧は変わっていなくても送る。 */
     window.__push = ({ force = false } = {}) => {
       for (const s of [...streams]) push(s, force);
     };

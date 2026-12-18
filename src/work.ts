@@ -1,7 +1,14 @@
 /**
  * リポジトリの issue と PR の状態を GitHub に問い合わせて持つ。コンソールの一覧と、マージ権の判定の下地にする。
- * 結果はメモリにだけ持つ。den を起動し直したら、最初の問い合わせからやり直す。
+ * 結果はメモリにだけ持つ。den を起動し直したら、最初の問い合わせからやり直す。閉じた PR と閉じた issue だけは `den.db` に残す（`closed-pulls.ts`・`closed-issues.ts`）。
  */
+
+import { Database } from "bun:sqlite";
+import { type ClosedIssue, ClosedIssues } from "./closed-issues.ts";
+import { ClosedPulls, type ClosedRecord } from "./closed-pulls.ts";
+import { CLOSED_SHOWN, type ClosedMark, ClosedSync } from "./closed-sync.ts";
+import { type DiffSize, diffSize, FILES_LIMIT, type FileLines, type PullLines } from "./diff-size.ts";
+import type { ClosedPull } from "./queues.ts";
 
 export type GhResult = { code: number; stdout: string; stderr: string };
 /** `gh` に渡す引数で呼ぶ。`signal` が中断されたらプロセスを止める。テストで差し替える。 */
@@ -28,6 +35,8 @@ export type WorkIssue = {
   /** 作られた時刻。取れなければ null。 */
   created_at: number | null;
   updated_at: number;
+  /** 閉じた時刻。open の issue と、取れなければ持たない。 */
+  closed_at?: number;
 } & IssueEdits;
 
 /** タイトルか本文の 1 回の変更。`actor` は変えた人の GitHub のアカウント（取れなければ null）。 */
@@ -69,13 +78,18 @@ export type WorkPull = {
   author?: string;
   /** ドラフトの PR なら true。ドラフトでなければ持たない（コンソールのホームの PR のカードの「ドラフト」のバッジ。#725）。 */
   draft?: true;
+  /** PR の head のコミットのハッシュ（`headRefOid`）。オールグリーン（#1147）が立てたときから変わったかを見る。取れなければ持たない。 */
+  head?: string;
 };
 
-/** 閉じた PR の並びの位置。閉じた時刻が `at` より前か、同じ時刻で番号が `number` より小さいものが、その手前。 */
+/** 閉じた PR や issue の並びの位置。閉じた時刻が `at` より前か、同じ時刻で番号が `number` より小さいものが、その手前。 */
 export type ClosedCursor = { at: number; number: number };
 
 /** 閉じた PR（マージ済みと、マージせずに閉じたもの）を、閉じた時刻の新しい順に `limit` 件まで。`more` はその先にまだあるか。 */
 export type ClosedPage = { pulls: WorkPull[]; more: boolean };
+
+/** 閉じた issue（`pulls` はそれを閉じる、閉じた PR）か、issue のない閉じた PR。 */
+export type ClosedItem = ({ kind: "issue"; pulls: ClosedPull[] } & ClosedIssue) | { kind: "pull"; pull: WorkPull };
 
 /** 1 リポジトリの持っている結果。`*_at` は最後に問い合わせに成功した時刻。まだなければ null。 */
 export type RepoWork = {
@@ -85,10 +99,6 @@ export type RepoWork = {
   pulls_at: number | null;
   /** 最後に読めた issue の問い合わせで、open な issue を上限（`OPEN_ISSUE_LIMIT`）で読み止めたか。止めたら、持っていない open な issue がある。 */
   issues_capped: boolean;
-  /** 最後の PR の問い合わせで、返せなかった項目がなく、リポジトリの PR を全部取れたか（続きのページがない）。 */
-  pulls_whole: boolean;
-  /** 最後の PR の問い合わせで、返せなかった項目がなかったか。 */
-  pulls_complete: boolean;
 };
 
 /** issue の作者のプロフィール画像の置き場。これ以外の URL は持たない。コンソールの CSP の `img-src` にも足す。 */
@@ -109,8 +119,14 @@ export function colleagueOf(issue: Pick<WorkIssue, "author" | "author_avatar">, 
   return { login: issue.author, avatar_url: issue.author_avatar };
 }
 
-/** 前の問い合わせで open だった PR が、マージされたか閉じられた。 */
-export type PullChange = { repo: string; pull: WorkPull; state: "merged" | "closed" };
+/**
+ * 前の問い合わせで open だった PR が、マージされたか閉じられた（`merged`・`closed`）。
+ * または、前の問い合わせになかった PR が open で現れたか（`opened`）、open のまま head が変わった（`pushed`）。`since` は前の問い合わせの時刻。
+ */
+export type PullChange = { repo: string; pull: WorkPull; state: "merged" | "closed" | "opened" | "pushed"; since: number };
+
+/** 前の問い合わせになかった PR を新しく出たものとみなすのは、作成した時刻が前の問い合わせのこの時間より後のもの。読む件数の上限から外れていた古い PR を、出たものと取り違えないため。 */
+const OPENED_MARGIN = 10 * 60_000;
 
 /** 1 回の問い合わせの件数の上限。更新の新しい順に取る。 */
 export const WORK_LIMIT = 100;
@@ -119,6 +135,10 @@ export const WORK_LIMIT = 100;
 const VIEW_TIMEOUT = 3_000;
 /** `issueDetail` を待つ上限。過ぎたらコンソールには `github_failed` を返す。 */
 const DETAIL_TIMEOUT = 10_000;
+/** 閉じた PR を残すための 1 回の問い合わせを待つ上限。応答がないまま、後の分を止めない。 */
+const CLOSED_TIMEOUT = 60_000;
+/** GitHub が PR ごとに返すファイルの上限。これを超える PR は、ここまでを全部とみなす。 */
+const FILES_MAX = 3_000;
 
 /** issue ごとに取るアサインされた人とラベルの上限。 */
 const NAMES_LIMIT = 10;
@@ -136,7 +156,7 @@ const EDIT_FIELDS = `lastEditedAt editor { login }
 
 /** PR の一覧と 1 件で同じフィールドを取る。 */
 const PULL_FRAGMENT = `fragment pull on PullRequest {
-  number title state isDraft url headRefName isCrossRepository createdAt updatedAt mergedAt closedAt author { login }
+  number title state isDraft url headRefName headRefOid isCrossRepository createdAt updatedAt mergedAt closedAt author { login }
   body baseRefName baseRepository { nameWithOwner defaultBranchRef { name } }
   closingIssuesReferences(first: ${CLOSING_LIMIT}) { nodes { number url repository { name owner { login } } } }
 }`;
@@ -156,7 +176,7 @@ const ISSUE_QUERY = `query($owner: String!, $name: String!, $limit: Int!, $curso
     closed: issues(first: $limit, orderBy: {field: UPDATED_AT, direction: DESC}, states: [CLOSED]) @include(if: $closed) { nodes { ...issue } }
   }
 }
-fragment issue on Issue { number title state stateReason url author { login avatarUrl(size: ${AVATAR_SIZE}) } createdAt updatedAt ${EDIT_FIELDS} assignees(first: ${NAMES_LIMIT}) { nodes { login } } labels(first: ${NAMES_LIMIT}) { nodes { name } } }`;
+fragment issue on Issue { number title state stateReason url author { login avatarUrl(size: ${AVATAR_SIZE}) } createdAt updatedAt closedAt ${EDIT_FIELDS} assignees(first: ${NAMES_LIMIT}) { nodes { login } } labels(first: ${NAMES_LIMIT}) { nodes { name } } }`;
 
 const PULL_QUERY = `query($owner: String!, $name: String!, $limit: Int!) {
   repository(owner: $owner, name: $name) {
@@ -164,6 +184,28 @@ const PULL_QUERY = `query($owner: String!, $name: String!, $limit: Int!) {
   }
 }
 ${PULL_FRAGMENT}`;
+
+/** 変化量の元（ファイルの一覧）。重いので `PULL_FRAGMENT` には入れず、要る PR の番号だけを別の問い合わせで取る（`diffArgs`）。 */
+const SIZE_FRAGMENT = `fragment size on PullRequest { number additions deletions changedFiles files(first: ${FILES_LIMIT}) { nodes { path additions deletions } pageInfo { hasNextPage endCursor } } }`;
+
+/** PR のファイルの一覧の続きを 1 ページ取る。 */
+const FILES_QUERY = `query($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { files(first: ${FILES_LIMIT}, after: $cursor) { nodes { path additions deletions } pageInfo { hasNextPage endCursor } } } }
+}`;
+
+/** PR の番号と状態だけを、更新の新しい順に 1 ページ取る。残していない閉じた PR を洗い出す（`closed-sync.ts`）。 */
+const MARKS_QUERY = `query($owner: String!, $name: String!, $limit: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: $limit, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED, MERGED]) { nodes { number state updatedAt closedAt mergedAt } pageInfo { hasNextPage endCursor } }
+  }
+}`;
+
+/** `MARKS_QUERY` の issue 版。残していない閉じた issue を洗い出す。 */
+const ISSUE_MARKS_QUERY = `query($owner: String!, $name: String!, $limit: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: $limit, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) { nodes { number state updatedAt closedAt } pageInfo { hasNextPage endCursor } }
+  }
+}`;
 
 const PULL_BY_NUMBER_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } }
@@ -183,19 +225,36 @@ const ISSUE_BY_NUMBER_QUERY = `query($owner: String!, $name: String!, $number: I
   repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename ... on Issue { title state stateReason author { login } createdAt ${EDIT_FIELDS} } ... on PullRequest { title state url author { login } } } }
 }`;
 
-/** 番号で issue か PR を 1 件引き、issue なら本文とタイトルと状態などを取る。 */
+/** 番号で issue か PR を 1 件引き、どちらでも本文とタイトルと状態などを取る。 */
 const ISSUE_DETAIL_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename ... on Issue { number title body bodyHTML state url author { login } createdAt updatedAt labels(first: ${NAMES_LIMIT}) { nodes { name } } } } }
+  repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename
+    ... on Issue { number title body bodyHTML state url author { login } createdAt updatedAt labels(first: ${NAMES_LIMIT}) { nodes { name } } }
+    ... on PullRequest { number title body bodyHTML state url author { login } createdAt updatedAt labels(first: ${NAMES_LIMIT}) { nodes { name } } } } }
 }`;
 
-/** 検索の語（`$q`）で、閉じた PR を更新の新しい順に 1 ページ取る。`$cursor` を渡すと、その続きから。 */
-const CLOSED_PULLS_QUERY = `query($q: String!, $limit: Int!, $cursor: String) {
-  search(query: $q, type: ISSUE, first: $limit, after: $cursor) {
-    nodes { ... on PullRequest { ...pull } }
-    pageInfo { hasNextPage endCursor }
-  }
+/** PR のレビューと、レビューごとの行ごとの指摘を 1 ページに取る件数。 */
+const REVIEWS_LIMIT = 50;
+
+/** レビューの行ごとの指摘で取るフィールド。 */
+const REVIEW_COMMENT_FRAGMENT = `fragment comment on PullRequestReviewComment { url body path line originalLine replyTo { id } }`;
+
+/** PR の作成者と、レビュー（全体へのコメントと行ごとの指摘）を 1 ページ取る。`$cursor` を渡すとその続き。 */
+const REVIEWS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    author { login }
+    reviews(first: ${REVIEWS_LIMIT}, after: $cursor) {
+      nodes { id state url body author { login } comments(first: ${REVIEWS_LIMIT}) { nodes { ...comment } pageInfo { hasNextPage endCursor } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  } }
 }
-${PULL_FRAGMENT}`;
+${REVIEW_COMMENT_FRAGMENT}`;
+
+/** レビューの行ごとの指摘の続きを 1 ページ取る。 */
+const REVIEW_COMMENTS_QUERY = `query($id: ID!, $cursor: String!) {
+  node(id: $id) { ... on PullRequestReview { comments(first: ${REVIEWS_LIMIT}, after: $cursor) { nodes { ...comment } pageInfo { hasNextPage endCursor } } } }
+}
+${REVIEW_COMMENT_FRAGMENT}`;
 
 /** `strings` は `-f` で文字列のまま、`numbers` は `-F` で数として渡す。 */
 function graphqlArgs(query: string, repo: string, strings: Record<string, string>, numbers: Record<string, number>): string[] {
@@ -220,6 +279,37 @@ export function pullArgs(repo: string, limit = WORK_LIMIT): string[] {
   return graphqlArgs(PULL_QUERY, repo, {}, { limit });
 }
 
+/** PR `numbers` の変化量の元を 1 回で取る `gh api graphql` の引数。 */
+export function diffArgs(repo: string, numbers: readonly number[]): string[] {
+  return numbersArgs(repo, numbers, "...size", SIZE_FRAGMENT);
+}
+
+/** 閉じた PR `numbers` の情報と、ファイルの一覧の 1 ページ目を 1 回で取る `gh api graphql` の引数。 */
+export function closedArgs(repo: string, numbers: readonly number[]): string[] {
+  return numbersArgs(repo, numbers, "...pull ...size", `${PULL_FRAGMENT}\n${SIZE_FRAGMENT}`);
+}
+
+/** 閉じた issue `numbers` の残す情報を 1 回で取る `gh api graphql` の引数。 */
+export function closedIssueArgs(repo: string, numbers: readonly number[]): string[] {
+  const issues = numbers.map((number) => `i${number}: issue(number: ${number}) { number title state stateReason closedAt }`).join(" ");
+  return graphqlArgs(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${issues} } }`, repo, {}, {});
+}
+
+function numbersArgs(repo: string, numbers: readonly number[], fields: string, fragments: string): string[] {
+  const pulls = numbers.map((number) => `p${number}: pullRequest(number: ${number}) { ${fields} }`).join(" ");
+  return graphqlArgs(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${pulls} } }\n${fragments}`, repo, {}, {});
+}
+
+/** PR の番号と状態だけを、更新の新しい順に 1 ページ取る `gh api graphql` の引数。`cursor` があればその続き。 */
+export function markArgs(repo: string, cursor: string | null): string[] {
+  return graphqlArgs(MARKS_QUERY, repo, cursor === null ? {} : { cursor }, { limit: WORK_LIMIT });
+}
+
+/** `markArgs` の issue 版。 */
+export function issueMarkArgs(repo: string, cursor: string | null): string[] {
+  return graphqlArgs(ISSUE_MARKS_QUERY, repo, cursor === null ? {} : { cursor }, { limit: WORK_LIMIT });
+}
+
 /** PR を 1 件取る `gh api graphql` の引数。番号ならその PR、ブランチならそのブランチの open な PR。 */
 export function viewArgs(repo: string, target: number | string): string[] {
   return typeof target === "number" ? graphqlArgs(PULL_BY_NUMBER_QUERY, repo, {}, { number: target }) : graphqlArgs(PULL_BY_BRANCH_QUERY, repo, { branch: target }, {});
@@ -230,21 +320,47 @@ export function issueStateArgs(repo: string, number: number): string[] {
   return graphqlArgs(ISSUE_BY_NUMBER_QUERY, repo, {}, { number });
 }
 
-/** 番号で issue を 1 件引き、本文まで取る `gh api graphql` の引数。 */
+/** PR の作成者とレビューを 1 ページ取る `gh api graphql` の引数。`cursor` があればその続き。 */
+export function reviewsArgs(repo: string, number: number, cursor: string | null): string[] {
+  return graphqlArgs(REVIEWS_QUERY, repo, cursor === null ? {} : { cursor }, { number });
+}
+
+/** レビュー `review`（GraphQL の id）の行ごとの指摘の続きを 1 ページ取る `gh api graphql` の引数。 */
+export function reviewCommentsArgs(review: string, cursor: string): string[] {
+  return ["api", "graphql", "-f", `query=${REVIEW_COMMENTS_QUERY}`, "-f", `id=${review}`, "-f", `cursor=${cursor}`];
+}
+
+/**
+ * PR の GitHub のレビューの 1 件。レビュー全体へのコメントか、行ごとの指摘。`url` はその GitHub の URL で、1 件に決まる。
+ * `account` は書いたアカウント（消えたアカウントなら null）。`path` と `line` は行ごとの指摘のファイルと行（行が分からなければ null）。
+ */
+export type PullReviewItem = { url: string; account: string | null; body: string; path: string | null; line: number | null };
+
+/** 本文のない Approve。`url` はそのレビューの URL、`account` は出したアカウント（消えたアカウントなら null）。 */
+export type PullApproval = { url: string; account: string | null };
+
+/**
+ * PR の GitHub のレビュー。`author` は PR の作成者（取れなければ null）。`items` は、レビューの順に、レビュー全体へのコメントとその行ごとの指摘。
+ * `approvals` は本文のない Approve（指摘にはしない）。
+ */
+export type PullReviews = { author: string | null; items: PullReviewItem[]; approvals: PullApproval[] };
+
+/** 番号で issue か PR を 1 件引き、本文まで取る `gh api graphql` の引数。 */
 export function issueDetailArgs(repo: string, number: number): string[] {
   return graphqlArgs(ISSUE_DETAIL_QUERY, repo, {}, { number });
 }
 
 /**
- * 番号で引いた issue の内容。`body` は GitHub の Markdown のまま。`body_html` は GitHub が描いた本文の HTML（危ないものは GitHub が取り除いたもの）。`author` は立てた人のアカウント（取れなければ null）。
- * 時刻はエポックからのミリ秒で、取れなければ null。
+ * 番号で引いた issue か PR の内容。`kind` は issue か pull。`body` は GitHub の Markdown のまま。`body_html` は GitHub が描いた本文の HTML（危ないものは GitHub が取り除いたもの）。`author` は立てた人のアカウント（取れなければ null）。
+ * `state` は open か closed。マージした PR は merged。時刻はエポックからのミリ秒で、取れなければ null。
  */
 export type IssueDetail = {
   number: number;
+  kind: "issue" | "pull";
   title: string;
   body: string;
   body_html: string;
-  state: IssueState;
+  state: IssueState | "merged";
   labels: string[];
   author: string | null;
   created_at: number | null;
@@ -252,16 +368,24 @@ export type IssueDetail = {
   url: string;
 };
 
-/** `issueDetailArgs` の問い合わせのレスポンスを読む。その番号の issue がない（PR か、番号がない・消えた）なら `gone`。ほかの errors は投げる（`parseIssueState` と同じ）。 */
+/** issue か PR の状態。マージした PR だけ merged にし、ほかの閉じたものは closed。 */
+function detailState(node: Row): IssueDetail["state"] {
+  const s = lower(node.state);
+  if (s === "open") return "open";
+  return node.__typename === "PullRequest" && s === "merged" ? "merged" : "closed";
+}
+
+/** `issueDetailArgs` の問い合わせのレスポンスを読む。その番号の issue も PR もない（番号がない・消えた）なら `gone`。ほかの errors は投げる（`parseIssueState` と同じ）。 */
 export function parseIssueDetail(stdout: string): IssueDetail | "gone" {
-  const node = issueNodeOf(stdout);
-  if (node === null) return "gone";
+  const node = nodeOf(stdout);
+  if (node === null || (node.__typename !== "Issue" && node.__typename !== "PullRequest")) return "gone";
   return {
     number: Number(node.number),
+    kind: node.__typename === "PullRequest" ? "pull" : "issue",
     title: String(node.title ?? ""),
     body: typeof node.body === "string" ? node.body : "",
     body_html: typeof node.bodyHTML === "string" ? node.bodyHTML : "",
-    state: lower(node.state) === "open" ? "open" : "closed",
+    state: detailState(node),
     labels: names(node.labels, "name"),
     author: login(node.author),
     created_at: time(node.createdAt),
@@ -275,6 +399,12 @@ export function parseIssueDetail(stdout: string): IssueDetail | "gone" {
  * そのときと PR のときは null。リポジトリが読めないなど、ほかの errors は投げる。
  */
 function issueNodeOf(stdout: string): Row | null {
+  const node = nodeOf(stdout);
+  return node !== null && node.__typename === "Issue" ? node : null;
+}
+
+/** 番号で引いたレスポンスの `data.repository.issueOrPullRequest`（issue か PR）。番号がなければ null。ほかの errors は投げる（`issueNodeOf`）。 */
+function nodeOf(stdout: string): Row | null {
   const parsed = JSON.parse(stdout) as { data?: { repository?: { issueOrPullRequest?: unknown } | null }; errors?: Array<{ type?: string; message?: string }> } | null;
   const repository = parsed?.data?.repository;
   const errors = parsed?.errors ?? [];
@@ -283,8 +413,7 @@ function issueNodeOf(stdout: string): Row | null {
     throw new Error(errors.map((error) => error.message).join("; ") || "gh の結果にリポジトリがありません");
   }
   const node = repository.issueOrPullRequest;
-  if (typeof node !== "object" || node === null) return null;
-  return (node as Row).__typename === "Issue" ? (node as Row) : null;
+  return typeof node === "object" && node !== null ? (node as Row) : null;
 }
 
 /**
@@ -360,17 +489,6 @@ function morePages(value: unknown, key: "hasNextPage" | "hasPreviousPage"): bool
   return typeof info === "object" && info !== null && (info as Row)[key] === true;
 }
 
-/**
- * 閉じた PR（マージ済みを含む）を更新の新しい順に `limit` 件取る `gh api graphql` の引数。
- * `until` があれば、更新がその時刻（秒に切り上げる）以前のものから。`cursor` があればその続きから。
- */
-export function closedPullArgs(repo: string, limit: number, until: number | null, cursor: string | null): string[] {
-  const bound = until === null ? "" : ` updated:<=${new Date(Math.ceil(until / 1000) * 1000).toISOString().replace(".000Z", "Z")}`;
-  const q = `repo:${repo} is:pr is:closed sort:updated-desc${bound}`;
-  const strings = Object.entries({ q, ...(cursor === null ? {} : { cursor }) }).flatMap(([key, value]) => ["-f", `${key}=${value}`]);
-  return ["api", "graphql", "-f", `query=${CLOSED_PULLS_QUERY}`, ...strings, "-F", `limit=${limit}`];
-}
-
 export const bunGh: GhExec = async (args, signal) => {
   const proc = Bun.spawn(["gh", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal });
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
@@ -381,6 +499,9 @@ type Row = Record<string, unknown>;
 
 /** 一覧のレスポンス。`complete` は、GitHub が返せなかった項目（null）が 1 つもないか。 */
 export type Listed<T> = { items: T[]; complete: boolean };
+
+/** 見回りで読んだ issue。`capped` は open な issue を上限で読み止めたか、`closed_whole` は閉じた issue を全部読めたか。 */
+type ListedIssues = Listed<WorkIssue> & { capped: boolean; closed_whole: boolean };
 
 /** `issueArgs` の問い合わせのレスポンス。問い合わせなかった側は空。`next` は open な issue の続きのページのカーソル。続きがなければ null。 */
 export type IssuesReply = { open: WorkIssue[]; closed: WorkIssue[]; complete: boolean; next: string | null };
@@ -411,6 +532,7 @@ function reasonOf(state: IssueState, value: unknown): IssueReason | null {
 
 function toIssue(row: Row): WorkIssue {
   const state = lower(row.state) === "open" ? "open" : "closed";
+  const closedAt = state === "open" ? null : time(row.closedAt);
   return {
     number: Number(row.number),
     title: String(row.title ?? ""),
@@ -423,6 +545,7 @@ function toIssue(row: Row): WorkIssue {
     author_avatar: avatar(row.author),
     created_at: time(row.createdAt),
     updated_at: time(row.updatedAt) ?? 0,
+    ...(closedAt === null ? {} : { closed_at: closedAt }),
     ...editsOf(row),
   };
 }
@@ -453,6 +576,139 @@ export function parsePulls(stdout: string): Listed<WorkPull> & { whole: boolean 
   // 続きのページがなければ、リポジトリの PR を全部取れた
   const info = ((repository.pullRequests as Row).pageInfo ?? {}) as Row;
   return { items: rows.map(toPull), complete, whole: info.hasNextPage !== true };
+}
+
+/**
+ * `diffArgs` の問い合わせのレスポンスを、PR の番号ごとの変化量の元にする。ファイルの一覧を取れなかった PR は入れない。
+ * ファイルが `FILES_LIMIT` を超える PR は、変化量を分けないので、ファイルを持たない。
+ */
+export function parseDiffs(stdout: string): Map<number, PullLines> {
+  const diffs = new Map<number, PullLines>();
+  for (const row of numberedRows(stdout)) {
+    const page = filePage(row.files);
+    if (Number(row.changedFiles) > FILES_LIMIT) diffs.set(Number(row.number), linesOf(row, []));
+    // 一部のファイルが欠けた数は、正しい数に見えてしまうので出さない
+    else if (page && page.files.length === Number(row.changedFiles)) diffs.set(Number(row.number), linesOf(row, page.files));
+  }
+  return diffs;
+}
+
+/** `closedArgs` の問い合わせのレスポンスの PR。`next` はファイルの一覧の続きのカーソル（なければ null）。ファイルの一覧を取れなかった PR は入れない。 */
+export function parseClosed(stdout: string): Array<ClosedRecord & { next: string | null }> {
+  return numberedRows(stdout).flatMap((row) => {
+    const page = filePage(row.files);
+    return page ? [{ pull: toPull(row), lines: linesOf(row, page.files), next: page.next }] : [];
+  });
+}
+
+/** 番号を指して引いた PR（`numbersArgs`）か issue（`closedIssueArgs`）。見つからないものは null で届くので除く。 */
+function numberedRows(stdout: string): Row[] {
+  return Object.values(repositoryOf(stdout)).filter((node): node is Row => typeof node === "object" && node !== null);
+}
+
+function linesOf(row: Row, files: FileLines[]): PullLines {
+  return { changed_files: Number(row.changedFiles), added: Number(row.additions ?? 0), removed: Number(row.deletions ?? 0), files };
+}
+
+/** PR のファイルの一覧の 1 ページ。返せなかった項目があるか、続きがあるのにカーソルがなければ null。 */
+function filePage(value: unknown): { files: FileLines[]; next: string | null } | null {
+  const nodes = nodesOf(value);
+  if (!nodes || nodes.includes(null)) return null;
+  const more = morePages(value, "hasNextPage");
+  const cursor = more ? ((value as Row).pageInfo as Row).endCursor : null;
+  if (more && typeof cursor !== "string") return null;
+  const files = (nodes as Row[]).map((file): FileLines => ({ path: String(file.path), added: Number(file.additions), removed: Number(file.deletions) }));
+  return { files, next: cursor as string | null };
+}
+
+/** PR のファイルの一覧の続き（`FILES_QUERY`）のレスポンスを読む。欠けていれば投げる。 */
+function parseFiles(stdout: string): { files: FileLines[]; next: string | null } {
+  const page = filePage((repositoryOf(stdout).pullRequest as Row | null | undefined)?.files);
+  if (!page) throw new Error("gh の結果に PR のファイルの一覧がそろっていません");
+  return page;
+}
+
+/**
+ * レビューの 1 件（`reviewsArgs` の 1 ページの中）。`id` は GraphQL の id、`account` は書いたアカウント、`review` はレビュー全体へのコメント（空なら null）、
+ * `approval` は本文のない Approve のときのそのレビュー（ほかは null）、`next` は行ごとの指摘の続きのカーソル（なければ null）。
+ */
+type ReviewNode = { id: string; account: string | null; review: PullReviewItem | null; approval: PullApproval | null; comments: PullReviewItem[]; next: string | null };
+
+/** 行ごとの指摘の続きを読む `next` を持つ 1 ページ。 */
+type ReviewCommentPage = { comments: PullReviewItem[]; next: string | null };
+
+/** `reviewsArgs` の問い合わせのレスポンスを読む。PR がないか、返せなかった項目があれば投げる。書きかけ（PENDING）のレビューは除く。 */
+export function parseReviews(stdout: string): { author: string | null; reviews: ReviewNode[]; next: string | null } {
+  const pull = repositoryOf(stdout).pullRequest;
+  if (typeof pull !== "object" || pull === null) throw new Error("gh の結果に PR がありません");
+  const connection = (pull as Row).reviews;
+  const nodes = nodesOf(connection);
+  if (!nodes || nodes.includes(null)) throw new Error("gh の結果に PR のレビューがそろっていません");
+  const reviews = (nodes as Row[]).flatMap((node): ReviewNode[] => {
+    if (lower(node.state) === "pending") return [];
+    if (typeof node.id !== "string" || typeof node.url !== "string") throw new Error("gh の結果のレビューに id か URL がありません");
+    const account = login(node.author);
+    const body = typeof node.body === "string" ? node.body.trim() : "";
+    const page = commentPage(node.comments, account);
+    const approval = body === "" && lower(node.state) === "approved" ? { url: node.url, account } : null;
+    return [{ id: node.id, account, review: body === "" ? null : { url: node.url, account, body, path: null, line: null }, approval, ...page }];
+  });
+  return { author: login((pull as Row).author), reviews, next: nextCursor(connection) };
+}
+
+/** `reviewCommentsArgs` の問い合わせのレスポンスを読む。`account` はレビューを書いたアカウント。欠けていれば投げる。 */
+function parseReviewComments(stdout: string, account: string | null): ReviewCommentPage {
+  const parsed = JSON.parse(stdout) as { data?: { node?: Row | null }; errors?: Array<{ message?: string }> } | null;
+  const node = parsed?.data?.node;
+  if (typeof node !== "object" || node === null) throw new Error(parsed?.errors?.map((error) => error.message).join("; ") || "gh の結果にレビューがありません");
+  return commentPage(node.comments, account);
+}
+
+/** 行ごとの指摘の 1 ページ。返事（ほかの指摘への返信）と空の指摘は除く。返せなかった項目があれば投げる。 */
+function commentPage(value: unknown, account: string | null): ReviewCommentPage {
+  const nodes = nodesOf(value);
+  if (!nodes || nodes.includes(null)) throw new Error("gh の結果にレビューの行ごとの指摘がそろっていません");
+  const comments = (nodes as Row[]).flatMap((node): PullReviewItem[] => {
+    const body = typeof node.body === "string" ? node.body.trim() : "";
+    if (body === "" || (typeof node.replyTo === "object" && node.replyTo !== null)) return [];
+    if (typeof node.url !== "string") throw new Error("gh の結果の行ごとの指摘に URL がありません");
+    const line = Number.isInteger(node.line) ? (node.line as number) : Number.isInteger(node.originalLine) ? (node.originalLine as number) : null;
+    return [{ url: node.url, account, body, path: typeof node.path === "string" && node.path !== "" ? node.path : null, line }];
+  });
+  return { comments, next: nextCursor(value) };
+}
+
+/** つながりの続きのカーソル。続きがなければ null。続きがあるのにカーソルがなければ投げる。 */
+function nextCursor(value: unknown): string | null {
+  if (!morePages(value, "hasNextPage")) return null;
+  const cursor = ((value as Row).pageInfo as Row).endCursor;
+  if (typeof cursor !== "string") throw new Error("gh の結果に続きのカーソルがありません");
+  return cursor;
+}
+
+/** `closedIssueArgs` の問い合わせのレスポンスを読む。open な issue は null にする。 */
+function parseClosedIssues(stdout: string): Map<number, ClosedIssue | null> {
+  return new Map(
+    numberedRows(stdout).map((row) => {
+      const { number, title, state, state_reason, closed_at } = toIssue(row);
+      return [number, state === "open" ? null : { number, title, state_reason, closed_at: closed_at ?? null }];
+    }),
+  );
+}
+
+/** `markArgs`（`field` が `issues` なら `issueMarkArgs`）の問い合わせのレスポンスを読む。続きがあるのにカーソルがなければ、`complete` を false にする。 */
+export function parseMarks(stdout: string, field: "pullRequests" | "issues" = "pullRequests"): Listed<ClosedMark> & { next: string | null } {
+  const repository = repositoryOf(stdout);
+  const { rows, complete } = list(repository, field);
+  const more = morePages(repository[field], "hasNextPage");
+  const cursor = more ? ((repository[field] as Row).pageInfo as Row).endCursor : null;
+  const next = typeof cursor === "string" ? cursor : null;
+  const items = rows.map((row) => toMark(field === "issues" ? toIssue(row) : toPull(row)));
+  return { items, complete: complete && (!more || next !== null), next };
+}
+
+function toMark({ number, state, updated_at, closed_at }: WorkIssue | WorkPull): ClosedMark {
+  return { number, state, updated_at, closed_at: closed_at ?? null };
 }
 
 /**
@@ -515,30 +771,8 @@ function toPull(row: Row): WorkPull {
     ...(defaultHead(row) ? { default_head: true as const } : {}),
     ...(author === null ? {} : { author }),
     ...(row.isDraft === true ? { draft: true as const } : {}),
+    ...(typeof row.headRefOid === "string" && row.headRefOid !== "" ? { head: row.headRefOid } : {}),
   };
-}
-
-/** `closedPullArgs` の問い合わせのレスポンスを読む。`next` は続きのページのカーソル。続きがなければ null。 */
-export function parseClosedPulls(stdout: string): Listed<WorkPull> & { next: string | null } {
-  const parsed = JSON.parse(stdout) as { data?: { search?: unknown }; errors?: Array<{ message?: string }> } | null;
-  const search = parsed?.data?.search;
-  if (typeof search !== "object" || search === null) throw new Error(parsed?.errors?.map((error) => error.message).join("; ") || "gh の結果に search がありません");
-  const { rows, complete } = list({ search }, "search");
-  const info = ((search as Row).pageInfo ?? {}) as Row;
-  const next = info.hasNextPage === true && typeof info.endCursor === "string" ? info.endCursor : null;
-  return { items: rows.map(toPull), complete, next };
-}
-
-/** 閉じた PR の並び（閉じた時刻の新しい順、同じ時刻なら番号の大きい順）で、a が b より前（新しい）なら負。 */
-function closedOrder(a: WorkPull, b: WorkPull): number {
-  return (b.closed_at ?? 0) - (a.closed_at ?? 0) || b.number - a.number;
-}
-
-/** 閉じた PR が、並びで `before` の手前（古い側）にあるか。`before` がなければ全部。 */
-function beforeCursor(pull: WorkPull, before: ClosedCursor | null): boolean {
-  if (!before) return true;
-  const at = pull.closed_at ?? 0;
-  return at < before.at || (at === before.at && pull.number < before.number);
 }
 
 /** graphql のレスポンスの `data.repository`。なければ `errors` を投げる。 */
@@ -647,24 +881,33 @@ export class Work {
   private readonly revs = new Map<string, number>();
   /** 問い合わせの `label` ごとの、読めない・一部が欠けた状態。errors なしで読めたら消す。 */
   private readonly failing = new Map<string, FailureState>();
-  /** リポジトリごとの、閉じた PR を問い合わせて読んだページ（`closedPulls`）と、最後に頼んだ問い合わせ。 */
-  private readonly scans = new Map<string, ClosedScan>();
-  private readonly closedRuns = new Map<string, Promise<unknown>>();
-  /** リポジトリごとの、頼まれてまだ終わっていない閉じた PR の問い合わせの数。 */
-  private readonly closedPending = new Map<string, number>();
-  /** リポジトリごとの、見回りで読んだ直近の閉じた PR（`refreshRecent`）と、最後に読もうとした時刻。 */
-  private readonly recent = new Map<string, { page: ClosedPage | null; tried: number }>();
-  /** リポジトリごとの、最後の見回りで切り離した直近の閉じた PR の読み。 */
-  private readonly recentRuns = new Map<string, Promise<void>>();
-  /** リポジトリごとの、持っている PR の一覧のリビジョン。PR の一覧が変わるたびに増える。閉じた PR の読んだ分を作り直すかに使う。 */
-  private readonly pullRevs = new Map<string, number>();
+  /** 閉じた PR を取って `closed` に残す。 */
+  private readonly sync: ClosedSync<ClosedRecord>;
+  /** 閉じた issue を取って `closedIssues` に残す。 */
+  private readonly issueSync: ClosedSync<ClosedIssue>;
+  /** リポジトリごとの、`readDiffs` で読んだ open な PR の変化量の元（PR の番号ごと）。 */
+  private readonly diffs = new Map<string, ReadonlyMap<number, PullLines>>();
+  /** リポジトリごとの、一番新しい `readDiffs` のしるし。前の読みが後から終わっても使わない。 */
+  private readonly diffTurns = new Map<string, symbol>();
   private readonly listeners: Array<(repo: string) => void> = [];
   /** den を動かしている GitHub のアカウント（`gh api user` の login）。den 全体で 1 つ。まだ取れていなければ null。 */
   private viewerLogin: string | null = null;
   /** 走っている `lookupViewer` の読み。 */
   private viewerRun: Promise<boolean> | null = null;
 
-  constructor(private readonly gh: GhExec = bunGh, private readonly now: () => number = Date.now) {}
+  /** `closed` は閉じた PR の表、`closedIssues` は閉じた issue の表。渡さなければメモリに持つ。`closedPause` は過去の閉じた PR と issue を 1 回取るごとに空ける間。 */
+  constructor(
+    private readonly gh: GhExec = bunGh,
+    private readonly now: () => number = Date.now,
+    private readonly closed: ClosedPulls = new ClosedPulls(new Database(":memory:", { strict: true })),
+    closedPause?: number,
+    private readonly closedIssues: ClosedIssues = new ClosedIssues(new Database(":memory:", { strict: true })),
+  ) {
+    const source = { list: (repo: string, cursor: string | null) => this.listMarks(repo, cursor), read: (repo: string, numbers: readonly number[]) => this.readClosed(repo, numbers) };
+    this.sync = new ClosedSync(closed, source, (repo) => this.touch(repo), now, closedPause);
+    const issueSource = { list: (repo: string, cursor: string | null) => this.listIssueMarks(repo, cursor), read: (repo: string, numbers: readonly number[]) => this.readClosedIssues(repo, numbers) };
+    this.issueSync = new ClosedSync(closedIssues, issueSource, (repo) => this.touch(repo), now, closedPause);
+  }
 
   /** 持っている結果。まだ問い合わせていなければ null。`repo` は `owner/repo`。 */
   get(repo: string): RepoWork | null {
@@ -701,11 +944,11 @@ export class Work {
 
   /**
    * 1 リポジトリの issue と PR を 1 回ずつ問い合わせ、結果を持ち替える。失敗した側は前の結果を持ち続ける。
-   * 前の結果で open だった PR が、マージされたか閉じられたら返す。前の結果がなければ（起動直後）返さない。
+   * 前の結果で open だった PR が、マージされたか閉じられたら返す。新しく open で現れた PR と、open のまま head が変わった PR も返す（`PullChange`）。前の結果がなければ（起動直後）返さない。
    * `settle` は、結果を持ち替えた後、リビジョンを上げて知らせる前に呼ぶ。持っている結果の外でコンソールに返す内容を変えたら true を返す（リビジョンを上げる）。
+   * `settle` には、この回に GitHub から取得できた PR を渡す（取得が欠けたときに持ち続ける前の PR は含めない。PR を取得できなければ null）。
    */
-  async poll(repo: string, settle: () => boolean = () => false): Promise<PullChange[]> {
-    this.sweepScans();
+  async poll(repo: string, settle: (fetched: readonly WorkPull[] | null) => boolean = () => false): Promise<PullChange[]> {
     const incomplete = (listed: Listed<unknown>) => !listed.complete;
     const [issuesListed, pullsListed] = await Promise.all([
       this.listIssues(repo),
@@ -713,7 +956,7 @@ export class Work {
     ]);
     const before = this.get(repo);
     const at = this.now();
-    const next: RepoWork = before ? { ...before } : { issues: [], pulls: [], issues_at: null, pulls_at: null, issues_capped: false, pulls_whole: false, pulls_complete: false };
+    const next: RepoWork = before ? { ...before } : { issues: [], pulls: [], issues_at: null, pulls_at: null, issues_capped: false };
     if (issuesListed) {
       const issues = mergeIssues(next.issues, issuesListed);
       Object.assign(next, { issues: issues.kept, issues_at: at, issues_capped: issuesListed.capped || issues.capped });
@@ -721,23 +964,62 @@ export class Work {
     let changes: PullChange[] = [];
     if (pullsListed) {
       const pulls = merge(next.pulls, pullsListed, WORK_LIMIT);
-      if (before?.pulls_at != null) changes = changed(repo, before.pulls, pulls);
-      Object.assign(next, { pulls, pulls_at: at, pulls_whole: pullsListed.whole && pullsListed.complete, pulls_complete: pullsListed.complete });
+      if (before?.pulls_at != null) changes = changed(repo, before.pulls, pulls, before.pulls_at);
+      Object.assign(next, { pulls, pulls_at: at });
     }
     this.byRepo.set(key(repo), next);
+    if (pullsListed) {
+      try {
+        this.sync.observe(repo, pullsListed.items, pullsListed.complete, pullsListed.whole);
+      } catch (error) {
+        console.error(`work: ${repo}: 残した閉じた PR を読めません:`, error);
+      }
+    }
+    if (issuesListed) {
+      try {
+        this.observeIssues(repo, issuesListed);
+      } catch (error) {
+        console.error(`work: ${repo}: 残した閉じた issue を読めません:`, error);
+      }
+    }
     const differs = (side: "issues" | "pulls") => next[`${side}_at`] !== null && (before?.[`${side}_at`] == null || JSON.stringify(before[side]) !== JSON.stringify(next[side]));
-    if (differs("pulls")) this.pullRevs.set(key(repo), (this.pullRevs.get(key(repo)) ?? 0) + 1);
-    const settled = settle();
+    const settled = settle(pullsListed ? pullsListed.items : null);
     if (differs("issues") || differs("pulls") || settled) this.touch(repo);
-    // 直近の閉じた PR は、この結果と通知を出した後に切り離して読む（読み終えるのを待たず、失敗も poll に響かせない）
-    const run = this.refreshRecent(repo).then(
-      (changed) => {
-        if (changed) this.touch(repo);
-      },
-      (error) => console.error(`work: ${repo}: ${error instanceof Error ? error.message : String(error)}`),
-    );
-    this.recentRuns.set(key(repo), run);
     return changes;
+  }
+
+  /** 見回りで読んだ issue を、閉じた issue の取得に渡す。open な issue を上限で読み止めたら、開き直された issue を見落とさないよう、足りない一覧として渡す。 */
+  private observeIssues(repo: string, { items, complete, capped, closed_whole }: ListedIssues): void {
+    const closed = items.filter((issue) => issue.state === "closed");
+    const open = items.filter((issue) => issue.state === "open");
+    this.closedIssues.refresh(repo, closed);
+    this.issueSync.observe(repo, closed.map(toMark), complete && !capped, closed_whole, open.map(toMark));
+  }
+
+  /**
+   * PR の変化量（#1133）。open なら `readDiffs` で読んだ分、マージされていれば残した閉じた PR から出す（open の間に読んだ分は、マージの直前の push で古くなりうるので使わない）。なければ null。
+   * `excludedDirs` はリポジトリの対象外フォルダ（`Repo.excludedDirs`）。読むたびに数えるので、変えたらすぐ効く。
+   */
+  diff(repo: string, number: number, state: "open" | "merged", excludedDirs: readonly string[] = []): DiffSize | null {
+    if (state === "merged") return this.closed.diff(repo, number, excludedDirs);
+    const lines = this.diffs.get(key(repo))?.get(number);
+    return lines ? diffSize(lines, () => lines.files, excludedDirs) : null;
+  }
+
+  /**
+   * open な PR `numbers` の変化量の元を読んで持ち替える。ほかの PR と、読めなかった PR の分は捨てる。変わったらリビジョンを上げる。
+   * 読み終えるまでは前の分を持っておく（見回りのたびにコンソールの数が消えないように）。
+   */
+  async readDiffs(repo: string, numbers: readonly number[]): Promise<void> {
+    const id = key(repo);
+    const turn = Symbol(id);
+    this.diffTurns.set(id, turn);
+    const before = this.diffs.get(id) ?? new Map<number, PullLines>();
+    const read = numbers.length === 0 ? null : await this.query(`gh api graphql pullRequestFiles ${repo}`, diffArgs(repo, numbers), parseDiffs);
+    if (this.diffTurns.get(id) !== turn) return;
+    const next = new Map(numbers.flatMap((number) => (read?.has(number) ? [[number, read.get(number)!] as const] : [])));
+    this.diffs.set(id, next);
+    if (JSON.stringify([...before]) !== JSON.stringify([...next])) this.touch(repo);
   }
 
   /**
@@ -746,7 +1028,7 @@ export class Work {
    * どれかを読めなければ null。返せなかった項目があれば `complete` を false にする。並びは更新の新しい順。
    * 記録はページごとの `label` で書く（ページごとに読めた・読めないが違っても、同じ記録を繰り返さない）。
    */
-  private async listIssues(repo: string): Promise<(Listed<WorkIssue> & { capped: boolean }) | null> {
+  private async listIssues(repo: string): Promise<ListedIssues | null> {
     const incomplete = (value: IssuesReply) => !value.complete;
     const open: WorkIssue[] = [];
     let closed: WorkIssue[] = [];
@@ -780,12 +1062,7 @@ export class Work {
       const was = byNumber.get(issue.number);
       if (!was || issue.updated_at > was.updated_at || (issue.updated_at === was.updated_at && issue.state === "closed")) byNumber.set(issue.number, issue);
     }
-    return { items: [...byNumber.values()].sort((a, b) => b.updated_at - a.updated_at), complete, capped };
-  }
-
-  /** 持っている PR の一覧のリビジョン。 */
-  private pullRev(repo: string): number {
-    return this.pullRevs.get(key(repo)) ?? 0;
+    return { items: [...byNumber.values()].sort((a, b) => b.updated_at - a.updated_at), complete, capped, closed_whole: closed.length < WORK_LIMIT };
   }
 
   /** リビジョンを 1 つ上げ、変わったことを知らせる。問い合わせの結果が変わったときと、持っている結果の外でコンソールに返す内容が変わったとき（issue の「要検討」）に呼ぶ。 */
@@ -794,51 +1071,98 @@ export class Work {
     for (const listener of this.listeners) listener(repo);
   }
 
-  /** 持っている結果のリビジョンが上がったときに呼ぶ。見回りの後から読んだ直近の閉じた PR で上がったときも呼ぶ。 */
+  /** 持っている結果のリビジョンが上がったときに呼ぶ。見回りの後から残した閉じた PR と、読んだ変化量で上がったときも呼ぶ。 */
   onChange(listener: (repo: string) => void): void {
     this.listeners.push(listener);
   }
 
-  /** 最後の見回りで切り離した、直近の閉じた PR の読みが終わるのを待つ（確かめ用）。 */
-  async recentSettled(repo: string): Promise<void> {
-    await this.recentRuns.get(key(repo));
+  /** 残した閉じた PR を、並びで `before` の手前から `limit` 件返す。GitHub には問い合わせない。過去の分を取り終えるまでは、残した分だけを返す。 */
+  closedPulls(repo: string, before: ClosedCursor | null = null, limit = CLOSED_SHOWN): ClosedPage {
+    return this.closed.page(repo, before, limit);
   }
 
   /**
-   * 直近の閉じた PR（`CLOSED_SHOWN` 件）が持っている結果でそろわなければ、GitHub から読んで持つ（`recentClosed`）。
-   * 読むのは見回り（`poll`）のときだけで、前に読もうとしてから `RECENT_RETRY` の間は読まない（失敗したときも）。読んだ分が変わったら true。
+   * 残した閉じた issue と、issue のない閉じた PR を合わせて、閉じた時刻の新しい順（同じ時刻なら番号の大きい順）に、並びで `before` の手前から `limit` 件返す。
+   * GitHub には問い合わせない。過去の分を取り終えるまでは、残した分だけを返す。
    */
-  private async refreshRecent(repo: string): Promise<boolean> {
-    const id = key(repo);
-    if (this.get(repo)?.pulls_at == null || this.heldClosed(repo, null, CLOSED_SHOWN).enough) return false;
-    const was = this.recent.get(id);
-    if (was && this.now() - was.tried < RECENT_RETRY) return false;
-    this.recent.set(id, { page: was?.page ?? null, tried: this.now() });
-    const page = await this.closedPulls(repo, null, CLOSED_SHOWN);
-    if (!page) return false;
-    this.recent.set(id, { page, tried: this.now() });
-    return JSON.stringify(page) !== JSON.stringify(was?.page ?? null);
+  closedItems(repo: string, before: ClosedCursor | null, limit: number): { items: ClosedItem[]; more: boolean } {
+    const issues = this.closedIssues.page(repo, before, limit);
+    const pulls = this.closed.page(repo, before, limit, true);
+    const closing = this.closed.closing(repo, issues.issues.map((issue) => issue.number));
+    const at = (item: ClosedItem): ClosedCursor => (item.kind === "issue" ? { at: item.closed_at!, number: item.number } : { at: item.pull.closed_at!, number: item.pull.number });
+    const items = [
+      ...issues.issues.map((issue): ClosedItem => ({ kind: "issue", ...issue, pulls: closing.get(issue.number) ?? [] })),
+      ...pulls.pulls.map((pull): ClosedItem => ({ kind: "pull", pull })),
+    ].sort((a, b) => at(b).at - at(a).at || at(b).number - at(a).number);
+    return { items: items.slice(0, limit), more: issues.more || pulls.more || items.length > limit };
   }
 
-  /**
-   * 直近の閉じた PR を `limit` 件まで返す。GitHub には問い合わせない。持っている結果でそろわなければ、見回りで読んだ分（`refreshRecent`）と合わせる。
-   * 合わせるとき、持っている結果で open になっている（開き直した）PR は除く。
-   */
-  recentClosed(repo: string, limit = CLOSED_SHOWN): ClosedPage {
-    const held = this.heldClosed(repo, null, limit);
-    const cached = this.recent.get(key(repo))?.page;
-    if (held.enough || !cached) return { pulls: held.pulls, more: held.more };
-    const open = new Set((this.get(repo)?.pulls ?? []).filter((pull) => pull.state === "open").map((pull) => pull.number));
-    const both = [...cached.pulls, ...held.pulls].filter((pull) => !open.has(pull.number));
-    const merged = closedFrom(new Map(both.map((pull) => [pull.number, pull])).values(), -Infinity, null);
-    return { pulls: merged.slice(0, limit), more: merged.length > limit || cached.more };
+  /** 残した閉じた issue を 1 件。なければ null。GitHub には問い合わせない。 */
+  closedIssue(repo: string, number: number): ClosedIssue | null {
+    return this.closedIssues.find(repo, number);
   }
 
-  /** 持っている結果（見回りで読んだ直近の閉じた PR も）の、番号から issue・PR のタイトルへの表。空のタイトルは持たない。GitHub には問い合わせない。 */
+  /** 残した閉じた PR のうち、番号 `number` の PR と、issue `number` を閉じる PR。GitHub には問い合わせない。 */
+  closedRelated(repo: string, number: number): WorkPull[] {
+    return this.closed.related(repo, number);
+  }
+
+  /** 失敗して間を空けている閉じた PR と issue の取得を、時刻が来ていればやり直す。待たない。 */
+  resumeClosed(): void {
+    this.sync.resume();
+    this.issueSync.resume();
+  }
+
+  /** 閉じた PR と issue の取得が落ち着くまで待つ（確かめ用）。 */
+  async closedIdle(): Promise<void> {
+    await Promise.all([this.sync.idle(), this.issueSync.idle()]);
+  }
+
+  /** issue の番号と状態の一覧を 1 ページ読む（`ClosedSource.list`）。 */
+  private listIssueMarks(repo: string, cursor: string | null) {
+    return withTimeout(CLOSED_TIMEOUT, (signal) => this.query(`gh api graphql issueNumbers ${repo}`, issueMarkArgs(repo, cursor), (stdout) => parseMarks(stdout, "issues"), signal));
+  }
+
+  /** 閉じた issue の残す情報を読む（`ClosedSource.read`）。 */
+  private readClosedIssues(repo: string, numbers: readonly number[]) {
+    return withTimeout(CLOSED_TIMEOUT, (signal) => this.query(`gh api graphql closedIssueDetails ${repo}`, closedIssueArgs(repo, numbers), parseClosedIssues, signal));
+  }
+
+  /** PR の番号と状態の一覧を 1 ページ読む（`ClosedSource.list`）。 */
+  private listMarks(repo: string, cursor: string | null) {
+    return withTimeout(CLOSED_TIMEOUT, (signal) => this.query(`gh api graphql pullRequestNumbers ${repo}`, markArgs(repo, cursor), parseMarks, signal));
+  }
+
+  /** 閉じた PR の情報とファイルの全部を読む（`ClosedSource.read`）。ファイルが 1 ページに収まらない PR は、続きのページを読む。 */
+  private async readClosed(repo: string, numbers: readonly number[]): Promise<Map<number, ClosedRecord | null> | null> {
+    const label = `gh api graphql closedPullRequests ${repo}`;
+    const rows = await withTimeout(CLOSED_TIMEOUT, (signal) => this.query(label, closedArgs(repo, numbers), parseClosed, signal));
+    if (!rows) return null;
+    const read = new Map<number, ClosedRecord | null>();
+    for (const { pull, lines, next } of rows) {
+      if (pull.state === "open") {
+        read.set(pull.number, null);
+        continue;
+      }
+      let cursor = next;
+      while (cursor !== null) {
+        const args = graphqlArgs(FILES_QUERY, repo, { cursor }, { number: pull.number });
+        const page: ReturnType<typeof filePage> = await withTimeout(CLOSED_TIMEOUT, (signal) => this.query(`${label} files`, args, parseFiles, signal));
+        if (!page) break;
+        lines.files.push(...page.files);
+        cursor = page.next;
+      }
+      if (cursor === null && lines.files.length === Math.min(lines.changed_files, FILES_MAX)) read.set(pull.number, { pull, lines });
+    }
+    for (const number of numbers) if (!read.has(number)) this.report(`${label} #${number}`, "partial", "PR の情報とファイルがそろいません");
+    return read;
+  }
+
+  /** 持っている結果（直近の閉じた PR も）の、番号から issue・PR のタイトルへの表。空のタイトルは持たない。GitHub には問い合わせない。 */
   titles(repo: string): Map<number, string> {
     const held = this.get(repo);
     const titles = new Map<number, string>();
-    for (const item of [...(this.recent.get(key(repo))?.page?.pulls ?? []), ...(held?.pulls ?? []), ...(held?.issues ?? [])]) {
+    for (const item of [...this.closedPulls(repo).pulls, ...(held?.pulls ?? []), ...(held?.issues ?? [])]) {
       if (item.title !== "") titles.set(item.number, item.title);
     }
     return titles;
@@ -862,7 +1186,7 @@ export class Work {
   }
 
   /**
-   * 番号で issue を 1 件引き、本文まで返す（持っている結果は変えない）。その番号の issue がなければ `gone`。
+   * 番号で issue か PR を 1 件引き、本文まで返す（持っている結果は変えない）。その番号の issue も PR もなければ `gone`。
    * 失敗したか、`timeout` ミリ秒を過ぎたら null。
    */
   issueDetail(repo: string, number: number, timeout = DETAIL_TIMEOUT): Promise<IssueDetail | "gone" | null> {
@@ -870,97 +1194,37 @@ export class Work {
   }
 
   /**
-   * 持っている結果から、閉じた PR を並びで `before` の手前から `limit` 件返す。GitHub には問い合わせない。
-   * 持っている結果は更新の新しい順に `WORK_LIMIT` 件まで。PR は閉じたときに更新されるので、一番古い更新より後に閉じた PR は全部持っている
-   * （返せなかった項目があった結果では、そう見なさない）。
-   * `enough` は、持っている結果だけで答えられたか（`limit` 件以上あるか、リポジトリの PR を全部持っている）。
+   * PR の GitHub のレビュー（全体へのコメントと行ごとの指摘。書きかけのレビュー、返事、空のものは除く）を全部読む（持っている結果は変えない）。
+   * PR の会話欄のコメントは読まない。ない PR か、どこかを読めないか、合わせて `timeout` ミリ秒を過ぎたら null。
    */
-  heldClosed(repo: string, before: ClosedCursor | null, limit: number): ClosedPage & { enough: boolean } {
-    const seed = this.seed(repo);
-    if (!seed) return { pulls: [], more: false, enough: false };
-    const found = closedFrom(seed.items.values(), seed.floor, before);
-    return { pulls: found.slice(0, limit), more: found.length > limit || !seed.done, enough: seed.done || found.length >= limit };
-  }
-
-  /**
-   * 閉じた PR を、並びで `before` の手前から `limit` 件返す。持っている結果で足りなければ、GitHub に問い合わせる。
-   * 問い合わせは、読んだ所までで一番古い更新（`floor`）以前の閉じた PR を、更新の新しい順に 1 ページ読み、`floor` を下げて繰り返す。
-   * 読んだ所までで `floor` より後に閉じた PR を並べる。読んだ分はリポジトリごとに持ち、最後に使ってから `CLOSED_TTL` を過ぎたら捨てる。
-   * 見回りで持っている PR の一覧が変わったら、読んだ分を捨てて読み直す。
-   * 同じリポジトリの問い合わせは 1 つずつ走らせる。問い合わせに失敗したら null。持っている結果は変えない。
-   */
-  closedPulls(repo: string, before: ClosedCursor | null, limit: number): Promise<ClosedPage | null> {
-    const held = this.heldClosed(repo, before, limit);
-    if (held.enough) return Promise.resolve({ pulls: held.pulls, more: held.more });
-    const id = key(repo);
-    this.closedPending.set(id, (this.closedPending.get(id) ?? 0) + 1);
-    const run = (this.closedRuns.get(id) ?? Promise.resolve()).then(() => this.scanClosed(repo, before, limit)).finally(() => {
-      const left = (this.closedPending.get(id) ?? 1) - 1;
-      if (left > 0) this.closedPending.set(id, left);
-      else this.closedPending.delete(id);
-    });
-    this.closedRuns.set(id, run.catch(() => undefined));
-    return run;
-  }
-
-  /**
-   * 読み終えるか、`limit` 件より多く並ぶまで読む。毎回カーソルを使わず、`floor` 以前を初めから読む（読んでいる間に更新された PR を飛ばさず、検索の件数の上限にも当たらない）。
-   * 境の同じ時刻の PR は重ねて届くので、番号でまとめる。1 ページがまるごと同じ時刻で進まなければ、その時刻の 1 秒前から読む。
-   * 返せなかった項目のあるページでは `floor` を進めず、読み終えたとも見なさない。そのときは並べられた分を返し、なければ null。
-   */
-  private async scanClosed(repo: string, before: ClosedCursor | null, limit: number): Promise<ClosedPage | null> {
-    const id = key(repo);
-    let scan = this.scans.get(id);
-    if (!scan || this.now() - scan.used > CLOSED_TTL || scan.rev !== this.pullRev(repo)) {
-      this.scans.set(id, (scan = this.seed(repo) ?? { rev: this.pullRev(repo), used: 0, items: new Map(), until: null, floor: Infinity, done: false }));
-    }
-    scan.used = this.now();
-    for (;;) {
-      const found = closedFrom(scan.items.values(), scan.floor, before);
-      if (found.length > limit || scan.done) return { pulls: found.slice(0, limit), more: found.length > limit || !scan.done };
-      const page = await this.query(`gh api graphql closedPullRequests ${repo}`, closedPullArgs(repo, CLOSED_PAGE, scan.until, null), parseClosedPulls);
-      scan.used = this.now();
+  async pullReviews(repo: string, number: number, timeout = DETAIL_TIMEOUT): Promise<PullReviews | null> {
+    const until = Date.now() + timeout;
+    const read = <T>(label: string, args: string[], parse: (stdout: string) => T) => {
+      const left = until - Date.now();
+      return left > 0 ? withTimeout(left, (signal) => this.query(label, args, parse, signal)) : Promise.resolve(null);
+    };
+    let author: string | null = null;
+    const items: PullReviewItem[] = [];
+    const approvals: PullApproval[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: ReturnType<typeof parseReviews> | null = await read(`gh api graphql pullRequestReviews ${repo}`, reviewsArgs(repo, number, cursor), parseReviews);
       if (!page) return null;
-      const known = scan.items.size;
-      for (const pull of page.items) if (pull.state !== "open") scan.items.set(pull.number, pull);
-      if (!page.complete) {
-        const partial = closedFrom(scan.items.values(), scan.floor, before);
-        return partial.length ? { pulls: partial.slice(0, limit), more: true } : null;
+      author = page.author;
+      for (const review of page.reviews) {
+        if (review.review) items.push(review.review);
+        if (review.approval) approvals.push(review.approval);
+        items.push(...review.comments);
+        for (let next = review.next; next !== null; ) {
+          const more: ReviewCommentPage | null = await read(`gh api graphql pullRequestReviewComments ${repo}`, reviewCommentsArgs(review.id, next), (stdout) => parseReviewComments(stdout, review.account));
+          if (!more) return null;
+          items.push(...more.comments);
+          next = more.next;
+        }
       }
-      // 続きがないか、1 件も返らなかったページで読み終える
-      if (page.next === null || page.items.length === 0) {
-        Object.assign(scan, { done: true, floor: -Infinity });
-        continue;
-      }
-      const low = Math.min(...page.items.map((pull) => pull.updated_at));
-      const stuck = scan.until !== null && low >= scan.until - 1000 && scan.items.size === known;
-      Object.assign(scan, { floor: Math.min(scan.floor, low), until: stuck ? (scan.until as number) - 1000 : low });
-    }
-  }
-
-  /**
-   * 持っている結果（5 分ごとの問い合わせの結果）から作る、閉じた PR の読み始め。まだ持っていなければ null。
-   * リポジトリの PR を全部持っていれば読み終えた形にし、ほかは一番古い更新から先を問い合わせる形にする。
-   * 返せなかった項目があった結果では、持っている閉じた PR を並べる候補にだけ使い、初めから問い合わせる形にする。
-   */
-  private seed(repo: string): ClosedScan | null {
-    const held = this.get(repo);
-    if (!held || held.pulls_at === null) return null;
-    const items = new Map(held.pulls.filter((pull) => pull.state !== "open").map((pull) => [pull.number, pull]));
-    const base = { rev: this.pullRev(repo), used: this.now(), items };
-    if (!held.pulls_complete) return { ...base, until: null, floor: Infinity, done: false };
-    if (held.pulls_whole) return { ...base, until: null, floor: -Infinity, done: true };
-    const floor = Math.min(...held.pulls.map((pull) => pull.updated_at));
-    return { ...base, until: floor, floor, done: false };
-  }
-
-  /** 最後に使ってから `CLOSED_TTL` を過ぎた、閉じた PR の読んだ分を捨てる。読んでいる途中のものは残す。 */
-  private sweepScans(): void {
-    for (const [id, scan] of this.scans) {
-      if (this.now() - scan.used <= CLOSED_TTL || this.closedPending.has(id)) continue;
-      this.scans.delete(id);
-      this.closedRuns.delete(id);
-    }
+      cursor = page.next;
+    } while (cursor !== null);
+    return { author, items, approvals };
   }
 
   /**
@@ -998,7 +1262,7 @@ export class Work {
 type FailureState = "unreadable" | "partial";
 
 /** `run` を `timeout` ミリ秒まで待つ。過ぎたら `run` に渡した signal を止め、止めたプロセスが終わるのを待たずに null を返す。 */
-async function withTimeout<T>(timeout: number, run: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
+export async function withTimeout<T>(timeout: number, run: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   const late = new Promise<null>((resolve) => controller.signal.addEventListener("abort", () => resolve(null)));
@@ -1007,27 +1271,6 @@ async function withTimeout<T>(timeout: number, run: (signal: AbortSignal) => Pro
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * 閉じた PR を読んだ所。`rev` は作ったときの持っている PR の一覧のリビジョン（issue だけの変化や、直近の閉じた PR の読みでは変わらない）、`used` は最後に使った時刻、`items` は読んだ閉じた PR（番号ごと）。
- * `until` は次に問い合わせる更新の上限（なければ null で、一番新しいものから）。
- * `floor` は読んだ所までで一番古い更新の時刻で、これより後に閉じた PR は全部読んである。全部読んだら（`done`）-Infinity。
- */
-type ClosedScan = { rev: number; used: number; items: Map<number, WorkPull>; until: number | null; floor: number; done: boolean };
-
-/** 閉じた PR の読んだ分を、最後に使ってから持つ長さ。 */
-const CLOSED_TTL = 60_000;
-/** 直近の閉じた PR の件数（`list_work` が読む位置を指定されないときに返す）。 */
-export const CLOSED_SHOWN = 3;
-/** 見回りで直近の閉じた PR を読もうとしてから、次に読むまでの間。 */
-const RECENT_RETRY = 5 * 60_000;
-/** 閉じた PR を問い合わせる 1 ページの件数。 */
-const CLOSED_PAGE = 50;
-
-/** 閉じた PR のうち、`floor` より後に閉じ、並びで `before` の手前にあるものを並びの順に。閉じた時刻のない PR は除く。 */
-function closedFrom(pulls: Iterable<WorkPull>, floor: number, before: ClosedCursor | null): WorkPull[] {
-  return [...pulls].filter((pull) => pull.closed_at !== null && pull.closed_at > floor && beforeCursor(pull, before)).sort(closedOrder);
 }
 
 /**
@@ -1052,10 +1295,20 @@ function mergeIssues(before: WorkIssue[], listed: Listed<WorkIssue>): { kept: Wo
   return { kept: all.filter((issue) => kept.has(issue)), capped: open.length > OPEN_ISSUE_LIMIT };
 }
 
-/** 前の結果で open だった PR のうち、今の結果で merged か closed のもの。今の結果にない PR は分からないので出さない。 */
-function changed(repo: string, before: WorkPull[], after: WorkPull[]): PullChange[] {
-  const open = new Set(before.filter((pull) => pull.state === "open").map((pull) => pull.number));
-  return after.flatMap((pull) => (open.has(pull.number) && pull.state !== "open" ? [{ repo, pull, state: pull.state }] : []));
+/**
+ * 前の結果で open だった PR のうち、今の結果で merged か closed のもの。今の結果にない PR は分からないので出さない。
+ * 前の結果になく、前の問い合わせ（`since`）の `OPENED_MARGIN` 前より後に作成された open な PR は `opened`、
+ * 前の結果でも今の結果でも open で、head のハッシュが両方あって違う PR は `pushed`。
+ */
+function changed(repo: string, before: WorkPull[], after: WorkPull[], since: number): PullChange[] {
+  const previous = new Map(before.map((pull) => [pull.number, pull]));
+  return after.flatMap((pull): PullChange[] => {
+    const old = previous.get(pull.number);
+    if (!old) return pull.state === "open" && pull.created_at >= since - OPENED_MARGIN ? [{ repo, pull, state: "opened", since }] : [];
+    if (old.state !== "open") return [];
+    if (pull.state !== "open") return [{ repo, pull, state: pull.state, since }];
+    return old.head && pull.head && old.head !== pull.head ? [{ repo, pull, state: "pushed", since }] : [];
+  });
 }
 
 /** GitHub のリポジトリの名前は大文字と小文字を区別しない。 */

@@ -10,24 +10,17 @@ export const arr = v => Array.isArray(v) ? v : [];
 
 /* ---------- 一覧 ---------- */
 
-/**
- * list_personas の結果を当てる。opts.scope はコンソールが表示する人格の id、opts.now は今の時刻。
- * 一覧に scope がいなければ（おいとました後）、詳細を捨てる。
- * @param {{ scope?: string | null, now?: number }} [opts]
- */
-export function applyList(state, result, opts = {}) {
-  const { scope = null, now = Date.now() } = opts;
+/** list_personas の結果を当てる。now は今の時刻。 */
+export function applyList(state, result, now = Date.now()) {
   const payload = result.payload || {};
   const everyone = arr(payload.personas);
-  const patch = {
+  return {
     personas: everyone,
     daemon: payload.daemon || null,
     updatedAt: now,
     phase: 'ready', blocked: null, trouble: null,
     ...applyDenStart(state, payload.daemon, everyone),
   };
-  if (scope && !everyone.some(p => p.id === scope)) Object.assign(patch, { detail: null, detailError: null });
-  return patch;
 }
 
 /**
@@ -51,123 +44,93 @@ function applyDenStart(state, daemon, everyone) {
 
 /** list_personas が失敗した。ログインが切れたなら出せない理由を、一覧を出した後なら一時的な失敗として出す。 */
 export function applyListError(state, error = {}) {
-  if (denied(error)) return { personas: [], detail: null, blocked: error, phase: 'blocked' };
+  if (denied(error)) return { personas: [], blocked: error, phase: 'blocked' };
   if (state.phase === 'ready') return { trouble: error };
   return { blocked: error, phase: 'blocked' };
 }
 
-/* ---------- 詳細と issue・PR ---------- */
-
-/**
- * 詳細（get_persona の結果。ev.type が data か error）を当てる。記録は詳細から外し、state.events（手元の記録）に合わせる。
- * how は絞り方。fresh は絞らない、newer は after（その seq より新しいもの）で絞った。before を付けた結果は applyOlder で当てる。
- * @param {'fresh' | 'newer'} [how]
- */
-export function applyDetail(state, ev, how = 'fresh') {
-  if (ev.type === 'data') {
-    const payload = ev.result.payload;
-    if (!payload) return { detail: null, detailError: null };
-    const { events, events_range, events_more, ...detail } = payload;
-    return {
-      detail, detailError: null, merges: settle(state.merges, detail),
-      events: mergeEvents(state.events, arr(events).filter(isEvent), how, events_more === true), eventsRange: normRange(events_range),
-    };
-  }
-  if (denied(ev.error)) return { detail: null, detailError: ev.error };
-  return { detailError: ev.error };
-}
-
-/* ---------- 記録 ----------
-   手元の記録（state.events）は新しい順に持ち、新しい EVENTS_KEPT 件まで localStorage に残す。それより古い分は、さかのぼって読んだらコンソールの中でだけ持つ。
-   den とは seq で差分だけやりとりする。seq は den 全体の通し番号なので、人格ごとに見ると飛ぶ。欠けは、den の events_more（絞った結果がまだ続くか）で見る。 */
-
-export const EVENTS_KEPT = 500;
+/* ---------- 記録 ---------- */
 
 /** 記録として使える形か。 */
 export const isEvent = e => !!e && Number.isSafeInteger(e.seq) && typeof e.at === 'number' && typeof e.text === 'string';
 export const newestSeq = events => events.length ? events[0].seq : null;
 export const oldestSeq = events => events.length ? events[events.length - 1].seq : null;
 
-/** den の events_range を { oldest, newest } に揃える。なければ null。 */
-function normRange(r) {
-  if (!r || typeof r !== 'object') return null;
-  const n = v => Number.isSafeInteger(v) ? v : null;
-  return { oldest: n(r.oldest), newest: n(r.newest) };
-}
-
-/**
- * さかのぼり（before）の結果を当てる。記録を古い側に足し、den の範囲は oldest だけを使う。
- * 呼んでいる間に変化の通知で手元が進んでいることがあるので、詳細と newest は当てない。
- * before は付けた seq。呼んでいる間に手元の一番古い seq が変わっていたら（手元を置き換えた）、足さない。
- */
-export function applyOlder(state, ev, before) {
-  const payload = ev.type === 'data' && ev.result.payload;
-  if (!payload) return {};
-  if (before !== undefined && oldestSeq(arr(state.events)) !== before) return {};
-  const range = normRange(payload.events_range);
-  const known = state.eventsRange;
-  return {
-    events: mergeEvents(state.events, arr(payload.events).filter(isEvent), 'older'),
-    eventsRange: range && known ? { ...known, oldest: range.oldest } : known ?? range,
-  };
-}
-
-/**
- * 届いた記録を手元の記録に合わせる。more は den の events_more（絞った結果が、届いた分の古い側にまだ続くか）。
- * fresh は届いた分で置き換える。ただし手元の一番新しいものに続いていれば足す。続くのは、届いた一番新しい seq が手元の一番新しい seq 以上で、
- * 届いた分が手元の一番新しいものまで届いているか（一番古い seq が手元の一番新しい seq 以下）、その古い側に何もない（more でない）とき。
- * newer は新しい側に足す。ただし more なら、手元の一番新しいものと届いた分の間が欠けている（閉じている間に 1 回で返る数より多く増えた）ので、
- * 欠けを持たないように届いた分で置き換える（古い側は、さかのぼって読み直す）。older は古い側に足す。
- */
-export function mergeEvents(local, got, how, more = false) {
-  local = arr(local);
-  const mine = newestSeq(local);
-  if (how === 'fresh') {
-    const joins = got.length && mine !== null && newestSeq(got) >= mine && (!more || oldestSeq(got) <= mine);
-    if (!joins) return got.slice();
-  }
-  if (how === 'newer' && got.length && mine !== null && more) return got.slice();
+/** 届いた記録 got を手元の記録 local に足す。新しい順で、同じ seq なら届いたもの。 */
+function mergeEvents(local, got) {
   const bySeq = new Map(local.map(e => [e.seq, e]));
   for (const e of got) bySeq.set(e.seq, e);
   return [...bySeq.values()].sort((a, b) => b.seq - a.seq);
 }
 
-/** localStorage に残す分。新しい EVENTS_KEPT 件まで。 */
-export const keptEvents = events => JSON.stringify(arr(events).slice(0, EVENTS_KEPT));
+/* ---------- リポジトリ 1 つ分の記録 ----------
+   リポジトリの画面（/r/<短縮名>）のメンバー全員の記録。変化の通知の `repo` と list_repo_timeline（src/manager.ts の RepoChanges・RepoTimeline）で届く。
+   手元は { repo, events（新しい順）, more（それより古い記録があるか）, versions（最後に届いたリビジョン。つなぎ直すときに伝える） }。 */
 
-/**
- * 届いた詳細（get_persona の結果）から見て、den が手元の記録をもう持っていないか。持っていなければ、手元の分を捨てる（den は今の記録を送る）。
- * den の一番新しい seq が手元の一番新しい seq より小さい（null も含む）か、den の一番古い seq が手元の一番新しい seq より大きいとき。
- */
-export function stale(state, ev) {
-  if (ev.type !== 'data') return false;
-  const range = normRange(ev.result.payload && ev.result.payload.events_range);
-  const mine = newestSeq(arr(state.events));
-  if (!range || mine === null) return false;
-  return range.newest === null || range.newest < mine || (range.oldest !== null && range.oldest > mine);
-}
-
-/** まださかのぼって読める記録があるか。den の一番古い seq まで読んだら false。件数では止めない。 */
-export function hasOlder(state) {
-  const oldest = oldestSeq(arr(state.events));
-  const range = normRange(state.eventsRange);
-  return oldest !== null && !!range && range.oldest !== null && oldest > range.oldest;
+/** 差分 data（足した記録、届き方の変わったメッセージ、書き換え）を、手元の記録 events に当てる。手元にない記録への変更は捨てる（読んだときに変更後の形で届く）。 */
+function patchTeam(events, data) {
+  const updated = new Map(arr(data.updated).filter(isEvent).map(e => [e.seq, e]));
+  // 置き換える記録にも、当てた書き換えのリビジョンは残す（押したフラグの上書きを外すのに使う）
+  const next = updated.size ? events.map(e => (updated.has(e.seq) ? { ...updated.get(e.seq), ...(isInt(e.edit_rev) ? { edit_rev: e.edit_rev } : {}) } : e)) : events;
+  return patchEdits(next, data.edits) ?? next;
 }
 
 /**
- * 記録が記録の範囲（den の events_range）まで決まったときの、流れに質問のカードを出す境（下限の時刻）。記録（新しい順）の一番古いものの時刻。
- * den の一番古い記録まで持っていれば（記録がなければ）境はない（null）。
+ * 変化の通知の `repo` を、手元の記録 team（なければ null）に当てた値。after が null なら、追加読み込みした古い記録も捨てて置き換える。
+ * 別のリポジトリのものと、差分なのに手元がないものは当てない（team のまま返す）。
  */
-export function streamFloor(events, range) {
-  const list = arr(events);
-  return hasOlder({ events: list, eventsRange: range }) ? list[list.length - 1].at : null;
+export function applyTeam(team, data) {
+  const got = arr(data.events).filter(isEvent);
+  if (data.after === null) return { repo: data.repo, events: got.sort((a, b) => b.seq - a.seq), more: data.more === true, versions: data.versions ?? null };
+  if (!team || team.repo !== data.repo) return team;
+  const events = got.length ? mergeEvents(team.events, got) : team.events;
+  return { ...team, events: patchTeam(events, data), versions: data.versions ?? team.versions };
 }
 
-/** localStorage に残した記録を読む。使えない行は捨てる。 */
-export function loadEvents(text) {
-  const saved = JSON.parse(text);
-  if (!Array.isArray(saved)) return undefined;
-  return saved.filter(isEvent).sort((a, b) => b.seq - a.seq).slice(0, EVENTS_KEPT);
+/** 追加読み込みした古い記録 payload（list_repo_timeline の結果）を足した値。missed は読んでいる間に届いた差分で、足した記録にも当てる。 */
+export function applyTeamOlder(team, payload, missed = []) {
+  let older = arr(payload.events).filter(isEvent);
+  for (const data of missed) older = patchTeam(older, data);
+  return { ...team, events: mergeEvents(team.events, older), more: payload.more === true };
+}
+
+/** 人格ごとに分けた記録（人格の id → 新しい順の記録）。メッセージは送り主と宛先の両方に入れる。人格のない記録（リポジトリと全体の記録）は入れない。 */
+export function byMember(events) {
+  const out = new Map();
+  const add = (id, e) => { if (id) { if (out.has(id)) out.get(id).push(e); else out.set(id, [e]); } };
+  for (const e of arr(events)) {
+    if (!isTalkMessage(e)) add(e.persona, e);
+    else {
+      add(e.from_persona, e);
+      if (e.to_persona !== e.from_persona) add(e.to_persona, e);
+    }
+  }
+  return out;
+}
+
+/** レポート（速報と日次のまとめ）の記録か。 */
+const isReport = e => arr(e.tags).includes('report');
+/** メンバーの画面に出す、リポジトリの記録と全体の記録（人格のない記録）。新しい順のまま返す。メッセージの記録（送り主と宛先の列に出る）と、レポートの記録は入れない。 */
+export const sharedEvents = events => arr(events).filter(e => !e.persona && !isTalkMessage(e) && !isReport(e));
+
+/** メンバーの画面の点線を入れる間隔。リポジトリと全体の記録の間がこれ以上あいたら、次の記録の前に点線を入れる。 */
+export const LINE_GAP = 10 * 60e3;
+/**
+ * メンバーの画面の全部の列に入れる点線（古い順）。リポジトリと全体の記録 events を、間があいた所で分け、そのまとまりの初めの時刻に 1 本ずつ入れる。
+ * key はまとまりの初めの記録から決まるので、新しい記録が届いても、古い記録を足しても、ほかの点線は変わらない。day は、前の点線と日が違うか（初めの点線は true）。
+ */
+export function timeLines(events) {
+  const paired = ownPairs(arr(events)); // 流れに出さない見回りの記録（buildStream）だけのまとまりを作らない
+  const out = [];
+  let last = null;
+  for (const e of arr(events).filter(e => !paired.has(e.seq)).sort((a, b) => a.at - b.at || a.seq - b.seq)) {
+    if (last === null || e.at - last >= LINE_GAP) {
+      const prev = out[out.length - 1];
+      out.push({ key: `l${e.seq}`, at: e.at, day: !prev || new Date(prev.at).toDateString() !== new Date(e.at).toDateString() });
+    }
+    last = e.at;
+  }
+  return out;
 }
 
 /* ---------- 会話 ----------
@@ -201,7 +164,7 @@ const talkMemo = new WeakMap();
 /**
  * 記録（新しい順）のうち、人格 persona の流れに出す会話。メッセージの記録ごとに 1 つ、時刻の順（同じなら seq の順）。
  * 項目は { id, seq, at, direction（persona が送り主なら sent）, peer, peer_name, digest, act, flagged_at, flaggable, edit_rev, status, summary, body }。
- * status は手元の事実の記録から決めた届き方（なければ null）。
+ * status は手元の事実の記録から決めた届き方。なければ den が決めて記録に付けたもの（リポジトリ 1 つ分の記録。事実の記録は届かない）、それもなければ null。
  */
 export function talkMessages(events, persona) {
   const list = arr(events);
@@ -215,7 +178,7 @@ export function talkMessages(events, persona) {
       peer: (sent ? e.to_persona : e.from_persona) ?? null,
       peer_name: (sent ? e.to_name : e.from_name) ?? null,
       digest: e.digest, act: e.act, flagged_at: e.flagged_at, flaggable: e.flaggable, edit_rev: e.edit_rev,
-      status: statuses.get(e.seq) ?? null, summary: e.summary, body: e.body,
+      status: statuses.get(e.seq) ?? e.status ?? null, summary: e.summary, body: e.body,
     };
   }).sort((a, b) => a.at - b.at || a.seq - b.seq);
   talkMemo.set(list, { persona, messages });
@@ -260,11 +223,8 @@ export function settleFlags(over, events) {
   return kept.length === entries.length ? over : Object.fromEntries(kept);
 }
 
-/* ---------- ログの流れ ----------
+/* ---------- メンバーの列の流れ ----------
    会話と記録を時刻の順（古いものが上）に混ぜた 1 本の流れ。 */
-
-/** 段を出す間隔。前の項目からこれ以上あいたら段を出す。 */
-export const STREAM_GAP = 60 * 60e3;
 
 /** 会話の相手を見分けるキー。den の人格なら id、den の外なら名前。 */
 const peerKey = m => m.peer ? `p:${m.peer}` : `n:${m.peer_name ?? ''}`;
@@ -292,56 +252,53 @@ export function peerLabel(m, persona = null) {
 }
 
 /**
- * 記録（新しい順）と会話の行を、古い順の 1 本の流れにする。項目は { kind: 'ev', e, seqs, n? }、{ kind: 'msg', m }、{ kind: 'sep', at, m? }。
- * 同じ記録の続き（repeatRuns）は、段の中で 1 つの項目にまとめる。e は一番新しい記録、seqs はまとめた記録の seq（古い順）、n はまとめた数（段の時刻も一番新しい記録のもの）。
+ * 記録（新しい順）と会話の行を、古い順の 1 本の流れにする。項目は { kind: 'ev', e, seqs, n? }、{ kind: 'msg', m }、{ kind: 'sep', m }。
+ * 同じ記録の続き（repeatRuns）は 1 つの項目にまとめる。e は一番新しい記録、seqs はまとめた記録の seq（古い順）、n はまとめた数。
  * 続きは all（絞り込みの前の記録と会話。省くと events と messages）の並びで決める。
- * 段（sep）は、流れの先頭、前の項目から gap 以上あいたとき、相手が変わったときに、次の項目の前に置く。
- * 次が会話なら段に相手（m）を付ける。時刻だけの段の後は相手を覚え直す（次の会話で相手の段を出す）。
- * since より古い会話は出さない（記録をまだそこまでさかのぼっていない）。
+ * 段（sep。m は次の会話）は、会話の相手が変わったときに、その会話の前に置く。
  * 自分の操作と組になる見回りの記録（pair.js の ownPairs。詳細のタイムラインと同じルール）は、行に出す events の中で組になれば除く（自分の操作を隠したら見回りを出す）。
  * 続きを決める並びからは、all の中で組になる見回りの記録を除く（絞り込みで行のまとまりを変えない）。
- * questions は流れに出す人格の質問（{ kind: 'q', q } のカード）。聞いた時刻（asked_at）の位置に置く。カードは質問した人格の段に入れ、直前の段の相手が質問した人格と違えば
- * 質問した人格の段（{ kind: 'sep', at, q }）を出す。カードは会話と同じく、同じ記録の続きを切る。どれを出すかは呼ぶ側で決める（since で絞らない）。
+ * questions は流れに出す人格の質問（{ kind: 'q', q } のカード）。聞いた時刻（asked_at）の位置に置く。カードは会話と同じく、同じ記録の続きを切り、
+ * 後の会話では相手の段を出し直す。どれを出すかは呼ぶ側で決める。
+ * lines は流れに入れる点線（timeLines。古い順）。その時刻以後の初めの項目（とその段）の前に { kind: 'line', key, at, day } を置き、残りは最後に置く。
+ * 点線は同じ記録の続きを切り、点線の後の会話では相手の段を出し直す。
  * @param {any} events
  * @param {any} messages
- * @param {{ since?: number, gap?: number, all?: { events: any[], messages: any[] } | null, questions?: any[] }} [opts]
+ * @param {{ all?: { events: any[], messages: any[] } | null, questions?: any[], lines?: any[] }} [opts]
  */
-export function buildStream(events, messages, { since = -Infinity, gap = STREAM_GAP, all = null, questions = [] } = {}) {
+export function buildStream(events, messages, { all = null, questions = [], lines = [] } = {}) {
   const shownPairs = ownPairs(arr(events));
   const items = sortStream([
     ...arr(events).filter(e => !shownPairs.has(e.seq)).map(e => ({ kind: 'ev', at: e.at, key: `e${e.seq}`, order: e.seq, e, seqs: [e.seq] })),
-    ...arr(messages).filter(m => m.at >= since).map(m => ({ kind: 'msg', at: m.at, key: `m${m.id}`, order: m.id, m })),
+    ...arr(messages).map(m => ({ kind: 'msg', at: m.at, key: `m${m.id}`, order: m.id, m })),
     ...arr(questions).map(q => ({ kind: 'q', at: q.asked_at, key: `q${q.id.slice(2)}`, order: Number(q.id.slice(2)), q })),
   ]);
   const base = arr(all ? all.events : events);
   const basePairs = all ? ownPairs(base) : shownPairs;
   const runs = repeatRuns(base.filter(e => !basePairs.has(e.seq)), all ? all.messages : messages, questions);
   const out = [];
-  let peer = null, last = null;
+  let peer = null, line = 0;
   for (const item of items) {
-    // 質問のカードの相手は質問した人格（会話の相手と同じ鍵。人格は自分に送らないので、会話の相手と重ならない）
-    const who = item.kind === 'msg' ? peerKey(item.m) : item.kind === 'q' ? `p:${item.q.persona}` : null;
-    const gapped = last !== null && item.at - last >= gap;
+    for (; line < lines.length && lines[line].at <= item.at; line++) {
+      out.push({ kind: 'line', ...lines[line] });
+      peer = null;
+    }
     const prev = out[out.length - 1];
     // 続きの並びから除いた見回りの記録（自分の操作を絞り込みで隠して出したもの）は、続きを持たない
     const run = runs.get(item.e?.seq);
-    if (!gapped && item.kind === 'ev' && prev && prev.kind === 'ev' && run !== undefined && runs.get(prev.e.seq) === run) {
+    if (item.kind === 'ev' && prev && prev.kind === 'ev' && run !== undefined && runs.get(prev.e.seq) === run) {
       // 続けて起きた同じ記録は前の行にまとめ、一番新しい記録を出す。key は一番古い記録のまま（描き直しで行を保つ）
       out[out.length - 1] = { ...prev, at: item.at, e: item.e, seqs: [...prev.seqs, item.e.seq], n: prev.seqs.length + 1 };
-      const sep = out[out.length - 2];
-      if (sep && sep.kind === 'sep' && sep.key === `s${prev.key}`) sep.at = item.at;
-      last = item.at;
       continue;
     }
-    if (last === null || gapped || (who !== null && who !== peer)) {
-      out.push(item.kind === 'msg' ? { kind: 'sep', at: item.at, key: `s${item.key}`, m: item.m }
-        : item.kind === 'q' ? { kind: 'sep', at: item.at, key: `s${item.key}`, q: item.q }
-        : { kind: 'sep', at: item.at, key: `s${item.key}` });
-      peer = who;
+    if (item.kind === 'q') peer = null;
+    if (item.kind === 'msg' && peerKey(item.m) !== peer) {
+      peer = peerKey(item.m);
+      out.push({ kind: 'sep', key: `s${item.key}`, m: item.m });
     }
     out.push(item);
-    last = item.at;
   }
+  for (; line < lines.length; line++) out.push({ kind: 'line', ...lines[line] });
   return out;
 }
 
@@ -409,32 +366,23 @@ export function patchTitles(local, got) {
 }
 
 /**
- * 持っている記録（local）に、読み直した記録（got）の書き換えうるフィールド（タイトル、要約とフラグ）を当てる。並びはそのままで、フィールドが変わった記録だけを新しい形にする。
- * タイトルは読み直した記録にあるときだけ当てる（消さない）。要約とフラグは、メッセージの記録なら読み直した値にする（なければ外す）。
- * rev（読む前の書き換えのリビジョン）があれば、メッセージの記録の edit_rev をそこまで進める。変わった記録がなければ null。
+ * 持っている記録（local）に、同じ seq の今の記録（got。同じ seq なら後のもの）を当てる。並びはそのままで、got にないフィールドは残す。
+ * メッセージの記録の要約とフラグだけは、got になければ外す。変わった記録がなければ local をそのまま返す。
  */
-export function patchFields(local, got, rev) {
+export function patchRecords(local, got) {
   const bySeq = new Map(arr(got).filter(isEvent).map(e => [e.seq, e]));
+  const same = (a, b) => a === b || (typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b));
   let changed = false;
-  const out = arr(local).map(e => {
+  const out = local.map(e => {
     const fresh = bySeq.get(e.seq);
     if (!fresh) return e;
-    const next = { ...e };
-    if (typeof fresh.title === 'string' && fresh.title) next.title = fresh.title;
-    if (isTalkMessage(e)) {
-      for (const key of ['digest', 'act', 'flagged_at', 'flaggable']) {
-        if (fresh[key] === undefined) delete next[key];
-        else next[key] = fresh[key];
-      }
-      // 読み直した要約とフラグは、読む前の書き換えのリビジョン rev までを映している（押したフラグの上書きを、そのリビジョンで外す）
-      if (isInt(rev) && !(next.edit_rev >= rev)) next.edit_rev = rev;
-    }
-    const same = Object.keys(next).length === Object.keys(e).length && Object.keys(next).every(key => next[key] === e[key]);
-    if (same) return e;
+    const next = { ...e, ...fresh };
+    if (isTalkMessage(e)) for (const key of ['digest', 'act', 'flagged_at', 'flaggable']) if (fresh[key] === undefined) delete next[key];
+    if (Object.keys(next).length === Object.keys(e).length && Object.keys(next).every(key => same(next[key], e[key]))) return e;
     changed = true;
     return next;
   });
-  return changed ? out : null;
+  return changed ? out : local;
 }
 
 /** 書き換えで当てるフィールド。null はフィールドを外す。 */
@@ -467,24 +415,9 @@ export function patchEdits(local, edits) {
   return changed ? out : null;
 }
 
-/**
- * list_work の通知を当てる。一度取れた後に取れなくなったら、前の結果を残す。
- * 読み足した閉じた PR（closedHeld）は、届いた直近の閉じた PR とつながっている間だけ残す。
- * 直近の閉じた PR が 1 件以上あり、読み足した分と 1 件も重ならなければ、間が抜けているかもしれないので捨てる。
- */
-export function applyWork(state, ev) {
-  if (ev.type !== 'data') return { workError: ev.error || {} };
-  const work = ev.result.payload || null;
-  return { work, workError: null, laterOver: settleLater(state.laterOver, work), ...(heldJoins(state.closedHeld, work) ? {} : { closedHeld: null }) };
-}
-
-/**
- * 読み足した閉じた PR（held）を、list_work の結果（work）の直近の閉じた PR とつなげて出せるか。読み足していなければ true。
- * 直近の閉じた PR が 1 件以上あり、読み足した分と 1 件も重ならなければ false（間が抜けているかもしれない）。
- */
-export function heldJoins(held, work) {
-  const top = arr(work && work.closed_pulls).filter(isClosedPull);
-  return !held || !top.length || top.some(pr => held.items.some(x => x.number === pr.number));
+/** 届いた list_work の結果 work を当てる。 */
+export function applyWork(state, work) {
+  return { work, workError: null, laterOver: settleLater(state.laterOver, work) };
 }
 
 /* ---------- 「要検討」のフラグ ----------
@@ -541,49 +474,12 @@ export function positionOf(state, issue) {
   return Number.isSafeInteger(issue.position) ? issue.position : Infinity;
 }
 
-/* ---------- 閉じた PR ----------
-   list_work が返す直近の閉じた PR（work.closed_pulls）と、上へ読み足した分（closedHeld）を合わせて、閉じた時刻の新しい順に並べる。
-   読み足しは、並びの一番古い PR の閉じた時刻と番号を closed_before・closed_before_number に付けて読む。 */
-
-/** 閉じた PR の並び（閉じた時刻の新しい順、同じ時刻なら番号の大きい順）。 */
-const closedOrder = (a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0) || b.number - a.number;
-/** 閉じた PR として使える形か。閉じた時刻のないものは、読み足しの位置にできないので使わない。 */
-const isClosedPull = pr => !!pr && Number.isSafeInteger(pr.number) && (pr.state === 'merged' || pr.state === 'closed') && Number.isFinite(pr.closed_at);
-
-/** 出す閉じた PR（新しい順）と、その先（古い側）にまだあるか（more）。 */
-export function closedList(state) {
-  const work = state.work;
-  // 開き直した PR は、list_work の open な PR にあれば外す
+/** list_work（work）の直近の閉じた PR。閉じた時刻の新しい順（同じ時刻なら番号の大きい順）。開き直した PR（open な PR にもあるもの）は外す。 */
+export function closedPulls(work) {
   const open = new Set(arr(work && work.pulls).map(pr => pr.number));
-  const top = arr(work && work.closed_pulls).filter(pr => isClosedPull(pr) && !open.has(pr.number));
-  const held = state.closedHeld;
-  if (!held) return { items: top.slice().sort(closedOrder), more: !!(work && work.closed_more) };
-  const byNumber = new Map(held.items.map(pr => [pr.number, pr]));
-  for (const pr of top) byNumber.set(pr.number, pr);
-  return { items: [...byNumber.values()].filter(pr => !open.has(pr.number)).sort(closedOrder), more: !held.end };
-}
-
-/** 読み足すときの引数（closed_before・closed_before_number）。並びの一番古い PR の続き。まだ 1 件もなければ件数だけ。 */
-export function closedCursor(state) {
-  const { items } = closedList(state);
-  const last = items[items.length - 1];
-  return last && typeof last.closed_at === 'number' ? { closed_before: last.closed_at, closed_before_number: last.number } : {};
-}
-
-/**
- * 読み足した結果（list_work に closed_before を付けた結果）を当てる。asked は読み始めたときの並び（closedList の items）で、結果はその一番古い PR の続き。
- * 呼んでいる間に新しく PR が閉じて並びが替わっても、今の並びが読み始めたときの並びと 1 件でも重なれば、つながっているので
- * 今の並び、読み始めたときの並び、結果を合わせて当てる。1 件も重ならなければ（list_work が届き直して読み足した分を捨てたなど）、当てない。
- */
-export function applyClosed(state, payload, asked) {
-  if (!payload || !Array.isArray(payload.closed_pulls)) return {};
-  const { items } = closedList(state);
-  const was = arr(asked);
-  if (items.length && was.length && !items.some(pr => was.some(x => x.number === pr.number))) return {};
-  const open = new Set(arr(state.work && state.work.pulls).map(pr => pr.number));
-  const byNumber = new Map(items.map(pr => [pr.number, pr]));
-  for (const pr of [...was, ...payload.closed_pulls.filter(isClosedPull)]) if (!byNumber.has(pr.number) && !open.has(pr.number)) byNumber.set(pr.number, pr);
-  return { closedHeld: { items: [...byNumber.values()].sort(closedOrder), end: payload.closed_more !== true } };
+  return arr(work && work.closed_pulls)
+    .filter(pr => !!pr && Number.isSafeInteger(pr.number) && (pr.state === 'merged' || pr.state === 'closed') && Number.isFinite(pr.closed_at) && !open.has(pr.number))
+    .sort((a, b) => b.closed_at - a.closed_at || b.number - a.number);
 }
 
 /* ---------- マージ権 ----------
@@ -653,32 +549,6 @@ export function mergeHolders(merges, members, p) {
 }
 const NO_HOLDER = { mine: false, others: [] };
 export const holderAt = (map, n) => map.get(n) || NO_HOLDER;
-
-/**
- * issue に関わっている人格のバッジの並び [{ id, persona, name, working, merge }]。人格ごとに 1 つ。
- * マージ権のある人格（h の mine を先に、others の順）を先に、その後に作業中だけの人格を宣言した順（working の並び）に置く。
- * h はマージ権の持ち主（holderAt。表示中の人格がいなければ null）、working は list_work の issue の working（{ id, name } の並び）、
- * find は id から人格を引く関数、p は表示中の人格（いなければ null）。作業中の人格は、表示中の人格なら p を使い、
- * 引けなければ（人格の一覧より先に working が届いたときなど）persona を null にして working の name を残す。
- */
-export function issuePeople(h, working, p, find) {
-  const on = new Set(arr(working).map(w => w && w.id).filter(Boolean));
-  const out = [];
-  const seen = new Set();
-  const push = (id, persona, name, merge) => {
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    out.push({ id, persona, name, working: on.has(id), merge });
-  };
-  if (h && h.mine && p) push(p.id, p, '', true);
-  for (const q of h ? h.others : []) push(q.id, q, '', true);
-  for (const w of arr(working)) {
-    if (!w || !w.id) continue;
-    const q = p && w.id === p.id ? p : find(w.id);
-    push(w.id, q || null, typeof w.name === 'string' && w.name ? w.name : w.id, false);
-  }
-  return out;
-}
 
 /** set_merge を呼び始める。前の失敗の理由は消す。 */
 export const startMerge = (state, id, next) => ({ merges: withRec(state.merges, id, { sending: next, error: '' }) });

@@ -2,12 +2,12 @@
 // 文脈（ctx）を受けて関数を返す。den を呼ぶインターフェース（port）と通知（toast）は、使うときに ctx から読む。
 //
 // 質問は 2 通りに読む。リビジョンを返さない den（質問を持たない den）では、どちらも読まない。
-// - 表示する範囲の質問（state.questions）。人格のページはそのリポジトリの分を答え済み・取り下げも含めて読み（list_questions(repo)）、表示中の人格の質問をログに出す
-//   （view-stream.js の streamItems）。読み直すのは、そのリポジトリの質問のリビジョン（list_personas の daemon.questions_rev）が変わったとき。
+// - 表示する範囲の質問（state.questions）。リポジトリの画面ではそのリポジトリの分を答え済み・取り下げも含めて読み（list_questions(repo)）、メンバーの列に、その人格の質問を出す
+//   （view-members.js）。読み直すのは、そのリポジトリの質問のリビジョン（list_personas の daemon.questions_rev）が変わったとき。
 //   ホーム（表示する人格がいないコンソール）では全リポジトリの分を 1 回で読み（repo なし）、questions_rev のどれかが変わったら読み直す。
 //   カードはタイムライン（home.js）に、質問した人格の段に出す（#656）。
-// - インボックスの質問（state.inbox）。全リポジトリの答えを待つものだけを読み（list_questions の waiting）、questions_rev のどれかが変わったら読み直す。
-//   インボックス（view-inbox.js）に新しい順に並べ、その数をドロワーの行と「☰」のバッジに出す（#1070）。答え済みと取り下げは読まない（盤を何枚も開いても重くしない）。
+// - 通知の画面の質問（state.inbox）。全リポジトリの答えを待つものだけを読み（list_questions の waiting）、questions_rev のどれかが変わったら読み直す。
+//   通知の画面（view-inbox.js）に新しい順に並べ、その数をレールの項目と「☰」のバッジに出す（#1070）。答え済みと取り下げは読まない（盤を何枚も開いても重くしない）。
 // 種類（kind）は質問・承認・連絡（#1069）。カードの形は同じで、地の色で分ける（質問は --q-wait、承認は --q-ok、連絡は --q-note）。
 import { html, nothing } from 'lit-html';
 import { arr } from './apply.js';
@@ -125,17 +125,15 @@ export function createQuestions(ctx) {
     return { here, loaded, sync, patch };
   }
 
-  /** 表示する範囲の質問。人格のページはそのリポジトリ（答え済み・取り下げも）、ホームは全リポジトリ。 */
+  /** 表示する範囲の質問。リポジトリの画面ではそのリポジトリ（答え済み・取り下げも）、ホームは全リポジトリ。 */
   const scoped = reader('questions', () => (scopedTo ? scopeRepo || null : ALL), repo => (repo === ALL ? {} : { repo }));
-  /** インボックスの質問。全リポジトリの答えを待つものだけ。 */
+  /** 通知の画面の質問。全リポジトリの答えを待つものだけ。 */
   const waiting = reader('inbox', () => ALL, () => ({ waiting: true }));
   const questionsHere = scoped.here;
-  /** 表示する範囲の質問を、今のリビジョンで読み終えたか。返事待ちの人格を開いて、答えを待つカードを待つのをやめるときに見る（flow.js の toQuestion）。 */
-  const questionsLoaded = scoped.loaded;
-  /** インボックスの質問を、今のリビジョンで読み終えたか（view-inbox.js）。 */
+  /** 通知の画面の質問を、今のリビジョンで読み終えたか（view-inbox.js）。 */
   const inboxLoaded = waiting.loaded;
 
-  /** 描き直すたびに呼ぶ（panel.js の render）。表示する範囲とインボックスの質問を、今のリビジョンでまだ読めていなければ読む。 */
+  /** 描き直すたびに呼ぶ（panel.js の render）。表示する範囲と通知の画面の質問を、今のリビジョンでまだ読めていなければ読む。 */
   function syncQuestions() {
     if (state.link === 'live' && linkWas !== null && linkWas !== 'live') linkGen++;
     linkWas = state.link;
@@ -143,26 +141,27 @@ export function createQuestions(ctx) {
     waiting.sync();
   }
 
-  /**
-   * 表示中の人格の質問（番号の順）。答えを待つ質問はいつも出し、答え済みと取り下げは since（流れに会話を出す境）より後に聞いたものと、
-   * 一度答えを待つカードとして出したもの（shownWaiting。範囲より前でも、コンソールで答えたカードを消さない）を出す。
-   * state.questions と表示中の人格と境が変わったときだけ作り直す。
-   */
   const shownWaiting = new Set();
-  let ofSeen = null, ofMade = [];
-  function questionsShown(since) {
+  /**
+   * メンバーの列（view-members.js）に出す、人格 id の質問（番号の順）。答えを待つ質問はいつも出し、答え済みと取り下げは since（流れに会話を出す境）より後に聞いたものと、
+   * 一度答えを待つカードとして出したもの（shownWaiting。範囲より前でも、コンソールで答えたカードを消さない）を出す。人格ごとに、質問と境が変わったときだけ作り直す。
+   */
+  const memberSeen = new Map();
+  function memberQuestions(id, since) {
     const here = questionsHere();
-    const key = [here, scopedTo, since];
-    if (ofSeen && key.every((v, k) => v === ofSeen[k])) return ofMade;
-    ofSeen = key;
-    ofMade = here && here.list && scopedTo ? here.list.filter(q => q.persona === scopedTo && shows(q, since)) : [];
-    for (const q of ofMade) if (q.state === 'waiting') shownWaiting.add(q.id);
-    return ofMade;
+    const was = memberSeen.get(id);
+    if (was && was.here === here && was.since === since) return was.made;
+    const made = here && here.list ? here.list.filter(q => q.persona === id && shows(q, since)) : [];
+    for (const q of made) if (q.state === 'waiting') shownWaiting.add(q.id);
+    // 出すものが同じなら前の並びを返す（列の流れを作り直さない）
+    const same = was && was.made.length === made.length && made.every((q, i) => q === was.made[i]);
+    memberSeen.set(id, { here, since, made: same ? was.made : made });
+    return memberSeen.get(id).made;
   }
   const shows = (q, since) => q.state === 'waiting' || q.asked_at >= since || shownWaiting.has(q.id);
 
   /**
-   * ホームのタイムラインに出す、全人格の質問（番号の順）。出し分けは questionsShown と同じ（since はタイムラインの読んだ範囲の境）。
+   * ホームのタイムラインに出す、全人格の質問（番号の順）。出し分けは memberQuestions と同じ（since はタイムラインの読んだ範囲の境）。
    * ホームにいて、全リポジトリの質問を読めているときだけ。
    */
   let homeSeen = null, homeMade = [];
@@ -176,7 +175,7 @@ export function createQuestions(ctx) {
   }
 
   /**
-   * インボックスに並べる、全人格の答えを待つ質問・承認・連絡。種類を混ぜて、聞いた時刻の新しい順（同じ時刻なら番号の大きい順）。
+   * 通知の画面に並べる、全人格の答えを待つ質問・承認・連絡。種類を混ぜて、聞いた時刻の新しい順（同じ時刻なら番号の大きい順）。
    * おいとました人格のものは、den が返さなくなるのを待たずに外す（人格の一覧がまだ届いていなければ外さない）。
    * state.inbox と人格の一覧が変わったときだけ作り直す。
    */
@@ -189,18 +188,18 @@ export function createQuestions(ctx) {
     inboxMade = got && got.list ? got.list.filter(q => q.state === 'waiting' && known(q.persona)).sort((a, b) => b.asked_at - a.asked_at || Number(b.id.slice(2)) - Number(a.id.slice(2))) : [];
     return inboxMade;
   }
-  /** インボックスの数（答えを待つ質問・承認・連絡）。ドロワーの行と「☰」のバッジに出す。 */
+  /** 通知の数（答えを待つ質問・承認・連絡）。レールの項目と「☰」のバッジに出す。 */
   const inboxCount = () => inboxItems().length;
 
-  /** 「☰」の右上に乗せる、インボックスの数のバッジ。0 なら出さない。読み上げは呼んだ側がボタンの名前に足す（inboxSaid）。 */
+  /** 「☰」の右上に乗せる、通知の数のバッジ。0 なら出さない。読み上げは呼んだ側がボタンの名前に足す（inboxSaid）。 */
   function inboxBadge() {
     const n = inboxCount();
     return n ? html`<span class="ibadge mbadge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : '';
   }
-  /** 「☰」の読み上げ名に足す、インボックスの数。0 なら空。 */
+  /** 「☰」の読み上げ名に足す、通知の数。0 なら空。 */
   const inboxSaid = () => {
     const n = inboxCount();
-    return n ? `（インボックス ${n} 件）` : '';
+    return n ? `（通知 ${n} 件）` : '';
   };
 
   /** den につながっているか（インターフェースがあり、変化の通知がつながっている）。 */
@@ -225,7 +224,7 @@ export function createQuestions(ctx) {
     try {
       const r = await ctx.port.call(tool, args);
       const q = r && r.payload && r.payload.question;
-      // 表示する範囲とインボックスの両方に当てる（インボックスでは答えを待たなくなったので消える）
+      // 表示する範囲と通知の画面の両方に当てる（通知の画面では答えを待たなくなったので消える）
       scoped.patch(isQuestion(q) ? q : null);
       waiting.patch(isQuestion(q) ? q : null);
       return true;
@@ -315,7 +314,7 @@ export function createQuestions(ctx) {
   /* ---------- 連絡のカードを払って片付ける ----------
      答えを待つ連絡のカード（.q.notice.wait）に触れて横に SLOP 動かし、横の動きが縦の DIRECTION 倍を超えたら払い始める（縦ならスクロールに任せる）。
      払っている間はカードを指についてずらし、離したときにカードの幅の FAR を超えていれば、外へ滑らせて dismiss_question で片付ける。届かなければ戻す。
-     片付けられなかったら（通知を出す）カードを戻す。ログを払って隣の人格へ移る操作（persona-swipe.js）は、連絡のカードの上では始めない。
+     片付けられなかったら（通知を出す）カードを戻す。
      払えるのは指とペンだけ（マウスで横になぞると文を選ぶので、払いとみなさない）。連絡のカードにボタンは出さない。 */
   const SLOP = 10, DIRECTION = 1.5, FAR = 0.35;
   const SLIDE = { duration: 180, easing: 'ease-out' };
@@ -376,7 +375,7 @@ export function createQuestions(ctx) {
     s.el.style.opacity = '0';
     const ok = await dismiss(s.id);
     if (!ok) return settle(s.el);
-    // 片付けたカードはインボックスから消える。ログとホームでは片付け済みのカードに描き直すので、描き直すまでは隠したままにし（元の色で戻って見せない）、描いた後でずらしたのを戻す
+    // 片付けたカードは通知の画面から消える。ログとホームでは片付け済みのカードに描き直すので、描き直すまでは隠したままにし（元の色で戻って見せない）、描いた後でずらしたのを戻す
     afterNextRender(() => { s.el.classList.remove('swiping'); s.el.style.transform = s.el.style.opacity = ''; });
   }
   function noteCancel(e) {
@@ -476,5 +475,5 @@ export function createQuestions(ctx) {
     return html`<div class="qans">${CHECK_SVG}${numbered ? html`<span class="n">${`${n + 1}.`}</span>` : nothing}<span>${a.choice}</span></div>`;
   }
 
-  return { syncQuestions, questionsLoaded, inboxLoaded, questionsShown, homeQuestions, inboxItems, inboxCount, inboxBadge, inboxSaid, questionsClick, dismissOutside, questionItem };
+  return { syncQuestions, inboxLoaded, memberQuestions, homeQuestions, inboxItems, inboxCount, inboxBadge, inboxSaid, questionsClick, dismissOutside, questionItem };
 }

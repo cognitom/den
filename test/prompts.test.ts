@@ -5,7 +5,7 @@ import { join } from "node:path";
 import liaisonText from "../prompts/liaison.md" with { type: "text" };
 import supportWakeText from "../prompts/support-wake.md" with { type: "text" };
 import { LIAISON_CHIRPS, LIAISON_HELLO, liaisonPrompt } from "../src/liaison.ts";
-import { NAP_TEXT, oyasumiPrompt } from "../src/manager.ts";
+import { NAP_TEXT, oyasumiPrompt, STALL_TEXT } from "../src/manager.ts";
 import { INSTRUCTIONS } from "../src/mcp-init.ts";
 import { fillPrompt, promptText } from "../src/prompts.ts";
 import { SUPPORT_HELLO, SUPPORT_MORNING, SUPPORT_SKILL, supportNotes, supportPrompt, supportWakePrompt } from "../src/support.ts";
@@ -33,8 +33,9 @@ test("プレースホルダー: 名前の形でないプレースホルダー、
 });
 
 test("prompts/ の md は、段落の途中で改行しない（リストの行は除く）", async () => {
-  for (const name of await readdir(PROMPTS)) {
-    const text = promptText(await Bun.file(join(PROMPTS, name)).text());
+  for (const name of (await readdir(PROMPTS, { recursive: true })).filter((name) => name.endsWith(".md"))) {
+    // 同梱ルール（prompts/rules/）のフロントマターは、段落に数えない
+    const text = promptText(await Bun.file(join(PROMPTS, name)).text()).replace(/^---\n[\s\S]*?\n---\n+/, "");
     for (const paragraph of text.split(/\n[ \t]*\n\s*/)) {
       const lines = paragraph.split("\n");
       if (lines.length > 1) expect({ name, lines: lines.filter((line) => !/^(- |\d+\. )/.test(line)).slice(1) }).toEqual({ name, lines: [] });
@@ -43,7 +44,7 @@ test("prompts/ の md は、段落の途中で改行しない（リストの行�
 });
 
 test("プレースホルダーのない文は md の文そのまま（末尾の改行を除く）", () => {
-  for (const text of [INSTRUCTIONS, NAP_TEXT, SUPPORT_HELLO, SUPPORT_MORNING, LIAISON_HELLO]) {
+  for (const text of [INSTRUCTIONS, NAP_TEXT, STALL_TEXT, SUPPORT_HELLO, SUPPORT_MORNING, LIAISON_HELLO]) {
     expect(text.length).toBeGreaterThan(0);
     expect(text).not.toMatch(HOLE);
     expect(text.endsWith("\n")).toBe(false);

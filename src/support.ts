@@ -9,7 +9,7 @@ import { FILTER_FILES } from "./filter-files.ts";
 import { sameFile, writeAtomic } from "./fs-util.ts";
 import { fillPrompt, promptText } from "./prompts.ts";
 import type { Repo } from "./repos.ts";
-import { SHARED_DIR } from "./shared-memory.ts";
+import { BUNDLED_DIR, SHARED_DIR } from "./shared-memory.ts";
 
 /**
  * 人格「🛟 サポート」の id。どのリポジトリにも属さず、den の設定のディレクトリ（`~/.config/den/`）で動く。
@@ -142,8 +142,9 @@ export function supportSettings(
         ...SUPPORT_SKILLS.map((skill) => `Skill(${skill})`),
         "mcp__plugin_den_den__*",
       ],
-      // 共有のメモリの項目は、容量とコアルールを確かめる den のツール（write_shared_memory・remove_memory・propose_core_rule）でだけ書く（#985・#1101）
-      deny: [`Edit(${memory}/${SHARED_DIR}/**)`],
+      // 共有のメモリの項目は、容量とコアルールを確かめる den のツール（write_shared_memory・remove_memory・propose_core_rule）でだけ書く（#985・#1101）。
+      // 同梱ルール（_den/）は den だけが書く（#1300）
+      deny: [`Edit(${memory}/${SHARED_DIR}/**)`, `Edit(${memory}/${BUNDLED_DIR}/**)`],
       ...(transcripts.length ? { additionalDirectories: transcripts } : {}),
       blockReadsOutsideWorkingDirectories: true,
     },

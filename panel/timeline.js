@@ -1,7 +1,11 @@
 // コンソールのホームのタイムラインの組み立て（#624）。描画（home.js）から分けた、DOM を使わない関数。
-// タイムラインは、全リポジトリの人格の記録（list_timeline）と質問のカード（list_questions）を、ログの流れと同じ形（人格ごとの段、吹き出し、記録の行）で、新しいものを上に並べる。
-import { arr, STREAM_GAP } from './apply.js';
+// タイムラインは、全リポジトリの人格の記録（list_timeline）と質問のカード（list_questions）を、人格ごとの段、吹き出し、記録の行にして、新しいものを上に並べる。
+import { arr } from './apply.js';
 import { ownPairs } from './pair.js';
+import { daysAgo } from './zoom.js';
+
+/** 段を出す間隔。前の項目からこれ以上あいたら段を出す。 */
+const SEP_GAP = 60 * 60e3;
 
 /**
  * 返事をぶら下げる間隔。同じ二人のメッセージが、前のメッセージからこれ以内に続けば、返事として最初の吹き出しの下にぶら下げる。
@@ -50,8 +54,37 @@ const isInbound = e => isBubble(e) && e.direction === 'received';
 /** 段の人の鍵。den の外から届いた talk は送り主（相手）、リポジトリと全体の記録はその階層、ほかは記録の人格。 */
 const speakerOf = e => (isInbound(e) ? partyOf(e.peer, e.peer_name) : isShared(e) ? sharedOf(e) : partyOf(e.persona));
 
+/** 時刻 t を含む、時計の 10 分刻み（14:00、14:10…）の始まり。 */
+function slotOf(t) {
+  const d = new Date(t);
+  return t - (d.getMinutes() % 10) * 60e3 - d.getSeconds() * 1e3 - d.getMilliseconds();
+}
+/**
+ * 新しいものが上の並びで、時刻 at の項目のすぐ上に入れる点線（common.js の lineItem で描く）。above はその上の項目の時刻（なければ null）。同じ 10 分刻みなら null。
+ * 上下の 2 つの時刻だけで決めるので、新しい項目が上に届いても、すでにある点線は変わらない。鍵は刻みのものなので、1 つの並びに重ならない。
+ * day は、上の項目と日が違うか（上がなければ true）。
+ */
+export function lineAbove(above, at) {
+  const slot = slotOf(at);
+  if (above !== null && slotOf(above) === slot) return null;
+  return { kind: 'line', key: `g${slot}`, at, day: above === null || new Date(above).toDateString() !== new Date(at).toDateString() };
+}
+/** 新しい順の並び（項目は at を持つ）に点線を入れる。1 つ目の上にも入れる。 */
+export function withLines(items) {
+  const out = [];
+  let above = null;
+  for (const x of items) {
+    const line = lineAbove(above, x.at);
+    if (line) out.push(line);
+    out.push(x);
+    above = x.at;
+  }
+  return out;
+}
+
 /**
  * 記録（新しい順でも古い順でもよい。メッセージの記録は homeEvent で読み替えたもの）を、タイムラインの項目の並び（新しいものが上）にする。項目は:
+ * - { kind: 'line', key, at, day }: 点線と時刻（lines のときだけ。lineAbove）。一番上には、その項目が今日（now の日）のものでないときだけ入れる。点線の下は、人が同じでも段を置き直す。返事をぶら下げた塊は、置いた時刻（最後の返事）で 1 つに数え、間に入れない
  * - { kind: 'sep', key, persona, from, shared, at }: 人格の段。段の人が変わったとき、前の項目から gap 以上あいたときに置く。at は段の中の一番新しい項目の時刻。key は段の中の一番古い項目のもの（上に続けて届いても変わらない）。
  *   den の外から届いた talk は送り主の段にし、from にその talk を置く（persona は null）。
  *   リポジトリと全体の記録（scope が repo・den）は、リポジトリごと・全体の段にし、shared にその記録を置く（persona は null）。ほかは persona が記録の人格で、from と shared は null
@@ -64,9 +97,10 @@ const speakerOf = e => (isInbound(e) ? partyOf(e.peer, e.peer_name) : isShared(e
  * 最初の吹き出しの段に入れる。段の中は新しい順。
  * 人格の操作と組になる見回りの記録（pair.js の ownPairs）は、渡された events の中で組になれば除く（絞り込みで人格の操作を隠したら見回りを出す。apply.js の buildStream と同じ）。
  * @param {any[]} events
- * @param {{ gap?: number, threadGap?: number, questions?: any[] }} [opts]
+ * @param {{ gap?: number, threadGap?: number, questions?: any[], lines?: boolean, now?: number }} [opts]
+ * @returns {any[]}
  */
-export function buildTimeline(events, { gap = STREAM_GAP, threadGap = THREAD_GAP, questions = [] } = {}) {
+export function buildTimeline(events, { gap = SEP_GAP, threadGap = THREAD_GAP, questions = [], lines = false, now = Date.now() } = {}) {
   const pairs = ownPairs(arr(events));
   const asc = arr(events).filter(e => !pairs.has(e.seq)).sort((a, b) => a.at - b.at || a.seq - b.seq);
   /** 塊（{ at, seq, e, replies? }）。replies はぶら下げた返事。段は塊の頭の記録（e）の段の人で切る。 */
@@ -124,7 +158,9 @@ export function buildTimeline(events, { gap = STREAM_GAP, threadGap = THREAD_GAP
   const out = [];
   let prev = null, sep = null;
   for (const u of units) {
-    if (!prev || unitSpeaker(prev) !== unitSpeaker(u) || prev.at - u.at >= gap) {
+    const line = lines && (prev || daysAgo(u.at, now) !== 0) ? lineAbove(prev ? prev.at : null, u.at) : null;
+    if (line) out.push(line);
+    if (!prev || line || unitSpeaker(prev) !== unitSpeaker(u) || prev.at - u.at >= gap) {
       if (u.q) sep = { kind: 'sep', key: '', persona: u.q.persona, from: null, at: u.at };
       else {
         const from = isInbound(u.e) ? u.e : null;

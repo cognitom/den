@@ -7,21 +7,27 @@
  * 会議は項目を `write` で書く（#985）。新しい項目は、項目の数がメモリの容量に達していれば断る。
  * 項目にはコアルールの印を付けられる（#1101。フロントマターの `metadata.core`）。印はコンソールからだけ付け外しし、会議はコアルールの項目を書き換え・消しできない。
  * 議長はコアルールの直しの案を出し（`propose`。`_shared/<名前>.proposed.md` に置く）、利用者がコンソールで承認すると入れ替わる（`applyProposal`）。
+ * 同梱ルール（#1300。`bundled-rules.ts`）も同じ形で届ける。den が `_den/<名前>.md` に置き（den の版の文に置き直し、版にないファイルは消す）、
+ * `MEMORY.md` に `- [タイトル](../_den/<名前>.md) — 要点` の行を並べる。会議のツールでは書き換え・消しできず、メモリの容量に数えない。
+ * 行は、リポジトリのメモリの場所には見回りと起動のたびに、サポートのメモリの場所（`_support/`）にはサポートを起動するたびにそろえる。
  */
 import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import type { BundledRule } from "./bundled-rules.ts";
 import { DenError } from "./errors.ts";
 import { isDir, isFile, readOptional, writeAtomic } from "./fs-util.ts";
 import { SHORT_NAME } from "./repos.ts";
 
 /** 共有のメモリのディレクトリの名前（メモリの置き場所の直下）。 */
 export const SHARED_DIR = "_shared";
+/** 同梱ルールのディレクトリの名前（メモリの置き場所の直下）。den だけが書く。 */
+export const BUNDLED_DIR = "_den";
 /** 項目の名前（ファイル名から `.md` を除いたもの）の形。 */
 const ITEM_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 /** メモリの索引のファイル。項目にはしない。 */
 const INDEX = "MEMORY.md";
-/** `MEMORY.md` の、den が書く形の共有のメモリの行（`indexLine`）。1 つ目のくくりが項目の名前。ほかの形の行には手を付けない。 */
-const SHARED_LINE = /^- \[[^\]]*\]\(\.\.\/_shared\/([A-Za-z0-9][A-Za-z0-9_-]*)\.md\)( — .*)?$/;
+/** `MEMORY.md` の、den が書く形の共有のメモリと同梱ルールの行（`indexLine`）。1 つ目のくくりがディレクトリ、2 つ目が名前。ほかの形の行には手を付けない。 */
+const INDEX_LINE = /^- \[[^\]]*\]\(\.\.\/(_shared|_den)\/([A-Za-z0-9][A-Za-z0-9_-]*)\.md\)( — .*)?$/;
 /** コアルールの直しの案のファイルの名前の末尾（`<名前>.proposed.md`）。項目の名前には `.` が入らないので、項目には数えない。 */
 const PROPOSED = ".proposed.md";
 
@@ -49,8 +55,14 @@ export const SHARED_TYPES = ["feedback", "user"] as const;
 /** 会議が書く 1 項目（`write_shared_memory`）。 */
 export type SharedInput = { name?: unknown; title?: unknown; description?: unknown; type?: unknown; text?: unknown; from_repo?: unknown; from_persona?: unknown };
 
-/** `get_shared_memory` の結果。`text` は前付け（frontmatter）を除いた本文。 */
-export type SharedDetail = { name: string; title: string; description: string; type: string | null; text: string };
+/** `list_shared_memory` の `bundled` の 1 項目（同梱ルール）。 */
+export type BundledItem = { name: string; title: string; description: string; index_chars: number };
+
+/** `get_shared_memory` の結果。`text` は前付け（frontmatter）を除いた本文。`bundled` は同梱ルールなら true（`type` は null）。 */
+export type SharedDetail = { name: string; title: string; description: string; type: string | null; text: string; bundled: boolean };
+
+/** `MEMORY.md` に並べる 1 行の元。`dir` は置き場所のディレクトリ（省けば共有のメモリ）。 */
+type IndexItem = { name: string; title: string; description: string; dir?: typeof SHARED_DIR | typeof BUNDLED_DIR };
 
 /** メモリの置き場所 `root` の共有のメモリのディレクトリ。 */
 export function sharedDirOf(root: string): string {
@@ -98,11 +110,24 @@ function timeOf(value: string | undefined): number | null {
 }
 
 /** `MEMORY.md` に並べる 1 行。タイトルの `[]` と改行は、行が崩れないように替える。 */
-export function indexLine(item: { name: string; title: string; description: string }): string {
+export function indexLine(item: IndexItem): string {
   const flat = (text: string) => text.replace(/\s*\n\s*/g, " ").trim();
   const title = flat(item.title).replace(/\[/g, "［").replace(/\]/g, "］") || item.name;
   const description = flat(item.description);
-  return `- [${title}](../${SHARED_DIR}/${item.name}.md)${description ? ` — ${description}` : ""}`;
+  return `- [${title}](../${item.dir ?? SHARED_DIR}/${item.name}.md)${description ? ` — ${description}` : ""}`;
+}
+
+/** `alignIndex` が行を見分けるキー。共有のメモリは名前、同梱ルールは `_den/<名前>`。 */
+function indexKey(dir: string, name: string): string {
+  return dir === BUNDLED_DIR ? `${BUNDLED_DIR}/${name}` : name;
+}
+
+/** 同梱ルール `rule` の、一覧に載せる項目（タイトルがなければ名前）。 */
+function bundledItem(rule: BundledRule): BundledItem {
+  const { fields } = parseFrontmatter(rule.text);
+  const title = fields.title || rule.name;
+  const description = fields.description ?? "";
+  return { name: rule.name, title, description, index_chars: charsOf(indexLine({ name: rule.name, title, description, dir: BUNDLED_DIR })) };
 }
 
 /** 字数（コードポイントの数）。 */
@@ -202,11 +227,11 @@ function optionalText(value: unknown, key: string): string | null {
 }
 
 /**
- * `MEMORY.md` の内容 `text` の共有のメモリの行を `items` にそろえる。今ある行は同じ場所で書き換え、`items` にない項目の行と、同じ項目の 2 行目からは消す。
- * まだない項目の行は末尾に足す（`items` の順）。ほかの行には手を付けない。消した行の数を項目の名前ごとに返す。
+ * `MEMORY.md` の内容 `text` の共有のメモリと同梱ルールの行を `items` にそろえる。今ある行は同じ場所で書き換え、`items` にない項目の行と、同じ項目の 2 行目からは消す。
+ * まだない項目の行は末尾に足す（`items` の順）。ほかの行には手を付けない。消した行の数を項目のキー（`indexKey`）ごとに返す。
  */
-export function alignIndex(text: string, items: ReadonlyArray<{ name: string; title: string; description: string }>): { text: string; removed: Map<string, number> } {
-  const wanted = new Map(items.map((item) => [item.name, indexLine(item)]));
+export function alignIndex(text: string, items: ReadonlyArray<IndexItem>): { text: string; removed: Map<string, number> } {
+  const wanted = new Map(items.map((item) => [indexKey(item.dir ?? SHARED_DIR, item.name), indexLine(item)]));
   const placed = new Set<string>();
   const removed = new Map<string, number>();
   const lines = text === "" ? [] : text.split("\n");
@@ -215,11 +240,12 @@ export function alignIndex(text: string, items: ReadonlyArray<{ name: string; ti
   if (trailing) lines.pop();
   const out: string[] = [];
   for (const line of lines) {
-    const name = SHARED_LINE.exec(line)?.[1];
-    if (name === undefined) {
+    const match = INDEX_LINE.exec(line);
+    if (!match) {
       out.push(line);
       continue;
     }
+    const name = indexKey(match[1]!, match[2]!);
     const want = wanted.get(name);
     if (want !== undefined && !placed.has(name)) {
       out.push(want);
@@ -233,29 +259,38 @@ export function alignIndex(text: string, items: ReadonlyArray<{ name: string; ti
   return { text: `${out.join("\n")}\n`, removed };
 }
 
-/** 共有のメモリ。`root` はメモリの置き場所（`memoryRoot` の返すもの）。書き込みは 1 つずつ順に走らせる。 */
+/**
+ * 共有のメモリ。`root` はメモリの置き場所（`memoryRoot` の返すもの）、`bundled` は den の同梱ルール（`BUNDLED_RULES`）。書き込みは 1 つずつ順に走らせる。
+ */
 export class SharedMemory {
   readonly root: string;
+  private readonly bundled: readonly BundledRule[];
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(root: string) {
+  constructor(root: string, bundled: readonly BundledRule[] = []) {
     this.root = root;
+    this.bundled = bundled;
   }
 
-  /** 項目の一覧（作った時刻の新しい順、同じなら名前の順）。ディレクトリがなければ空。 */
-  async list(): Promise<{ items: SharedItem[] }> {
+  /**
+   * 項目の一覧（作った時刻の新しい順、同じなら名前の順）。ディレクトリがなければ空。
+   * 同梱ルールは項目に混ぜず、`bundled` に同梱の順で並べる（メモリの容量に数えない）。
+   */
+  async list(): Promise<{ items: SharedItem[]; bundled: BundledItem[] }> {
     const items = await this.items();
     items.sort((a, b) => b.created_at - a.created_at || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return { items };
+    return { items, bundled: this.bundled.map(bundledItem) };
   }
 
-  /** 項目 `name` の内容。ないか名前の形でなければ `not_found`・`invalid`。 */
+  /** 項目 `name` の内容。共有のメモリになければ同梱ルールを探す。どちらにもないか名前の形でなければ `not_found`・`invalid`。 */
   async get(name: unknown): Promise<SharedDetail> {
     const file = this.fileOf(name);
-    const text = await readFile(file, "utf8").catch(() => null);
+    const own = await readFile(file, "utf8").catch(() => null);
+    const bundled = own === null;
+    const text = own ?? this.bundledRule(name as string)?.text ?? null;
     if (text === null) throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
     const { fields, metadata, body } = parseFrontmatter(text);
-    return { name: name as string, title: fields.title || (name as string), description: fields.description ?? "", type: metadata.type || null, text: body };
+    return { name: name as string, title: fields.title || (name as string), description: fields.description ?? "", type: bundled ? null : metadata.type || null, text: body, bundled };
   }
 
   /**
@@ -268,6 +303,8 @@ export class SharedMemory {
       try {
         await rm(file);
       } catch {
+        // 共有のメモリにない同梱ルールの名前は、同梱ルールを消そうとしたものとして断る
+        this.refuseBundled(name as string, "消せません");
         throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
       }
       const dropped = await this.removeProposal(name as string);
@@ -285,7 +322,10 @@ export class SharedMemory {
     if (typeof core !== "boolean") throw new DenError("invalid", "core は true か false です");
     return this.serial(async () => {
       const text = await readOptional(file);
-      if (text === null) throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
+      if (text === null) {
+        this.refuseBundled(name as string, "コアルールの印を付け外しできません");
+        throw new DenError("not_found", `共有のメモリ ${name as string} はありません`);
+      }
       const next = withCore(text, core);
       if (next !== text) {
         const mode = ((await stat(file).catch(() => null))?.mode ?? 0o600) & 0o777;
@@ -304,6 +344,7 @@ export class SharedMemory {
   async write(input: SharedInput, capacity: number, now: number): Promise<{ name: string; created: boolean; count: number; capacity: number }> {
     const file = this.fileOf(input.name);
     const name = input.name as string;
+    this.refuseBundled(name, "書き換えません");
     const { title, description, type, text, fromRepo, fromPersona } = checkInput(input);
     return this.serial(async () => {
       const items = await this.items();
@@ -340,6 +381,7 @@ export class SharedMemory {
   async propose(input: SharedInput, now: number, ask: (previous: number | null, item: SharedItem) => Promise<number>): Promise<{ name: string; question: number }> {
     this.fileOf(input.name);
     const name = input.name as string;
+    this.refuseBundled(name, "書き換えません");
     const { title, description, type, text, fromRepo, fromPersona } = checkInput(input);
     return this.serial(async () => {
       const item = (await this.items()).find((one) => one.name === name);
@@ -452,8 +494,14 @@ export class SharedMemory {
   async prepareDir<T>(dir: string, prepare: () => Promise<T>): Promise<T> {
     return this.serial(async () => {
       const result = await prepare();
+      // 同梱ルールを置けなくても、行のそろえは続ける
       try {
-        await this.alignDir(dir, await this.items());
+        await this.placeBundled();
+      } catch (error) {
+        console.error("memory: 同梱ルールを置けません:", error);
+      }
+      try {
+        await this.alignDir(dir, await this.indexItems());
       } catch (error) {
         console.error(`memory: ${dir}: 共有のメモリの行をそろえられません:`, error);
       }
@@ -464,6 +512,40 @@ export class SharedMemory {
   private fileOf(name: unknown): string {
     if (typeof name !== "string" || !ITEM_NAME.test(name) || name === INDEX.slice(0, -3)) throw new DenError("invalid", "name は共有のメモリの名前（英数字と _・-。MEMORY は除く）です");
     return join(sharedDirOf(this.root), `${name}.md`);
+  }
+
+  /** 同梱ルール `name`。なければ undefined。 */
+  private bundledRule(name: string): BundledRule | undefined {
+    return this.bundled.find((rule) => rule.name === name);
+  }
+
+  /** `name` が同梱ルールなら `conflict` で断る（同梱ルールは den の版と一緒に変わり、会議やコンソールでは変えない）。`what` は断る操作（「書き換えません」など）。 */
+  private refuseBundled(name: string, what: string): void {
+    if (this.bundledRule(name)) throw new DenError("conflict", `${name} は den の同梱ルールなので、${what}。同梱ルールは den の版と一緒に変わります`);
+  }
+
+  /**
+   * 同梱ルールのファイルを `_den/` に置く。中身が違うファイルだけを書き、同梱ルールにない md は消す（den の版が替わって外れたルール）。順番待ちの中で呼ぶ。
+   * 同梱ルールがなければ、ディレクトリを作らない。
+   */
+  private async placeBundled(): Promise<void> {
+    const dir = join(this.root, BUNDLED_DIR);
+    if (this.bundled.length === 0 && !(await isDir(dir))) return;
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    for (const rule of this.bundled) {
+      const file = join(dir, `${rule.name}.md`);
+      if ((await readOptional(file)) !== rule.text) await writeAtomic(file, rule.text, 0o600);
+    }
+    const keep = new Set(this.bundled.map((rule) => `${rule.name}.md`));
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".md") && !keep.has(entry.name)) await rm(join(dir, entry.name), { force: true });
+    }
+  }
+
+  /** `MEMORY.md` に並べる行の元。同梱ルールを先に、共有のメモリの項目を後に。 */
+  private async indexItems(): Promise<IndexItem[]> {
+    const bundled = this.bundled.map((rule) => ({ ...bundledItem(rule), dir: BUNDLED_DIR }) as const);
+    return [...bundled, ...(await this.items())];
   }
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -525,11 +607,20 @@ export class SharedMemory {
     return items;
   }
 
-  /** 直下の、短縮名の形のディレクトリ（リポジトリのメモリの場所）の `MEMORY.md` をそろえ、消した行の数を項目の名前ごとに足し合わせて返す。 */
+  /**
+   * 同梱ルールのファイルを置き、直下の、短縮名の形のディレクトリ（リポジトリのメモリの場所）の `MEMORY.md` をそろえ、消した行の数を項目のキー（`indexKey`）ごとに足し合わせて返す。
+   * サポートのメモリの場所は、サポートを起動するとき（`prepareDir`）にそろえる。
+   */
   private async alignAll(): Promise<Map<string, number>> {
     const total = new Map<string, number>();
     if (!(await isDir(this.root))) return total;
-    const items = await this.items();
+    // 置けなくても、共有のメモリを変えた後のそろえ（と呼んだ側の承認の取り下げなど）は止めない
+    try {
+      await this.placeBundled();
+    } catch (error) {
+      console.error("memory: 同梱ルールを置けません:", error);
+    }
+    const items = await this.indexItems();
     const dirs = (await readdir(this.root, { withFileTypes: true })).filter((entry) => entry.isDirectory() && SHORT_NAME.test(entry.name)).map((entry) => entry.name);
     for (const name of dirs.sort()) {
       const removed = await this.alignDir(join(this.root, name), items);
@@ -543,7 +634,7 @@ export class SharedMemory {
    * `MEMORY.md` がなく、並べる行もなければ作らない。書く直前に読み直し、読んだときから変わっていれば（人格のセッションが書いたなど）今回は書かずに次の見回りに回す。
    * 消した行の数は、書いたときだけ返す。
    */
-  private async alignDir(dir: string, items: SharedItem[]): Promise<Map<string, number>> {
+  private async alignDir(dir: string, items: IndexItem[]): Promise<Map<string, number>> {
     if (!(await isDir(dir))) return new Map();
     const file = join(dir, INDEX);
     const before = await readOptional(file);

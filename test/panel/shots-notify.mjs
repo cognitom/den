@@ -1,14 +1,16 @@
-// インボックスの画面のベルから開く「通知」のシート（panel/view-notify.js。#1083）を撮って確かめる。shots.mjs から呼ぶ。
-// 見本（デザインキャンバスの「通知（Web Push）」の Wp1〜Wp3）の様子を撮る。画像は notify-<幅>-<場面>.png。
+// 通知の画面の歯車から開く「通知の設定」のシート（panel/view-notify.js。#1083）を撮って確かめる。shots.mjs から呼ぶ。
+// 見本（デザインキャンバスの「通知（Web Push）」の Wp1〜Wp3）の様子を撮る。画像は notify-<幅>-<場面>.png（暗い画面は notify-dark-<幅>-<場面>.png）。
 //   444px（1 列）: off（シート。「ブラウザ通知を有効にする」がオフで、種類の行は薄く押せない）・on（オンにした後。質問と承認がオン）
-//   1440px（大きな画面。ドロワーを並べる）: dialog（真ん中のダイアログ。右下に「閉じる」）
+//   883px（折りたたみ端末を開いた幅）と 1440px（大きな画面。ドロワーを並べる）: dialog（真ん中のダイアログ。右下に「閉じる」）
+//   どの幅も: list（シートを開く前の通知の画面）
 // 444px では、den が知らない購読のまま開いたときに、覚えておいた種類で登録し直すかと、答え済み・取り下げの質問の通知を閉じるかも確かめる（撮らない）。
 // ブラウザの通知の部品（Notification・service worker・PushManager）は、ここの代用品（fakePush）に替える。den のツール（get_push・set_push・remove_push）は、
 // ページの中の代用品の den（fake-den.mjs）の前に、ここの代用品が答える。呼んだものは window.__pushCalls に残す。
 
 /**
  * ブラウザの中で動く、通知の部品と den のツールの代用品。preset は開く前の様子。
- * granted なら通知を許可済みで、den の鍵で購読済み（den はその購読を知らない）。remembered はコンソールが覚えておいた種類（localStorage）。
+ * granted なら通知を許可済みで、den の鍵で購読済み（den はその購読を知らない）。noSub なら許可済みでも、ブラウザに購読がない（消えた）。
+ * remembered はコンソールが覚えておいた種類（localStorage）。
  */
 export function fakePush(preset = {}) {
   const TOOLS = ["get_push", "set_push", "remove_push"];
@@ -29,7 +31,7 @@ export function fakePush(preset = {}) {
   });
   const keyBytes = () => Uint8Array.from(atob(KEY.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
   // 開く前からある購読は、送り先が失効させたもの（den は知らない）
-  let sub = preset.granted ? made(keyBytes(), "https://push.example.test/sub/expired") : null;
+  let sub = preset.granted && !preset.noSub ? made(keyBytes(), "https://push.example.test/sub/expired") : null;
   window.__browserSub = () => sub && sub.endpoint;
   let permission = preset.granted ? "granted" : "default";
   if (preset.remembered) localStorage.setItem("den-push-kinds", JSON.stringify(preset.remembered));
@@ -85,35 +87,37 @@ export function fakePush(preset = {}) {
   });
 }
 
-/** 撮る幅。444 は見本と同じ（1 列）、1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
+/** 撮る幅。444 は見本と同じ（1 列）、883 は折りたたみ端末を開いた幅（ペインを並べ、ドロワーは重ねる）、1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
 const SIZES = [
-  { width: 444, height: 970, options: { deviceScaleFactor: 2 } },
+  { width: 444, height: 858, options: { deviceScaleFactor: 2 } },
+  { width: 883, height: 727, options: { screen: { width: 883, height: 852 }, deviceScaleFactor: 2, hasTouch: true } },
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2, hasTouch: false } },
 ];
 /** 撮る幅の一覧（shots.mjs が幅ごとに分けて同時に撮る）。 */
 export const NOTIFY_WIDTHS = SIZES.map((s) => s.width);
 
 /**
- * 「通知」のシートを撮って確かめる。scene はインボックスの場面（scenes.mjs の inboxScenes の明るいもの）、addStub は場面の代用品の den を入れる関数。
+ * 「通知の設定」のシートを撮って確かめる。scene は通知の画面の場面（scenes.mjs の inboxScenes の 1 つ。明暗はその colorScheme）、addStub は場面の代用品の den を入れる関数。
  * width の幅だけを撮る。違う点を出し、1 つでもあれば false を返す。
  */
 export async function notifyShots({ browser, scene, pageOf, addStub, out, width: only }) {
   let ok = true;
   for (const size of SIZES.filter((s) => only === undefined || s.width === only)) {
     const { width, height } = size;
-    const context = await browser.newContext({ viewport: { width, height }, colorScheme: "light", ...size.options });
+    const dialog = width !== 444;
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme: scene.colorScheme ?? "light", ...size.options });
     const page = await context.newPage();
     const errors = [];
     const wrong = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) }, () => page.addInitScript(fakePush));
     // 1440px は、通知を押して開いたアドレス（/?inbox の印）で開く
-    await page.goto(`${pageOf(scene)}${width === 1440 ? "?inbox" : ""}`, { waitUntil: "load" });
-    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.goto(width === 1440 ? new URL("/?inbox", pageOf(scene)).href : pageOf(scene), { waitUntil: "load" });
+    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     const shoot = async (what) => {
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `${out}/notify-${width}-${what}.png`, animations: "disabled" });
+      await page.screenshot({ path: `${out}/notify${scene.colorScheme ? `-${scene.colorScheme}` : ""}-${width}-${what}.png`, animations: "disabled" });
     };
     const check = async (label, fn) => {
       try {
@@ -138,20 +142,23 @@ export async function notifyShots({ browser, scene, pageOf, addStub, out, width:
     });
     const calls = () => page.evaluate(() => window.__pushCalls.map((c) => [c.tool, c.input]));
 
-    // インボックスを開く。444px は、通知を押したときに service worker が送る知らせで開く
-    if (width === 444) await page.evaluate(() => window.__swMessage({ den: "inbox" }));
-    await check("インボックスが開かない", () => page.waitForSelector("#inbox #ibStream > li.q", { timeout: 5000 }));
+    // 通知の画面を開く。444px と 883px は、通知を押したときに service worker が送る知らせで開く
+    if (width !== 1440) await page.evaluate(() => window.__swMessage({ den: "inbox" }));
+    await check("通知の画面が開かない", () => page.waitForSelector("#inbox #ibStream > li.q", { timeout: 5000 }));
     if (width === 1440) {
       const url = await page.evaluate(() => location.search);
-      if (url.includes("inbox")) wrong.push(`アドレスの印を外さない: ${url}`);
+      if (url !== "?view=inbox") wrong.push(`アドレスの印を通知の画面のアドレスに替えない: ${url}`);
     }
-    // バーの右端にベル
-    const bell = await page.evaluate(() => {
+    // バーの右端に歯車
+    const gear = await page.evaluate(() => {
       const head = document.getElementById("inboxHead")?.getBoundingClientRect();
       const b = document.getElementById("notifyBtn")?.getBoundingClientRect();
       return head && b ? { right: head.right - b.right, label: document.getElementById("notifyBtn").getAttribute("aria-label") } : null;
     });
-    if (!bell || bell.right > 24 || bell.label !== "通知") wrong.push(`バーの右端にベルがない: ${JSON.stringify(bell)}`);
+    if (!gear || gear.right > 24 || gear.label !== "通知の設定") wrong.push(`バーの右端に歯車がない: ${JSON.stringify(gear)}`);
+    // シートを開く前の通知の画面
+    await page.waitForTimeout(300);
+    await shoot("list");
 
     await page.click("#notifyBtn");
     await check("シートが開かない", () => page.waitForSelector("#notifySheet", { timeout: 3000 }));
@@ -162,15 +169,15 @@ export async function notifyShots({ browser, scene, pageOf, addStub, out, width:
     if (JSON.stringify(off?.rows.map((r) => r.label)) !== JSON.stringify(want)) wrong.push(`行が違う: ${JSON.stringify(off?.rows)}`);
     if (off && (off.rows[0].checked !== "false" || off.rows[0].disabled || off.rows[0].icon)) wrong.push(`オフの一番上の行が違う: ${JSON.stringify(off.rows[0])}`);
     if (off && off.rows.slice(1).some((r) => r.checked !== "false" || !r.disabled || !r.faded || !r.icon)) wrong.push(`オフのときの種類の行が違う: ${JSON.stringify(off.rows)}`);
-    if (off && (off.title !== "通知" || off.extra)) wrong.push(`見出しか、ほかの部品が違う: ${JSON.stringify(off)}`);
-    if (off && off.dialog !== (width === 1440)) wrong.push(`ダイアログかシートかが違う: ${off.dialog}`);
-    if (off && off.close !== (width === 1440)) wrong.push(`「閉じる」の有無が違う: ${off.close}`);
+    if (off && (off.title !== "通知の設定" || off.extra)) wrong.push(`見出しか、ほかの部品が違う: ${JSON.stringify(off)}`);
+    if (off && off.dialog !== dialog) wrong.push(`ダイアログかシートかが違う: ${off.dialog}`);
+    if (off && off.close !== dialog) wrong.push(`「閉じる」の有無が違う: ${off.close}`);
     // 開いたら、このブラウザの購読がないので den には尋ねない
     if ((await calls()).length) wrong.push(`購読がないのに den を呼んだ: ${JSON.stringify(await calls())}`);
-    await shoot(width === 1440 ? "dialog" : "off");
+    await shoot(dialog ? "dialog" : "off");
 
-    if (width === 1440) {
-      // 「閉じる」で閉じ、フォーカスをベルに戻す
+    if (dialog) {
+      // 「閉じる」で閉じ、フォーカスを歯車に戻す
       await page.click("#notifyClose");
       await check("「閉じる」で閉じない", () => page.waitForSelector("#notifySheet", { state: "detached", timeout: 3000 }));
       const focus = await page.evaluate(() => document.activeElement?.id);
@@ -212,7 +219,8 @@ export async function notifyShots({ browser, scene, pageOf, addStub, out, width:
     console.log(`${pass ? "ok  " : "FAIL"} notify ${width}px${wrong.length ? ` ${wrong.join("; ")}` : ""}${errors.length ? ` エラー: ${errors.join("; ")}` : ""}`);
     await context.close();
   }
-  if (only === undefined || only === 444) {
+  // 見た目によらない確かめは、明るい場面でだけする
+  if (!scene.colorScheme && (only === undefined || only === 444)) {
     ok = (await resubscribeCheck({ browser, scene, pageOf, addStub })) && ok;
     ok = (await sweepCheck({ browser, scene, pageOf, addStub })) && ok;
   }
@@ -220,13 +228,13 @@ export async function notifyShots({ browser, scene, pageOf, addStub, out, width:
 }
 
 /**
- * コンソールを開いたら、答え済み・取り下げの質問の通知を閉じるか（撮らない）。インボックスの場面は #q33〜#q35 が答えを待ち、#q31 は答え済み、#q32 は取り下げ。
- * 答えを待つ質問の通知と、質問でない通知と、インボックスを読み始めた後に出た通知（まだ並びにない新しい質問かもしれない #q36）は残す。
+ * コンソールを開いたら、答え済み・取り下げの質問の通知を閉じるか（撮らない）。通知の画面の場面は #q33〜#q35 が答えを待ち、#q31 は答え済み、#q32 は取り下げ。
+ * 答えを待つ質問の通知と、質問でない通知と、通知の画面を読み始めた後に出た通知（まだ並びにない新しい質問かもしれない #q36）は残す。
  */
 async function sweepCheck({ browser, scene, pageOf, addStub }) {
   const wrong = [];
   const errors = [];
-  const context = await browser.newContext({ viewport: { width: 444, height: 970 }, colorScheme: "light" });
+  const context = await browser.newContext({ viewport: { width: 444, height: 858 }, colorScheme: "light" });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
   const notifications = [
@@ -239,7 +247,7 @@ async function sweepCheck({ browser, scene, pageOf, addStub }) {
   ];
   await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) }, () => page.addInitScript(fakePush, { granted: true, notifications }));
   await page.goto(pageOf(scene), { waitUntil: "load" });
-  await page.waitForSelector("#dlist .row", { state: "attached" });
+  await page.waitForSelector("#drawer .nvitem", { state: "attached" });
   await page.waitForFunction(() => window.__closed.length >= 2, null, { timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(300);
   const closed = (await page.evaluate(() => window.__closed)).sort();
@@ -251,31 +259,38 @@ async function sweepCheck({ browser, scene, pageOf, addStub }) {
 }
 
 /**
- * 通知を許可していてブラウザに購読があるのに、den がその購読を知らないまま開いたとき（撮らない）。
- * 覚えておいた種類があれば、今の購読を外して購読し直し、新しい購読をその種類で登録する。覚えがなければ何もしない。
+ * 通知を許可していて種類を覚えているのに、ブラウザに購読がないか、den がその購読を知らないまま開いたとき（撮らない）。
+ * 今の購読があれば外して購読し直し、新しい購読を覚えておいた種類で登録する。覚えがないか、許可がなければ何もしない。
  */
 async function resubscribeCheck({ browser, scene, pageOf, addStub }) {
   const wrong = [];
   const errors = [];
-  for (const remembered of [["question", "notice"], null]) {
-    const context = await browser.newContext({ viewport: { width: 444, height: 970 }, colorScheme: "light" });
+  const CASES = [
+    { label: "den が知らない購読", preset: { granted: true, remembered: ["question", "notice"] }, unsubscribed: ["https://push.example.test/sub/expired"] },
+    { label: "ブラウザの購読なし", preset: { granted: true, noSub: true, remembered: ["approval"] }, unsubscribed: [] },
+    { label: "覚えなし", preset: { granted: true, remembered: null } },
+    { label: "許可なし", preset: { remembered: ["question"] } },
+  ];
+  for (const { label, preset, unsubscribed } of CASES) {
+    const context = await browser.newContext({ viewport: { width: 444, height: 858 }, colorScheme: "light" });
     const page = await context.newPage();
     page.on("pageerror", (error) => errors.push(error.message));
-    await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) }, () => page.addInitScript(fakePush, { granted: true, remembered }));
+    await addStub(page, { scope: scene.scope, payloads: structuredClone(scene.payloads) }, () => page.addInitScript(fakePush, preset));
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
     const sets = () => page.evaluate(() => window.__pushCalls.filter((c) => c.tool === "set_push").map((c) => c.input));
-    if (remembered) {
-      await page.waitForFunction(() => window.__pushCalls.some((c) => c.tool === "set_push"), null, { timeout: 3000 }).catch(() => wrong.push("覚えておいた種類で登録し直さない"));
+    if (unsubscribed) {
+      await page.waitForFunction(() => window.__pushCalls.some((c) => c.tool === "set_push"), null, { timeout: 3000 }).catch(() => wrong.push(`${label}: 覚えておいた種類で登録し直さない`));
       const set = await sets();
-      if (set.length !== 1 || JSON.stringify(set[0].kinds) !== JSON.stringify(remembered) || set[0].subscription.endpoint !== "https://push.example.test/sub/1") wrong.push(`登録し直し方が違う: ${JSON.stringify(set)}`);
-      // 失効した購読は外して購読し直し、そのまま登録しない
+      if (set.length !== 1 || JSON.stringify(set[0].kinds) !== JSON.stringify(preset.remembered) || set[0].subscription.endpoint !== "https://push.example.test/sub/1") wrong.push(`${label}: 登録し直し方が違う: ${JSON.stringify(set)}`);
+      // 失効した購読は外して購読し直し、そのまま登録しない。購読がなければ den の今の鍵で購読する
       const subs = await page.evaluate(() => ({ unsubscribed: window.__unsubscribed, now: window.__browserSub() }));
-      if (JSON.stringify(subs) !== JSON.stringify({ unsubscribed: ["https://push.example.test/sub/expired"], now: "https://push.example.test/sub/1" })) wrong.push(`購読し直さない: ${JSON.stringify(subs)}`);
+      if (JSON.stringify(subs) !== JSON.stringify({ unsubscribed, now: "https://push.example.test/sub/1" })) wrong.push(`${label}: 購読し直さない: ${JSON.stringify(subs)}`);
     } else {
       await page.waitForTimeout(500);
-      if ((await sets()).length) wrong.push(`覚えがないのに登録した: ${JSON.stringify(await sets())}`);
-      if ((await page.evaluate(() => window.__unsubscribed)).length) wrong.push("覚えがないのに購読を外した");
+      if ((await sets()).length) wrong.push(`${label}: 登録した: ${JSON.stringify(await sets())}`);
+      if ((await page.evaluate(() => window.__unsubscribed)).length) wrong.push(`${label}: 購読を外した`);
+      if (await page.evaluate(() => window.__browserSub()) !== (preset.granted ? "https://push.example.test/sub/expired" : null)) wrong.push(`${label}: 購読を替えた`);
     }
     await context.close();
   }

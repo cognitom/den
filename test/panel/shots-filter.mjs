@@ -29,6 +29,8 @@ export function fakeFilters() {
     if (tool === "get_custom_filter") {
       // window.__lfSlow（ミリ秒）があれば、読み込みを遅らせる
       if (window.__lfSlow) await new Promise((resolve) => setTimeout(resolve, window.__lfSlow));
+      // window.__lfFail があれば、その失敗で断る
+      if (window.__lfFail) throw structuredClone(window.__lfFail);
       return structuredClone(window.__lf);
     }
     if (tool === "save_custom_filter") {
@@ -188,14 +190,14 @@ const LOG_TOOLS = [
 
 /** 撮る幅。444 は見本と同じ（折りたたみ端末の閉じた形）、1440 は大きな画面（0.875 倍、ドロワーを並べる）。 */
 const SIZES = [
-  { width: 444, height: 970, options: { deviceScaleFactor: 2 }, all: true },
+  { width: 444, height: 858, options: { deviceScaleFactor: 2 }, all: true },
   { width: 1440, height: 960, options: { screen: { width: 1440, height: 960 }, deviceScaleFactor: 2, hasTouch: false }, all: false },
 ];
 /** 撮る幅の一覧（shots.mjs が幅ごとに分けて同時に撮る）。 */
 export const FILTER_WIDTHS = SIZES.map((s) => s.width);
 
 /**
- * コマンドフィルターの画面を撮って確かめる。scene は人格を出す場面（shots.mjs の scenes の 1 つ）、addStub は場面の代用品の den を入れる関数。
+ * コマンドフィルターの画面を撮って確かめる。scene は人格を出す場面（scenes.mjs の normalScene）、addStub は場面の代用品の den を入れる関数。
  * width を渡せば、その幅だけを撮る。違う点を出し、1 つでもあれば false を返す。
  */
 export async function filterShots({ browser, scene, pageOf, addStub, out, width: only }) {
@@ -224,7 +226,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
     }, { text: CUSTOM, idle: IDLE, entries: ENTRIES, tools: LOG_TOOLS });
     await addStub(page, { scope: scene.scope, payloads: scene.payloads, storage: scene.storage, client: scene.client }, () => page.addInitScript(fakeFilters));
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector("#dlist .row", { state: "attached" });
+    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     const shoot = async (what) => {
       await page.mouse.move(0, 0);
@@ -253,6 +255,83 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       const o = await over();
       if (o.length) wrong.push(`${label}: 横スクロール ${o.join(", ")}`);
     };
+    /**
+     * カードの盤（会議と共有のメモリの画面と同じ。#1319・#1320）か確かめる。地は --ground、ヘッダーの下に線はない。段ごとの束は枠のない --card のカード（角 --card-r、左右 12px）で、
+     * 中の行（.sfrow・.lgsub・.sfopen・Bash の行）に線はない。段の見出しは 15px・太さ 400 の --muted で、カードと同じ左に置く。大きな画面は 0.875 倍に縮めるので、大きさと左のあきは小さな画面でだけ見る
+     */
+    const boardCheck = async (label, { view, head, body, cards }) => {
+      const b = await page.evaluate(([view, head, body]) => {
+        const vr = document.getElementById(view).getBoundingClientRect();
+        const hs = getComputedStyle(document.getElementById(head));
+        const sec = document.querySelector(`#${body} .sfsec`);
+        const rootStyle = getComputedStyle(document.documentElement);
+        const line = (el) => ["Top", "Bottom"].some((k) => getComputedStyle(el)[`border${k}Style`] !== "none" && parseFloat(getComputedStyle(el)[`border${k}Width`]) > 0);
+        return {
+          ground: getComputedStyle(document.body).backgroundColor === window.__color("--ground"),
+          headLine: hs.borderBottomStyle !== "none" && parseFloat(hs.borderBottomWidth) > 0,
+          sec: sec && { size: getComputedStyle(sec).fontSize, weight: getComputedStyle(sec).fontWeight, color: getComputedStyle(sec).color === window.__color("--muted"), left: Math.round(sec.getBoundingClientRect().left - vr.left) },
+          cards: [...document.querySelectorAll(`#${body} .scard`)].map((c) => {
+            const s = getComputedStyle(c);
+            const r = c.getBoundingClientRect();
+            return {
+              bg: s.backgroundColor === window.__color("--card"), border: line(c),
+              radius: s.borderTopLeftRadius === rootStyle.getPropertyValue("--card-r").trim(), left: Math.round(r.left - vr.left),
+            };
+          }),
+          // 中の行の地も塗らない（↳ の行と開いた中身も、カードの地のまま）
+          lines: [...document.querySelectorAll(`#${body} .scard > *`)].filter(line).map((el) => el.dataset.lgName || el.dataset.sfKey || el.id || el.className),
+          painted: [...document.querySelectorAll(`#${body} .scard > *`)].filter((el) => !["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(el).backgroundColor)).map((el) => el.dataset.lgName || el.dataset.sfKey || el.id || el.className),
+        };
+      }, [view, head, body]);
+      if (!b.ground || b.headLine) wrong.push(`${label}: カードの盤でない ${JSON.stringify({ ground: b.ground, headLine: b.headLine })}`);
+      const wantCard = { bg: true, border: false, radius: true, ...(size.all ? { left: 12 } : {}) };
+      if (b.cards.length !== cards) wrong.push(`${label}: カードが ${b.cards.length} 枚`);
+      b.cards.forEach((c, n) => {
+        const got = Object.fromEntries(Object.keys(wantCard).map((k) => [k, c[k]]));
+        if (JSON.stringify(got) !== JSON.stringify(wantCard)) wrong.push(`${label}: ${n + 1} 枚目のカードが違う ${JSON.stringify(got)}`);
+      });
+      if (b.lines.length) wrong.push(`${label}: カードの中の行に線 ${b.lines.join(", ")}`);
+      if (b.painted.length) wrong.push(`${label}: カードの中の行に地 ${b.painted.join(", ")}`);
+      const wantSec = { weight: "400", color: true, ...(size.all ? { size: "15px", left: 12 } : {}) };
+      const gotSec = b.sec && Object.fromEntries(Object.keys(wantSec).map((k) => [k, b.sec[k]]));
+      if (JSON.stringify(gotSec) !== JSON.stringify(wantSec)) wrong.push(`${label}: 段の見出しが違う ${JSON.stringify(gotSec)}`);
+    };
+    /**
+     * カスタムフィルターの画面もカードの盤か確かめる（#1321）。地は --ground、ヘッダーの下に線はない。入力フィールド（#lfBody）は枠のない --card のカード（角 --card-r）で、
+     * 左右に 12px あけて幅いっぱい。上下の内側 12px はカードでなく入力フィールドの中（行の層の上下と入力フィールドの上）にあけ、入力フィールドは行の層の下端まで届く（最後の行の下を押しても入る）。
+     * 下の保存の段（#lfBar）は地の上に線なしで置く。大きな画面は 0.875 倍に縮めるので、あきは小さな画面でだけ見る
+     */
+    const editBoardCheck = async (label) => {
+      const b = await page.evaluate(() => {
+        const vr = document.getElementById("logFilter").getBoundingClientRect();
+        const hs = getComputedStyle(document.getElementById("lfHead"));
+        const body = document.getElementById("lfBody");
+        const s = getComputedStyle(body);
+        const r = body.getBoundingClientRect();
+        const bar = getComputedStyle(document.getElementById("lfBar"));
+        const back = document.getElementById("lfLines");
+        const ta = document.getElementById("lfText");
+        const bs = getComputedStyle(back);
+        const line = (st, sides) => sides.some((k) => st[`border${k}Style`] !== "none" && parseFloat(st[`border${k}Width`]) > 0);
+        return {
+          ground: getComputedStyle(document.body).backgroundColor === window.__color("--ground"),
+          headLine: line(hs, ["Bottom"]),
+          card: {
+            bg: s.backgroundColor === window.__color("--card"), border: line(s, ["Top", "Bottom", "Left", "Right"]),
+            radius: s.borderTopLeftRadius === getComputedStyle(document.documentElement).getPropertyValue("--card-r").trim(),
+            left: Math.round(r.left - vr.left), right: Math.round(vr.right - r.right), pad: [s.paddingTop, s.paddingBottom].join(" "),
+            inner: [bs.paddingTop, bs.paddingBottom, getComputedStyle(ta).paddingTop].join(" "),
+            reach: Math.abs(ta.getBoundingClientRect().bottom - back.getBoundingClientRect().bottom) <= 1,
+          },
+          bar: { line: line(bar, ["Top"]), bg: ["rgba(0, 0, 0, 0)", "transparent"].includes(bar.backgroundColor) },
+        };
+      });
+      if (!b.ground || b.headLine) wrong.push(`${label}: カードの盤でない ${JSON.stringify({ ground: b.ground, headLine: b.headLine })}`);
+      const want = { bg: true, border: false, radius: true, reach: true, ...(size.all ? { left: 12, right: 12, pad: "0px 0px", inner: "12px 12px 12px" } : {}) };
+      const got = Object.fromEntries(Object.keys(want).map((k) => [k, b.card[k]]));
+      if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${label}: 入力欄のカードが違う ${JSON.stringify(got)}`);
+      if (b.bar.line || !b.bar.bg) wrong.push(`${label}: 保存の段が地の上に線なしでない ${JSON.stringify(b.bar)}`);
+    };
     /** 設定のメニューを開く。並べられない幅では、先に「☰」でドロワーを開く。 */
     const openMenu = async () => {
       if (!(await page.evaluate(() => document.documentElement.classList.contains("den-dock")))) {
@@ -263,7 +342,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       await page.click("#acctbtn");
       await page.waitForSelector("#acctmenu:not([hidden])");
     };
-    /** 人格の画面から、設定のメニューの「コマンドフィルター」で開く。開いていれば「‹」で閉じてから開き直す（読み直す）。 */
+    /** 設定のメニューの「コマンドフィルター」で開く。開いていれば「‹」で閉じてから開き直す（読み直す）。 */
     const openFilter = async () => {
       if (await page.$("#sfBack")) {
         await page.click("#sfBack");
@@ -318,7 +397,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       await check("メニュー", async () => {
         await openMenu();
         const items = await page.$$eval("#acctmenu > *", (els) => els.map((el) => (el.getAttribute("role") === "separator" ? "--" : el.textContent.trim())));
-        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ,リポジトリと担当") wrong.push(`メニューの項目が違う: ${items.join()}`);
+        if (items.join() !== "ログアウト,--,保存とバックアップ,ログフィルター,コマンドフィルター,会議と共有のメモリ") wrong.push(`メニューの項目が違う: ${items.join()}`);
         await shoot("menu");
         await page.keyboard.press("Escape");
         if (await page.$(".drawer.open")) {
@@ -342,9 +421,25 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         const d = await page.evaluate(() => ({ left: document.getElementById("logFilter").getBoundingClientRect().left, right: document.getElementById("drawer").getBoundingClientRect().right }));
         if (Math.abs(d.left - d.right) > 1) wrong.push(`ドロワーの右に開いていない: ${d.left} ${d.right}`);
       }
+      await editBoardCheck("開いた");
       await noOver("開いた");
       await shoot("open");
       await shootDark("open");
+    });
+
+    // 応答がないときの通知（#1309）。下のタブのときと同じく、保存の段の 12px 上に浮かべる
+    if (size.all) await check("応答がないときの通知", async () => {
+      try {
+        await page.evaluate(() => window.__sseSilent(true));
+        await page.waitForSelector(".vbanner .banner", { timeout: 15000 });
+        await page.waitForTimeout(300);
+        const gap = await page.evaluate(() => Math.round(document.getElementById("lfBar").getBoundingClientRect().top - document.querySelector(".vbanner .banner").getBoundingClientRect().bottom));
+        if (gap !== 12) wrong.push(`通知が保存の段の 12px 上にない: ${gap}px`);
+        await shoot("down");
+      } finally {
+        await page.evaluate(() => window.__sseSilent(false));
+        await page.waitForSelector(".vbanner", { state: "detached", timeout: 15000 }).catch(() => wrong.push("応答を戻しても通知が消えない"));
+      }
     });
 
     if (size.all) {
@@ -357,6 +452,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         expect("書き換えた", v, { save: false, revert: false, lines: LINES });
         if (!v.value.includes("何が起きるかを見るだけ（--dry）")) wrong.push("書き換えた: 打った字が入らない");
         if (Math.abs(v.taHeight - v.backHeight) > 1) wrong.push(`書き換えた: 入力欄と行番号の層の高さが揃わない ${v.taHeight} ${v.backHeight}`);
+        await editBoardCheck("書き換えた");
         await shoot("edited");
         // 「元に戻す」で保存した内容に戻る
         await page.click("#lfRevert");
@@ -375,6 +471,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         const v = await look();
         expect("作り直し中", v, { save: true, revert: true, spin: true, readOnly: false });
         if (!/^作り直しています（2 分。数十分かかることがあります）。終わるまでは前のフィルターで検出します$/.test(v.msg ?? "")) wrong.push(`作り直し中: 文が違う ${v.msg}`);
+        await editBoardCheck("作り直し中");
         await shoot("building");
         // 書き換えはできるが、保存は押せない
         await page.focus("#lfText");
@@ -383,6 +480,27 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         const w = await look();
         expect("作り直し中に書き換えた", w, { save: true, revert: false });
         await page.click("#lfRevert");
+      });
+
+      // 作り直している間の読み直しに失敗したら、入力欄のカードの上に知らせを出し、間を 12px あける。失敗がなければ、カードはヘッダーのすぐ下（#1332-g）
+      await check("読み直しの失敗", async () => {
+        const gap = () => page.evaluate(() => {
+          const err = document.querySelector("#logFilter .rerr");
+          const body = document.getElementById("lfBody").getBoundingClientRect().top;
+          return Math.round(body - (err ?? document.getElementById("lfHead")).getBoundingClientRect().bottom);
+        });
+        const before = await gap();
+        if (before !== 0) wrong.push(`読み直しの失敗: 失敗がないのに、入力欄のカードの上が ${before}px あく`);
+        try {
+          await page.evaluate(() => { window.__lfFail = { code: "internal", message: "読めません" }; });
+          await page.waitForSelector("#logFilter .rerr", { timeout: 8000 });
+          const after = await gap();
+          if (after !== 12) wrong.push(`読み直しの失敗: 知らせと入力欄のカードの間が ${after}px（12px のはず）`);
+          await shoot("reload-failed");
+        } finally {
+          await page.evaluate(() => { window.__lfFail = null; });
+        }
+        await page.waitForSelector("#logFilter .rerr", { state: "detached", timeout: 8000 });
       });
 
       // Lf7: 作り直したら外れがあった。前のフィルターのまま。外れた行（21 行）に色、下に理由、「21 行」を押すとその行へ
@@ -396,6 +514,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         const v = await look();
         expect("外れ", v, { bad: [21], save: true, revert: true });
         if (v.msg !== "検証エラーが 1 件あり、前のフィルターのままです。 21 行: 「polar でエージェントを起こした」になるはずが、記録にならない") wrong.push(`外れ: 文が違う ${v.msg}`);
+        await editBoardCheck("外れ");
         await shoot("failed");
         await page.click("[data-lf-line='21']");
         const sel = await page.evaluate(() => ({ at: document.getElementById("lfText").selectionStart, focused: document.activeElement?.id, value: document.getElementById("lfText").value }));
@@ -475,8 +594,8 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         await page.waitForSelector(".drawer.open");
         await page.waitForTimeout(300);
         await page.click("#acctbtn");
-        await page.click("#openRepos");
-        await page.waitForSelector("#repos");
+        await page.click("#openStore");
+        await page.waitForSelector("#store");
         await page.waitForTimeout(300);
         await page.goBack();
         await page.waitForSelector("#lfText");
@@ -532,14 +651,13 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       if (v.ro !== "den に入っているルール。書き換えはできず、:id ごとに ON・OFF だけ") wrong.push(`標準フィルター: 下の添え書きが違う ${v.ro}`);
       const layer = await page.evaluate(() => history.state?.den?.layer);
       if (layer !== "filters") wrong.push(`標準フィルター: 履歴に積まない ${layer}`);
-      // 探すフィールド・一覧・下の添え書きは、同じ幅にそろえる（大きな画面でも）。ペインを並べる幅では、一覧は節ごとの枠（.scard）の幅で測る
+      // 探すフィールド・一覧・下の添え書きは、同じ幅にそろえる（大きな画面でも）。一覧は節ごとのカード（.scard）の幅で測る
       const widths = await page.evaluate(() => {
-        const row = document.querySelector("#sfBody .sfrow");
-        const card = row.closest(".scard");
-        const list = card && getComputedStyle(card).display !== "contents" ? card : row;
-        return ["sfFind", "sfRo"].map((id) => document.getElementById(id).getBoundingClientRect().width).concat(list.getBoundingClientRect().width).map(Math.round);
+        const card = document.querySelector("#sfBody .scard");
+        return ["sfFind", "sfRo"].map((id) => document.getElementById(id).getBoundingClientRect().width).concat(card.getBoundingClientRect().width).map(Math.round);
       });
       if (new Set(widths).size !== 1) wrong.push(`標準フィルター: 探す欄・一覧・添え書きの幅がそろわない ${widths.join(", ")}`);
+      await boardCheck("標準フィルター", { view: "stdFilter", head: "sfHead", body: "sfBody", cards: 3 });
       await noOver("標準フィルター");
       await shoot("std");
       await shootDark("std");
@@ -552,6 +670,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         const v = await stdLook();
         if (v.open.join("|") !== "issue #263 を作成|issue polar#12 を作成|issue someone/lib#3 を作成|issue を作成") wrong.push(`開いた行: 言い方が違う ${v.open.join("|")}`);
         if (v.negs.join("|") !== "読むだけ|結果に URL がない（作成できなかった）|ヘルプを表示するだけ|ブラウザで開くだけ") wrong.push(`開いた行: 拾わない例が違う ${v.negs.join("|")}`);
+        await boardCheck("開いた行", { view: "stdFilter", head: "sfHead", body: "sfBody", cards: 3 });
         await noOver("開いた行");
         await shoot("std-open");
         await page.click('[data-sf-row="0//issue-create"]');
@@ -664,7 +783,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         await page.waitForFunction((n) => window.__lfCalls.filter((x) => x.tool === "list_filters").length > n, before, { timeout: 3000 }).catch(() => wrong.push("切り替えを断られた: 読み直さない"));
         await page.evaluate(() => { window.__sfFail = null; });
         const v = await page.evaluate(() => ({ on: document.querySelector('[data-sf-key="0//push"] .sfsw').getAttribute("aria-checked"), toast: document.querySelector("#toasts")?.textContent ?? "" }));
-        if (v.on !== "true" || !v.toast.includes("フィルターの切り替え")) wrong.push(`切り替えを断られた: ${JSON.stringify(v)}`);
+        if (v.on !== "true" || !v.toast.includes("command.switch を書けません")) wrong.push(`切り替えを断られた: ${JSON.stringify(v)}`);
       });
 
       // 標準フィルターの上でドロワーから「コマンドフィルター」を押すと、閉じたドロワーを履歴に残さない
@@ -719,7 +838,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
           mono: getComputedStyle(r.querySelector(".lgname")).fontFamily.includes("monospace"),
           line: line ? line.textContent.replace(/\s+/g, " ").trim() : null,
           off: r.classList.contains("off"),
-          sw: sw ? { on: sw.getAttribute("aria-checked"), disabled: sw.disabled, bg: getComputedStyle(sw).backgroundColor } : null,
+          sw: sw ? { on: sw.getAttribute("aria-checked"), disabled: sw.disabled, bg: getComputedStyle(sw).backgroundColor, opacity: getComputedStyle(sw).opacity } : null,
           go: !!r.querySelector(".lggo"),
           reset: reset ? { opacity: getComputedStyle(reset).opacity, line: getComputedStyle(line).opacity, color: getComputedStyle(reset).color === window.__color("--accent") } : null,
           nameOpacity: getComputedStyle(r.querySelector(".lgname")).opacity,
@@ -774,10 +893,10 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       // OFF の行は名前と例を薄くし、「既定に戻す」は薄くしない
       const simplify = row(v, "simplify");
       if (simplify && (simplify.nameOpacity === "1" || simplify.reset?.opacity !== "1" || simplify.reset?.line !== "1" || !simplify.reset?.color)) wrong.push(`ログフィルター: simplify の薄さが違う ${JSON.stringify(simplify)}`);
-      // SendMessage は ON のまま押せないスイッチ。地は ON の色（OFF の地と違う）
+      // SendMessage は ON のまま押せないスイッチ。地は ON の色（OFF の地と違う）のまま、ほかの押せないスイッチと同じく薄める
       const sm = row(v, "SendMessage");
       const glob = row(v, "Glob");
-      if (!sm?.sw || sm.sw.on !== "true" || !sm.sw.disabled || sm.sw.bg === glob?.sw?.bg) wrong.push(`ログフィルター: SendMessage のスイッチが違う ${JSON.stringify(sm?.sw)}`);
+      if (!sm?.sw || sm.sw.on !== "true" || !sm.sw.disabled || sm.sw.bg === glob?.sw?.bg || sm.sw.opacity !== "0.55") wrong.push(`ログフィルター: SendMessage のスイッチが違う ${JSON.stringify(sm?.sw)}`);
       const focused = await page.evaluate(() => document.activeElement?.id);
       if (focused !== "lgBack") wrong.push(`ログフィルター: 開いたら「‹」にフォーカスしない: ${focused}`);
       const widths = await page.evaluate(() => {
@@ -787,6 +906,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         return ["lgFind", "lgRo"].map((id) => document.getElementById(id).getBoundingClientRect().width).concat(list.getBoundingClientRect().width).map(Math.round);
       });
       if (new Set(widths).size !== 1) wrong.push(`ログフィルター: 探す欄・一覧・添え書きの幅がそろわない ${widths.join(", ")}`);
+      await boardCheck("ログフィルター", { view: "lgFilter", head: "lgHead", body: "lgBody", cards: 2 });
       await noOver("ログフィルター");
       await shoot("log");
       await shootDark("log");
@@ -892,7 +1012,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
         await page.click("#lfBack");
         await page.waitForSelector("#lgBody .lgrow");
         await page.evaluate(() => window.__lfSaveRelease());
-        await page.waitForFunction(() => document.querySelector("#toasts")?.textContent.includes("保存"), null, { timeout: 3000 }).catch(() => wrong.push("戻った後の保存の失敗: 知らせが出ない"));
+        await page.waitForFunction(() => document.querySelector("#toasts")?.textContent.includes("filter.md を書けません"), null, { timeout: 3000 }).catch(() => wrong.push("戻った後の保存の失敗:知らせが出ない"));
         await page.evaluate(() => { window.__lfSaveFail = null; });
         await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 6000 });
       });
@@ -950,7 +1070,7 @@ export async function filterShots({ browser, scene, pageOf, addStub, out, width:
       await page.click(`#${id}`);
       await page.waitForTimeout(400);
     };
-    /** 「‹」で閉じると、層の残らない人格の画面に戻るか。 */
+    /** 「‹」で閉じると、層の残らない前の画面に戻るか。 */
     const closesClean = async (label) => {
       await page.click("#lgBack");
       await page.waitForTimeout(400);

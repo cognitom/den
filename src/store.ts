@@ -184,6 +184,11 @@ export type PersonaRecord = {
   /** コンソールの「ひと眠り（全員）」で、オフラインのときに取っておいたひと眠りの依頼の時刻。次に手でオンにするか自動復帰で同じセッションを再開したら頼む。連絡係が届けたときと、新しいセッションに替わったときに外す。 */
   napHeld?: number;
   /**
+   * 最後に手が止まったお知らせを送ると決めたセッションと時刻。同じセッションで、この時刻より後にお知らせ以外の入力が入るまで、重ねて知らせない。
+   * 届ける前に捨てたら外す。
+   */
+  stallNoticed?: { sessionId: string; at: number };
+  /**
    * 最後に保存した日記（`den diary`）。手元の日時付きの日記のパス、保存したセッションと時刻、保存したときに決めたひと眠りのきっかけの時刻。
    * `trigger` が null なら、ひと眠りには使えない（保存したとき、利用者の /den:oyasumi も den の声かけもなかった）。
    */
@@ -200,7 +205,7 @@ export type PersonaRecord = {
 };
 
 /** `personas.json` に書くフィールドのうち、省けるもの（ないときは持たない）。 */
-const OPTIONAL_FIELDS = ["sessionAt", "resumed", "napAsked", "meetingQuiet", "napDelivered", "napDeliveredAt", "napHeld", "diary", "diaryAfter", "model"] as const satisfies readonly (keyof PersonaRecord)[];
+const OPTIONAL_FIELDS = ["sessionAt", "resumed", "napAsked", "meetingQuiet", "napDelivered", "napDeliveredAt", "napHeld", "stallNoticed", "diary", "diaryAfter", "model"] as const satisfies readonly (keyof PersonaRecord)[];
 
 /** `personas.json` の 1 行。今のフィールドだけを読み、欠けたフィールドは既定（グループは既定のプロファイル、手でオフにしていない）にする。 */
 function recordOf(row: Partial<Record<keyof PersonaRecord, unknown>>): PersonaRecord {

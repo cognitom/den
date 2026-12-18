@@ -1,10 +1,10 @@
-// コンソールの、サポートの開き方。ドロワーのサポートの行で出す紹介のダイアログと、リポジトリの画面と保存とバックアップの画面のヘッダーのバーの「🛟 サポート」。
+// コンソールの、サポートの開き方。レールの「サポート」で出す紹介のダイアログと、保存とバックアップの画面のヘッダーのバーの「🛟 サポート」。
 // どちらも、サポートのセッションの URL（list_personas の行の session_url）への本物のリンク（<a href target="_blank">）にし、押したらすぐ Claude のアプリへ移る。
 // オフでも URL は有効なので、オフなら押したのと同時に turn_on でオンにする（PWA からでもアプリに切り替わるように、空のタブを先に開いて後から移す作りにはしない）。
 // まだ一度も動いておらず session_url がないときだけ、ダイアログの中で turn_on して待ち、URL が出たら「開く ↗」をリンクに替えて、もう一度押してもらう。
 // 文脈（ctx）を受けて関数を返す。インターフェース（port）と通知（toast）は、使うときに ctx から読む。
 import { html, nothing, svg } from 'lit-html';
-import { $, afterNextRender, httpUrl, isSupport, set, state } from './common.js';
+import { $, afterNextRender, httpUrl, isBusy, isSupport, set, state } from './common.js';
 import { EXT_SVG, SYNC_SVG } from './icons.js';
 
 /** サポートの開き方の状態の初めの形。panel.js の store に足す。 */
@@ -41,13 +41,12 @@ const urlOf = p => (p ? httpUrl(p.session_url) : null);
 export function createSupport(ctx) {
   /** ダイアログの中で待っている間の手元の値 { timer, poll, seenOn（オンになったのを一覧で見たか） }。待っていなければ null。 */
   let wait = null;
-  /** ダイアログを開いたときのサポートの id と、開いた要素（閉じたらフォーカスを戻す）。 */
-  let lastId = null;
+  /** ダイアログを開いた要素（閉じたらフォーカスを戻す）。 */
   let opener = null;
 
   /**
-   * turn_on の約束。呼んでいれば（ドロワーの電源のボタンからも。待つのをやめた後も den の中で続いている）その約束を、ほかの操作をしていなければ
-   * 新しく呼んだ約束を返す（actions.js の run。呼んでいる間はサポートを busy にし、電源のボタンも押せない）。ほかの操作をしていれば null。
+   * turn_on の約束。呼んでいれば（待つのをやめた後も den の中で続いている）その約束を、ほかの操作をしていなければ
+   * 新しく呼んだ約束を返す（actions.js の run。呼んでいる間はサポートを busy にする）。ほかの操作をしていれば null。
    * 約束はレスポンスの一覧の 1 行を返し、失敗は投げる。
    */
   const turnOn = id => ctx.runningOf(id, 'turn_on') ?? ctx.run('turn_on', id, { id });
@@ -111,7 +110,7 @@ export function createSupport(ctx) {
     w.timer = setTimeout(() => fail(w), WAIT);
     w.poll = setInterval(() => check(w), POLL);
     set({ supportWait: true, supportFailed: '' });
-    // 呼んでいる turn_on（ドロワーの電源のボタンからも）があれば、その終わりを待つ。ほかの操作（オフにするなど）をしていれば、一覧を見て待つだけ
+    // 呼んでいる turn_on があれば、その終わりを待つ。ほかの操作（オフにするなど）をしていれば、一覧を見て待つだけ
     const call = needsOn(p) ? turnOn(p.id) : null;
     if (call) {
       try {
@@ -126,13 +125,11 @@ export function createSupport(ctx) {
 
   /* ---------- ダイアログ ---------- */
   /**
-   * 紹介のダイアログを出す（ドロワーのサポートの行。人格の画面には移らない）。wait なら、出してすぐ待ち始める（URL のないときの右上のボタン）。
+   * 紹介のダイアログを出す（レールの「サポート」）。wait なら、出してすぐ待ち始める（URL のないときの右上のボタン）。
    * from は開いた要素（閉じたらフォーカスを戻す）。
    */
   function openDialog({ wait: start = false, from = null } = {}) {
-    const p = supportOf();
-    if (!p) return;
-    lastId = p.id;
+    if (!supportOf()) return;
     opener = from;
     set({ supportDialog: true, supportFailed: '' });
     if (start) startWait();
@@ -141,14 +138,13 @@ export function createSupport(ctx) {
 
   /**
    * ダイアログを閉じたら、開いた要素（右上のボタンなど）にフォーカスを戻す。開いた要素が消えたか、フォーカスを受けられなければ（隠れたドロワーの中など）、
-   * 今見えているほうの「🛟 サポート」（右上のボタンか、ドロワーのサポートの行の名前のリンク）に戻す。
+   * 今見えているほうのサポートのボタン（右上の「🛟 サポート」か、レールの「サポート」）に戻す。
    */
   function restoreFocus() {
-    const id = lastId, from = opener;
+    const from = opener;
     opener = null;
     afterNextRender(() => {
-      const row = id && document.querySelector(`[data-go="${CSS.escape(id)}"] .plink`);
-      for (const el of [from, $('supportOpen'), row]) {
+      for (const el of [from, $('supportOpen'), $('navSupport')]) {
         if (!el || !el.isConnected) continue;
         el.focus({ preventScroll: true });
         if (document.activeElement === el) return;
@@ -167,8 +163,16 @@ export function createSupport(ctx) {
     restoreFocus();
   }
 
+  /** ダイアログの「オフにする」。確かめずに、ダイアログを閉じてオフにする。結果は人格のメニューの「オフにする」と同じく通知に出す（actions.js の personaAct）。 */
+  function turnOff() {
+    const p = supportOf();
+    closeDialog();
+    if (p) ctx.personaAct('turn_off', p.id);
+  }
+
   /**
    * 紹介のダイアログ。真ん中に出し、後ろを暗くする（1 列も広い幅も同じ）。見出し「🛟 サポート」、一言、頼めることの一覧、「キャンセル」と「開く ↗」。
+   * オンのときだけ、ボタンの段の左端に「オフにする」を出す。
    * 「開く ↗」は session_url へのリンク。オフ（とエラー）のときは、ボタンの上に「今はオフです。…」と添える。
    * session_url がなければ「開く」はボタンにし、押すとオンにして待つ（回るアイコンと「オンにしています…」）。開けなかったら理由と「もう一度」を出す。
    * サポートが一覧から外れたら描かない（render が閉じる）。
@@ -185,6 +189,8 @@ export function createSupport(ctx) {
       : waiting
       ? html`<button type="button" class="btn primary supgo" id="supportGo" aria-disabled="true" aria-busy="true"><span class="zspin" aria-hidden="true"></span>オンにしています…</button>`
       : html`<button type="button" class="btn primary supgo" id="supportGo" data-support-wait>${failed ? 'もう一度' : '開く'}</button>`;
+    // オンのときだけ。オンにしている途中（接続中、turn_on のレスポンスや URL を待つ間）は出さない
+    const canOff = p.state === 'online' && !waiting && !ctx.runningOf(p.id, 'turn_on');
     return html`<div class="sheetback" data-support-close></div>
       <section class="supdlg" id="supportDlg" role="dialog" aria-modal="true" aria-labelledby="supportTitle" aria-describedby="supportLead" tabindex="-1">
         <h2 class="suph" id="supportTitle"><span class="supe" aria-hidden="true">🛟</span>サポート</h2>
@@ -193,13 +199,13 @@ export function createSupport(ctx) {
         <ul class="suplist" aria-labelledby="supportCan">${CAN.map(c => html`<li><span class="supi">${c.icon}</span>${c.text}</li>`)}</ul>
         ${off ? html`<p class="supnote" id="supportOff">今はオフです。「開く」を押すと、オンにしながら開きます。</p>` : ''}
         ${failed ? html`<p class="err supfail" id="supportFail" role="alert">${failed}</p>` : ''}
-        <div class="rbtns"><button type="button" class="btn" id="supportCancel" data-support-close>キャンセル</button>${primary}</div>
+        <div class="rbtns">${canOff ? html`<button type="button" class="supoff" id="supportTurnOff" data-support-turn-off ?disabled=${isBusy(p.id)}>オフにする</button>` : ''}<button type="button" class="btn" id="supportCancel" data-support-close>キャンセル</button>${primary}</div>
       </section>`;
   }
 
   /**
-   * リポジトリの画面と保存とバックアップの画面のヘッダーのバーの右端に置く「🛟 サポート」（高さ 40px、絞り込みのボタンと同じ形）。
-   * session_url へのリンクにし、押したらダイアログを出さずにすぐ開く（オフなら同時に turn_on）。turn_on などの操作をしている間（電源のボタンからも）は、
+   * 保存とバックアップの画面のヘッダーのバーの右端に置く「🛟 サポート」（高さ 40px、絞り込みのボタンと同じ形）。
+   * session_url へのリンクにし、押したらダイアログを出さずにすぐ開く（オフなら同時に turn_on）。turn_on などの操作をしている間は、
    * 回るアイコンと「オンにしています…」にする。session_url がなければボタンにし、押すとダイアログを開いて待つ形にする。サポートが一覧になければ出さない。
    */
   function supportButton() {
@@ -219,9 +225,12 @@ export function createSupport(ctx) {
   function supportClick(e) {
     const t = e.target;
     if (t.closest('[data-support-link]')) { linkPressed(); return true; }
+    const open = t.closest('[data-support-open]');
+    if (open) { openDialog({ from: open }); return true; }
     const start = t.closest('[data-support-start]');
     if (start) { openDialog({ wait: true, from: start }); return true; }
     if (t.closest('[data-support-wait]')) { startWait(); return true; }
+    if (t.closest('[data-support-turn-off]')) { turnOff(); return true; }
     if (t.closest('[data-support-close]')) { closeDialog(); return true; }
     if (t.closest('#supportGo')) return true; // 待っている間の「オンにしています…」は押しても何もしない
     return false;

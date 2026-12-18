@@ -1,6 +1,5 @@
 // HTTP サーバー。tailnet の中だけに出すコンソールのサイト（`tailscale serve --https=7443` の先）。
 import { createHash } from "node:crypto";
-import iconSvg from "../panel/icons/icon.svg" with { type: "text" };
 import icon192 from "../panel/icons/icon-192.png" with { type: "file" };
 import icon512 from "../panel/icons/icon-512.png" with { type: "file" };
 import appleTouchIcon from "../panel/icons/apple-touch-icon.png" with { type: "file" };
@@ -16,7 +15,7 @@ import { AVATAR_ORIGIN } from "./work.ts";
 import { panelStream, type StreamOptions, sinceOf } from "./stream.ts";
 import { type PanelInitial, panelInitial } from "./initial.ts";
 import { readAt } from "../panel/zoom.js";
-import { BG, HALT_SCRIPT, haltPage, LOGIN_STYLE, PAGE_PATH, PANEL_HEAD, SERVICE_WORKER, SW_REGISTER, SW_SCRIPT, TITLEBAR, TOKEN_TTL, panelDocument, panelScript } from "./site-page.ts";
+import { BG, HALT_SCRIPT, haltPage, LOGIN_STYLE, PAGE_PATH, PANEL_HEAD, REPO_PATH, SERVICE_WORKER, SW_REGISTER, SW_SCRIPT, TITLEBAR, TOKEN_TTL, panelDocument, panelScript } from "./site-page.ts";
 
 /** HTTP サーバーのポート。`DEN_WEB_PORT` が 1〜65535 の数でなければ 7812。 */
 export function webPort(value: string | undefined): number {
@@ -71,13 +70,21 @@ async function loadAssets(): Promise<Record<string, Asset>> {
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" },
     ],
   };
+  // Android のアプリ（android/）と結び付ける。DEN_ANDROID_CERTS はアプリの署名の SHA-256 をコンマで区切ったもの
+  const certs = (process.env.DEN_ANDROID_CERTS ?? "").split(",").map((cert) => cert.trim()).filter(Boolean);
+  const assetLinks = [
+    {
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name: "io.github.cognitom.den", sha256_cert_fingerprints: certs },
+    },
+  ];
   return {
+    ...(certs.length > 0 ? { "/.well-known/assetlinks.json": asset(JSON.stringify(assetLinks), "application/json", true) } : {}),
     "/panel.js": asset(panelAssets.js, "text/javascript; charset=utf-8"),
     "/panel.css": asset(panelAssets.css, "text/css; charset=utf-8"),
     "/manifest.webmanifest": asset(JSON.stringify(manifest), "application/manifest+json", true),
     "/sw.js": asset(SERVICE_WORKER, "text/javascript; charset=utf-8", true),
     "/sw-register.js": asset(SW_REGISTER, "text/javascript; charset=utf-8", true),
-    "/icons/icon.svg": asset(iconSvg, "image/svg+xml", true),
     "/icons/icon-192.png": await png(icon192),
     "/icons/icon-512.png": await png(icon512),
     "/icons/apple-touch-icon.png": await png(appleTouchIcon),
@@ -170,7 +177,8 @@ export class Site {
     if (!key) return redirect("/login");
 
     if (pathname === "/") return this.home(request);
-    const scope = pathname.startsWith(PAGE_PATH) ? pathname.slice(PAGE_PATH.length) : null;
+    const prefix = [PAGE_PATH, REPO_PATH].find((path) => pathname.startsWith(path));
+    const scope = prefix ? pathname.slice(prefix.length) : null;
     if (scope && !scope.includes("/")) {
       let id: string;
       try {
@@ -178,8 +186,15 @@ export class Site {
       } catch {
         return new Response(null, { status: 404 });
       }
+      const query = new URL(request.url).searchParams;
+      // 前の人格の画面のアドレスは、リポジトリの画面に移す
+      if (prefix === PAGE_PATH) return redirect(movedPage(id, query));
+      // リポジトリの画面が受けるのは短縮名（メインの id と同じ）だけ。担当の id は受けない
+      if (id.includes("--")) return new Response(null, { status: 404 });
+      // リポジトリの画面のホームは、`/` と同じく表示する人格がいない。短縮名はコンソールがアドレスから読む
+      if (query.get("view") === "home") return this.home(request);
       // 最初の表示の内容を埋め込む（HEAD では読まない）。読めなければ埋め込まず、コンソールはツールで読む
-      const at = readAt(new URL(request.url).searchParams.get("at"));
+      const at = readAt(query.get("at"));
       const initial = method === "GET" ? await panelInitial(this.manager(), id, at, { limitMs: this.options.initialMs, signal: request.signal }) : null;
       const { page, csp } = panelPage(id, initial);
       return send(request, page, {
@@ -192,26 +207,26 @@ export class Site {
   }
 
   /**
-   * コンソールへの変化の送り出し（SSE）。`GET /api/events?id=<人格の id>&<リビジョン>=<値>…`。リビジョンはコンソールが持っている内容のリビジョン（`stream.ts` の `sinceOf`）。
+   * コンソールへの変化の送り出し（SSE）。`GET /api/events?repo=<リポジトリの短縮名>&<リビジョン>=<値>…`。リビジョンはコンソールが持っている内容のリビジョン（`stream.ts` の `sinceOf`）。
    * Origin が付いていれば、自分のサイトのものだけを受ける。
    */
   private async events(request: Request): Promise<Response> {
     if (request.method !== "GET") return failure("method_not_allowed", "GET で呼びます", 405, { Allow: "GET" });
     if (!this.sameSite(request)) return failure("forbidden", "受けない Origin です", 403);
     const params = new URL(request.url).searchParams;
-    // id がなければコンソールのホーム（人格の一覧とホームのリビジョンだけを送る）
-    const id = params.get("id") || null;
+    // repo がなければコンソールのホーム（人格の一覧とホームのリビジョンだけを送る）
+    const repo = params.get("repo") || null;
     let since;
     try {
       since = sinceOf(params);
     } catch (error) {
       return errorResponse(error);
     }
-    return panelStream(this.manager(), id, since, { ...this.options.stream, signal: request.signal });
+    return panelStream(this.manager(), repo, since, { ...this.options.stream, signal: request.signal });
   }
 
   /**
-   * 止まった den（マイグレーションが止まった）のエンドポイント。コンソールのページ（`/`・`/p/<id>`）には「den の更新が止まっています」のページを出し、
+   * 止まった den（マイグレーションが止まった）のエンドポイント。コンソールのページ（`/`・`/r/<短縮名>` と、前の `/p/<id>`）には「den の更新が止まっています」のページを出し、
    * /api/ は 503 で断る。ログインとログアウトはいつもどおり。
    */
   private halted(request: Request, pathname: string, key: string | null, halt: { request: string; url: string; mark: string }): Promise<Response> | Response {
@@ -221,7 +236,7 @@ export class Site {
     if (pathname === "/logout") return method === "POST" ? this.logout(request, key) : new Response(null, { status: 405, headers: { Allow: "POST" } });
     if (method !== "GET" && method !== "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     if (!key) return redirect("/login");
-    if (pathname !== "/" && !pathname.startsWith(PAGE_PATH)) return new Response(null, { status: 404 });
+    if (pathname !== "/" && !pathname.startsWith(PAGE_PATH) && !pathname.startsWith(REPO_PATH)) return new Response(null, { status: 404 });
     const page = haltPage(halt);
     // コンソールのページの代わり。内容はプロンプトから作るので、ETag は付けない
     const sha = createHash("sha256").update(HALT_SCRIPT).digest("base64");
@@ -305,6 +320,26 @@ function cookie(request: Request, name: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * 前の人格の画面（`/p/<id>?view=<ペイン>&at=<記録の seq>&issue=<番号>`）のアドレスにあたる、リポジトリの画面のアドレス。
+ * イシューのペインはそのイシュー、ほかはその人格の列を見せたメンバー（記録を選んでいれば、その詳細も）。
+ */
+function movedPage(id: string, query: URLSearchParams): string {
+  const repo = id.split("--")[0]!;
+  const to = new URLSearchParams();
+  if (["issues", "issue"].includes(query.get("view") ?? "")) {
+    const issue = query.get("issue") ?? "";
+    to.set("view", "issues");
+    if (/^[1-9]\d{0,9}$/.test(issue)) to.set("issue", issue);
+  } else {
+    const at = readAt(query.get("at"));
+    to.set("view", "members");
+    if (at !== null) to.set("at", String(at));
+    if (id !== repo) to.set("of", id);
+  }
+  return `${REPO_PATH}${encodeURIComponent(repo)}?${to}`;
 }
 
 function redirect(location: string, setCookie?: string): Response {

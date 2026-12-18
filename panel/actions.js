@@ -1,7 +1,7 @@
 // コンソールの、操作とマージ権と担当を増やす。panel/panel.js から分けた。
 // 文脈（ctx）を受けて関数を返す。開いた後に決まるインターフェース（port）と、ほかのモジュールの関数（通知、読み直し）は、使うときに ctx から読む。
-import { applyMerge, applyStep, arr, clearMergeError, externalOf, flaggedOf, holderAt, settleFlags, laterOf, mergeHolders, mergeOf, mergeRec, normMerge, ownerOf, sameMerge, startMerge, startStep, stepMerge, talkMessages } from './apply.js';
-import { $, EMPTY_DRAFT, afterNextRender, byId, focusSplitName, fullName, gkey, isBusy, label, membersOf, named, personaName, scopeRepo, scopedTo, set, shown, splitsOf, state } from './common.js';
+import { applyMerge, applyStep, arr, clearMergeError, externalOf, flaggedOf, isTalkMessage, settleFlags, laterOf, mergeOf, mergeRec, normMerge, ownerOf, sameMerge, startMerge, startStep, stepMerge } from './apply.js';
+import { $, EMPTY_DRAFT, afterNextRender, byId, focusSplitName, fullName, gkey, heldEvents, isBusy, label, membersOf, named, scopeRepo, scopedTo, set, splitsOf, state } from './common.js';
 
 export function createActions(ctx) {
 
@@ -72,9 +72,9 @@ export function createActions(ctx) {
     retire: { what: 'おいとま', done: name => `${name} がおいとましました` },
   };
 
-  /** 人格の操作（ひと眠り・オンにする・オフにする・おいとま）。人格のメニューと、ドロワーの電源のボタンから呼ぶ。 */
+  /** 人格の操作（ひと眠り・オンにする・オフにする・おいとま）。 */
   function personaAct(kind, id) {
-    const p = shown(id), a = PERSONA_ACTS[kind];
+    const p = byId(id), a = PERSONA_ACTS[kind];
     if (!p || !a) return Promise.resolve(null);
     return act(kind, id, { id }, a.what, a.done(fullName(p), p));
   }
@@ -84,7 +84,7 @@ export function createActions(ctx) {
    * 次のひと眠りから効く。選んだだけで済むので、終えても通知は出さず、失敗したときだけ知らせる。
    */
   async function setModel(id, model) {
-    const p = shown(id);
+    const p = byId(id);
     if (!p || (p.model ?? '') === model) return null;
     const call = run('set_model', id, { id, model: model || null });
     if (!call) return null;
@@ -96,28 +96,10 @@ export function createActions(ctx) {
     }
   }
 
-  /**
-   * ドロワーの行をずらして出した電源のボタンを押した。押したら行を戻す（キーで押したときも）。
-   * 押した後は状態が変わる（接続中の行にはボタンがない）ので、開いたフラグを残さない。フォーカスは行の名前のリンクへ移す（キーで続けて移れるように）。
-   */
-  async function swipePower(kind, id) {
-    const b = $(`pw-${id}`);
-    const focused = b && document.activeElement === b;
-    if (state.drawerSwipeOpen === id) set({ drawerSwipeOpen: null });
-    if (focused) {
-      const link = b.parentElement.querySelector('.plink');
-      if (link) link.focus({ preventScroll: true }); else b.blur();
-    }
-    await personaAct(kind, id);
-  }
-
   /* ---------- マージ権 ----------
      記録と、rev・den の起動時刻による合わせ方は apply.js。ここでは呼んで set するだけ。 */
-  /**
-   * マージ権を変えられないか。set_merge を呼んでいる間と、同じ人格でほかの操作（オフにするなど）をしている間と、
-   * イシューのタブでずらして出したボタンの足し外し（引き継ぐの 2 回の呼び出しの間も）が終わるまで。
-   */
-  const mergeLocked = id => state.swipeBusy !== null || !!mergeRec(state.merges, id).sending || isBusy(id);
+  /** マージ権を変えられないか。set_merge を呼んでいる間と、同じ人格でほかの操作（オフにするなど）をしている間。 */
+  const mergeLocked = id => !!mergeRec(state.merges, id).sending || isBusy(id);
 
   const mergeFailed = error => actionFailed(error, 'マージ権の変更');
 
@@ -127,7 +109,7 @@ export function createActions(ctx) {
    * 送らずに終わったときも描き直す。失敗の理由は、見出しのカードのマージ権の段の下に出す。
    */
   async function changeMerge(id, mode, issues, byMode) {
-    const p = shown(id);
+    const p = byId(id);
     if (!p || mergeLocked(id)) return set({});
     const now = mergeOf(state.merges, p);
     const next = normMerge({ mode, issues });
@@ -149,7 +131,7 @@ export function createActions(ctx) {
    * 見出しのカードの段の下に出ている前の理由は、そのまま残す。
    */
   async function stepMergeCall(id, kind, n) {
-    const p = shown(id);
+    const p = byId(id);
     if (!p) return 'マージ権を変えられませんでした';
     set(startStep(state, id, stepMerge(mergeOf(state.merges, p), kind, n)));
     let outcome;
@@ -163,74 +145,11 @@ export function createActions(ctx) {
   }
 
   /**
-   * ずらしたボタンを押し終えた後に開いておく行。キーで押したとき（keep）は押した行を開いたまま。
-   * ほかは押した行を戻すが、呼んでいる間に別の行を開いていたら、その行は開いたままにする。
-   */
-  const closedAfter = (n, keep) => keep ? n : state.swipeOpen === n ? null : state.swipeOpen;
-
-  /**
-   * 指やマウスで押し終えて行を戻すときは、押したボタン（id）に残ったフォーカスを外す。
-   * 隠れたボタンにフォーカスを残すと、ウィンドウやアプリに戻ったときにまたフォーカスが来て行が開き、Enter で見えない操作もできてしまう。
-   */
-  const dropFocus = (id) => {
-    const b = $(id);
-    if (b && document.activeElement === b) b.blur();
-  };
-
-  /** 人格 q から見た issue n の持ち主（apply.js の mergeHolders）。 */
-  const holdersOf = (p, q, n) => holderAt(mergeHolders(state.merges, membersOf(p.repo), q), n);
-
-  /** ずらして出したボタンを押せないか。付ける相手か引き継ぐ相手のマージ権を変えられない間（ずらしたボタンを押している間を含む）。 */
-  const swipeLocked = (q, h) => mergeLocked(q.id) || h.others.some(x => mergeLocked(x.id));
-
-  /**
-   * イシューのタブで作業中の行をずらして出したマージ権のボタンを押した。付ける相手（q）は issue の受け持ちの人格で、q から見た持ち主で内容が変わる。
-   * - 誰も持っていない: q のマージ権に足す。「なし」「すべて」からは、その issue だけの「イシュー」になる。
-   * - q が持っている: 外す。0 件になったら「なし」になる。
-   * - ほかの人格が持っている: q に足してから、その人格から外す。足せなければ外さない。
-   *   外せなければ「#n は <相手> にも残っています」と知らせる（どちらにもないより、両方に残るほうが安全）。
-   * 押している間は、ずらしたボタンと見出しのカードの切り替えを押せなくする（state.swipeBusy）。失敗は通知だけに出す。
-   * 終わったら行を戻し、押したボタンのフォーカスを外す。キーで押したとき（keep）は行を開いたままにし、フォーカスを新しい内容のボタンに残す。
-   */
-  async function swipeMerge(n, keep) {
-    const p = scopedTo && shown(scopedTo);
-    if (!p) return;
-    // 作業中に入った PR の行（#721）も同じ。issue と PR の番号は重ならない
-    const issue = state.work && [...arr(state.work.issues), ...arr(state.work.pulls)].find(i => i && i.number === n);
-    const o = issue && ownerOf(state, issue);
-    const q = !o || o.id === p.id ? p : byId(o.id);
-    if (!q) return;
-    const h = holdersOf(p, q, n);
-    if (swipeLocked(q, h)) return;
-    set({ swipeBusy: n });
-    // 操作中のフラグは表示中のリポジトリの issue の番号。呼んでいる間に別のリポジトリの人格へ移ったら（フラグは移るときに戻した）、触れない。
-    // 開いた行とフォーカスは人格ごとのもの。呼んだ人格を表示しているときだけ書く
-    const here = () => scopeRepo === p.repo;
-    const mine = () => scopedTo === p.id;
-    let error = '';
-    try {
-      error = await stepMergeCall(q.id, h.mine ? 'remove' : 'add', n);
-      if (!error && !h.mine) {
-        for (const q of h.others) {
-          if (await stepMergeCall(q.id, 'remove', n)) { error = `#${n} は ${personaName(q).said} にも残っています`; break; }
-        }
-      }
-    } finally {
-      if (mine()) {
-        if (keep) afterNextRender(() => { const b = $(`msw-${n}`); if (b && document.activeElement !== b) b.focus(); });
-        else dropFocus(`msw-${n}`);
-        set({ swipeBusy: null, swipeOpen: closedAfter(n, keep) });
-      } else if (here()) set({ swipeBusy: null });
-    }
-    if (error) ctx.toast(error);
-  }
-
-  /**
-   * ホームの issue の列の PR の枠のスイッチを押した（#1022）。オーナーの人格 id のマージ権に issue n を足す（on が false のとき）か外す。
+   * ホームの issue の列の PR の枠のスイッチを押した（#1022）。リポジトリの画面のイシューの列のヘッダーと、マージ権を設定している間の一覧のキューの行のスイッチも同じ（#1252）。オーナーの人格 id のマージ権に issue n を足す（on が false のとき）か外す。
    * ほかの人格が持っていても引き継がない（スイッチが見せるのはオーナーのマージ権だけ）。押せない間は何もしない。失敗は通知に出す。
    */
   async function homeMerge(id, n) {
-    const p = shown(id);
+    const p = byId(id);
     if (!p || mergeLocked(id)) return;
     const m = mergeOf(state.merges, p);
     // 「すべて」からは足し外ししない（足すと、その issue だけの「イシュー」に狭まる）
@@ -244,59 +163,58 @@ export function createActions(ctx) {
   const acceptFailed = error => actionFailed(error, '受け入れ');
   const reviewFailed = error => actionFailed(error, '検討の依頼');
 
+  /* ---------- イシューの列のヘッダーのボタン（#1252。view-work.js の issueActs） ----------
+     押している間（state.laterBusy）は、どのボタンも押せない。issue は押した値で別のまとまりへ移り、ヘッダーのボタンも替わる。 */
   /**
-   * イシューのタブで Ready の行をずらして出した「要検討」を押した。フラグを付ける（set_later の later: true）。コンソールからは外さない（外すのは人格の set_later）。
-   * 呼んでいる間から押した値を出し（行は一覧の下のまとまりへ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の laterOf）。
-   * 失敗したら押した値を外し（押す前の値があれば戻し）、通知に出す。終わったら行を戻す。
-   * 指やマウスで押したときは、押したボタンのフォーカスを外す。キーで押したとき（keep）は、フォーカスを移った先の行のリンクに置く
-   * （リンクのない行なら行の外へ出す。view-work.js の restoreRowFocus。同じ位置の「検討」に置くと続けて頼めてしまう）。
+   * イシューの「要検討」。フラグを付ける（set_later の later: true）。コンソールからは外さない（外すのは人格の set_later）。
+   * 呼んでいる間から押した値を出し（一覧では「要検討」のまとまりへ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の laterOf）。
+   * 失敗したら押した値を外し（押す前の値があれば戻し）、通知に出す。
    */
-  function swipeLater(n, keep) {
+  function laterIssue(n) {
     const issue = state.work && arr(state.work.issues).find(i => i.number === n);
     if (!issue || laterOf(state, issue)) return;
     // 受け入れた値が list_work に届く前（list_work ではまだ「外から」）なら、受け入れた値を引き継ぐ。外すと行が「外から」へ跳ね戻る
     const accepted = issue.external === true && !externalOf(state, issue);
-    return swipeIssue(n, keep, { later: true, rev: null, ...(accepted ? { accepted } : {}) }, p => ctx.port.call('set_later', { repo: p.repo, issue: n, later: true }), laterFailed, `lsw-${n}`);
+    return issueAct(n, { later: true, rev: null, ...(accepted ? { accepted } : {}) }, p => ctx.port.call('set_later', { repo: p.repo, issue: n, later: true }), laterFailed);
   }
 
   /**
-   * イシューのタブで「外から」の行をずらして出した「受け入れ」を押した（accept_issue）。
-   * 呼んでいる間から受け入れた値を出し（行は Ready のまとまりへ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の externalOf）。
-   * 終わり方は swipeLater と同じ。移った先の行には「受け入れ」はないので、キーで押したときのフォーカスは「要検討」（lsw-n）に置く。
+   * 「外から」の「受け入れる」（accept_issue）。呼んでいる間から受け入れた値を出し（一覧では「イシュー」へ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の externalOf）。
+   * 終わり方は laterIssue と同じ。
    */
-  function swipeAccept(n, keep) {
+  function acceptIssue(n) {
     const issue = state.work && arr(state.work.issues).find(i => i.number === n);
-    if (!issue || !externalOf(state, issue)) return;
-    return swipeIssue(n, keep, { later: false, rev: null, accepted: true }, p => ctx.port.call('accept_issue', { repo: p.repo, issue: n }), acceptFailed, `asw-${n}`);
+    if (!issue || !externalOf(state, issue) || state.laterBusy !== null) return;
+    // 自動で選んで詳細に出しているものなら、人が選んだものにする（シートからなくなるか、シートが閉じても、詳細を替えない。view-rail.js の settleIssue）
+    if (state.repoAuto && state.repoIssue === n) set({ repoAuto: false });
+    return issueAct(n, { later: false, rev: null, accepted: true }, p => ctx.port.call('accept_issue', { repo: p.repo, issue: n }), acceptFailed);
   }
 
   const advanceFailed = error => actionFailed(error, 'キューに入れるの');
 
   /**
-   * イシューのタブでイシューの行をずらして出した「進める」を押した（advance_issue）。表示中の人格の作業中の末尾に入れる。
-   * 呼んでいる間から入れた値を出し（行は一番上の固定の枠へ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の ownerOf）。
-   * 終わり方は swipeLater と同じ。キーで押したときのフォーカスは、移った先の行のマージ権のボタン（msw-n）に置く。
+   * イシューの「キュー」（advance_issue）。表示中の人格のキューの末尾に入れる。
+   * 呼んでいる間から入れた値を出し（一覧ではキューへ移る）、list_work のリビジョンが追いつくまで当てる（apply.js の ownerOf）。終わり方は laterIssue と同じ。
    */
-  function swipeAdvance(n, keep) {
-    const p = scopedTo && shown(scopedTo);
+  function advanceIssue(n) {
+    const p = byId(scopedTo);
     const issue = state.work && arr(state.work.issues).find(i => i.number === n);
     if (!p || !issue || ownerOf(state, issue) || laterOf(state, issue) || externalOf(state, issue)) return;
     const owner = { id: p.id, name: fullName(p) };
     // 受け入れた値が list_work に届く前（list_work ではまだ「外から」）なら、受け入れた値を引き継ぐ。外すと行が「外から」へ跳ね戻る
     const accepted = issue.external === true;
-    return swipeIssue(n, keep, { later: false, rev: null, owner, ...(accepted ? { accepted } : {}) },q => ctx.port.call('advance_issue', { repo: q.repo, issue: n, persona: q.id }), advanceFailed, `vsw-${n}`);
+    return issueAct(n, { later: false, rev: null, owner, ...(accepted ? { accepted } : {}) }, q => ctx.port.call('advance_issue', { repo: q.repo, issue: n, persona: q.id }), advanceFailed);
   }
 
   /**
-   * イシューのタブで「要検討」の行をずらして出した「検討」を押した（request_review）。issue の状態は変えず、行はそのまま。
-   * 頼めたら頼んだ人格を、失敗したら理由を通知に出す。押している間と終わり方は swipeLater と同じ（行は移らない）。
+   * 「要検討」の「検討する」（request_review）。issue の状態は変えず、まとまりもそのまま。
+   * 頼めたら頼んだ人格を、失敗したら理由を通知に出す。
    */
-  async function swipeReview(n, keep) {
-    const p = scopedTo && shown(scopedTo);
+  async function reviewIssue(n) {
+    const p = byId(scopedTo);
     if (!p || state.laterBusy !== null) return;
     set({ laterBusy: n });
     const here = () => scopeRepo === p.repo;
-    const mine = () => scopedTo === p.id;
     let text = '';
     try {
       const r = (await ctx.port.call('request_review', { repo: p.repo, issue: n })).payload || {};
@@ -305,31 +223,20 @@ export function createActions(ctx) {
     } catch (e) {
       text = reviewFailed(e || {});
     } finally {
-      if (mine()) {
-        if (keep) afterNextRender(() => { const b = $(`rsw-${n}`); if (b && document.activeElement !== b) b.focus(); });
-        else dropFocus(`rsw-${n}`);
-        set({ laterBusy: null, swipeOpen: closedAfter(n, keep) });
-      } else if (here()) set({ laterBusy: null });
+      if (here()) set({ laterBusy: null });
     }
     ctx.toast(text);
   }
 
-  /** swipeLater・swipeAccept・swipeAdvance の共通。over は呼んでいる間に当てる値（rev は null）、call は den を呼ぶ関数、button は押したボタンの id。 */
-  async function swipeIssue(n, keep, over, call, failed, button) {
-    const p = scopedTo && shown(scopedTo);
+  /** laterIssue・acceptIssue・advanceIssue の共通。over は呼んでいる間に当てる値（rev は null）、call は den を呼ぶ関数。 */
+  async function issueAct(n, over, call, failed) {
+    const p = byId(scopedTo);
     if (!p || state.laterBusy !== null) return;
-    // キーで押したときは、行が別のまとまりへ移ってもフォーカスと開いた形を保つ（view-work.js の keepRowFocus）
-    if (keep) {
-      ctx.keepRowFocus(n);
-      afterNextRender(() => ctx.restoreRowFocus(n, false));
-    }
     // 失敗したら、押す前の値（list_work に届く前の受け入れなど）に戻す
     const prev = state.laterOver[n];
     set({ laterBusy: n, laterOver: { ...state.laterOver, [n]: over } });
-    // 押した値と操作中のフラグは表示中のリポジトリのフラグ。呼んでいる間に別のリポジトリの人格へ移ったら（フラグは移るときに戻した）、書かない（移った先の issue に当てない）。
-    // 開いた行とフォーカスは人格ごとのもの。呼んだ人格を表示しているときだけ書く
+    // 押した値と操作中のフラグは表示中のリポジトリのフラグ。呼んでいる間に別のリポジトリの人格へ移ったら（フラグは移るときに戻した）、書かない（移った先の issue に当てない）
     const here = () => scopeRepo === p.repo;
-    const mine = () => scopedTo === p.id;
     let error = '';
     try {
       const r = (await call(p)).payload || {};
@@ -341,11 +248,7 @@ export function createActions(ctx) {
       }
       error = failed(e || {});
     } finally {
-      if (mine()) {
-        if (keep) afterNextRender(() => ctx.restoreRowFocus(n, true));
-        else dropFocus(button);
-        set({ laterBusy: null, swipeOpen: closedAfter(n, keep) });
-      } else if (here()) set({ laterBusy: null });
+      if (here()) set({ laterBusy: null });
     }
     if (error) ctx.toast(error);
   }
@@ -356,7 +259,7 @@ export function createActions(ctx) {
    * 今の値と同じなら送らない。呼んでいる間に同じメッセージで選び直しても送らない。失敗したら選ぶ前の値に戻し、通知に出す。
    */
   async function flagDigest(id, flagged) {
-    const m = talkMessages(state.events, scopedTo).find(x => x.id === id);
+    const m = heldEvents().find(x => x.seq === id && isTalkMessage(x));
     if (!m || typeof m.digest !== 'string') return;
     const prev = state.flagOver[id];
     if (prev && prev.rev === null) return;
@@ -366,7 +269,7 @@ export function createActions(ctx) {
       const r = (await ctx.port.call('flag_digest', { message: id, flagged })).payload || {};
       const over = { ...state.flagOver, [id]: { flagged: typeof r.flagged === 'boolean' ? r.flagged : flagged, rev: Number.isSafeInteger(r.rev) ? r.rev : 0 } };
       // そのリビジョンの書き換えがレスポンスより先に届いていれば、すぐ外す
-      set({ flagOver: settleFlags(over, state.events) });
+      set({ flagOver: settleFlags(over, heldEvents()) });
     } catch (error) {
       const { [id]: _, ...rest } = state.flagOver;
       set({ flagOver: prev ? { ...rest, [id]: prev } : rest });
@@ -398,7 +301,7 @@ export function createActions(ctx) {
     if (group !== undefined) input.group = gkey(group);
     const where = named(group) ? `（${group}）` : '';
     const who = scopedTo;
-    if (from) return splitFrom(main, input, name, label(from), who, state.sheetFor);
+    if (from) return splitFrom(main, input, name, label(from), who);
     const created = await act('split', main.id, input, '担当の追加', `${main.display_name} に「${name}」を増やしました${where}`);
     // 待つ間にシートを開き直した・ほかの人格へ移ったときは、そのシートを閉じない
     const same = state.sheetSeq === sheetSeq && scopedTo === who;
@@ -415,10 +318,9 @@ export function createActions(ctx) {
   /**
    * 引き継ぎ元から増やす（doSplit の続き）。レスポンスを待たずにシートを閉じ（フォーカスはシートを開いたボタンへ戻る）、頼めたら知らせ、書きかけが送った名前のままなら消す。
    * 断られたら（slots_full・conflict・not_found・unavailable など）、送ったときと同じ人格のままなら、シートを開き直して書きかけ（名前と引き継ぎ元）と理由を出す。
-   * sheetFor は、リポジトリと担当の画面から開いたシートのメインの id（開き直すときも同じメインに増やす）。
-   * ほかの人格へ移っていれば、またはリポジトリと担当の画面から開いたシートで、その画面をもう閉じていれば、開き直さずに理由を通知に出す。
+   * ほかの人格へ移っていれば、開き直さずに理由を通知に出す。
    */
-  async function splitFrom(main, input, name, fromLabel, who, sheetFor) {
+  async function splitFrom(main, input, name, fromLabel, who) {
     ctx.setSheet(false);
     const call = run('split', main.id, input);
     if (!call) return;
@@ -426,8 +328,8 @@ export function createActions(ctx) {
       await call;
     } catch (error) {
       const text = actionFailed(error || {}, '担当の追加');
-      if (scopedTo !== who || (sheetFor && !state.reposOpen)) return ctx.toast(text);
-      if (!state.sheetOpen) ctx.setSheet(true, { main: sheetFor });
+      if (scopedTo !== who) return ctx.toast(text);
+      if (!state.sheetOpen) ctx.setSheet(true);
       return splitFailed(text);
     }
     ctx.toast(`「${name}」を増やします。${fromLabel} に日記を頼みました`);
@@ -444,8 +346,8 @@ export function createActions(ctx) {
     focusSplitName();
   }
 
-  /** シートを閉じたときにフォームを戻す patch。送れない理由を消し、グループと引き継ぎ元のメニューを閉じ、増やす先のメインの指定（sheetFor）を外す。書きかけの名前と引き継ぎ元は残す。 */
-  const closedSplit = { splitErr: '', pickOpen: false, fromOpen: false, sheetFor: null };
+  /** シートを閉じたときにフォームを戻す patch。送れない理由を消し、グループと引き継ぎ元のメニューを閉じる。書きかけの名前と引き継ぎ元は残す。 */
+  const closedSplit = { splitErr: '', pickOpen: false, fromOpen: false };
 
   /**
    * 引き継ぎ元に選べるか。日記を頼むので、一度でも起動していて（セッションがある）、エラーでなければよい（グループは問わない）。
@@ -460,5 +362,5 @@ export function createActions(ctx) {
     return p && p.repo === main.repo && canFrom(p) ? p : null;
   };
 
-  return { actionFailed, run, runningOf, act, personaAct, setModel, swipePower, mergeLocked, changeMerge, swipeLocked, swipeMerge, homeMerge, swipeLater, swipeAdvance, swipeReview, swipeAccept, flagDigest, doSplit, closedSplit, canFrom, fromOf };
+  return { actionFailed, run, runningOf, act, personaAct, setModel, mergeLocked, changeMerge, homeMerge, laterIssue, advanceIssue, reviewIssue, acceptIssue, flagDigest, doSplit, closedSplit, canFrom, fromOf };
 }

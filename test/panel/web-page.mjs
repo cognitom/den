@@ -1,14 +1,13 @@
-// コンソールを HTTP サーバーのページ（/p/<id>）として開く。den のサイトの代わりに、手元（127.0.0.1）に HTTP のサーバーを立てて答え、外にはつながない。
+// コンソールを HTTP サーバーのページ（/ と /r/<短縮名>）として開く。den のサイトの代わりに、手元（127.0.0.1）に HTTP のサーバーを立てて答え、外にはつながない。
 // コンソールのページと /sw.js・/sw-register.js は、den と同じく src/site-page.ts から作る。/api/<ツールの名前> は answer で答え、/logout の POST は logouts に残す。
-// /api/events（SSE）は、つないだら hello と answer の今の一覧・詳細・issue と PR（コンソールがリビジョンを持っていなければ）を送り、あとは control.beat ごとに合図を送る。
+// /api/events（SSE）は、つないだら hello と answer の今の一覧・リポジトリの記録・issue と PR（コンソールがリビジョンを持っていなければ）を送り、あとは control.beat ごとに合図を送る。
 import { createServer } from "node:http";
 import { haltPage, panelDocument, panelScript, SERVICE_WORKER, SW_REGISTER } from "../../src/site-page.ts";
-import { zoomQueries } from "../../panel/zoom.js";
 
 /**
  * den のサイトの代わりを立てる。
  * @param {{ css: string, js: string, answer: (tool: string, input: object) => unknown, port?: number }} options
- *   コンソールのページは、/p/<id> のどの id でも、その id の人格のコンソールとして配る。
+ *   コンソールのページは、/r/<短縮名> のどの短縮名でも、そのリポジトリのコンソールとして配る。
  *   answer が投げたら、その code で 400 を返す（ツールの失敗）。port を渡せばそのポートで待ち受ける（止めて立て直すときに同じ Origin にする）。
  * @returns {Promise<{ origin: string, logouts: { origin: string | null }[], control: { status: number | "drop", delay: number, loggedIn: boolean, pages: number, gateway: boolean, silent: boolean }, close: () => Promise<void> }>}
  *   control.pages はコンソールのページを配った回数。control.gateway が true の間は、den が止まって tailscale serve だけが答えるときと同じく、すべてに 502 を返す。
@@ -19,11 +18,12 @@ import { zoomQueries } from "../../panel/zoom.js";
  *   control.delay は /logout に答えるまでの ms。control.loggedIn が false の間は、コンソールのページはログインの画面へ移し、/api は 401。
  *   control.halted に { request, url, mark } を入れている間は、マイグレーションが止まった den と同じく、コンソールのページの代わりに止まったページを出し、
  *   /api/ は 503 の halted、/health は halted に mark を返す。
- *   control.embed が true なら、コンソールのページに最初の表示の内容を埋め込む（den と同じ形。initialOf）。control.eventsDelay は /api/events が hello を送るまでの ms。
  */
 export async function serveWeb({ css, js, answer, port = 0 }) {
   const logouts = [];
-  const control = { status: 303, delay: 0, loggedIn: true, pages: 0, gateway: false, silent: false, down: false, beat: 1000, embed: false, eventsDelay: 0, halted: null };
+  // つないだ SSE を順に残す（{ query, event(type, data) }。event で通知を 1 つ送る。切れた後は何もしない）
+  const streams = [];
+  const control = { status: 303, delay: 0, loggedIn: true, pages: 0, gateway: false, silent: false, down: false, beat: 1000, halted: null };
   const send = (res, status, type, body, headers = {}) => {
     res.writeHead(status, { ...(type ? { "Content-Type": type } : {}), ...headers });
     res.end(body);
@@ -37,7 +37,7 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
     let body = "";
     for await (const chunk of req) body += chunk;
     if (!control.loggedIn && pathname.startsWith("/api/")) return json(res, 401, { error: "unauthorized", message: "ログインしてください" });
-    if (!control.loggedIn && pathname.startsWith("/p/")) return send(res, 303, null, "", { Location: "/login", "Cache-Control": "no-store" });
+    if (!control.loggedIn && (pathname === "/" || pathname.startsWith("/r/"))) return send(res, 303, null, "", { Location: "/login", "Cache-Control": "no-store" });
     // den が止まり、tailscale serve だけが答える
     if (control.gateway) return send(res, 502, "text/plain", "Bad Gateway");
     // 途中の入口が答えないときのように、接続を受けたまま何も返さない
@@ -46,26 +46,23 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
     if (control.halted) {
       if (pathname === "/health") return json(res, 200, { ok: true, halted: control.halted.mark });
       if (pathname.startsWith("/api/")) return json(res, 503, { error: "halted", message: "den の更新が止まっています" });
-      if (pathname === "/" || pathname.startsWith("/p/")) {
+      if (pathname === "/" || pathname.startsWith("/r/")) {
         control.pages++;
         return send(res, 200, "text/html; charset=utf-8", haltPage(control.halted), { "Cache-Control": "no-store" });
       }
     }
     if (pathname === "/health") return json(res, 200, { ok: true });
-    // コンソールのページはどの人格の id でも配る（コンソールの中で人格を差し替えた後に読み直しても、その人格のコンソールを開く）
-    // / はコンソールのホーム（表示する人格がいないコンソール）。内容は埋め込まない
+    // / はコンソールのホーム（表示する人格がいないコンソール）
     if (pathname === "/" && method === "GET") {
       control.pages++;
       return send(res, 200, "text/html; charset=utf-8", panelDocument(panelScript(null)), { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
     }
-    const pageOf = /^\/p\/([^/]+)$/.exec(pathname);
+    // /r/<短縮名> はリポジトリの画面。表示する人格はメイン（id は短縮名と同じ）で、ホームではいない。最初の表示の内容は埋め込まない
+    const pageOf = /^\/r\/([^/]+)$/.exec(pathname);
     if (pageOf && method === "GET") {
       control.pages++;
-      const id = decodeURIComponent(pageOf[1]);
-      const raw = new URL(req.url, "http://x").searchParams.get("at");
-      const initial = control.embed ? await initialOf(answer, id, raw !== null && /^\d+$/.test(raw) ? Number(raw) : null) : null;
-      const page = panelDocument(panelScript(id), undefined, initial);
-      return send(res, 200, "text/html; charset=utf-8", page, { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
+      const home = new URL(req.url, "http://x").searchParams.get("view") === "home";
+      return send(res, 200, "text/html; charset=utf-8", panelDocument(panelScript(home ? null : decodeURIComponent(pageOf[1]))), { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
     }
     if (pathname === "/panel.css") return send(res, 200, "text/css", css);
     if (pathname === "/panel.js") return send(res, 200, "text/javascript", js);
@@ -85,10 +82,9 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
       control.loggedIn = false;
       return send(res, 303, null, "", { Location: "/login", "Cache-Control": "no-store" });
     }
-    // den からの変化の通知（SSE）。つないだら hello と今の一覧・詳細・issue と PR を送り、あとは合図だけを送る
+    // den からの変化の通知（SSE）。つないだら hello と今の一覧を送り、リポジトリの画面（repo）ではその記録と issue と PR も送る。あとは合図だけを送る
     if (pathname === "/api/events" && method === "GET") {
       const query = new URL(req.url, "http://x").searchParams;
-      const id = query.get("id") ?? "";
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" });
       const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
       const tryAnswer = async (tool, input) => {
@@ -99,18 +95,23 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
         }
       };
       res.write(": den\n\n");
-      // 通知を遅らせる（開いた直後の描画が、埋め込んだ内容だけで描けているかを確かめる）
-      if (control.eventsDelay) await new Promise((resolve) => setTimeout(resolve, control.eventsDelay));
-      if (res.destroyed) return;
       event("hello", { heartbeat: control.beat, versions: { started: 1_000, personas: 1, events: 0, event_edits: 0, work: 0 } });
-      // issue と PR は、コンソールがそのリビジョンを持っていなければ送る（同じリポジトリの人格へ移ったときは送らない）
-      const sends = [["personas", "list_personas", {}], ["persona", "get_persona", { id }], ...(query.has("work") ? [] : [["work", "list_work", { repo: id.split("--")[0] }]])];
+      // issue と PR は、コンソールがそのリビジョンを持っていなければ送る。記録は、events のリビジョンを渡されたら、そこからの差分を送る
+      const repo = query.get("repo");
+      const after = query.has("events") ? Number(query.get("events")) : null;
+      const sends = [
+        ["personas", "list_personas", {}],
+        ...(repo === null ? [] : [["repo", "list_repo_timeline", { repo, limit: 200 }]]),
+        ...(repo === null || query.has("work") ? [] : [["work", "list_work", { repo }]]),
+      ];
       for (const [type, tool, input] of sends) {
         const data = await tryAnswer(tool, input);
-        if (data) event(type, type === "persona" ? { ...data, after: null } : data);
+        if (data) event(type, type === "repo" ? { ...data, events: data.events.filter((e) => after === null || e.seq > after), after, updated: [], edits: [] } : data);
       }
+      const stream = { query: Object.fromEntries(query), event };
+      streams.push(stream);
       const timer = setInterval(() => res.write(":\n\n"), control.beat);
-      req.on("close", () => clearInterval(timer));
+      req.on("close", () => { clearInterval(timer); stream.event = () => {}; });
       return;
     }
     const api = /^\/api\/([^/]+)$/.exec(pathname);
@@ -129,7 +130,7 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
   const stop = () => { control.down = true; server.closeAllConnections(); };
-  return { origin, logouts, control, close, stop };
+  return { origin, logouts, control, close, stop, streams };
 }
 
 /** 場面の会話の記録の seq の始まり。会話は記録の並びの新しい側に入る。 */
@@ -139,7 +140,7 @@ const TALK_SEQ = 100_000;
  * 場面の会話の seq。行が指す記録（sent_seq・received_seq）が talk か、どの記録もなければその seq、ほかの記録が使っていれば TALK_SEQ に会話の番号を足したもの。
  * shots.mjs も同じ決め方をする。
  */
-export function talkSeq(m, events = []) {
+function talkSeq(m, events = []) {
   const seq = m.sent_seq ?? m.received_seq ?? null;
   if (seq === null) return TALK_SEQ + m.id;
   const used = events.find((e) => e.seq === seq);
@@ -150,7 +151,7 @@ export function talkSeq(m, events = []) {
  * 場面の会話（scenes.mjs の message の形。from_persona・to_persona・digest など）と人格の記録 events を、人格 id の並びにする。
  * 会話は送り主か宛先が id のものだけをメッセージの記録（全体の talk）にし、seq は talkSeq。同じ seq の人格の talk の記録は置き換える。
  */
-export function withTalks(messages, id, events = []) {
+function withTalks(messages, id, events = []) {
   const talks = (messages ?? []).filter((m) => m.from_persona === id || m.to_persona === id).map((m) => {
     const sent = m.from_persona === id;
     return {
@@ -181,53 +182,28 @@ export function sceneAnswer(payloads) {
       const matched = events.filter((e) => (input.after === undefined || e.seq > input.after) && (input.before === undefined || e.seq < input.before)).sort((a, b) => b.seq - a.seq);
       return { ...p, events: matched.slice(0, input.limit ?? 100), events_more: matched.length > (input.limit ?? 100), events_range: range };
     }
+    // リポジトリ 1 つ分の記録。場面の team（リポジトリの短縮名 → 記録。新しい順）から返す
+    if (tool === "list_repo_timeline") {
+      const all = payloads.team?.[input.repo] ?? [];
+      const matched = all.filter((e) => input.before === undefined || e.seq < input.before);
+      const limit = input.limit ?? 100;
+      return { repo: input.repo, events: matched.slice(0, limit), more: matched.length > limit, versions: { started: 1_000, events: all[0]?.seq ?? 0, event_edits: 0 } };
+    }
     if (tool === "list_work") {
       const repo = input.repo;
       return payloads.work ?? { repo, repo_full: `example/${repo}`, work_rev: 0, issues_at: null, pulls_at: null, issues: [], pulls: [] };
     }
     // issue の本文。本文は場面の bodies（番号 → GitHub が描いた HTML。コンソールは body_html を出す）。false なら GitHub で引けなかった
     if (tool === "get_issue") {
-      // outside は一覧にない issue（閉じた古い issue など）。get_issue では引ける
-      const i = [...(payloads.work?.issues ?? []), ...(payloads.outside ?? [])].find((x) => x.number === input.issue);
-      if (!i) throw { code: "invalid", message: `#${input.issue} は issue ではありません` };
+      // outside は一覧にない issue（閉じた古い issue など）。get_issue では引ける。PR も引ける
+      const pulls = [...(payloads.work?.pulls ?? []), ...(payloads.work?.closed_pulls ?? [])].map((x) => ({ ...x, kind: "pull" }));
+      const i = [...(payloads.work?.issues ?? []), ...(payloads.outside ?? []), ...pulls].find((x) => x.number === input.issue);
+      if (!i) throw { code: "invalid", message: `#${input.issue} は issue でも PR でもありません` };
       const body = payloads.bodies?.[input.issue];
       if (body === false) throw { code: "github_failed", message: "GitHub で引けませんでした" };
-      return { number: i.number, title: i.title, body: "", body_html: body ?? "", state: i.state ?? "open", labels: i.labels ?? [], author: i.author ?? "example-bot", created_at: i.updated_at, updated_at: i.updated_at, url: i.url };
+      const state = i.state === "open" || i.state === undefined ? "open" : i.kind === "pull" && i.state === "merged" ? "merged" : "closed";
+      return { number: i.number, kind: i.kind === "pull" ? "pull" : "issue", title: i.title, body: "", body_html: body ?? "", state, labels: i.labels ?? [], author: i.author ?? "example-bot", created_at: i.updated_at, updated_at: i.updated_at, url: i.url };
     }
     throw { code: "unknown_tool", message: `${tool} はありません` };
   };
-}
-
-/**
- * コンソールのページに埋め込む最初の表示の内容（src/initial.ts の panelInitial と同じ形）を、answer で読んで作る。リビジョンは /api/events の hello と同じ den のもの。
- * 詳細のタイムラインの答えの引数は、コンソールと同じところ（panel/zoom.js の zoomQueries）から作る。
- * 一覧を読めなければ null（埋め込まない）。
- */
-export async function initialOf(answer, id, at) {
-  const read = async (tool, input) => {
-    try {
-      return await answer(tool, input);
-    } catch {
-      return null;
-    }
-  };
-  const personas = await read("list_personas", {});
-  if (!personas) return null;
-  const persona = await read("get_persona", { id });
-  const head = { started: 1_000, personas: 1 };
-  if (!persona) return { id, versions: head, personas, persona: null, work: null, gone: true, calls: [] };
-  const work = await read("list_work", { repo: id.split("--")[0] });
-  const versions = { ...head, events: persona.events_range?.newest ?? 0, event_edits: 0, work: work?.work_rev ?? 0 };
-  const calls = [];
-  const call = async (query) => {
-    const input = { id, events_only: true, ...query };
-    const result = await read("get_persona", input);
-    if (result) calls.push({ name: "get_persona", input, result });
-    return result;
-  };
-  // 中心は at か、一番新しい記録を 1 件読んだ答えの記録
-  const latest = at === null ? await call(zoomQueries.latest()) : null;
-  const center = at ?? latest?.events?.[0]?.seq ?? null;
-  if (center !== null) for (const query of zoomQueries.around(center)) await call(query);
-  return { id, versions, personas, persona, work, calls };
 }
