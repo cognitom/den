@@ -2,12 +2,19 @@
 <html lang="ja">
 	<head>
 		<meta charset="utf-8" />
+		<style id="react-aria-pressable-style">
+			@layer {
+				[data-react-aria-pressable] {
+					touch-action: pan-x pan-y pinch-zoom;
+				}
+			}
+		</style>
 		<meta
 			name="viewport"
 			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
 		/>
 		<title>コマンドフィルターの画面 — den のモックアップ</title>
-		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -141,16 +148,6 @@
 				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
 			</symbol>
 			<symbol
-				id="icon-9q2i4j"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<path d="M3 5h14M3 10h14M3 15h14"></path>
-			</symbol>
-			<symbol
 				id="icon-g7g1c3"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -185,6 +182,17 @@
 				<path
 					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
 				></path>
+			</symbol>
+			<symbol
+				id="icon-mcy6lz"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
 				id="icon-rmifa3"
@@ -250,339 +258,351 @@
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
 			</symbol>
 		</svg>
-		<div class="mock-n den-one den-flow den-repos" style="--lfbar-h: 127px">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="false"
-								aria-label="一覧を開く"
-								title="一覧を開く"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh"><h2>den</h2></div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview lfview sboard" id="logFilter">
-								<div class="rhead" id="lfHead">
+		<div class="mock-n den-one" style="--lfbar-h: 127px">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="lfBack"
-										data-lf-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="false"
+										aria-label="一覧を開く"
+										title="一覧を開く"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">コマンドフィルター</h1>
-									<a
-										class="bpick supbtn"
-										id="supportOpen"
-										target="_blank"
-										rel="noopener"
-										data-support-link=""
-										href="https://claude.ai/code/example"
-										><span class="supe" aria-hidden="true">🛟</span><span>サポート</span></a
-									>
-								</div>
-								<div class="lfbody" id="lfBody">
-									<div class="lfed">
-										<div class="lfback" id="lfLines" aria-hidden="true">
-											<div class="lfl" data-line="1">
-												<span class="lfn">1</span><!-- prettier-ignore --><span class="lft"># shop の決まり</span>
-											</div>
-											<div class="lfl" data-line="2">
-												<span class="lfn">2</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="3">
-												<span class="lfn">3</span
-												><!-- prettier-ignore --><span class="lft">shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。</span>
-											</div>
-											<div class="lfl" data-line="4">
-												<span class="lfn">4</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="5">
-												<span class="lfn">5</span><!-- prettier-ignore --><span class="lft">## 在庫</span>
-											</div>
-											<div class="lfl" data-line="6">
-												<span class="lfn">6</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="7">
-												<span class="lfn">7</span
-												><!-- prettier-ignore --><span class="lft">### 在庫の数を読み直した [shell] :stock-refresh</span>
-											</div>
-											<div class="lfl" data-line="8">
-												<span class="lfn">8</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="9">
-												<span class="lfn">9</span><!-- prettier-ignore --><span class="lft">bin/stock refresh</span>
-											</div>
-											<div class="lfl" data-line="10">
-												<span class="lfn">10</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="11">
-												<span class="lfn">11</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="12">
-												<span class="lfn">12</span
-												><!-- prettier-ignore --><span class="lft">### 在庫の数を読み直した（全店舗） [shell, important] :stock-refresh</span>
-											</div>
-											<div class="lfl" data-line="13">
-												<span class="lfn">13</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="14">
-												<span class="lfn">14</span
-												><!-- prettier-ignore --><span class="lft">bin/stock refresh --all</span>
-											</div>
-											<div class="lfl" data-line="15">
-												<span class="lfn">15</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="16">
-												<span class="lfn">16</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="17">
-												<span class="lfn">17</span
-												><!-- prettier-ignore --><span class="lft">### 入荷を取り込んだ [shell, important] :stock-import</span>
-											</div>
-											<div class="lfl" data-line="18">
-												<span class="lfn">18</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="19">
-												<span class="lfn">19</span
-												><!-- prettier-ignore --><span class="lft">bin/stock import arrivals.csv</span>
-											</div>
-											<div class="lfl" data-line="20">
-												<span class="lfn">20</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="21">
-												<span class="lfn">21</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="22">
-												<span class="lfn">22</span
-												><!-- prettier-ignore --><span class="lft">#### ~ 取り込む中身を見るだけ</span>
-											</div>
-											<div class="lfl" data-line="23">
-												<span class="lfn">23</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="24">
-												<span class="lfn">24</span
-												><!-- prettier-ignore --><span class="lft">bin/stock import arrivals.csv --dry-run</span>
-											</div>
-											<div class="lfl" data-line="25">
-												<span class="lfn">25</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="26">
-												<span class="lfn">26</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="27">
-												<span class="lfn">27</span><!-- prettier-ignore --><span class="lft">## 本番</span>
-											</div>
-											<div class="lfl" data-line="28">
-												<span class="lfn">28</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="29">
-												<span class="lfn">29</span
-												><!-- prettier-ignore --><span class="lft">### 本番に出した [docker, danger] :deploy</span>
-											</div>
-											<div class="lfl" data-line="30">
-												<span class="lfn">30</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="31">
-												<span class="lfn">31</span
-												><!-- prettier-ignore --><span class="lft">bin/deploy production</span>
-											</div>
-											<div class="lfl" data-line="32">
-												<span class="lfn">32</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="33">
-												<span class="lfn">33</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="34">
-												<span class="lfn">34</span
-												><!-- prettier-ignore --><span class="lft">### 本番のキャッシュを消した [docker, danger] :cache-clear</span>
-											</div>
-											<div class="lfl" data-line="35">
-												<span class="lfn">35</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="36">
-												<span class="lfn">36</span
-												><!-- prettier-ignore --><span class="lft">bin/cache clear --env production</span>
-											</div>
-											<div class="lfl" data-line="37">
-												<span class="lfn">37</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="38">
-												<span class="lfn">38</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
 										</div>
-										<!-- prettier-ignore --><textarea id="lfText" class="lfta" aria-label="カスタムフィルター（filter.md）" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft" style=""># shop の決まり
+									</div>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg"><h2>den</h2></div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_OTa5Pw" id="logFilter" data-testid="filter-custom">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="filter-head">
+											<button
+												id="lfBack"
+												class="back_OTa5Pw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+												data-focused="true"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">コマンドフィルター</span></h1>
+											<a
+												class="pick_P7YuMw"
+												id="supportOpen"
+												href="https://claude.ai/code/example"
+												target="_blank"
+												rel="noopener"
+												><span class="emoji_P7YuMw" aria-hidden="true">🛟</span><span>サポート</span></a
+											>
+										</div>
+										<div class="body_OTa5Pw" id="lfBody" data-testid="filter-editor">
+											<div class="ed_OTa5Pw">
+												<div class="lines_OTa5Pw" id="lfLines" aria-hidden="true">
+													<div class="line_OTa5Pw" data-line="1">
+														<span class="n_OTa5Pw">1</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw"># shop の決まり</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="2">
+														<span class="n_OTa5Pw">2</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="3">
+														<span class="n_OTa5Pw">3</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="4">
+														<span class="n_OTa5Pw">4</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="5">
+														<span class="n_OTa5Pw">5</span><!-- prettier-ignore --><span class="t_OTa5Pw">## 在庫</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="6">
+														<span class="n_OTa5Pw">6</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="7">
+														<span class="n_OTa5Pw">7</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 在庫の数を読み直した [shell] :stock-refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="8">
+														<span class="n_OTa5Pw">8</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="9">
+														<span class="n_OTa5Pw">9</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="10">
+														<span class="n_OTa5Pw">10</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="11">
+														<span class="n_OTa5Pw">11</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="12">
+														<span class="n_OTa5Pw">12</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 在庫の数を読み直した（全店舗） [shell, important] :stock-refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="13">
+														<span class="n_OTa5Pw">13</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="14">
+														<span class="n_OTa5Pw">14</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock refresh --all</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="15">
+														<span class="n_OTa5Pw">15</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="16">
+														<span class="n_OTa5Pw">16</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="17">
+														<span class="n_OTa5Pw">17</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 入荷を取り込んだ [shell, important] :stock-import</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="18">
+														<span class="n_OTa5Pw">18</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="19">
+														<span class="n_OTa5Pw">19</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock import arrivals.csv</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="20">
+														<span class="n_OTa5Pw">20</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="21">
+														<span class="n_OTa5Pw">21</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="22">
+														<span class="n_OTa5Pw">22</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">#### ~ 取り込む中身を見るだけ</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="23">
+														<span class="n_OTa5Pw">23</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="24">
+														<span class="n_OTa5Pw">24</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock import arrivals.csv --dry-run</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="25">
+														<span class="n_OTa5Pw">25</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="26">
+														<span class="n_OTa5Pw">26</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="27">
+														<span class="n_OTa5Pw">27</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">## 本番</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="28">
+														<span class="n_OTa5Pw">28</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="29">
+														<span class="n_OTa5Pw">29</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 本番に出した [docker, danger] :deploy</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="30">
+														<span class="n_OTa5Pw">30</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="31">
+														<span class="n_OTa5Pw">31</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/deploy production</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="32">
+														<span class="n_OTa5Pw">32</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="33">
+														<span class="n_OTa5Pw">33</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="34">
+														<span class="n_OTa5Pw">34</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 本番のキャッシュを消した [docker, danger] :cache-clear</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="35">
+														<span class="n_OTa5Pw">35</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="36">
+														<span class="n_OTa5Pw">36</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/cache clear --env production</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="37">
+														<span class="n_OTa5Pw">37</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="38">
+														<span class="n_OTa5Pw">38</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+												</div>
+												<!-- prettier-ignore --><textarea id="lfText" class="ta_OTa5Pw" aria-label="カスタムフィルター（filter.md）" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft" style=""># shop の決まり
 
 shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。
 
@@ -620,375 +640,410 @@ bin/deploy production
 bin/cache clear --env production
 ```
 </textarea>
+											</div>
+										</div>
+										<div class="bar_OTa5Pw" id="lfBar" data-testid="filter-bar">
+											<p class="msg_OTa5Pw warn_OTa5Pw" id="lfStale" role="status">
+												filter.md が filter.toml より新しく、まだ作り直していません（作り直しの途中で den
+												が再起動したなど）。保存すると作り直します
+											</p>
+											<div class="acts_OTa5Pw">
+												<button
+													id="lfStd"
+													class="btn_sMvCJA text_sMvCJA link_OTa5Pw"
+													data-rac=""
+													type="button"
+													tabindex="0"
+													data-react-aria-pressable="true"
+												>
+													標準フィルター</button
+												><button
+													id="lfRevert"
+													class="btn_sMvCJA act_OTa5Pw"
+													data-rac=""
+													type="button"
+													disabled=""
+													data-react-aria-pressable="true"
+													data-disabled="true"
+												>
+													元に戻す</button
+												><button
+													id="lfSave"
+													class="btn_sMvCJA fill_sMvCJA act_OTa5Pw"
+													data-rac=""
+													type="button"
+													data-react-aria-pressable="true"
+													tabindex="0"
+												>
+													保存
+												</button>
+											</div>
+										</div>
 									</div>
-								</div>
-								<div class="lfbar" id="lfBar">
-									<p class="lfmsg warn" id="lfStale" role="status">
-										filter.md が filter.toml より新しく、まだ作り直していません（作り直しの途中で den
-										が再起動したなど）。保存すると作り直します
-									</p>
-									<div class="lfacts">
-										<button type="button" class="lflink" id="lfStd" data-sf-open="">標準フィルター</button>
-										<button type="button" class="btn" id="lfRevert" data-lf-revert="" disabled="">元に戻す</button>
-										<button type="button" class="btn primary" id="lfSave" data-lf-save="">保存</button>
-									</div>
-								</div>
+								</main>
 							</div>
-						</main>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
-		<div class="mock-w den-large den-dock den-flow den-repos" style="--lfbar-h: 88px">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="true"
-								aria-label="一覧を閉じる"
-								title="一覧を閉じる"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh">
-								<h2>den</h2>
-								<button
-									type="button"
-									class="iconbtn rcpin"
-									id="reposPin"
-									data-repos-pin=""
-									aria-label="固定する"
-									aria-pressed="true"
-									title="固定を外す"
-								>
-									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
-								</button>
-							</div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview lfview sboard" id="logFilter">
-								<div class="rhead" id="lfHead">
+		<div class="mock-w den-large den-dock" style="--lfbar-h: 88px">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="lfBack"
-										data-lf-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="true"
+										aria-label="一覧を閉じる"
+										title="一覧を閉じる"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">コマンドフィルター</h1>
-									<a
-										class="bpick supbtn"
-										id="supportOpen"
-										target="_blank"
-										rel="noopener"
-										data-support-link=""
-										href="https://claude.ai/code/example"
-										><span class="supe" aria-hidden="true">🛟</span><span>サポート</span></a
-									>
-								</div>
-								<div class="lfbody" id="lfBody">
-									<div class="lfed">
-										<div class="lfback" id="lfLines" aria-hidden="true">
-											<div class="lfl" data-line="1">
-												<span class="lfn">1</span><!-- prettier-ignore --><span class="lft"># shop の決まり</span>
-											</div>
-											<div class="lfl" data-line="2">
-												<span class="lfn">2</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="3">
-												<span class="lfn">3</span
-												><!-- prettier-ignore --><span class="lft">shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。</span>
-											</div>
-											<div class="lfl" data-line="4">
-												<span class="lfn">4</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="5">
-												<span class="lfn">5</span><!-- prettier-ignore --><span class="lft">## 在庫</span>
-											</div>
-											<div class="lfl" data-line="6">
-												<span class="lfn">6</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="7">
-												<span class="lfn">7</span
-												><!-- prettier-ignore --><span class="lft">### 在庫の数を読み直した [shell] :stock-refresh</span>
-											</div>
-											<div class="lfl" data-line="8">
-												<span class="lfn">8</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="9">
-												<span class="lfn">9</span><!-- prettier-ignore --><span class="lft">bin/stock refresh</span>
-											</div>
-											<div class="lfl" data-line="10">
-												<span class="lfn">10</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="11">
-												<span class="lfn">11</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="12">
-												<span class="lfn">12</span
-												><!-- prettier-ignore --><span class="lft">### 在庫の数を読み直した（全店舗） [shell, important] :stock-refresh</span>
-											</div>
-											<div class="lfl" data-line="13">
-												<span class="lfn">13</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="14">
-												<span class="lfn">14</span
-												><!-- prettier-ignore --><span class="lft">bin/stock refresh --all</span>
-											</div>
-											<div class="lfl" data-line="15">
-												<span class="lfn">15</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="16">
-												<span class="lfn">16</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="17">
-												<span class="lfn">17</span
-												><!-- prettier-ignore --><span class="lft">### 入荷を取り込んだ [shell, important] :stock-import</span>
-											</div>
-											<div class="lfl" data-line="18">
-												<span class="lfn">18</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="19">
-												<span class="lfn">19</span
-												><!-- prettier-ignore --><span class="lft">bin/stock import arrivals.csv</span>
-											</div>
-											<div class="lfl" data-line="20">
-												<span class="lfn">20</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="21">
-												<span class="lfn">21</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="22">
-												<span class="lfn">22</span
-												><!-- prettier-ignore --><span class="lft">#### ~ 取り込む中身を見るだけ</span>
-											</div>
-											<div class="lfl" data-line="23">
-												<span class="lfn">23</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="24">
-												<span class="lfn">24</span
-												><!-- prettier-ignore --><span class="lft">bin/stock import arrivals.csv --dry-run</span>
-											</div>
-											<div class="lfl" data-line="25">
-												<span class="lfn">25</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="26">
-												<span class="lfn">26</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="27">
-												<span class="lfn">27</span><!-- prettier-ignore --><span class="lft">## 本番</span>
-											</div>
-											<div class="lfl" data-line="28">
-												<span class="lfn">28</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="29">
-												<span class="lfn">29</span
-												><!-- prettier-ignore --><span class="lft">### 本番に出した [docker, danger] :deploy</span>
-											</div>
-											<div class="lfl" data-line="30">
-												<span class="lfn">30</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="31">
-												<span class="lfn">31</span
-												><!-- prettier-ignore --><span class="lft">bin/deploy production</span>
-											</div>
-											<div class="lfl" data-line="32">
-												<span class="lfn">32</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="33">
-												<span class="lfn">33</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
-											<div class="lfl" data-line="34">
-												<span class="lfn">34</span
-												><!-- prettier-ignore --><span class="lft">### 本番のキャッシュを消した [docker, danger] :cache-clear</span>
-											</div>
-											<div class="lfl" data-line="35">
-												<span class="lfn">35</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="36">
-												<span class="lfn">36</span
-												><!-- prettier-ignore --><span class="lft">bin/cache clear --env production</span>
-											</div>
-											<div class="lfl" data-line="37">
-												<span class="lfn">37</span><!-- prettier-ignore --><span class="lft">```</span>
-											</div>
-											<div class="lfl" data-line="38">
-												<span class="lfn">38</span><!-- prettier-ignore --><span class="lft">​</span>
-											</div>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
 										</div>
-										<!-- prettier-ignore --><textarea id="lfText" class="lfta" aria-label="カスタムフィルター（filter.md）" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft" style=""># shop の決まり
+									</div>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg">
+										<h2>den</h2>
+										<button
+											type="button"
+											class="pin_L2KvYg"
+											id="reposPin"
+											aria-pressed="true"
+											aria-label="固定する"
+											title="固定を外す"
+										>
+											<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+										</button>
+									</div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_OTa5Pw" id="logFilter" data-testid="filter-custom">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="filter-head">
+											<button
+												id="lfBack"
+												class="back_OTa5Pw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+												data-focused="true"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">コマンドフィルター</span></h1>
+											<a
+												class="pick_P7YuMw"
+												id="supportOpen"
+												href="https://claude.ai/code/example"
+												target="_blank"
+												rel="noopener"
+												><span class="emoji_P7YuMw" aria-hidden="true">🛟</span><span>サポート</span></a
+											>
+										</div>
+										<div class="body_OTa5Pw" id="lfBody" data-testid="filter-editor">
+											<div class="ed_OTa5Pw">
+												<div class="lines_OTa5Pw" id="lfLines" aria-hidden="true">
+													<div class="line_OTa5Pw" data-line="1">
+														<span class="n_OTa5Pw">1</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw"># shop の決まり</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="2">
+														<span class="n_OTa5Pw">2</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="3">
+														<span class="n_OTa5Pw">3</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="4">
+														<span class="n_OTa5Pw">4</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="5">
+														<span class="n_OTa5Pw">5</span><!-- prettier-ignore --><span class="t_OTa5Pw">## 在庫</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="6">
+														<span class="n_OTa5Pw">6</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="7">
+														<span class="n_OTa5Pw">7</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 在庫の数を読み直した [shell] :stock-refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="8">
+														<span class="n_OTa5Pw">8</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="9">
+														<span class="n_OTa5Pw">9</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="10">
+														<span class="n_OTa5Pw">10</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="11">
+														<span class="n_OTa5Pw">11</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="12">
+														<span class="n_OTa5Pw">12</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 在庫の数を読み直した（全店舗） [shell, important] :stock-refresh</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="13">
+														<span class="n_OTa5Pw">13</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="14">
+														<span class="n_OTa5Pw">14</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock refresh --all</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="15">
+														<span class="n_OTa5Pw">15</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="16">
+														<span class="n_OTa5Pw">16</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="17">
+														<span class="n_OTa5Pw">17</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 入荷を取り込んだ [shell, important] :stock-import</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="18">
+														<span class="n_OTa5Pw">18</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="19">
+														<span class="n_OTa5Pw">19</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock import arrivals.csv</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="20">
+														<span class="n_OTa5Pw">20</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="21">
+														<span class="n_OTa5Pw">21</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="22">
+														<span class="n_OTa5Pw">22</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">#### ~ 取り込む中身を見るだけ</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="23">
+														<span class="n_OTa5Pw">23</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="24">
+														<span class="n_OTa5Pw">24</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/stock import arrivals.csv --dry-run</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="25">
+														<span class="n_OTa5Pw">25</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="26">
+														<span class="n_OTa5Pw">26</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="27">
+														<span class="n_OTa5Pw">27</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">## 本番</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="28">
+														<span class="n_OTa5Pw">28</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="29">
+														<span class="n_OTa5Pw">29</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 本番に出した [docker, danger] :deploy</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="30">
+														<span class="n_OTa5Pw">30</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="31">
+														<span class="n_OTa5Pw">31</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/deploy production</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="32">
+														<span class="n_OTa5Pw">32</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="33">
+														<span class="n_OTa5Pw">33</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="34">
+														<span class="n_OTa5Pw">34</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">### 本番のキャッシュを消した [docker, danger] :cache-clear</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="35">
+														<span class="n_OTa5Pw">35</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="36">
+														<span class="n_OTa5Pw">36</span
+														><!-- prettier-ignore --><span class="t_OTa5Pw">bin/cache clear --env production</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="37">
+														<span class="n_OTa5Pw">37</span><!-- prettier-ignore --><span class="t_OTa5Pw">```</span>
+													</div>
+													<div class="line_OTa5Pw" data-line="38">
+														<span class="n_OTa5Pw">38</span><!-- prettier-ignore --><span class="t_OTa5Pw">​</span>
+													</div>
+												</div>
+												<!-- prettier-ignore --><textarea id="lfText" class="ta_OTa5Pw" aria-label="カスタムフィルター（filter.md）" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="soft" style=""># shop の決まり
 
 shop のチームの決まり。書き方は den の `rules/filter.md` と同じ。決まりの id は、付いてくる決まりと重ならない名前にする。
 
@@ -1026,28 +1081,52 @@ bin/deploy production
 bin/cache clear --env production
 ```
 </textarea>
+											</div>
+										</div>
+										<div class="bar_OTa5Pw" id="lfBar" data-testid="filter-bar">
+											<p class="msg_OTa5Pw warn_OTa5Pw" id="lfStale" role="status">
+												filter.md が filter.toml より新しく、まだ作り直していません（作り直しの途中で den
+												が再起動したなど）。保存すると作り直します
+											</p>
+											<div class="acts_OTa5Pw">
+												<button
+													id="lfStd"
+													class="btn_sMvCJA text_sMvCJA link_OTa5Pw"
+													data-rac=""
+													type="button"
+													tabindex="0"
+													data-react-aria-pressable="true"
+												>
+													標準フィルター</button
+												><button
+													id="lfRevert"
+													class="btn_sMvCJA act_OTa5Pw"
+													data-rac=""
+													type="button"
+													disabled=""
+													data-react-aria-pressable="true"
+													data-disabled="true"
+												>
+													元に戻す</button
+												><button
+													id="lfSave"
+													class="btn_sMvCJA fill_sMvCJA act_OTa5Pw"
+													data-rac=""
+													type="button"
+													data-react-aria-pressable="true"
+													tabindex="0"
+												>
+													保存
+												</button>
+											</div>
+										</div>
 									</div>
-								</div>
-								<div class="lfbar" id="lfBar">
-									<p class="lfmsg warn" id="lfStale" role="status">
-										filter.md が filter.toml より新しく、まだ作り直していません（作り直しの途中で den
-										が再起動したなど）。保存すると作り直します
-									</p>
-									<div class="lfacts">
-										<button type="button" class="lflink" id="lfStd" data-sf-open="">標準フィルター</button>
-										<button type="button" class="btn" id="lfRevert" data-lf-revert="" disabled="">元に戻す</button>
-										<button type="button" class="btn primary" id="lfSave" data-lf-save="">保存</button>
-									</div>
-								</div>
+								</main>
 							</div>
-						</main>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
 		<a
 			class="mock-index"

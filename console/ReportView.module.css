@@ -1,0 +1,90 @@
+/* レポートの画面（ReportView.tsx）。
+   ほかの画面と同じカードの盤で、ヘッダーは地の上に置き、一覧は日ごとに 1 枚のカードにする。中身もカードにする。
+   1 列では画面の端とカードの間を 16px、列を並べる幅では、一覧（360px）の右に中身を並べ、列の左右に 6px・下に 12px をあける */
+.one, .wide { --rpl: max(16px, env(safe-area-inset-left, 0px)); --rpr: max(16px, env(safe-area-inset-right, 0px)); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.wide { flex-direction: row; padding-right: 6px; }
+.listCol, .docCol { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 1 列で中身を見せている間は、一覧を外さずに隠す */
+.listCol[hidden] { display: none; }
+.wide > :is(.listCol, .docCol) { padding: 0 6px 12px; }
+.wide > .listCol { flex: none; width: 360px; padding-bottom: 0; }
+
+/* ---------- ヘッダーのバー ---------- */
+/* 月の絞り込み。カレンダーのアイコンと今の選択と「⌄」の、枠の丸いボタン。バーの右端に置く */
+.pick { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; margin-left: auto; padding: 0 12px 0 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--fg); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+/* 塗るのは触れている間だけ。メニューを開いている間に React Aria が付ける data-pressed では塗らない */
+.pick[data-hovered] { background: var(--fill); }
+.pick[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pick svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+/* 中身のバーの見出し。書類のアイコンと日付と種類 */
+.dt { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 500; }
+.ic { flex: none; display: inline-flex; }
+.ic svg { width: 18px; height: 18px; }
+.range { color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* 1 列の中身の「‹」 */
+.back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
+.back svg { width: 20px; height: 20px; }
+.back:is([data-hovered], [data-pressed]) { background: var(--line); }
+.back[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- 一覧 ---------- */
+.list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.wide .list { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+/* 1 日のカード（枠なし、角 --card-r、上下の余白 12px） */
+.day { flex: none; margin: 0 var(--rpr) 0 var(--rpl); padding: 12px 0; border-radius: var(--card-r); --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); }
+.wide .day { margin-inline: 0; }
+/* カードの中の行は、字を左右 24px に置く */
+.day > * { --rpl: 24px; --rpr: 24px; }
+.daily { position: relative; isolation: isolate; box-sizing: border-box; width: 100%; display: grid; gap: 2px; margin: 0; padding: 14px var(--rpr) 10px var(--rpl); border: 0; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.daily[data-static] { cursor: default; }
+/* 触れたとき・押している間と選んでいる行の地は、イシューの一覧の行と同じく、左右 12px 内側に角を丸めて敷く。
+   カードの一番上の行は、上の 2 つの角をカードの角に沿わせる（大きな画面は除く） */
+:is(.daily:not([data-static]), .flash):is([data-hovered], [data-pressed], [aria-current="true"])::before { content: ""; position: absolute; z-index: -1; inset: 0 12px; border-radius: var(--row-r); background: var(--fill); pointer-events: none; }
+.day > .daily:first-child::before { border-top-left-radius: max(var(--card-r) - 12px, min(var(--card-r), 10px)); border-top-right-radius: max(var(--card-r) - 12px, min(var(--card-r), 10px)); }
+:global(.den-large) .day > .daily:first-child::before { border-radius: var(--row-r); }
+.daily:focus-visible, .flash:focus-visible { outline-offset: -2px; }
+.dl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.date { font-size: 16px; line-height: 1.5; white-space: nowrap; }
+.warn { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--warn); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.warn svg { width: 14px; height: 14px; }
+.sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); }
+.flashes { list-style: none; margin: 4px 0 0; padding: 0; }
+.flash { position: relative; isolation: isolate; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; min-height: 38px; margin: 0; padding: 0 var(--rpr) 0 var(--rpl); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.flash[aria-current="true"] { color: var(--fg); }
+.fk { flex: none; font-size: 12.5px; }
+.fr { font-variant-numeric: tabular-nums; }
+/* カスタムのレポーターの速報は、「速報」の代わりにレポーターの名前。長い名前は詰めて省く */
+.flash[data-custom] .fk { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flash[data-custom] .fr { flex: none; }
+.more { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin: 2px 0 0 var(--rpl); padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.more:is([data-hovered], [data-pressed]) { color: var(--fg); }
+.more svg { width: 14px; height: 14px; }
+.month { margin: 0; padding: 6px var(--rpr) 0 var(--rpl); font-size: 13.5px; font-weight: 600; color: var(--muted); }
+/* 空と読み込み中の知らせ */
+.none { margin: 0; color: var(--muted); font-size: 13.5px; }
+.list > .none { padding: 20px var(--rpr) 0 var(--rpl); }
+.older { padding-bottom: 12px; }
+/* 読めなかった知らせ */
+.err { display: flex; align-items: center; gap: 10px; margin: 12px var(--rpr) 0 var(--rpl); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.err > span { flex: 1 1 auto; min-width: 0; }
+
+/* ---------- 中身 ----------
+   列の右端まで伸ばし、本文は 760px までで左寄せ。1 列ではほかの画面と同じく横いっぱいで上の角だけ 28px 丸め、列を並べる幅では角を --card-r にする */
+.doc { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px var(--rpr) calc(32px + env(safe-area-inset-bottom, 0px)) var(--rpl); --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
+.wide .doc { padding-inline: 28px; border-radius: var(--card-r); }
+.doc:focus { outline: none; }
+.doc > .err { margin-inline: 0; }
+/* つながらないときの帯が出ている間は、一覧と中身の下に帯の分をあける */
+:root:has([data-banner]) :is(.list, .doc)::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+.md { max-width: 760px; font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md p { margin: 0 0 12px; }
+.md h2 { margin: 24px 0 8px; font-size: 16px; line-height: 1.5; }
+.md h3 { margin: 20px 0 6px; font-size: 15px; line-height: 1.5; }
+.md :is(ul, ol) { margin: 0 0 12px; padding-left: 22px; }
+.md li + li { margin-top: 4px; }
+.md li[data-deep] { margin-left: 20px; }
+.md code { padding: 1px 5px; border-radius: 4px; background: var(--fill); font-family: var(--font-mono); font-size: .88em; }
+.md pre { margin: 0 0 12px; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: var(--fill); line-height: 1.6; }
+.md pre code { padding: 0; background: none; }
+.md blockquote { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }

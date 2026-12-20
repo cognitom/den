@@ -1,0 +1,70 @@
+/* リポジトリのイシューの画面の、イシュー・PR・ログの列（IssueDetail.tsx）。列の中の左右の余白（--ip）は 20px で、記録の行とレビューのカードの左右（--feed-p）もそろえる */
+
+/* 列のカード。1 列では画面の横いっぱいで上の角だけ 28px、列を並べる幅では --card-r 丸める */
+.card { --ip: max(20px, env(safe-area-inset-left, 0px)); --feed-p: 20px; position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
+:root:not(:global(.den-one)) .card { border-radius: var(--card-r); }
+/* 1 列では、左右を 14px に詰める（safe-area を含む） */
+:global(.den-one) .card { --ip: max(14px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); --feed-p: var(--ip); }
+.scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
+:global(.den-one) .scroll { overscroll-behavior-x: auto; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+.logScroll { padding-top: 8px; }
+/* つながらないときの帯が出ている間は、帯の分をあける */
+:root:has([data-banner]) .scroll::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+
+/* ヘッダーの中身。状態のアイコン（18px）と番号（16px） */
+.bar { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 400; }
+.barIc { flex: none; display: inline-flex; }
+.barIc svg { width: 18px; height: 18px; display: block; }
+.hno { flex: none; font-size: 16px; font-variant-numeric: tabular-nums; }
+/* ヘッダーの右端。まとまりごとのボタンとマージ権のスイッチ */
+.end { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.acts { flex: none; display: flex; gap: 8px; }
+.hmc { flex: none; display: inline-flex; }
+.ipill { min-height: 34px; height: 34px; gap: 7px; padding: 0 15px 0 13px; border-radius: 17px; font-size: 14px; font-weight: 700; line-height: 1; }
+.ipill svg { width: 15px; height: 15px; }
+.ipill[aria-disabled] { cursor: progress; opacity: .6; }
+
+/* タイトル・オーナー・PR のリスト・変化量 */
+.hd { padding: 14px var(--ip) 0; }
+.title { display: flex; align-items: flex-start; gap: 8px; }
+.htitle { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.ext { flex: none; display: inline-flex; margin: -9px -11px -9px auto; padding: 11px; border-radius: 50%; color: var(--muted); }
+.ext svg { width: 18px; height: 18px; display: block; }
+.ext:hover { background: var(--fill); color: var(--fg); }
+.owner { margin-top: 2px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.prs { margin-top: 12px; }
+.pick { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin: 0; padding: 6px 12px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; text-align: left; white-space: nowrap; cursor: pointer; }
+.pick + .pick { border-top: 1px solid var(--line); }
+.pick:is([aria-current], [data-hovered]) { background: var(--fill); }
+.pick[aria-current] { font-weight: 600; }
+.pick[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pick > svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.pick > :first-child { flex: none; }
+.nopr { color: var(--muted); cursor: default; }
+.rpno { display: inline-flex; align-items: center; gap: 6px; }
+/* 時刻は IssueColumn.module.css の .htm。PR のリストの中だけ大きくする */
+.pick > .ptm { font-size: 13px; }
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.idiff { display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; margin: 6px 0 0; color: var(--muted); }
+.wdiff { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; font-size: 12.5px; white-space: nowrap; }
+.dfa, .dfr, .dfk { font-family: var(--font-mono); }
+.dfa { color: var(--ok); }
+.dfr { color: var(--crit); }
+.dfk { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dfm { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); font-weight: 600; }
+.dfm svg { width: 14px; height: 14px; display: block; flex: none; }
+
+/* レビューの指摘 */
+.reviews { list-style: none; margin: 0; padding: 0; }
+.fail { padding: 12px var(--ip); font-size: 13.5px; color: var(--muted); }
+
+/* ログの列のヘッダー。レーダーのアイコン（17px）と、記録を集めた条件のピル */
+.logHead { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--muted); font-weight: 400; }
+.lic { flex: none; display: flex; }
+.lic svg { width: 17px; height: 17px; display: block; }
+.pills { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+.pill { flex: none; box-sizing: border-box; height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 11px; font-size: 12.5px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.br { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+.none { margin: 0; padding: 16px var(--ip) 0; color: var(--muted); }
+.older { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px var(--ip); font-size: 13px; color: var(--muted); }

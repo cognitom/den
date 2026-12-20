@@ -1,0 +1,16 @@
+/* イシューの一覧の「完了」（DoneList.tsx）。回転は Spin.tsx */
+.none { margin: 0; padding: 16px var(--pr) 0 var(--pl); color: var(--muted); }
+/* PR の変化量。2 行目の右端に寄せる */
+.diff { margin-left: auto; }
+/* 探す欄。ログフィルターのキーワードの欄（FilterView.module.css の .find）と同じ形で、カードの中なので地は --fill。右端に ✕ */
+.find { box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 44px; margin: 0 var(--pr) 4px var(--pl); padding: 0 4px 0 16px; border-radius: 22px; background: var(--fill); font-size: 16px; }
+/* 列を並べる幅では、カードの端から 16px（見本どおり、行の字の位置より外に出す） */
+:root:not(:global(.den-one)) .find { margin-inline: 16px; }
+.find > svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.find input { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.find input::placeholder { color: var(--muted); }
+.close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.close svg { width: 16px; height: 16px; }
+.close[data-hovered] { background: var(--line); }
+.close[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.older { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; margin-bottom: -4px; font-size: 12.5px; color: var(--muted); }

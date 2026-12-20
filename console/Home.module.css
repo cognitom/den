@@ -1,0 +1,59 @@
+/* ホームの列の並び（Home.tsx）。
+   列を並べる幅では、タイムライン（460px）と issue の列（330px）を横に並べ、並びを横にスクロールする。列ごとに左右 6px・下 12px をあけ、並びの右に 6px をあける */
+.cols { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding-right: 6px; }
+.col { box-sizing: border-box; flex: none; position: relative; display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 0 6px 12px; }
+.tl { width: 460px; }
+.iss { width: 330px; }
+
+/* 列のカード。中をスクロールし、上に 16px あける */
+:is(.col, .sec) > .scroll { display: flex; flex-direction: column; overflow: hidden; }
+/* カードの上で横に払っても、列の並びを横に動かす */
+:is(.cols, .one) .scroll { overscroll-behavior-x: auto; }
+.scrollIn { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; overscroll-behavior-x: auto; padding-top: 16px; }
+/* 1 列では、下のタブのバーの下まで描けるよう、下を空ける */
+.oneIn { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+
+/* issue の列のバー。左寄せで、ウィンドウの操作ボタンがかかってよい */
+.hib { flex: none; display: flex; align-items: center; gap: 6px; height: calc(var(--sat) + var(--dh-h)); padding: var(--sat) 16px 0; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.failic { display: inline-flex; color: var(--muted); }
+.failic svg { width: 15px; height: 15px; }
+/* 1 列の issue の列の見出し。見出しの大きさは 17px、アイコンは 19px */
+.issuetitle { display: flex; min-width: 0; font-size: 17px; }
+.issuetitle svg { width: 19px; height: 19px; }
+
+/* 1 列。タイムラインと issue の列を画面の幅いっぱいで横に並べ、左右に払うと隣の列に止まる */
+.one { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; column-gap: 10px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.one::-webkit-scrollbar { display: none; }
+.sec { box-sizing: border-box; flex: none; width: 100%; min-height: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+
+.none { margin: 0; padding: 12px 16px; font-size: 13.5px; color: var(--muted); }
+.more { min-height: 20px; }
+
+/* オンラインの数 */
+.live { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+
+/* 新しい記録のバッジの置き場。バーのすぐ下、列の中央に重ねる。高さ 0 の箱で、列の並びを動かさない */
+.fresh { position: relative; z-index: 3; flex: none; height: 0; }
+.pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 13; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--float); color: var(--fg); font: inherit; font-size: 15.5px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow); cursor: pointer; }
+.pill svg { width: 16px; height: 16px; flex: none; }
+.pn { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* 絞り込みのボタン（FeedFilter.tsx）の置き場。バーの右端 */
+.pickwrap { position: relative; flex: none; margin-left: auto; display: flex; }
+/* 地の上のバーに置くので、ボタンは地と逆のカードの色 */
+.pickwrap > button { background: var(--card); }
+
+/* 1 列の下のタブの issue のアイコンに重ねる丸。マージ権がオンなら --accent の丸に白い鍵、オフでオールグリーンなら --ok の丸に白いチェック。
+   丸は少しはみ出し、外側に 1.5px の縁（選んだタブではタブの地の色）。丸が字に触れないよう、字との間を 5px 足す */
+.keyed { position: relative; flex: none; display: inline-flex; margin-right: 5px; }
+.key { position: absolute; right: -6px; bottom: -5px; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 1.5px var(--card); }
+.key[data-tone="ok"] { background: var(--ok); }
+.keyed .key svg { width: 9px; height: 9px; }
+[aria-selected="true"] .key { box-shadow: 0 0 0 1.5px var(--line); }
+
+/* 1 列の下のタブのリポジトリの名前 */
+.tabrepo { font-size: 12px; margin-right: 1px; }
+/* 対応中の issue を読めなかったときの、タブの代わり */
+.tabfail { max-width: 680px; margin: 0 auto; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 3px 16px; border: 1px solid var(--line); border-radius: 26px; background: var(--card); box-shadow: var(--shadow); color: var(--muted); font-size: 13px; pointer-events: auto; }
+.tabfail svg { flex: none; width: 16px; height: 16px; }

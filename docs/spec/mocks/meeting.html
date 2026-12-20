@@ -2,12 +2,19 @@
 <html lang="ja">
 	<head>
 		<meta charset="utf-8" />
+		<style id="react-aria-pressable-style">
+			@layer {
+				[data-react-aria-pressable] {
+					touch-action: pan-x pan-y pinch-zoom;
+				}
+			}
+		</style>
 		<meta
 			name="viewport"
 			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
 		/>
 		<title>会議と共有のメモリの画面 — den のモックアップ</title>
-		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -197,16 +204,6 @@
 				<path d="M3 8h10"></path>
 			</symbol>
 			<symbol
-				id="icon-9q2i4j"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<path d="M3 5h14M3 10h14M3 15h14"></path>
-			</symbol>
-			<symbol
 				id="icon-eow220"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -264,6 +261,17 @@
 				<path
 					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
 				></path>
+			</symbol>
+			<symbol
+				id="icon-mcy6lz"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
 				id="icon-p4aiio"
@@ -352,858 +360,1141 @@
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
 			</symbol>
 		</svg>
-		<div class="mock-n den-one den-flow den-repos">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="false"
-								aria-label="一覧を開く"
-								title="一覧を開く"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh"><h2>den</h2></div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview sview mtview sboard" id="meeting">
-								<div class="rhead" id="meetingHead">
+		<div class="mock-n den-one">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="meetingBack"
-										data-meeting-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="false"
+										aria-label="一覧を開く"
+										title="一覧を開く"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">会議と共有のメモリ</h1>
-								</div>
-								<div class="sbody" id="meetingBody">
-									<h2 class="ssec" id="meetingSec">会議</h2>
-									<div class="scard">
-										<div class="srow mtfh" id="meetingFreqRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg></span
-											><span class="sname" id="meetingFreqLabel">頻度</span>
-										</div>
-										<div id="meetingFreq" role="radiogroup" aria-labelledby="meetingFreqLabel" class="mtfreq">
-											<button type="button" role="radio" class="mtseg" aria-checked="false" data-meeting-freq="manual">
-												手動</button
-											><button type="button" role="radio" class="mtseg" aria-checked="false" data-meeting-freq="daily">
-												毎日</button
-											><button type="button" role="radio" class="mtseg" aria-checked="true" data-meeting-freq="weekly">
-												毎週</button
-											><button
-												type="button"
-												role="radio"
-												class="mtseg"
-												aria-checked="false"
-												data-meeting-freq="monthly"
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
 											>
-												毎月
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
 											</button>
-										</div>
-										<div class="srow stall" id="meetingLast">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-p4aiio"></use></svg></span
-											><span class="sname">前回</span> <span class="sval">11/27 15:00</span>
-											<span class="ssub">足した 3・戻した 1・消した 0</span>
-										</div>
-										<div class="srow" id="meetingNextRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg></span
-											><span class="sname">次回</span><span class="sval" id="meetingNext">12/4 ごろ</span>
-										</div>
-										<div class="srow" id="meetingCapRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1hrnpqe"></use></svg></span
-											><span class="sname" id="meetingCapLabel">メモリの容量</span>
-											<span class="sval"
-												><span class="mtcap" id="meetingCap" role="group" aria-labelledby="meetingCapLabel">
-													<button type="button" class="mtstep" data-meeting-cap="-1" aria-label="減らす">
-														<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg>
-													</button>
-													<output class="mtcapv" id="meetingCapValue" aria-live="polite">6</output>
-													<button type="button" class="mtstep" data-meeting-cap="1" aria-label="増やす">
-														<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
-													</button> </span
-											></span>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
 										</div>
 									</div>
-									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">325 字 / 5 個</span></h2>
-									<div id="smList">
-										<div class="sfrow smrow" data-sm-name="test-first">
-											<button type="button" class="sfhit" data-sm-row="test-first" aria-expanded="true">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">テストは失敗を先に書く</span
-													><span class="smd">直す前に、落ちるテストを足して確かめる</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="テストは失敗を先に書く をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="test-first"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg"><h2>den</h2></div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
 										</div>
-										<div class="smopen" id="smOpen-test-first">
-											<p class="smmeta">指摘 · 🛒 shop/レビュー から · 11/27 に上げた</p>
-											<div class="smmd">
-												<!-- prettier-ignore -->
-												<p>直す前に、落ちるテストを足して確かめる。</p>
-												<!-- prettier-ignore -->
-												<p><b>Why:</b> 直したつもりで直っていないことを、レビューの前に見つけられる。</p>
-												<!-- prettier-ignore -->
-												<p><b>How to apply:</b> テストを足して落ちるのを見てから、直してもう一度走らせる。</p>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_Xwh5Zw" id="meeting" data-testid="meeting">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="meeting-head">
+											<button
+												id="meetingBack"
+												class="back_Xwh5Zw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">会議と共有のメモリ</span></h1>
+										</div>
+										<div class="body_Xwh5Zw" id="meetingBody">
+											<h2 class="sec_Xwh5Zw" id="meetingSec">会議</h2>
+											<div class="group_Xwh5Zw" data-testid="card">
+												<div class="row_Xwh5Zw freqHead_Md9QGA" id="meetingFreqRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg></span
+													><span class="name_Xwh5Zw" id="meetingFreqLabel">頻度</span>
+												</div>
+												<div class="freq_Md9QGA" id="meetingFreq">
+													<div
+														class="seg_InZ-tA seg_Md9QGA"
+														data-rac=""
+														aria-label="頻度"
+														role="radiogroup"
+														aria-orientation="horizontal"
+														aria-disabled="false"
+														data-orientation="horizontal"
+													>
+														<button
+															data-meeting-freq="manual"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															手動</button
+														><button
+															data-meeting-freq="daily"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															毎日</button
+														><button
+															data-meeting-freq="weekly"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="true"
+															data-selected="true"
+														>
+															毎週</button
+														><button
+															data-meeting-freq="monthly"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															毎月
+														</button>
+													</div>
+												</div>
+												<div class="row_Xwh5Zw tall_Xwh5Zw afterFreq_Md9QGA" id="meetingLast">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-p4aiio"></use></svg></span
+													><span class="name_Xwh5Zw">前回</span><span class="val_Xwh5Zw">11/27 15:00</span
+													><span class="sub_Xwh5Zw">足した 3・戻した 1・消した 0</span>
+												</div>
+												<div class="row_Xwh5Zw" id="meetingNextRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg></span
+													><span class="name_Xwh5Zw">次回</span
+													><span class="val_Xwh5Zw" id="meetingNext">12/4 ごろ</span>
+												</div>
+												<div class="row_Xwh5Zw" id="meetingCapRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1hrnpqe"></use></svg></span
+													><span class="name_Xwh5Zw" id="meetingCapLabel">メモリの容量</span
+													><span class="val_Xwh5Zw"
+														><span class="cap_Md9QGA" id="meetingCap" role="group" aria-labelledby="meetingCapLabel"
+															><button
+																data-meeting-cap="-1"
+																class="step_Md9QGA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="減らす"
+																id="react-aria8643537484-_r_12_"
+															>
+																<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg></button
+															><output class="capValue_Md9QGA" id="meetingCapValue" aria-live="polite">6</output
+															><button
+																data-meeting-cap="1"
+																class="step_Md9QGA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="増やす"
+																id="react-aria8643537484-_r_14_"
+															>
+																<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg></button></span
+													></span>
+												</div>
+											</div>
+											<h2 class="sec_Xwh5Zw" id="smSec">
+												共有のメモリ<span class="secEnd_Xwh5Zw"><span id="smUsage">325 字 / 5 個</span></span>
+											</h2>
+											<div class="group_Xwh5Zw" id="smList" data-testid="card">
+												<div class="item_Md9QGA" data-sm-name="test-first" data-testid="memory-row">
+													<button
+														data-sm-row="test-first"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="true"
+														id="react-aria8643537484-_r_16_"
+														data-focused="true"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">テストは失敗を先に書く</span
+															><span class="desc_Md9QGA">直す前に、落ちるテストを足して確かめる</span></span
+														></button
+													><button
+														data-sm-core="test-first"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="テストは失敗を先に書く をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="open_Md9QGA" id="smOpen-test-first" data-testid="memory-open">
+													<p class="meta_Md9QGA">指摘 · 🛒 shop/レビュー から · 11/27 に上げた</p>
+													<div class="md_Md9QGA">
+														<!-- prettier-ignore -->
+														<p>直す前に、落ちるテストを足して確かめる。</p>
+														<!-- prettier-ignore -->
+														<p><b>Why:</b> 直したつもりで直っていないことを、レビューの前に見つけられる。</p>
+														<!-- prettier-ignore -->
+														<p><b>How to apply:</b> テストを足して落ちるのを見てから、直してもう一度走らせる。</p>
+													</div>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="commit-ja" data-testid="memory-row">
+													<button
+														data-sm-row="commit-ja"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_18_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">コミットの文は日本語で</span
+															><span class="desc_Md9QGA">1 行目に何を変えたか、issue の番号を添える</span></span
+														></button
+													><button
+														data-sm-core="commit-ja"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="コミットの文は日本語で をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="small-pr" data-testid="memory-row">
+													<button
+														data-sm-row="small-pr"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1a_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">PR は小さく分ける</span
+															><span class="desc_Md9QGA">1 つの PR で 1 つのことだけを変える</span></span
+														></button
+													><button
+														data-sm-core="small-pr"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="PR は小さく分ける をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="ask-one" data-testid="memory-row">
+													<button
+														data-sm-row="ask-one"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1c_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">決めてほしいことは 1 つずつ</span
+															><span class="desc_Md9QGA">相談は選択肢に番号を付けて、1 つに絞る</span></span
+														></button
+													><button
+														data-sm-core="ask-one"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="決めてほしいことは 1 つずつ をコアルールにする"
+														aria-pressed="true"
+														data-selected="true"
+													>
+														<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="no-force" data-testid="memory-row">
+													<button
+														data-sm-row="no-force"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1e_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">force push はしない</span
+															><span class="desc_Md9QGA">履歴を書き換えずに、直しのコミットを足す</span></span
+														></button
+													><button
+														data-sm-core="no-force"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="force push はしない をコアルールにする"
+														aria-pressed="true"
+														data-selected="true"
+													>
+														<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
+													</button>
+												</div>
+											</div>
+											<h2 class="sec_Xwh5Zw" id="smRulesSec">den のルール</h2>
+											<div class="group_Xwh5Zw" id="smRules" data-testid="card">
+												<div class="item_Md9QGA" data-sm-name="rule:den-review" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-review"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1g_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">レビューとマージ</span
+															><span class="desc_Md9QGA"
+																>PR や変更をレビューする前と、PR をマージする前に読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="rule:den-questions" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-questions"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1i_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">質問・承認・連絡の細部</span
+															><span class="desc_Md9QGA"
+																>勧める案のある質問を登録するとき、承認を断られたときに読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="rule:den-queue" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-queue"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria8643537484-_r_1k_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">issue の段階とキュー</span
+															><span class="desc_Md9QGA"
+																>「要検討」を付け外しするとき、PR だけで進めるときに読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
 											</div>
 										</div>
-										<div class="sfrow smrow" data-sm-name="commit-ja">
-											<button type="button" class="sfhit" data-sm-row="commit-ja" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">コミットの文は日本語で</span
-													><span class="smd">1 行目に何を変えたか、issue の番号を添える</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="コミットの文は日本語で をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="commit-ja"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="small-pr">
-											<button type="button" class="sfhit" data-sm-row="small-pr" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">PR は小さく分ける</span
-													><span class="smd">1 つの PR で 1 つのことだけを変える</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="PR は小さく分ける をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="small-pr"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="ask-one">
-											<button type="button" class="sfhit" data-sm-row="ask-one" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">決めてほしいことは 1 つずつ</span
-													><span class="smd">相談は選択肢に番号を付けて、1 つに絞る</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="true"
-												aria-label="決めてほしいことは 1 つずつ をコアルールにする"
-												title="コアルール"
-												data-sm-core="ask-one"
-											>
-												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="no-force">
-											<button type="button" class="sfhit" data-sm-row="no-force" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">force push はしない</span
-													><span class="smd">履歴を書き換えずに、直しのコミットを足す</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="true"
-												aria-label="force push はしない をコアルールにする"
-												title="コアルール"
-												data-sm-core="no-force"
-											>
-												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
-											</button>
-										</div>
 									</div>
-									<h2 class="ssec" id="smRulesSec">den のルール</h2>
-									<div id="smRules">
-										<div class="sfrow smrow" data-sm-name="rule:den-review">
-											<button type="button" class="sfhit" data-sm-row="rule:den-review" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">レビューとマージ</span
-													><span class="smd">PR や変更をレビューする前と、PR をマージする前に読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-										<div class="sfrow smrow" data-sm-name="rule:den-questions">
-											<button type="button" class="sfhit" data-sm-row="rule:den-questions" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">質問・承認・連絡の細部</span
-													><span class="smd">勧める案のある質問を登録するとき、承認を断られたときに読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-										<div class="sfrow smrow" data-sm-name="rule:den-queue">
-											<button type="button" class="sfhit" data-sm-row="rule:den-queue" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">issue の段階とキュー</span
-													><span class="smd">「要検討」を付け外しするとき、PR だけで進めるときに読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-									</div>
-								</div>
+								</main>
 							</div>
-						</main>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
-		<div class="mock-w den-large den-dock den-flow den-repos">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="true"
-								aria-label="一覧を閉じる"
-								title="一覧を閉じる"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh">
-								<h2>den</h2>
-								<button
-									type="button"
-									class="iconbtn rcpin"
-									id="reposPin"
-									data-repos-pin=""
-									aria-label="固定する"
-									aria-pressed="true"
-									title="固定を外す"
-								>
-									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
-								</button>
-							</div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview sview mtview sboard" id="meeting">
-								<div class="rhead" id="meetingHead">
+		<div class="mock-w den-large den-dock">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="meetingBack"
-										data-meeting-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="true"
+										aria-label="一覧を閉じる"
+										title="一覧を閉じる"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">会議と共有のメモリ</h1>
-								</div>
-								<div class="sbody" id="meetingBody">
-									<h2 class="ssec" id="meetingSec">会議</h2>
-									<div class="scard">
-										<div class="srow mtfh" id="meetingFreqRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg></span
-											><span class="sname" id="meetingFreqLabel">頻度</span>
-										</div>
-										<div id="meetingFreq" role="radiogroup" aria-labelledby="meetingFreqLabel" class="mtfreq">
-											<button type="button" role="radio" class="mtseg" aria-checked="false" data-meeting-freq="manual">
-												手動</button
-											><button type="button" role="radio" class="mtseg" aria-checked="false" data-meeting-freq="daily">
-												毎日</button
-											><button type="button" role="radio" class="mtseg" aria-checked="true" data-meeting-freq="weekly">
-												毎週</button
-											><button
-												type="button"
-												role="radio"
-												class="mtseg"
-												aria-checked="false"
-												data-meeting-freq="monthly"
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
 											>
-												毎月
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
 											</button>
-										</div>
-										<div class="srow stall" id="meetingLast">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-p4aiio"></use></svg></span
-											><span class="sname">前回</span> <span class="sval">11/27 15:00</span>
-											<span class="ssub">足した 3・戻した 1・消した 0</span>
-										</div>
-										<div class="srow" id="meetingNextRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg></span
-											><span class="sname">次回</span><span class="sval" id="meetingNext">12/4 ごろ</span>
-										</div>
-										<div class="srow" id="meetingCapRow">
-											<span class="sicon" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-1hrnpqe"></use></svg></span
-											><span class="sname" id="meetingCapLabel">メモリの容量</span>
-											<span class="sval"
-												><span class="mtcap" id="meetingCap" role="group" aria-labelledby="meetingCapLabel">
-													<button type="button" class="mtstep" data-meeting-cap="-1" aria-label="減らす">
-														<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg>
-													</button>
-													<output class="mtcapv" id="meetingCapValue" aria-live="polite">6</output>
-													<button type="button" class="mtstep" data-meeting-cap="1" aria-label="増やす">
-														<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
-													</button> </span
-											></span>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
 										</div>
 									</div>
-									<h2 class="ssec" id="smSec">共有のメモリ<span class="ssecn" id="smUsage">325 字 / 5 個</span></h2>
-									<div id="smList">
-										<div class="sfrow smrow" data-sm-name="test-first">
-											<button type="button" class="sfhit" data-sm-row="test-first" aria-expanded="true">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">テストは失敗を先に書く</span
-													><span class="smd">直す前に、落ちるテストを足して確かめる</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="テストは失敗を先に書く をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="test-first"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg">
+										<h2>den</h2>
+										<button
+											type="button"
+											class="pin_L2KvYg"
+											id="reposPin"
+											aria-pressed="true"
+											aria-label="固定する"
+											title="固定を外す"
+										>
+											<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+										</button>
+									</div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
 										</div>
-										<div class="smopen" id="smOpen-test-first">
-											<p class="smmeta">指摘 · 🛒 shop/レビュー から · 11/27 に上げた</p>
-											<div class="smmd">
-												<!-- prettier-ignore -->
-												<p>直す前に、落ちるテストを足して確かめる。</p>
-												<!-- prettier-ignore -->
-												<p><b>Why:</b> 直したつもりで直っていないことを、レビューの前に見つけられる。</p>
-												<!-- prettier-ignore -->
-												<p><b>How to apply:</b> テストを足して落ちるのを見てから、直してもう一度走らせる。</p>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_Xwh5Zw" id="meeting" data-testid="meeting">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="meeting-head">
+											<button
+												id="meetingBack"
+												class="back_Xwh5Zw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">会議と共有のメモリ</span></h1>
+										</div>
+										<div class="body_Xwh5Zw" id="meetingBody">
+											<h2 class="sec_Xwh5Zw" id="meetingSec">会議</h2>
+											<div class="group_Xwh5Zw" data-testid="card">
+												<div class="row_Xwh5Zw freqHead_Md9QGA" id="meetingFreqRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg></span
+													><span class="name_Xwh5Zw" id="meetingFreqLabel">頻度</span>
+												</div>
+												<div class="freq_Md9QGA" id="meetingFreq">
+													<div
+														class="seg_InZ-tA seg_Md9QGA"
+														data-rac=""
+														aria-label="頻度"
+														role="radiogroup"
+														aria-orientation="horizontal"
+														aria-disabled="false"
+														data-orientation="horizontal"
+													>
+														<button
+															data-meeting-freq="manual"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															手動</button
+														><button
+															data-meeting-freq="daily"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															毎日</button
+														><button
+															data-meeting-freq="weekly"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="true"
+															data-selected="true"
+														>
+															毎週</button
+														><button
+															data-meeting-freq="monthly"
+															class="item_InZ-tA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															role="radio"
+															aria-checked="false"
+														>
+															毎月
+														</button>
+													</div>
+												</div>
+												<div class="row_Xwh5Zw tall_Xwh5Zw afterFreq_Md9QGA" id="meetingLast">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-p4aiio"></use></svg></span
+													><span class="name_Xwh5Zw">前回</span><span class="val_Xwh5Zw">11/27 15:00</span
+													><span class="sub_Xwh5Zw">足した 3・戻した 1・消した 0</span>
+												</div>
+												<div class="row_Xwh5Zw" id="meetingNextRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg></span
+													><span class="name_Xwh5Zw">次回</span
+													><span class="val_Xwh5Zw" id="meetingNext">12/4 ごろ</span>
+												</div>
+												<div class="row_Xwh5Zw" id="meetingCapRow">
+													<span class="icon_Xwh5Zw" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-1hrnpqe"></use></svg></span
+													><span class="name_Xwh5Zw" id="meetingCapLabel">メモリの容量</span
+													><span class="val_Xwh5Zw"
+														><span class="cap_Md9QGA" id="meetingCap" role="group" aria-labelledby="meetingCapLabel"
+															><button
+																data-meeting-cap="-1"
+																class="step_Md9QGA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="減らす"
+																id="react-aria5617172982-_r_12_"
+															>
+																<svg aria-hidden="true"><use href="#icon-83qfkv"></use></svg></button
+															><output class="capValue_Md9QGA" id="meetingCapValue" aria-live="polite">6</output
+															><button
+																data-meeting-cap="1"
+																class="step_Md9QGA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="増やす"
+																id="react-aria5617172982-_r_14_"
+															>
+																<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg></button></span
+													></span>
+												</div>
+											</div>
+											<h2 class="sec_Xwh5Zw" id="smSec">
+												共有のメモリ<span class="secEnd_Xwh5Zw"><span id="smUsage">325 字 / 5 個</span></span>
+											</h2>
+											<div class="group_Xwh5Zw" id="smList" data-testid="card">
+												<div class="item_Md9QGA" data-sm-name="test-first" data-testid="memory-row">
+													<button
+														data-sm-row="test-first"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="true"
+														id="react-aria5617172982-_r_16_"
+														data-focused="true"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">テストは失敗を先に書く</span
+															><span class="desc_Md9QGA">直す前に、落ちるテストを足して確かめる</span></span
+														></button
+													><button
+														data-sm-core="test-first"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="テストは失敗を先に書く をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="open_Md9QGA" id="smOpen-test-first" data-testid="memory-open">
+													<p class="meta_Md9QGA">指摘 · 🛒 shop/レビュー から · 11/27 に上げた</p>
+													<div class="md_Md9QGA">
+														<!-- prettier-ignore -->
+														<p>直す前に、落ちるテストを足して確かめる。</p>
+														<!-- prettier-ignore -->
+														<p><b>Why:</b> 直したつもりで直っていないことを、レビューの前に見つけられる。</p>
+														<!-- prettier-ignore -->
+														<p><b>How to apply:</b> テストを足して落ちるのを見てから、直してもう一度走らせる。</p>
+													</div>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="commit-ja" data-testid="memory-row">
+													<button
+														data-sm-row="commit-ja"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_18_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">コミットの文は日本語で</span
+															><span class="desc_Md9QGA">1 行目に何を変えたか、issue の番号を添える</span></span
+														></button
+													><button
+														data-sm-core="commit-ja"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="コミットの文は日本語で をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="small-pr" data-testid="memory-row">
+													<button
+														data-sm-row="small-pr"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1a_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">PR は小さく分ける</span
+															><span class="desc_Md9QGA">1 つの PR で 1 つのことだけを変える</span></span
+														></button
+													><button
+														data-sm-core="small-pr"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="PR は小さく分ける をコアルールにする"
+														aria-pressed="false"
+													>
+														<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="ask-one" data-testid="memory-row">
+													<button
+														data-sm-row="ask-one"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1c_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">決めてほしいことは 1 つずつ</span
+															><span class="desc_Md9QGA">相談は選択肢に番号を付けて、1 つに絞る</span></span
+														></button
+													><button
+														data-sm-core="ask-one"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="決めてほしいことは 1 つずつ をコアルールにする"
+														aria-pressed="true"
+														data-selected="true"
+													>
+														<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
+													</button>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="no-force" data-testid="memory-row">
+													<button
+														data-sm-row="no-force"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1e_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">force push はしない</span
+															><span class="desc_Md9QGA">履歴を書き換えずに、直しのコミットを足す</span></span
+														></button
+													><button
+														data-sm-core="no-force"
+														class="star_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-label="force push はしない をコアルールにする"
+														aria-pressed="true"
+														data-selected="true"
+													>
+														<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
+													</button>
+												</div>
+											</div>
+											<h2 class="sec_Xwh5Zw" id="smRulesSec">den のルール</h2>
+											<div class="group_Xwh5Zw" id="smRules" data-testid="card">
+												<div class="item_Md9QGA" data-sm-name="rule:den-review" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-review"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1g_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">レビューとマージ</span
+															><span class="desc_Md9QGA"
+																>PR や変更をレビューする前と、PR をマージする前に読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="rule:den-questions" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-questions"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1i_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">質問・承認・連絡の細部</span
+															><span class="desc_Md9QGA"
+																>勧める案のある質問を登録するとき、承認を断られたときに読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
+												<div class="item_Md9QGA" data-sm-name="rule:den-queue" data-testid="rule-row">
+													<button
+														data-sm-row="rule:den-queue"
+														class="hit_Md9QGA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														id="react-aria5617172982-_r_1k_"
+													>
+														<span class="chev_Md9QGA" aria-hidden="true"
+															><svg aria-hidden="true"><use href="#icon-eow220"></use></svg></span
+														><span class="text_Md9QGA"
+															><span class="title_Md9QGA">issue の段階とキュー</span
+															><span class="desc_Md9QGA"
+																>「要検討」を付け外しするとき、PR だけで進めるときに読む</span
+															></span
+														></button
+													><span class="lock_Md9QGA" title="den のルール（書き換えられません）" aria-hidden="true"
+														><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
+													></span>
+												</div>
 											</div>
 										</div>
-										<div class="sfrow smrow" data-sm-name="commit-ja">
-											<button type="button" class="sfhit" data-sm-row="commit-ja" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">コミットの文は日本語で</span
-													><span class="smd">1 行目に何を変えたか、issue の番号を添える</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="コミットの文は日本語で をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="commit-ja"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="small-pr">
-											<button type="button" class="sfhit" data-sm-row="small-pr" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">PR は小さく分ける</span
-													><span class="smd">1 つの PR で 1 つのことだけを変える</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="false"
-												aria-label="PR は小さく分ける をコアルールにする"
-												title="コアルールにする"
-												data-sm-core="small-pr"
-											>
-												<svg aria-hidden="true" data-icon="star"><use href="#icon-13yszx4"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="ask-one">
-											<button type="button" class="sfhit" data-sm-row="ask-one" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">決めてほしいことは 1 つずつ</span
-													><span class="smd">相談は選択肢に番号を付けて、1 つに絞る</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="true"
-												aria-label="決めてほしいことは 1 つずつ をコアルールにする"
-												title="コアルール"
-												data-sm-core="ask-one"
-											>
-												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
-											</button>
-										</div>
-										<div class="sfrow smrow" data-sm-name="no-force">
-											<button type="button" class="sfhit" data-sm-row="no-force" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">force push はしない</span
-													><span class="smd">履歴を書き換えずに、直しのコミットを足す</span></span
-												>
-											</button>
-											<button
-												type="button"
-												class="iconbtn smstar"
-												aria-pressed="true"
-												aria-label="force push はしない をコアルールにする"
-												title="コアルール"
-												data-sm-core="no-force"
-											>
-												<svg aria-hidden="true" data-icon="star-filled"><use href="#icon-1508h1a"></use></svg>
-											</button>
-										</div>
 									</div>
-									<h2 class="ssec" id="smRulesSec">den のルール</h2>
-									<div id="smRules">
-										<div class="sfrow smrow" data-sm-name="rule:den-review">
-											<button type="button" class="sfhit" data-sm-row="rule:den-review" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">レビューとマージ</span
-													><span class="smd">PR や変更をレビューする前と、PR をマージする前に読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-										<div class="sfrow smrow" data-sm-name="rule:den-questions">
-											<button type="button" class="sfhit" data-sm-row="rule:den-questions" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">質問・承認・連絡の細部</span
-													><span class="smd">勧める案のある質問を登録するとき、承認を断られたときに読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-										<div class="sfrow smrow" data-sm-name="rule:den-queue">
-											<button type="button" class="sfhit" data-sm-row="rule:den-queue" aria-expanded="false">
-												<span class="sfcv" aria-hidden="true"
-													><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-												></span>
-												<span class="sftx"
-													><span class="sft">issue の段階とキュー</span
-													><span class="smd">「要検討」を付け外しするとき、PR だけで進めるときに読む</span></span
-												>
-											</button>
-											<span class="smlock" title="den のルール（書き換えられません）" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-gfx1fm"></use></svg
-											></span>
-										</div>
-									</div>
-								</div>
+								</main>
 							</div>
-						</main>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
 		<a
 			class="mock-index"

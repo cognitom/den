@@ -1,0 +1,94 @@
+/* 外枠の配置（Shell.tsx）。ページはスクロールさせず、ヘッダーのバーの下だけをそれぞれの中でスクロールさせる。
+   レールを並べる幅（html.den-dock）では、ドロワーを本文の左に列として並べる。画面は左右の余白を自分で持つ */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
+:global(.den-dock) .layout { grid-template-columns: var(--drawer-w) minmax(0, 1fr); }
+.col { min-width: 0; height: 100%; min-height: 0; }
+.main { height: 100%; padding: 0; }
+/* 本文。押した記録の詳細（Record.tsx）は、本文の右端に重ねて出す */
+.view { position: relative; height: 100%; display: flex; flex-direction: column; gap: 0; }
+
+/* ---------- ヘッダーのバー（Head） ----------
+   上端の safe-area を除いた高さは --head-h（tokens.css）。左から「☰」と見出し、右端に画面ごとのボタン。
+   列を並べる幅では、高さは --dh-h の 68px で、ドロワーの見出しの段と同じ。
+   1 列（html.den-one）では、ボタンを左 17px・右 16px の内側に置き、バーはどれも 72px。設定の画面と「‹」で戻るバーも同じ高さにし、開いて戻るたびに高さが跳ばないようにする。
+   列を並べる幅では、列の左の 6px と合わせて、左 10px・右 14px に置く。
+   アプリとして開いてタイトルバーをなくしたとき（Window Controls Overlay）は、バーをタイトルバーの場所に置き、ウィンドウの操作ボタンの分（--wco-bl・--wco-r）を空ける */
+.head { flex: none; position: relative; z-index: 15; display: flex; align-items: center; gap: 4px; height: calc(var(--sat) + var(--head-h)); padding: calc(var(--sat) + var(--dh-pad)) calc(14px + env(safe-area-inset-right, 0px) + var(--wco-r)) var(--dh-pad) calc(10px + env(safe-area-inset-left, 0px) + var(--wco-bl)); white-space: nowrap; }
+:global(.den-one) .head { padding: var(--sat) calc(16px + env(safe-area-inset-right, 0px) + var(--wco-r)) 0 calc(17px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+.title { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 0 4px; overflow: hidden; text-overflow: ellipsis; font-size: 18px; font-weight: 600; line-height: 1.3; }
+/* 字だけの見出し。見出しは flex なので、字を包んだ要素で、残りの幅に収まらなければ「…」で縮める */
+.titleText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 「☰」がないとき（レールを並べる幅）は、見出しの左端を列の中の見出しにそろえる */
+:root:not(:global(.den-one)) .head.nomenu > .title { margin-left: 6px; }
+/* 列の中のバー（列を並べる幅のイシューの一覧と詳細の列）。列の左右の 6px の内側に置く */
+:root:not(:global(.den-one)) .head.inList { padding-right: calc(8px + env(safe-area-inset-right, 0px)); padding-left: calc(4px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+:root:not(:global(.den-one)) .head.inDetail { gap: 8px; padding: var(--sat) calc(20px + var(--wco-r)) 0 20px; }
+:root:not(:global(.den-one)) .head.inDetail > .title { margin: 0; }
+/* 右端に丸いボタンを置くバー（通知・リポジトリ・レポートの画面）は、列を並べる幅で右を 8px にする。1 列ではほかのバーと同じ 16px */
+:root:not(:global(.den-one)) .head.tight:not(.inList) { padding-right: calc(8px + env(safe-area-inset-right, 0px) + var(--wco-r)); }
+/* 設定の画面のバー。どの幅でも左 4px・右 8px、見出しは「‹」の右 4px に 500 の太さ */
+.head.edge, :global(.den-one) .head.edge { padding-right: calc(8px + env(safe-area-inset-right, 0px) + var(--wco-r)); padding-left: calc(4px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+.head.edge > .title, :root:not(:global(.den-one)) .head.edge.nomenu > .title { margin-left: 4px; font-weight: 500; }
+/* マージ権を設定している間の「マージ権」 */
+.title.strong { margin-left: 12px; }
+:root:not(:global(.den-one)) .head.nomenu > .title.strong { margin-left: 12px; }
+/* 「☰」。--float の 44px の丸。通知があれば、右上にその数のバッジを縁を付けて乗せる */
+.menu { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--float); color: var(--fg); }
+.menu svg { width: 20px; height: 20px; }
+.menu:hover { background: var(--line); }
+.badge { position: absolute; top: 3px; right: 1px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--float); pointer-events: none; }
+.menu:is(:hover, :active) .badge { box-shadow: 0 0 0 2px var(--line); }
+/* ウィンドウをつかんで動かせる所は、ヘッダーのバーの空いた所。ボタン・リンク・入力フィールド・スイッチ（label）は外す。一覧を重ねて出している間とメニューを開いている間は、バーの全体をつかめなくする */
+@media (display-mode: window-controls-overlay) {
+  .head { -webkit-app-region: drag; app-region: drag; }
+  .head :is(button, input, a, label) { -webkit-app-region: no-drag; app-region: no-drag; }
+  :root:has(#drawer[data-open], #acctmenu:not([hidden])) .head { -webkit-app-region: no-drag; app-region: no-drag; }
+}
+
+/* ---------- 中身を置くカード（Pane） ----------
+   地（--ground）の上に、中身を角丸のカード（--card）にして置く。カードの中では --match-enclosing-surface をカードの色に替える。
+   1 列では画面の横いっぱいで、上の角だけ 28px 丸める。列を並べる幅では、左右に 6px・下に 12px をあけ、角を --card-r 丸める */
+.pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+:root:not(:global(.den-one)) .pane { padding: 0 6px 12px; }
+.card { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
+:root:not(:global(.den-one)) .card { border-radius: var(--card-r); }
+/* カードを列に分けて並べるとき（split）。列ごとに左右 6px（カードの間は 12px）・下 12px をあけ、並びの右に 6px をあける。
+   一覧の列は 400px で、詳細の列は残りの幅 */
+:root:not(:global(.den-one)) .pane.cols { flex-direction: row; padding: 0 6px 0 0; }
+.cols > * { box-sizing: border-box; min-height: 0; display: flex; flex-direction: column; padding: 0 6px 12px; }
+.list { flex: none; width: 400px; }
+.detail { flex: 1 1 0; min-width: 0; }
+
+/* ---------- 下のタブのバー（TabBar） ----------
+   バーの外側の部分は透明にして、脇から本文を見せる。その部分のタップは下の本文に届かせる。
+   見えているバーの上端（バーの上端から --sbt 下）を境目にして、カードの色（--card）へのグラデーションを敷き、本文の下端をフェードアウトさせる */
+.bar { --sbt: 4px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; background: transparent; pointer-events: none; padding: var(--sbt) max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.bar::before { content: ""; position: absolute; inset: calc(var(--sbt) - 24px) 0 0; z-index: -1; background: linear-gradient(to bottom, transparent, var(--card) 40px); }
+/* 内容のないバーは、地もグラデーションも出さない */
+.bar:empty { display: none; }
+/* タブのバーが出ている間は、つながらないときの帯をその上（タブの 84px と 12px）に浮かべる */
+:root:has(.bar > .sb:not(.away)) { --vb-low: calc(84px + 12px + env(safe-area-inset-bottom, 0px)); }
+/* 下へ隠したバー（1 列のイシューの一覧を一番下まで出したとき） */
+.bar { transition: transform .2s ease; }
+.bar:has(> .away) { transform: translateY(calc(100% + 24px)); }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+.sb { max-width: 680px; margin: 0 auto; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sb > * { pointer-events: auto; }
+/* 外 52・中 44。地はカードの色に --line の 1px の線を引き、線の内側に 3px あけて、選んだタブを --line にする。バーは --shadow で浮かせる。
+   タブは字の幅にし、入らなければ横にスクロールする */
+.tabs { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); background: var(--card); border-radius: 26px; box-shadow: var(--shadow); overflow-x: auto; }
+.tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.tab svg { width: 16px; height: 16px; flex: none; }
+.tab[aria-selected="true"] { background: var(--line); color: var(--fg); font-weight: 600; }
+/* 右端に「＋」を添えるとき（担当）は、tablist を箱にせず、タブと「＋」を同じ並びに入れて一緒に横へ送る */
+.set { display: contents; }
+
+/* ---------- つながらないときの帯（Banner） ----------
+   画面の下に浮かべる、角の丸い --warn-soft の帯。左に文、右に「読み直す」。画面の真ん中に置き、狭い幅では左右 12px まで広げて文を折り返す。
+   下から --vb-low（24px。下のタブが見えていればその上）。重なりは下のタブより上で、メニューとドロワーより下 */
+.vbanner { position: fixed; z-index: 13; left: 50%; bottom: var(--vb-low); transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100vw / var(--z) - 24px); pointer-events: none; transition: bottom .2s ease; }
+@media (prefers-reduced-motion: reduce) { .vbanner { transition: none; } }
+.banner { display: flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 8px 8px 8px 18px; border-radius: 26px; background: var(--warn-soft); color: var(--warn); box-shadow: var(--shadow); font-size: 15.5px; line-height: 1.5; pointer-events: auto; }
+.banner > span { flex: 1 1 auto; min-width: 0; }
+.retry { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--float); color: var(--fg); font-size: 15.5px; white-space: nowrap; }
+.retry:hover { background: var(--fill); }

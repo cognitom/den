@@ -1,0 +1,9 @@
+/* 部品の一覧の地と字。コンソールのページ（console/base.css）と同じ字の大きさと行の高さにする（メニュー・ダイアログ・トーストは body の直下に出るので、body に付ける）。
+   ページ全体をスクロールさせないこと（base.css の overflow: hidden）は写さない */
+/* 箱の大きさは枠と余白を含めて測る（base.css と同じ）。body の直下に出るメニュー・ダイアログ・トーストにも効かせる */
+*, *::before, *::after { box-sizing: border-box; }
+html body { margin: 0; background: var(--ground); color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.6; }
+html body .ladle-main { padding: 0; background: var(--ground); color: var(--fg); }
+html body .ladle-background { background: var(--ground); }
+/* vh は html の zoom（大きな画面の den-large）で縮むので、--z で割って画面の高さに戻す */
+.den-parts { box-sizing: border-box; min-height: calc(100vh / var(--z)); padding: 24px 16px; background: var(--ground); }

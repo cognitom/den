@@ -2,12 +2,19 @@
 <html lang="ja">
 	<head>
 		<meta charset="utf-8" />
+		<style id="react-aria-pressable-style">
+			@layer {
+				[data-react-aria-pressable] {
+					touch-action: pan-x pan-y pinch-zoom;
+				}
+			}
+		</style>
 		<meta
 			name="viewport"
 			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
 		/>
 		<title>リポジトリのスキャン — den のモックアップ</title>
-		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,6 +23,18 @@
 	</head>
 	<body>
 		<svg hidden aria-hidden="true" style="display: none">
+			<symbol
+				id="icon-12cb7cw"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="9" cy="9" r="5.5"></circle>
+				<path d="M13.2 13.2L17 17"></path>
+			</symbol>
 			<symbol
 				id="icon-1ifer54"
 				viewBox="0 0 16 16"
@@ -105,17 +124,6 @@
 				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
 			</symbol>
 			<symbol
-				id="icon-1t0gqd0"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<circle cx="9" cy="9" r="5.5"></circle>
-				<path d="M13.2 13.2L17 17"></path>
-			</symbol>
-			<symbol
 				id="icon-1ts6llo"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -175,16 +183,6 @@
 				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
 			</symbol>
 			<symbol
-				id="icon-9q2i4j"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<path d="M3 5h14M3 10h14M3 15h14"></path>
-			</symbol>
-			<symbol
 				id="icon-g7g1c3"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -232,6 +230,17 @@
 				<path
 					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
 				></path>
+			</symbol>
+			<symbol
+				id="icon-mcy6lz"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol id="icon-o4mli7" viewBox="0 0 16 16" fill="currentColor">
 				<circle cx="3.5" cy="8" r="1.3"></circle>
@@ -306,1325 +315,1809 @@
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
 			</symbol>
 		</svg>
-		<div class="mock-n den-one den-repos den-flow den-sheet">
-			<div class="layout" inert="">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="false"
-								aria-label="一覧を開く"
-								title="一覧を開く"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-current="page" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh"><h2>den</h2></div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a class="nvrow" data-nav-repo="shop" aria-label="shop（オンライン 2、オフライン 2）">
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview rsview" id="repos">
-								<div id="reposHead" class="rhead">
+		<div class="mock-n den-one" style="overflow: hidden">
+			<div
+				data-live-announcer="true"
+				style="
+					border: 0px;
+					clip: rect(0px, 0px, 0px, 0px);
+					clip-path: inset(50%);
+					height: 1px;
+					margin: -1px;
+					overflow: hidden;
+					padding: 0px;
+					position: absolute;
+					width: 1px;
+					white-space: nowrap;
+				"
+			>
+				<div role="log" aria-live="assertive" aria-relevant="additions">
+					<div role="img" aria-labelledby="react-aria4847362040-_r_1h_"></div>
+					<div role="img" aria-labelledby="react-aria4847362040-_r_1h_"></div>
+				</div>
+				<div role="log" aria-live="polite" aria-relevant="additions"></div>
+			</div>
+			<div id="root" inert="">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn bmenu"
-										data-open-drawer=""
-										aria-controls="drawer"
-										id="drawerBtn"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
 										aria-expanded="false"
 										aria-label="一覧を開く"
 										title="一覧を開く"
 									>
-										<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle ibt">リポジトリ</h1>
-									<span class="hlive" title="オンラインの人格 3"><i aria-hidden="true"></i>オンライン 3</span>
-									<button
-										type="button"
-										class="btn rtool radd"
-										id="repoAddOpen"
-										data-repo-dialog="add"
-										aria-haspopup="dialog"
-										aria-label="追加"
-										title="追加"
-									>
-										<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-repos"
+												data-nav-view="repos"
+												aria-current="page"
+												aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-issues" data-nav-view="issues" aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
 									</button>
-									<div class="rhmenu" id="reposMenuBox">
+									<div class="acct_L2KvYg" id="dacct">
 										<button
 											type="button"
-											class="iconbtn"
-											id="reposMore"
-											data-repos-menu=""
+											class="setbtn_L2KvYg"
+											id="acctbtn"
 											aria-haspopup="menu"
-											aria-controls="reposMenu"
-											aria-label="そのほかの操作"
-											title="そのほかの操作"
 											aria-expanded="false"
+											aria-controls="acctmenu"
 										>
-											<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
-										<div
-											class="dmenu pmenu rhmenu-list"
-											id="reposMenu"
-											role="menu"
-											aria-label="そのほかの操作"
-											hidden=""
-										>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
+										</div>
+									</div>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg"><h2>den</h2></div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a class="row_L2KvYg" data-nav-repo="shop" aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_qDyXwQ" data-testid="repos">
+										<div class="head_9l4Ggw tight_9l4Ggw" data-testid="repos-head">
 											<button
 												type="button"
-												role="menuitem"
-												id="repoScanOpen"
-												data-repo-dialog="scan"
-												aria-haspopup="dialog"
+												class="menu_9l4Ggw"
+												id="drawerBtn"
+												aria-controls="drawer"
+												aria-expanded="false"
+												aria-label="一覧を開く"
+												title="一覧を開く"
 											>
-												スキャン
+												<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 											</button>
-											<button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask="" aria-haspopup="dialog">
-												ひと眠り（全員）
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">リポジトリ</span></h1>
+											<span class="live_qDyXwQ" title="オンラインの人格 3" data-testid="repos-live"
+												><i aria-hidden="true"></i>オンライン 3</span
+											><button
+												id="repoAddOpen"
+												class="btn_sMvCJA tool_qDyXwQ add_qDyXwQ icon_qDyXwQ"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="追加"
+											>
+												<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg></button
+											><button
+												id="reposMore"
+												class="more_qDyXwQ"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												aria-haspopup="true"
+												aria-expanded="false"
+												data-react-aria-pressable="true"
+												aria-label="そのほかの操作"
+											>
+												<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
 											</button>
 										</div>
+										<div class="box_qDyXwQ">
+											<ul class="cards_qDyXwQ" id="repoList" data-testid="repo-list">
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="shop">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">🛒</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="shop">shop</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="shop の設定"
+																	id="react-aria4847362040-_r_6_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/shop">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/shop">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/shop</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="shop のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="shop の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ" data-testid="repo-person" data-id="shop">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オンライン）</span></span
+																	><span
+																		class="key_qDyXwQ"
+																		role="img"
+																		aria-label="マージ権 イシュー"
+																		title="マージ権 イシュー"
+																		><svg aria-hidden="true" data-icon="key"><use href="#icon-k58y0s"></use></svg></span
+																	><span class="work_qDyXwQ" title="対応中 #54"
+																		><span class="flag_qDyXwQ" role="img" aria-label="対応中"
+																			><svg aria-hidden="true" data-icon="flag">
+																				<use href="#icon-1wrk7pn"></use></svg></span
+																		><span data-testid="repo-working">#54</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="src/stock.ts を読んだ">src/stock.ts を読んだ</div>
+															</div>
+															<span class="time_qDyXwQ">5分前</span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA ok_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ" data-testid="repo-person" data-id="shop--調査担当">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="調査担当"
+																		>調査担当<span class="vhide_qDyXwQ">（オンライン）</span></span
+																	><span class="work_qDyXwQ" title="対応中 #55"
+																		><span class="flag_qDyXwQ" role="img" aria-label="対応中"
+																			><svg aria-hidden="true" data-icon="flag">
+																				<use href="#icon-1wrk7pn"></use></svg></span
+																		><span data-testid="repo-working">#55</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="「redis cache ttl」を検索">「redis cache ttl」を検索</div>
+															</div>
+															<span class="time_qDyXwQ">4分前</span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA ok_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/調査担当"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="shop--デザイン">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="デザイン"
+																		>デザイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="fix-typo に push">fix-typo に push</div>
+															</div>
+															<span class="time_qDyXwQ">25分前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/デザイン"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="shop--レビュー">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="レビュー"
+																		>レビュー<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="PR #94 の指摘を 2 件記録した">
+																	PR #94 の指摘を 2 件記録した
+																</div>
+															</div>
+															<span class="time_qDyXwQ">13時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/レビュー"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="blog">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">📝</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="blog">blog</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="blog の設定"
+																	id="react-aria4847362040-_r_g_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/blog">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/blog">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/blog</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="blog のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="blog の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="blog">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="PR #8 を作成">PR #8 を作成</div>
+															</div>
+															<span class="time_qDyXwQ">1時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="blog"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="api">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">🔌</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="api">api</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="api の設定"
+																	id="react-aria4847362040-_r_k_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/api">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/api">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/api</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="api のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="api の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="api">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="分類器でブロック（レビューなしのマージ）">
+																	分類器でブロック（レビューなしのマージ）
+																</div>
+															</div>
+															<span class="time_qDyXwQ">3時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="api"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="inventory">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">📦</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="在庫">在庫</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="在庫 の設定"
+																	id="react-aria4847362040-_r_o_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/inventory">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg
+																><span>example/inventory</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/inventory">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/inventory</span>
+															</p>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ"><span class="n_qDyXwQ">メイン</span></div>
+																<div class="l2_qDyXwQ miss_qDyXwQ">ローカルにありません</div>
+															</div>
+															<button
+																data-testid="repo-clone"
+																class="btn_sMvCJA small_sMvCJA clone_qDyXwQ"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="在庫 をクローン"
+																id="react-aria4847362040-_r_q_"
+															>
+																クローン
+															</button>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="notes">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">💻</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="notes">notes</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="notes の設定"
+																	id="react-aria4847362040-_r_s_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/notes">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/notes">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/notes</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="notes のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="notes の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ"><span class="n_qDyXwQ">メイン</span></div>
+																<div class="l2_qDyXwQ"></div>
+															</div>
+														</li>
+													</ul>
+												</li>
+											</ul>
+										</div>
 									</div>
-								</div>
-								<div class="rpbox">
-									<ul id="repoList" class="rpcards">
-										<li class="rpcard" data-repo-card="shop">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">🛒</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="shop">shop</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="shop"
-															aria-label="shop の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/shop">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
-													</p>
-													<p class="rpmeta" title="~/projects/shop">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/shop</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="shop" aria-label="shop のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="shop" aria-label="shop の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow" data-repo-person="shop">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オンライン）</span></span>
-															<span class="rpkey" role="img" aria-label="マージ権 イシュー" title="マージ権 イシュー"
-																><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
-															></span>
-															<span class="rpwork" title="対応中 #54"
-																><span class="rpflag" role="img" aria-label="対応中"
-																	><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg></span
-																><span class="rpnums">#54</span></span
-															>
-														</div>
-														<div class="rpl2" title="src/stock.ts を読んだ">src/stock.ts を読んだ</div>
-													</div>
-													<span class="rptime">5分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="true"
-														data-repo-switch="shop"
-														aria-label="shop"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow" data-repo-person="shop--調査担当">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="調査担当"
-																>調査担当<span class="vhide">（オンライン）</span></span
-															>
-															<span class="rpwork" title="対応中 #55"
-																><span class="rpflag" role="img" aria-label="対応中"
-																	><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg></span
-																><span class="rpnums">#55</span></span
-															>
-														</div>
-														<div class="rpl2" title="「redis cache ttl」を検索">「redis cache ttl」を検索</div>
-													</div>
-													<span class="rptime">4分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="true"
-														data-repo-switch="shop--調査担当"
-														aria-label="shop/調査担当"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow off" data-repo-person="shop--デザイン">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="デザイン"
-																>デザイン<span class="vhide">（オフライン）</span></span
-															>
-														</div>
-														<div class="rpl2" title="fix-typo に push">fix-typo に push</div>
-													</div>
-													<span class="rptime">25分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="shop--デザイン"
-														aria-label="shop/デザイン"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow off" data-repo-person="shop--レビュー">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="レビュー"
-																>レビュー<span class="vhide">（オフライン）</span></span
-															>
-														</div>
-														<div class="rpl2" title="PR #94 の指摘を 2 件記録した">PR #94 の指摘を 2 件記録した</div>
-													</div>
-													<span class="rptime">13時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="shop--レビュー"
-														aria-label="shop/レビュー"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="blog">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">📝</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="blog">blog</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="blog"
-															aria-label="blog の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/blog">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
-													</p>
-													<p class="rpmeta" title="~/projects/blog">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/blog</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="blog" aria-label="blog のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="blog" aria-label="blog の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off" data-repo-person="blog">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オフライン）</span></span>
-														</div>
-														<div class="rpl2" title="PR #8 を作成">PR #8 を作成</div>
-													</div>
-													<span class="rptime">1時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="blog"
-														aria-label="blog"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="api">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">🔌</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="api">api</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="api"
-															aria-label="api の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/api">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
-													</p>
-													<p class="rpmeta" title="~/projects/api">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/api</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="api" aria-label="api のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="api" aria-label="api の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off" data-repo-person="api">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オフライン）</span></span>
-														</div>
-														<div class="rpl2" title="分類器でブロック（レビューなしのマージ）">
-															分類器でブロック（レビューなしのマージ）
-														</div>
-													</div>
-													<span class="rptime">3時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="api"
-														aria-label="api"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="inventory">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">📦</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="在庫">在庫</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="inventory"
-															aria-label="在庫 の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/inventory">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/inventory</span>
-													</p>
-													<p class="rpmeta" title="~/projects/inventory">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
-														><span>~/projects/inventory</span>
-													</p>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off">
-													<div class="rpwho">
-														<div class="rpl1"><span class="rpn">メイン</span></div>
-														<div class="rpl2 miss">ローカルにありません</div>
-													</div>
-													<button
-														type="button"
-														class="btn sm rclone"
-														data-repo-clone="inventory"
-														aria-label="在庫 をクローン"
-													>
-														クローン
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="notes">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">💻</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="notes">notes</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="notes"
-															aria-label="notes の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/notes">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
-													</p>
-													<p class="rpmeta" title="~/projects/notes">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/notes</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="notes" aria-label="notes のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="notes" aria-label="notes の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off">
-													<div class="rpwho">
-														<div class="rpl1"><span class="rpn">メイン</span></div>
-														<div class="rpl2"></div>
-													</div>
-												</li>
-											</ul>
-										</li>
-									</ul>
-								</div>
+								</main>
 							</div>
-						</main>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot">
-				<div class="sheetback" data-repo-close-sheet=""></div>
-				<section
-					id="repoSheet"
-					role="dialog"
-					aria-modal="true"
-					tabindex="-1"
-					class="sheet rsheet rs-scan"
-					aria-labelledby="repoScanTitle"
-				>
-					<div class="sgrab" aria-hidden="true"></div>
-					<form class="rform" id="repoScanForm" novalidate="" method="dialog">
-						<h2 id="repoScanTitle">スキャン</h2>
-						<div class="field">
-							<span id="repoScanLabel">探す場所（3 階層まで）</span>
-							<div class="rscanrow">
-								<input
-									id="repoScanDir"
-									class="mono"
-									type="text"
-									aria-labelledby="repoScanLabel"
-									autocomplete="off"
-									autocapitalize="off"
-									spellcheck="false"
-									style=""
-									value="~/projects"
-								/><button type="submit" class="btn" id="repoScanGo">探す</button>
-							</div>
-						</div>
-						<p class="rcount">見つかった（3）</p>
-						<ul class="rscan" id="repoScanList">
-							<li class="rsi">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="~/projects/docs" style="" checked="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">docs</span></span
-										><span class="rmeta">example/docs · ~/projects/docs</span></span
-									>
-								</label>
-							</li>
-							<li class="rsi">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="~/projects/tools" style="" checked="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">tools</span></span
-										><span class="rmeta">example/tools · ~/projects/tools</span></span
-									>
-								</label>
-							</li>
-							<li class="rsi off">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="" disabled="" style="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">shop-old</span></span
-										><span class="rmeta">example/shop · ~/projects/shop-old</span
-										><span class="rwhy">example/shop はもう追加してあります（~/projects/shop）</span></span
-									>
-								</label>
-							</li>
-						</ul>
-						<div class="rbtns">
-							<button type="button" class="btn" id="repoScanClose" data-repo-close="">キャンセル</button>
-							<button type="button" class="btn primary" id="repoScanAdd" data-repo-scan-add="">追加（2）</button>
-						</div>
-					</form>
-				</section>
-			</div>
-		</div>
-		<div class="mock-w den-large den-dock den-repos den-flow den-sheet">
-			<div class="layout" inert="">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="true"
-								aria-label="一覧を閉じる"
-								title="一覧を閉じる"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-current="page" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
+			<div class="layer_3V1EHA" data-react-aria-top-layer="true"></div>
+			<span data-focus-scope-start="true" hidden="" inert=""></span>
+			<div
+				class="back_jLYx3w"
+				data-rac=""
+				style="
+					--visual-viewport-width: 360px;
+					--visual-viewport-height: 800px;
+					--page-width: 360px;
+					--page-height: 800px;
+				"
+			>
+				<div data-testid="sheet" class="sheet_jLYx3w" data-rac="" style="">
+					<div
+						style="
+							border: 0px;
+							clip: rect(0px, 0px, 0px, 0px);
+							clip-path: inset(50%);
+							height: 1px;
+							margin: -1px;
+							overflow: hidden;
+							padding: 0px;
+							position: absolute;
+							width: 1px;
+							white-space: nowrap;
+						"
+					>
+						<button
+							id="react-aria4847362040-_r_19_"
+							aria-label="閉じる"
+							tabindex="-1"
+							style="width: 1px; height: 1px"
+						></button>
+					</div>
+					<section
+						class="body_jLYx3w"
+						data-rac=""
+						aria-labelledby="react-aria4847362040-_r_1a_"
+						role="dialog"
+						tabindex="-1"
+					>
+						<div class="grab_jLYx3w" aria-hidden="true"></div>
+						<div data-testid="repo-sheet-scan" style="display: contents">
+							<form class="form_qDyXwQ" novalidate="" method="dialog">
+								<h2 id="react-aria4847362040-_r_1a_" slot="title" class="h_qDyXwQ">スキャン</h2>
+								<div class="field_qDyXwQ">
+									<span id="repoScanLabel">探す場所（3 階層まで）</span>
+									<div class="scanRow_qDyXwQ">
+										<div data-testid="repo-scan-dir" class="field_ctHTWg mono_qDyXwQ" data-rac="">
+											<input
+												aria-labelledby="repoScanLabel"
+												autocomplete="off"
+												spellcheck="false"
+												tabindex="0"
+												id="react-aria4847362040-_r_1c_"
+												class="input_ctHTWg"
+												data-rac=""
+												type="text"
+												value="~/projects"
+												title=""
+												style=""
+											/>
+										</div>
+										<button
+											data-testid="repo-scan-go"
+											class="btn_sMvCJA sending_qDyXwQ"
+											data-rac=""
+											type="submit"
+											tabindex="0"
+											data-react-aria-pressable="true"
+											id="react-aria4847362040-_r_1h_"
+											data-focused="true"
+										>
+											探す
+										</button>
+									</div>
 								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh">
-								<h2>den</h2>
-								<button
-									type="button"
-									class="iconbtn rcpin"
-									id="reposPin"
-									data-repos-pin=""
-									aria-label="固定する"
-									aria-pressed="true"
-									title="固定を外す"
-								>
-									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
-								</button>
-							</div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
+								<p class="count_qDyXwQ">見つかった（3）</p>
+								<ul class="scan_qDyXwQ" data-testid="repo-scan-list">
 									<li>
-										<a class="nvrow" data-nav-repo="shop" aria-label="shop（オンライン 2、オフライン 2）">
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
+										<label class="pick_qDyXwQ"
+											><input type="checkbox" checked="" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">docs</span
+												><span class="sub_qDyXwQ">example/docs · ~/projects/docs</span></span
+											></label
+										>
 									</li>
 									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
+										<label class="pick_qDyXwQ"
+											><input type="checkbox" checked="" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">tools</span
+												><span class="sub_qDyXwQ">example/tools · ~/projects/tools</span></span
+											></label
+										>
 									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
+									<li class="offItem_qDyXwQ">
+										<label class="pick_qDyXwQ"
+											><input disabled="" type="checkbox" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">shop-old</span
+												><span class="sub_qDyXwQ">example/shop · ~/projects/shop-old</span
+												><span class="why_qDyXwQ">example/shop はもう追加してあります（~/projects/shop）</span></span
+											></label
+										>
 									</li>
 								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
+								<div class="actions_jLYx3w">
+									<button
+										data-testid="repo-scan-close"
+										class="btn_sMvCJA"
+										data-rac=""
+										type="button"
+										tabindex="0"
+										data-react-aria-pressable="true"
+										id="react-aria4847362040-_r_1j_"
+									>
+										キャンセル</button
+									><button
+										data-testid="repo-scan-add"
+										class="btn_sMvCJA fill_sMvCJA"
+										data-rac=""
+										type="button"
+										data-react-aria-pressable="true"
+										id="react-aria4847362040-_r_1l_"
+										tabindex="0"
+									>
+										追加（2）
+									</button>
 								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview rsview" id="repos">
-								<div id="reposHead" class="rhead nomenu">
-									<h1 class="rtitle ibt">リポジトリ</h1>
-									<span class="hlive" title="オンラインの人格 3"><i aria-hidden="true"></i>オンライン 3</span>
+							</form>
+						</div>
+					</section>
+				</div>
+			</div>
+			<span data-focus-scope-end="true" hidden="" inert=""></span>
+		</div>
+		<div class="mock-w den-large den-dock" style="overflow: hidden">
+			<div
+				data-live-announcer="true"
+				style="
+					border: 0px;
+					clip: rect(0px, 0px, 0px, 0px);
+					clip-path: inset(50%);
+					height: 1px;
+					margin: -1px;
+					overflow: hidden;
+					padding: 0px;
+					position: absolute;
+					width: 1px;
+					white-space: nowrap;
+				"
+			>
+				<div role="log" aria-live="assertive" aria-relevant="additions">
+					<div role="img" aria-labelledby="react-aria4114418357-_r_18_"></div>
+					<div role="img" aria-labelledby="react-aria4114418357-_r_18_"></div>
+				</div>
+				<div role="log" aria-live="polite" aria-relevant="additions"></div>
+			</div>
+			<div id="root" inert="">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="btn rtool radd"
-										id="repoAddOpen"
-										data-repo-dialog="add"
-										aria-haspopup="dialog"
-										aria-label="追加"
-										title="追加"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="true"
+										aria-label="一覧を閉じる"
+										title="一覧を閉じる"
 									>
-										<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg><span>追加</span>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<button
-										type="button"
-										class="btn rtool"
-										id="repoScanOpen"
-										data-repo-dialog="scan"
-										aria-haspopup="dialog"
-									>
-										<svg aria-hidden="true"><use href="#icon-1t0gqd0"></use></svg><span>スキャン</span>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-repos"
+												data-nav-view="repos"
+												aria-current="page"
+												aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-issues" data-nav-view="issues" aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
 									</button>
-									<div class="rhmenu" id="reposMenuBox">
+									<div class="acct_L2KvYg" id="dacct">
 										<button
 											type="button"
-											class="iconbtn"
-											id="reposMore"
-											data-repos-menu=""
+											class="setbtn_L2KvYg"
+											id="acctbtn"
 											aria-haspopup="menu"
-											aria-controls="reposMenu"
-											aria-label="そのほかの操作"
-											title="そのほかの操作"
 											aria-expanded="false"
+											aria-controls="acctmenu"
 										>
-											<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
-										<div
-											class="dmenu pmenu rhmenu-list"
-											id="reposMenu"
-											role="menu"
-											aria-label="そのほかの操作"
-											hidden=""
-										>
-											<button type="button" role="menuitem" id="napAllOpen" data-nap-all-ask="" aria-haspopup="dialog">
-												ひと眠り（全員）
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
 											</button>
 										</div>
 									</div>
-								</div>
-								<div class="rpbox">
-									<ul id="repoList" class="rpcards cols">
-										<li class="rpcard" data-repo-card="shop">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">🛒</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="shop">shop</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="shop"
-															aria-label="shop の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/shop">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
-													</p>
-													<p class="rpmeta" title="~/projects/shop">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/shop</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="shop" aria-label="shop のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="shop" aria-label="shop の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow" data-repo-person="shop">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オンライン）</span></span>
-															<span class="rpkey" role="img" aria-label="マージ権 イシュー" title="マージ権 イシュー"
-																><svg data-icon="key" aria-hidden="true"><use href="#icon-k58y0s"></use></svg
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg">
+										<h2>den</h2>
+										<button
+											type="button"
+											class="pin_L2KvYg"
+											id="reposPin"
+											aria-pressed="true"
+											aria-label="固定する"
+											title="固定を外す"
+										>
+											<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+										</button>
+									</div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a class="row_L2KvYg" data-nav-repo="shop" aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
 															></span>
-															<span class="rpwork" title="対応中 #54"
-																><span class="rpflag" role="img" aria-label="対応中"
-																	><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg></span
-																><span class="rpnums">#54</span></span
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
 															>
-														</div>
-														<div class="rpl2" title="src/stock.ts を読んだ">src/stock.ts を読んだ</div>
-													</div>
-													<span class="rptime">5分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="true"
-														data-repo-switch="shop"
-														aria-label="shop"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow" data-repo-person="shop--調査担当">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="調査担当"
-																>調査担当<span class="vhide">（オンライン）</span></span
-															>
-															<span class="rpwork" title="対応中 #55"
-																><span class="rpflag" role="img" aria-label="対応中"
-																	><svg data-icon="flag" aria-hidden="true"><use href="#icon-1wrk7pn"></use></svg></span
-																><span class="rpnums">#55</span></span
-															>
-														</div>
-														<div class="rpl2" title="「redis cache ttl」を検索">「redis cache ttl」を検索</div>
-													</div>
-													<span class="rptime">4分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="true"
-														data-repo-switch="shop--調査担当"
-														aria-label="shop/調査担当"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow off" data-repo-person="shop--デザイン">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="デザイン"
-																>デザイン<span class="vhide">（オフライン）</span></span
-															>
-														</div>
-														<div class="rpl2" title="fix-typo に push">fix-typo に push</div>
-													</div>
-													<span class="rptime">25分前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="shop--デザイン"
-														aria-label="shop/デザイン"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-												<li class="rprow off" data-repo-person="shop--レビュー">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="レビュー"
-																>レビュー<span class="vhide">（オフライン）</span></span
-															>
-														</div>
-														<div class="rpl2" title="PR #94 の指摘を 2 件記録した">PR #94 の指摘を 2 件記録した</div>
-													</div>
-													<span class="rptime">13時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="shop--レビュー"
-														aria-label="shop/レビュー"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="blog">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">📝</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="blog">blog</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="blog"
-															aria-label="blog の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/blog">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
-													</p>
-													<p class="rpmeta" title="~/projects/blog">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/blog</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="blog" aria-label="blog のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="blog" aria-label="blog の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off" data-repo-person="blog">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オフライン）</span></span>
-														</div>
-														<div class="rpl2" title="PR #8 を作成">PR #8 を作成</div>
-													</div>
-													<span class="rptime">1時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="blog"
-														aria-label="blog"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="api">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">🔌</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="api">api</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="api"
-															aria-label="api の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/api">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
-													</p>
-													<p class="rpmeta" title="~/projects/api">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/api</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="api" aria-label="api のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="api" aria-label="api の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off" data-repo-person="api">
-													<div class="rpwho">
-														<div class="rpl1">
-															<span class="rpn" title="メイン">メイン<span class="vhide">（オフライン）</span></span>
-														</div>
-														<div class="rpl2" title="分類器でブロック（レビューなしのマージ）">
-															分類器でブロック（レビューなしのマージ）
-														</div>
-													</div>
-													<span class="rptime">3時間前</span>
-													<button
-														type="button"
-														class="sswitch"
-														role="switch"
-														aria-checked="false"
-														data-repo-switch="api"
-														aria-label="api"
-													>
-														<span class="sknob"></span>
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="inventory">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">📦</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="在庫">在庫</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="inventory"
-															aria-label="在庫 の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/inventory">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/inventory</span>
-													</p>
-													<p class="rpmeta" title="~/projects/inventory">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
-														><span>~/projects/inventory</span>
-													</p>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off">
-													<div class="rpwho">
-														<div class="rpl1"><span class="rpn">メイン</span></div>
-														<div class="rpl2 miss">ローカルにありません</div>
-													</div>
-													<button
-														type="button"
-														class="btn sm rclone"
-														data-repo-clone="inventory"
-														aria-label="在庫 をクローン"
-													>
-														クローン
-													</button>
-												</li>
-											</ul>
-										</li>
-										<li class="rpcard" data-repo-card="notes">
-											<div class="rptop">
-												<span class="rem" aria-hidden="true">💻</span>
-												<div class="rpid">
-													<div class="rpname">
-														<h2 title="notes">notes</h2>
-														<button
-															type="button"
-															class="iconbtn rpgear"
-															aria-haspopup="dialog"
-															title="設定"
-															data-repo-edit="notes"
-															aria-label="notes の設定"
-														>
-															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-														</button>
-													</div>
-													<p class="rpmeta" title="example/notes">
-														<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
-													</p>
-													<p class="rpmeta" title="~/projects/notes">
-														<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/notes</span>
-													</p>
-												</div>
-												<div class="rplinks">
-													<a class="rplink" data-nav-view="issues" data-nav-repo="notes" aria-label="notes のイシュー"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-														>イシュー</a
-													><a class="rplink" data-nav-view="members" data-nav-repo="notes" aria-label="notes の担当"
-														><span aria-hidden="true"
-															><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-														>担当</a
-													>
-												</div>
-											</div>
-											<ul class="rppeople">
-												<li class="rprow off">
-													<div class="rpwho">
-														<div class="rpl1"><span class="rpn">メイン</span></div>
-														<div class="rpl2"></div>
-													</div>
-												</li>
-											</ul>
-										</li>
-									</ul>
-								</div>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
 							</div>
-						</main>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_qDyXwQ" data-testid="repos">
+										<div class="head_9l4Ggw nomenu_9l4Ggw tight_9l4Ggw" data-testid="repos-head">
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">リポジトリ</span></h1>
+											<span class="live_qDyXwQ" title="オンラインの人格 3" data-testid="repos-live"
+												><i aria-hidden="true"></i>オンライン 3</span
+											><button
+												id="repoAddOpen"
+												class="btn_sMvCJA tool_qDyXwQ add_qDyXwQ"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="追加"
+											>
+												<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg><span>追加</span></button
+											><button
+												id="repoScanOpen"
+												class="btn_sMvCJA tool_qDyXwQ"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+											>
+												<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg><span>スキャン</span></button
+											><button
+												id="reposMore"
+												class="more_qDyXwQ"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												aria-haspopup="true"
+												aria-expanded="false"
+												data-react-aria-pressable="true"
+												aria-label="そのほかの操作"
+											>
+												<svg aria-hidden="true"><use href="#icon-o4mli7"></use></svg>
+											</button>
+										</div>
+										<div class="box_qDyXwQ">
+											<ul class="cards_qDyXwQ cols_qDyXwQ" id="repoList" data-testid="repo-list">
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="shop">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">🛒</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="shop">shop</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="shop の設定"
+																	id="react-aria4114418357-_r_8_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/shop">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/shop">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/shop</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="shop のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="shop の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ" data-testid="repo-person" data-id="shop">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オンライン）</span></span
+																	><span
+																		class="key_qDyXwQ"
+																		role="img"
+																		aria-label="マージ権 イシュー"
+																		title="マージ権 イシュー"
+																		><svg aria-hidden="true" data-icon="key"><use href="#icon-k58y0s"></use></svg></span
+																	><span class="work_qDyXwQ" title="対応中 #54"
+																		><span class="flag_qDyXwQ" role="img" aria-label="対応中"
+																			><svg aria-hidden="true" data-icon="flag">
+																				<use href="#icon-1wrk7pn"></use></svg></span
+																		><span data-testid="repo-working">#54</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="src/stock.ts を読んだ">src/stock.ts を読んだ</div>
+															</div>
+															<span class="time_qDyXwQ">5分前</span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA ok_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ" data-testid="repo-person" data-id="shop--調査担当">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="調査担当"
+																		>調査担当<span class="vhide_qDyXwQ">（オンライン）</span></span
+																	><span class="work_qDyXwQ" title="対応中 #55"
+																		><span class="flag_qDyXwQ" role="img" aria-label="対応中"
+																			><svg aria-hidden="true" data-icon="flag">
+																				<use href="#icon-1wrk7pn"></use></svg></span
+																		><span data-testid="repo-working">#55</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="「redis cache ttl」を検索">「redis cache ttl」を検索</div>
+															</div>
+															<span class="time_qDyXwQ">4分前</span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA ok_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/調査担当"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="shop--デザイン">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="デザイン"
+																		>デザイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="fix-typo に push">fix-typo に push</div>
+															</div>
+															<span class="time_qDyXwQ">25分前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/デザイン"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="shop--レビュー">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="レビュー"
+																		>レビュー<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="PR #94 の指摘を 2 件記録した">
+																	PR #94 の指摘を 2 件記録した
+																</div>
+															</div>
+															<span class="time_qDyXwQ">13時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="shop/レビュー"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="blog">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">📝</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="blog">blog</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="blog の設定"
+																	id="react-aria4114418357-_r_i_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/blog">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/blog">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/blog</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="blog のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="blog の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="blog">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="PR #8 を作成">PR #8 を作成</div>
+															</div>
+															<span class="time_qDyXwQ">1時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="blog"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="api">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">🔌</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="api">api</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="api の設定"
+																	id="react-aria4114418357-_r_m_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/api">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/api">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg><span>~/projects/api</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="api のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="api の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person" data-id="api">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ">
+																	<span class="n_qDyXwQ" title="メイン"
+																		>メイン<span class="vhide_qDyXwQ">（オフライン）</span></span
+																	>
+																</div>
+																<div class="l2_qDyXwQ" title="分類器でブロック（レビューなしのマージ）">
+																	分類器でブロック（レビューなしのマージ）
+																</div>
+															</div>
+															<span class="time_qDyXwQ">3時間前</span
+															><label data-react-aria-pressable="true" class="switch_z24KEA ok_z24KEA" data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="api"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="inventory">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">📦</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="在庫">在庫</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="在庫 の設定"
+																	id="react-aria4114418357-_r_q_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/inventory">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg
+																><span>example/inventory</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/inventory">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/inventory</span>
+															</p>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ"><span class="n_qDyXwQ">メイン</span></div>
+																<div class="l2_qDyXwQ miss_qDyXwQ">ローカルにありません</div>
+															</div>
+															<button
+																data-testid="repo-clone"
+																class="btn_sMvCJA small_sMvCJA clone_qDyXwQ"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="在庫 をクローン"
+																id="react-aria4114418357-_r_s_"
+															>
+																クローン
+															</button>
+														</li>
+													</ul>
+												</li>
+												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="notes">
+													<div class="top_qDyXwQ">
+														<span class="em_qDyXwQ" aria-hidden="true">💻</span>
+														<div class="id_qDyXwQ">
+															<div class="name_qDyXwQ">
+																<h2 title="notes">notes</h2>
+																<button
+																	data-testid="repo-edit"
+																	class="gear_qDyXwQ"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-label="notes の設定"
+																	id="react-aria4114418357-_r_u_"
+																>
+																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
+																</button>
+															</div>
+															<p class="meta_qDyXwQ" title="example/notes">
+																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
+															</p>
+															<p class="meta_qDyXwQ" title="~/projects/notes">
+																<svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg
+																><span>~/projects/notes</span>
+															</p>
+														</div>
+														<div class="links_qDyXwQ">
+															<a
+																data-testid="repo-issues"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="notes のイシュー"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+																>イシュー</a
+															><a
+																data-testid="repo-members"
+																class="link_qDyXwQ"
+																data-rac=""
+																aria-label="notes の担当"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																><span aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+																>担当</a
+															>
+														</div>
+													</div>
+													<ul class="people_qDyXwQ">
+														<li class="row_qDyXwQ off_qDyXwQ" data-testid="repo-person">
+															<div class="who_qDyXwQ">
+																<div class="l1_qDyXwQ"><span class="n_qDyXwQ">メイン</span></div>
+																<div class="l2_qDyXwQ"></div>
+															</div>
+														</li>
+													</ul>
+												</li>
+											</ul>
+										</div>
+									</div>
+								</main>
+							</div>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot">
-				<div class="sheetback" data-repo-close-sheet=""></div>
-				<section
-					id="repoSheet"
-					role="dialog"
-					aria-modal="true"
-					tabindex="-1"
-					class="sheet rsheet rdlg rs-scan"
-					aria-labelledby="repoScanTitle"
-				>
-					<form class="rform" id="repoScanForm" novalidate="" method="dialog">
-						<h2 id="repoScanTitle">スキャン</h2>
-						<div class="field">
-							<span id="repoScanLabel">探す場所（3 階層まで）</span>
-							<div class="rscanrow">
-								<input
-									id="repoScanDir"
-									class="mono"
-									type="text"
-									aria-labelledby="repoScanLabel"
-									autocomplete="off"
-									autocapitalize="off"
-									spellcheck="false"
-									style=""
-									value="~/projects"
-								/><button type="submit" class="btn" id="repoScanGo">探す</button>
-							</div>
+			<span data-focus-scope-start="true" hidden="" inert=""></span>
+			<div
+				class="back_jLYx3w"
+				data-rac=""
+				style="
+					--visual-viewport-width: 1440px;
+					--visual-viewport-height: 960px;
+					--page-width: 1440px;
+					--page-height: 960px;
+				"
+			>
+				<div data-testid="dialog" class="dialog_jLYx3w" data-rac="" style="">
+					<div
+						style="
+							border: 0px;
+							clip: rect(0px, 0px, 0px, 0px);
+							clip-path: inset(50%);
+							height: 1px;
+							margin: -1px;
+							overflow: hidden;
+							padding: 0px;
+							position: absolute;
+							width: 1px;
+							white-space: nowrap;
+						"
+					>
+						<button
+							id="react-aria4114418357-_r_10_"
+							aria-label="閉じる"
+							tabindex="-1"
+							style="width: 1px; height: 1px"
+						></button>
+					</div>
+					<section
+						class="body_jLYx3w"
+						data-rac=""
+						aria-labelledby="react-aria4114418357-_r_11_"
+						role="dialog"
+						tabindex="-1"
+					>
+						<div data-testid="repo-sheet-scan" style="display: contents">
+							<form class="form_qDyXwQ" novalidate="" method="dialog">
+								<h2 id="react-aria4114418357-_r_11_" slot="title" class="h_qDyXwQ">スキャン</h2>
+								<div class="field_qDyXwQ">
+									<span id="repoScanLabel">探す場所（3 階層まで）</span>
+									<div class="scanRow_qDyXwQ">
+										<div data-testid="repo-scan-dir" class="field_ctHTWg mono_qDyXwQ" data-rac="">
+											<input
+												aria-labelledby="repoScanLabel"
+												autocomplete="off"
+												spellcheck="false"
+												tabindex="0"
+												id="react-aria4114418357-_r_13_"
+												class="input_ctHTWg"
+												data-rac=""
+												type="text"
+												value="~/projects"
+												title=""
+												style=""
+											/>
+										</div>
+										<button
+											data-testid="repo-scan-go"
+											class="btn_sMvCJA sending_qDyXwQ"
+											data-rac=""
+											type="submit"
+											tabindex="0"
+											data-react-aria-pressable="true"
+											id="react-aria4114418357-_r_18_"
+											data-focused="true"
+										>
+											探す
+										</button>
+									</div>
+								</div>
+								<p class="count_qDyXwQ">見つかった（3）</p>
+								<ul class="scan_qDyXwQ" data-testid="repo-scan-list">
+									<li>
+										<label class="pick_qDyXwQ"
+											><input type="checkbox" checked="" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">docs</span
+												><span class="sub_qDyXwQ">example/docs · ~/projects/docs</span></span
+											></label
+										>
+									</li>
+									<li>
+										<label class="pick_qDyXwQ"
+											><input type="checkbox" checked="" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">tools</span
+												><span class="sub_qDyXwQ">example/tools · ~/projects/tools</span></span
+											></label
+										>
+									</li>
+									<li class="offItem_qDyXwQ">
+										<label class="pick_qDyXwQ"
+											><input disabled="" type="checkbox" style="" /><span class="em_qDyXwQ" aria-hidden="true">💻</span
+											><span class="body_qDyXwQ"
+												><span class="nm_qDyXwQ">shop-old</span
+												><span class="sub_qDyXwQ">example/shop · ~/projects/shop-old</span
+												><span class="why_qDyXwQ">example/shop はもう追加してあります（~/projects/shop）</span></span
+											></label
+										>
+									</li>
+								</ul>
+								<div class="actions_jLYx3w">
+									<button
+										data-testid="repo-scan-close"
+										class="btn_sMvCJA"
+										data-rac=""
+										type="button"
+										tabindex="0"
+										data-react-aria-pressable="true"
+										id="react-aria4114418357-_r_1a_"
+									>
+										キャンセル</button
+									><button
+										data-testid="repo-scan-add"
+										class="btn_sMvCJA fill_sMvCJA"
+										data-rac=""
+										type="button"
+										data-react-aria-pressable="true"
+										id="react-aria4114418357-_r_1c_"
+										tabindex="0"
+									>
+										追加（2）
+									</button>
+								</div>
+							</form>
 						</div>
-						<p class="rcount">見つかった（3）</p>
-						<ul class="rscan" id="repoScanList">
-							<li class="rsi">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="~/projects/docs" style="" checked="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">docs</span></span
-										><span class="rmeta">example/docs · ~/projects/docs</span></span
-									>
-								</label>
-							</li>
-							<li class="rsi">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="~/projects/tools" style="" checked="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">tools</span></span
-										><span class="rmeta">example/tools · ~/projects/tools</span></span
-									>
-								</label>
-							</li>
-							<li class="rsi off">
-								<label class="rsl">
-									<input type="checkbox" data-scan-pick="" disabled="" style="" />
-									<span class="rem" aria-hidden="true">💻</span>
-									<span class="rbody"
-										><span class="rname"><span class="rnm">shop-old</span></span
-										><span class="rmeta">example/shop · ~/projects/shop-old</span
-										><span class="rwhy">example/shop はもう追加してあります（~/projects/shop）</span></span
-									>
-								</label>
-							</li>
-						</ul>
-						<div class="rbtns">
-							<button type="button" class="btn" id="repoScanClose" data-repo-close="">キャンセル</button>
-							<button type="button" class="btn primary" id="repoScanAdd" data-repo-scan-add="">追加（2）</button>
-						</div>
-					</form>
-				</section>
+					</section>
+				</div>
 			</div>
+			<span data-focus-scope-end="true" hidden="" inert=""></span>
 		</div>
 		<a
 			class="mock-index"

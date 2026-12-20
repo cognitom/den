@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="ja">
+	<head>
+		<meta charset="utf-8" />
+		<style id="react-aria-pressable-style">
+			@layer {
+				[data-react-aria-pressable] {
+					touch-action: pan-x pan-y pinch-zoom;
+				}
+			}
+		</style>
+		<meta
+			name="viewport"
+			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+		/>
+		<title>イシュー（完了を探す） — den のモックアップ</title>
+		<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="den" />
+		<link rel="stylesheet" href="console.css" />
+	</head>
+	<body>
+		<svg hidden aria-hidden="true" style="display: none">
+			<symbol
+				id="icon-12cb7cw"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="9" cy="9" r="5.5"></circle>
+				<path d="M13.2 13.2L17 17"></path>
+			</symbol>
+			<symbol
+				id="icon-12osltk"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 4l8 8M12 4l-8 8"></path>
+			</symbol>
+			<symbol
+				id="icon-1ifer54"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="6" cy="5" r="2.5"></circle>
+				<path d="M1.5 13.25v-1a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v1"></path>
+				<path d="M10.5 2.65a2.5 2.5 0 0 1 0 4.7"></path>
+				<path d="M12.25 9.4a3 3 0 0 1 2.25 2.85v1"></path>
+			</symbol>
+			<symbol
+				id="icon-1k79wo2"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<path d="M5.6 8.2l1.6 1.6 3.2-3.4"></path>
+			</symbol>
+			<symbol
+				id="icon-1o31byl"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol
+				id="icon-1p0hpre"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 3.5h11l-4.3 5v4.2l-2.4 1.2V8.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-1powa7v"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+				></path>
+				<circle cx="12" cy="12" r="3"></circle>
+			</symbol>
+			<symbol
+				id="icon-1q87b4z"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<rect x="2" y="3" width="12" height="8" rx="1.2"></rect>
+				<path d="M6 13.5h4"></path>
+				<path d="M8 11v2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1qkj3pd"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<circle cx="8" cy="8" r="1" fill="currentColor"></circle>
+			</symbol>
+			<symbol
+				id="icon-1rcfokz"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 1.75H4.25a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V5z"></path>
+				<path d="M9.5 1.75V5h3.25"></path>
+				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
+			</symbol>
+			<symbol
+				id="icon-1t1tjy2"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M21 12a9 9 0 1 1-9-9"></path>
+				<path d="M16.5 12a4.5 4.5 0 1 1-4.5-4.5"></path>
+				<path d="M12 12l6.6-6.6"></path>
+			</symbol>
+			<symbol
+				id="icon-1z06jq8"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 8a5 5 0 1 1-1.5-3.6"></path>
+				<path d="M13 2.5V5h-2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4bxfyh"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M6.5 3.5H3.5v9h9v-3"></path>
+				<path d="M9 2.5h4.5V7"></path>
+				<path d="M13.5 2.5L7.5 8.5"></path>
+			</symbol>
+			<symbol
+				id="icon-4yv5l7"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 11.5V7.25a4 4 0 0 1 8 0v4.25"></path>
+				<path d="M2.75 11.5h10.5"></path>
+				<path d="M6.75 13.75h2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-5ez9p6"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
+			</symbol>
+			<symbol id="icon-8fs86f" viewBox="0 0 16 16">
+				<path
+					fill="currentColor"
+					d="M7.13 1.95a1 1 0 0 1 1.74 0l6.2 11.05a1 1 0 0 1-.87 1.5H1.8a1 1 0 0 1-.87-1.5z"
+				></path>
+				<path d="M8 5.75v3.5" stroke="var(--match-enclosing-surface)" stroke-width="1.6" stroke-linecap="round"></path>
+				<circle cx="8" cy="11.6" r=".95" fill="var(--match-enclosing-surface)"></circle>
+			</symbol>
+			<symbol
+				id="icon-bc35n2"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="4.5" cy="3.5" r="1.5"></circle>
+				<circle cx="4.5" cy="12.5" r="1.5"></circle>
+				<circle cx="11.5" cy="8.5" r="1.5"></circle>
+				<path d="M4.5 5v6"></path>
+				<path d="M4.5 5c0 2.2 1.8 3.5 4 3.5H10"></path>
+			</symbol>
+			<symbol
+				id="icon-dkvaip"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="8" r="5.5"></circle>
+				<path d="M4.1 11.9l7.8-7.8"></path>
+			</symbol>
+			<symbol
+				id="icon-eow220"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M6 4l4 4-4 4"></path>
+			</symbol>
+			<symbol
+				id="icon-g7g1c3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.6A4 4 0 0 0 4.4 6.3 3.1 3.1 0 0 0 4.5 12.5z"></path>
+			</symbol>
+			<symbol
+				id="icon-jlb7cg"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 4.5L6 8l-3.5 3.5"></path>
+				<path d="M8 12h5.5"></path>
+			</symbol>
+			<symbol
+				id="icon-m83nxn"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path
+					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+				></path>
+			</symbol>
+			<symbol
+				id="icon-mcy6lz"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
+			</symbol>
+			<symbol
+				id="icon-rmifa3"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M2.5 7.5L8 3l5.5 4.5"></path>
+				<path d="M4 6.5V13h8V6.5"></path>
+			</symbol>
+			<symbol
+				id="icon-uvdsz4"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 6l4 4 4-4"></path>
+			</symbol>
+			<symbol
+				id="icon-vzpcvp"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M13 6.5A5 5 0 0 0 3.6 5"></path>
+				<path d="M3.5 2.5V5H6"></path>
+				<path d="M3 9.5A5 5 0 0 0 12.4 11"></path>
+				<path d="M12.5 13.5V11H10"></path>
+			</symbol>
+			<symbol
+				id="icon-y083fk"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M9.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h5"></path>
+				<path d="M7 8h7"></path>
+				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
+			</symbol>
+			<symbol
+				id="icon-yyg07j"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.4"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="12" cy="12" r="9"></circle>
+				<circle cx="12" cy="12" r="3.8"></circle>
+				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
+			</symbol>
+		</svg>
+		<div class="mock-n den-one">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
+									<button
+										type="button"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="false"
+										aria-label="一覧を開く"
+										title="一覧を開く"
+									>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+									</button>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
+										</div>
+									</div>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg"><h2>den</h2></div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="strip_aBwutg" data-testid="issue-strip">
+										<section class="one_aBwutg" data-pane="list" aria-label="イシューの一覧">
+											<div class="head_9l4Ggw" data-testid="list-head">
+												<button
+													type="button"
+													class="menu_9l4Ggw"
+													id="drawerBtn"
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+												</button>
+												<h1 class="title_9l4Ggw"><span aria-hidden="true">🛒</span>shop</h1>
+												<div
+													class="seg_InZ-tA lists_aBwutg"
+													data-rac=""
+													aria-label="一覧"
+													role="radiogroup"
+													aria-orientation="horizontal"
+													data-orientation="horizontal"
+												>
+													<button
+														class="item_InZ-tA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														role="radio"
+														aria-checked="false"
+													>
+														プラン</button
+													><button
+														class="item_InZ-tA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														role="radio"
+														aria-checked="true"
+														data-selected="true"
+													>
+														完了
+													</button>
+												</div>
+												<button
+													id="doneFindOpen"
+													class="key_aBwutg"
+													data-rac=""
+													type="button"
+													tabindex="0"
+													data-react-aria-pressable="true"
+													aria-label="完了したイシューを探す"
+												>
+													<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg>
+												</button>
+											</div>
+											<div class="body_aBwutg" data-testid="pane">
+												<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
+													<div class="find_GNHEwA" data-testid="done-find">
+														<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+														><input
+															id="doneFind"
+															enterkeyhint="search"
+															placeholder="件名や番号で探す"
+															aria-label="件名や番号で探す"
+															autocomplete="off"
+															autocapitalize="off"
+															spellcheck="false"
+															type="text"
+															value="送料"
+															style=""
+														/><button
+															id="doneFindClose"
+															class="close_GNHEwA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="探すのをやめる"
+														>
+															<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+														</button>
+													</div>
+													<ul class="list_0dOjag tight_0dOjag" aria-label="完了">
+														<li class="item_0dOjag">
+															<div class="row_0dOjag" data-done="true">
+																<button
+																	class="open_0dOjag"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	id="react-aria2327025565-_r_6_"
+																>
+																	<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
+																		><svg aria-hidden="true" data-icon="issue-skip">
+																			<use href="#icon-dkvaip"></use></svg></span
+																	><span class="body_0dOjag"
+																		><span class="title_0dOjag"
+																			><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
+																		><span class="meta_0dOjag"><span>デザイン · 10時間</span></span></span
+																	></button
+																><span class="end_0dOjag"
+																	><a
+																		href="https://github.com/example/shop/issues/48"
+																		target="_blank"
+																		rel="noopener"
+																		aria-label="#48 を GitHub で開く"
+																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																></span>
+															</div>
+														</li>
+														<li class="item_0dOjag">
+															<div class="row_0dOjag" data-done="true">
+																<button
+																	class="open_0dOjag"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	id="react-aria2327025565-_r_8_"
+																>
+																	<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
+																		><svg aria-hidden="true" data-icon="issue-done">
+																			<use href="#icon-1k79wo2"></use></svg></span
+																	><span class="body_0dOjag"
+																		><span class="title_0dOjag"
+																			><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
+																		><span class="meta_0dOjag"
+																			><span>メイン · PR #92 · 18時間</span
+																			><span class="diff_GNHEwA"
+																				><span class="diff_kWYyjQ"
+																					><span class="many_kWYyjQ"
+																						><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
+																						files</span
+																					><span class="add_kWYyjQ">+4,820</span
+																					><span class="del_kWYyjQ">−4,796</span></span
+																				></span
+																			></span
+																		></span
+																	></button
+																><span class="end_0dOjag"
+																	><a
+																		href="https://github.com/example/shop/issues/47"
+																		target="_blank"
+																		rel="noopener"
+																		aria-label="#47 を GitHub で開く"
+																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																></span>
+															</div>
+														</li>
+													</ul>
+												</div>
+											</div>
+										</section>
+										<section class="one_aBwutg" data-pane="issue" aria-label="イシュー" data-testid="issue-col">
+											<div class="head_9l4Ggw" data-testid="issue-head">
+												<button
+													type="button"
+													class="menu_9l4Ggw"
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+												</button>
+												<div class="title_9l4Ggw">
+													<span class="bar_a5vy4w"
+														><span class="barIc_a5vy4w"
+															><span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																><svg aria-hidden="true" data-icon="issue-done">
+																	<use href="#icon-1k79wo2"></use></svg></span></span
+														><span class="hno_a5vy4w">#51</span></span
+													>
+												</div>
+												<span class="end_a5vy4w"></span>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
+													<div class="hd_a5vy4w">
+														<div class="title_a5vy4w">
+															<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
+															<a
+																class="ext_a5vy4w"
+																href="https://github.com/example/shop/issues/51"
+																target="_blank"
+																rel="noopener"
+																aria-label="#51 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+														<div class="owner_a5vy4w" data-testid="owner">オーナー 🛒 shop</div>
+														<div class="box_rpDviA prs_a5vy4w">
+															<button
+																data-pull-pick="95"
+																class="pick_a5vy4w"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-current="true"
+																id="react-aria2327025565-_r_1u_"
+															>
+																<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
+																><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
+																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
+															</button>
+														</div>
+													</div>
+													<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
+														<p class="none_q8qVtw">本文はありません</p>
+													</div>
+												</div>
+											</div>
+										</section>
+										<section class="one_aBwutg" data-pane="pull" aria-label="PR" data-testid="pull-col">
+											<div class="head_9l4Ggw" data-testid="pull-head">
+												<button
+													type="button"
+													class="menu_9l4Ggw"
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+												</button>
+												<div class="title_9l4Ggw">
+													<span class="bar_a5vy4w"
+														><span class="barIc_a5vy4w"
+															><span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span></span
+														><span class="hno_a5vy4w">#95</span></span
+													>
+												</div>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
+													<div class="hd_a5vy4w">
+														<div class="title_a5vy4w">
+															<h2 class="htitle_a5vy4w">PR #95</h2>
+															<a
+																class="ext_a5vy4w"
+																href="https://github.com/example/shop/pull/95"
+																target="_blank"
+																rel="noopener"
+																aria-label="#95 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</div>
+													<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
+														<div>
+															<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
+																<p class="none_q8qVtw">本文はありません</p>
+															</div>
+														</div>
+													</div>
+													<button
+														data-testid="pull-more"
+														class="more_q8qVtw"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														aria-controls="repoPullBody"
+														id="react-aria2327025565-_r_20_"
+													>
+														続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
+													</button>
+												</div>
+											</div>
+										</section>
+										<section class="one_aBwutg" data-pane="log" aria-label="イシューのログ" data-testid="log-col">
+											<div class="head_9l4Ggw" data-testid="log-head">
+												<button
+													type="button"
+													class="menu_9l4Ggw"
+													aria-controls="drawer"
+													aria-expanded="false"
+													aria-label="一覧を開く"
+													title="一覧を開く"
+												>
+													<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+												</button>
+												<div class="title_9l4Ggw">
+													<span class="logHead_a5vy4w"
+														><span class="lic_a5vy4w"
+															><svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg
+														></span>
+														<ul class="pills_a5vy4w" aria-label="記録を集めた条件">
+															<li class="pill_a5vy4w">#51</li>
+															<li class="pill_a5vy4w">#95</li>
+														</ul></span
+													>
+												</div>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w logScroll_a5vy4w" id="issueLogScroll" data-scroll="">
+													<p class="hnone_wFsVyw">結んだ動きはまだありません。</p>
+												</div>
+											</div>
+										</section>
+									</div>
+								</main>
+							</div>
+							<footer class="bar_9l4Ggw" id="statusbar" aria-label="状態">
+								<div class="sb_9l4Ggw">
+									<div class="tabs_9l4Ggw" role="tablist" aria-label="イシュー" id="issueTabs">
+										<button type="button" role="tab" id="issueTab-list" class="tab_9l4Ggw" aria-selected="true">
+											<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg><span>一覧</span></button
+										><button type="button" role="tab" id="issueTab-issue" class="tab_9l4Ggw" aria-selected="false">
+											<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+												><svg aria-hidden="true" data-icon="issue-done"><use href="#icon-1k79wo2"></use></svg></span
+											><span>#51</span></button
+										><button type="button" role="tab" id="issueTab-pull" class="tab_9l4Ggw" aria-selected="false">
+											<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+												><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
+											><span>#95</span></button
+										><button type="button" role="tab" id="issueTab-log" class="tab_9l4Ggw" aria-selected="false">
+											<svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg><span>ログ</span>
+										</button>
+									</div>
+								</div>
+							</footer>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div class="mock-w den-large den-dock">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
+									<button
+										type="button"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="true"
+										aria-label="一覧を閉じる"
+										title="一覧を閉じる"
+									>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
+									</button>
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
+											>
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
+											>
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
+											>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
+										</button>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
+											</button>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
+											</button>
+										</div>
+									</div>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg">
+										<h2>den</h2>
+										<button
+											type="button"
+											class="pin_L2KvYg"
+											id="reposPin"
+											aria-pressed="true"
+											aria-label="固定する"
+											title="固定を外す"
+										>
+											<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+										</button>
+									</div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
+										</div>
+									</div>
+								</section>
+							</div>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="cols_aBwutg" data-testid="issue-cols">
+										<section class="list_aBwutg" aria-label="イシューの一覧">
+											<div class="head_9l4Ggw nomenu_9l4Ggw inList_9l4Ggw" data-testid="list-head">
+												<h1 class="title_9l4Ggw"><span aria-hidden="true">🛒</span>shop</h1>
+												<div
+													class="seg_InZ-tA lists_aBwutg"
+													data-rac=""
+													aria-label="一覧"
+													role="radiogroup"
+													aria-orientation="horizontal"
+													data-orientation="horizontal"
+												>
+													<button
+														class="item_InZ-tA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														role="radio"
+														aria-checked="false"
+													>
+														プラン</button
+													><button
+														class="item_InZ-tA"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														role="radio"
+														aria-checked="true"
+														data-selected="true"
+													>
+														完了
+													</button>
+												</div>
+												<button
+													id="doneFindOpen"
+													class="key_aBwutg"
+													data-rac=""
+													type="button"
+													tabindex="0"
+													data-react-aria-pressable="true"
+													aria-label="完了したイシューを探す"
+												>
+													<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg>
+												</button>
+											</div>
+											<div class="body_aBwutg" data-testid="pane">
+												<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
+													<div class="find_GNHEwA" data-testid="done-find">
+														<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+														><input
+															id="doneFind"
+															enterkeyhint="search"
+															placeholder="件名や番号で探す"
+															aria-label="件名や番号で探す"
+															autocomplete="off"
+															autocapitalize="off"
+															spellcheck="false"
+															type="text"
+															value="送料"
+															style=""
+														/><button
+															id="doneFindClose"
+															class="close_GNHEwA"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="探すのをやめる"
+														>
+															<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+														</button>
+													</div>
+													<ul class="list_0dOjag tight_0dOjag" aria-label="完了">
+														<li class="item_0dOjag">
+															<div class="row_0dOjag" data-done="true">
+																<button
+																	class="open_0dOjag"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	id="react-aria9673674608-_r_6_"
+																>
+																	<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
+																		><svg aria-hidden="true" data-icon="issue-skip">
+																			<use href="#icon-dkvaip"></use></svg></span
+																	><span class="body_0dOjag"
+																		><span class="title_0dOjag"
+																			><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
+																		><span class="meta_0dOjag"><span>デザイン · 10時間</span></span></span
+																	></button
+																><span class="end_0dOjag"
+																	><a
+																		href="https://github.com/example/shop/issues/48"
+																		target="_blank"
+																		rel="noopener"
+																		aria-label="#48 を GitHub で開く"
+																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																></span>
+															</div>
+														</li>
+														<li class="item_0dOjag">
+															<div class="row_0dOjag" data-done="true">
+																<button
+																	class="open_0dOjag"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	id="react-aria9673674608-_r_8_"
+																>
+																	<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
+																		><svg aria-hidden="true" data-icon="issue-done">
+																			<use href="#icon-1k79wo2"></use></svg></span
+																	><span class="body_0dOjag"
+																		><span class="title_0dOjag"
+																			><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
+																		><span class="meta_0dOjag"
+																			><span>メイン · PR #92 · 18時間</span
+																			><span class="diff_GNHEwA"
+																				><span class="diff_kWYyjQ"
+																					><span class="many_kWYyjQ"
+																						><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
+																						files</span
+																					><span class="add_kWYyjQ">+4,820</span
+																					><span class="del_kWYyjQ">−4,796</span></span
+																				></span
+																			></span
+																		></span
+																	></button
+																><span class="end_0dOjag"
+																	><a
+																		href="https://github.com/example/shop/issues/47"
+																		target="_blank"
+																		rel="noopener"
+																		aria-label="#47 を GitHub で開く"
+																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																></span>
+															</div>
+														</li>
+													</ul>
+												</div>
+											</div>
+										</section>
+										<section
+											class="fixed_aBwutg inner_aBwutg"
+											data-pane="issue"
+											aria-label="イシュー"
+											data-testid="issue-col"
+										>
+											<div class="head_9l4Ggw nomenu_9l4Ggw inDetail_9l4Ggw" data-testid="issue-head">
+												<div class="title_9l4Ggw">
+													<span class="bar_a5vy4w"
+														><span class="barIc_a5vy4w"
+															><span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																><svg aria-hidden="true" data-icon="issue-done">
+																	<use href="#icon-1k79wo2"></use></svg></span></span
+														><span class="hno_a5vy4w">#51</span></span
+													>
+												</div>
+												<span class="end_a5vy4w"></span>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
+													<div class="hd_a5vy4w">
+														<div class="title_a5vy4w">
+															<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
+															<a
+																class="ext_a5vy4w"
+																href="https://github.com/example/shop/issues/51"
+																target="_blank"
+																rel="noopener"
+																aria-label="#51 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+														<div class="owner_a5vy4w" data-testid="owner">オーナー 🛒 shop</div>
+														<div class="box_rpDviA prs_a5vy4w">
+															<button
+																data-pull-pick="95"
+																class="pick_a5vy4w"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-current="true"
+																id="react-aria9673674608-_r_1u_"
+															>
+																<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																	><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
+																><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
+																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
+															</button>
+														</div>
+													</div>
+													<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
+														<p class="none_q8qVtw">本文はありません</p>
+													</div>
+												</div>
+											</div>
+										</section>
+										<section class="fixed_aBwutg inner_aBwutg" data-pane="pull" aria-label="PR" data-testid="pull-col">
+											<div class="head_9l4Ggw nomenu_9l4Ggw inDetail_9l4Ggw" data-testid="pull-head">
+												<div class="title_9l4Ggw">
+													<span class="bar_a5vy4w"
+														><span class="barIc_a5vy4w"
+															><span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span></span
+														><span class="hno_a5vy4w">#95</span></span
+													>
+												</div>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
+													<div class="hd_a5vy4w">
+														<div class="title_a5vy4w">
+															<h2 class="htitle_a5vy4w">PR #95</h2>
+															<a
+																class="ext_a5vy4w"
+																href="https://github.com/example/shop/pull/95"
+																target="_blank"
+																rel="noopener"
+																aria-label="#95 を GitHub で開く"
+																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+															></a>
+														</div>
+													</div>
+													<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
+														<div>
+															<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
+																<p class="none_q8qVtw">本文はありません</p>
+															</div>
+														</div>
+													</div>
+													<button
+														data-testid="pull-more"
+														class="more_q8qVtw"
+														data-rac=""
+														type="button"
+														tabindex="0"
+														data-react-aria-pressable="true"
+														aria-expanded="false"
+														aria-controls="repoPullBody"
+														id="react-aria9673674608-_r_20_"
+													>
+														続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
+													</button>
+												</div>
+											</div>
+										</section>
+										<section class="far_aBwutg" data-pane="log" aria-label="イシューのログ" data-testid="log-col">
+											<div class="head_9l4Ggw nomenu_9l4Ggw inDetail_9l4Ggw" data-testid="log-head">
+												<div class="title_9l4Ggw">
+													<span class="logHead_a5vy4w"
+														><span class="lic_a5vy4w"
+															><svg aria-hidden="true"><use href="#icon-1t1tjy2"></use></svg
+														></span>
+														<ul class="pills_a5vy4w" aria-label="記録を集めた条件">
+															<li class="pill_a5vy4w">#51</li>
+															<li class="pill_a5vy4w">#95</li>
+														</ul></span
+													>
+												</div>
+											</div>
+											<div class="card_a5vy4w">
+												<div class="scroll_a5vy4w logScroll_a5vy4w" id="issueLogScroll" data-scroll="">
+													<p class="hnone_wFsVyw">結んだ動きはまだありません。</p>
+												</div>
+											</div>
+										</section>
+									</div>
+								</main>
+							</div>
+							<footer class="bar_9l4Ggw" id="statusbar" aria-label="状態"></footer>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<a
+			class="mock-index"
+			href="index.html"
+			title="モックアップの一覧"
+			style="
+				position: fixed;
+				z-index: 2147483647;
+				right: 2px;
+				bottom: 2px;
+				padding: 1px 6px;
+				border-radius: 4px;
+				background: rgba(127, 127, 127, 0.35);
+				color: #fff;
+				font:
+					11px/1.5 system-ui,
+					sans-serif;
+				text-decoration: none;
+			"
+			>一覧</a
+		>
+	</body>
+</html>

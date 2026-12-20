@@ -1,0 +1,140 @@
+/* リポジトリの画面（ReposView.tsx）。
+   画面の端とカードの間（--rpl・--rpr）は、1 列では 16px（safe-area を含む）、列を並べる幅では 12px で、レールを並べているときの左は 6px（担当の画面の最初のカードと同じ） */
+.view { --rpl: max(16px, env(safe-area-inset-left, 0px)); --rpr: max(16px, env(safe-area-inset-right, 0px)); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+:root:not(:global(.den-one)) .view { --rpl: max(12px, env(safe-area-inset-left, 0px)); --rpr: max(12px, env(safe-area-inset-right, 0px)); }
+:root:global(.den-dock):not(:global(.den-one)) .view { --rpl: 6px; }
+
+/* バー。見出しの右にオンラインの人数、右端に「追加」「スキャン」「⋯」。1 列の幅の「追加」はアイコンだけの丸 */
+.live { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 13px; color: var(--muted); }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.view .tool { flex: none; min-height: 40px; padding: 0 16px 0 14px; border-radius: 20px; }
+.view .tool svg { width: 16px; height: 16px; }
+.view .tool.add { margin-left: auto; }
+.view .tool.icon { width: 40px; padding: 0; }
+.view .tool + .tool { margin-left: 4px; }
+/* 「⋯」。--fg の 44px の丸 */
+.more { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
+:root:not(:global(.den-one)) .more { border-radius: 50%; }
+.more svg { width: 18px; height: 18px; }
+/* 触れたときだけ塗る（メニューを開いている間に、押した形を残さない） */
+.more[data-hovered] { background: var(--line); }
+.more[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.empty { margin: 0; padding: 20px var(--rpr) 0 var(--rpl); color: var(--muted); font-size: 13.5px; }
+.err { display: flex; align-items: center; gap: 10px; margin: 12px var(--rpr) 0 var(--rpl); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.err > span { flex: 1 1 auto; min-width: 0; }
+
+/* カードの並び。カードは線で囲まず、角を --card-r 丸める。1 列の幅では画面の端とカードの間を 16px にし、縦に並べて縦に送る。カードどうしは 12px。
+   ペインを並べる幅（.cols）では、列を下まで埋めてから次の列へ進み、入らない列は横に送る。列の数は、1 枚が 340px 以上になる範囲で決める */
+.box { container-type: inline-size; flex: 1 1 0; min-height: 0; display: flex; }
+.cards { --rpn: 1; flex: 1 1 0; min-width: 0; list-style: none; margin: 0; padding: 16px var(--rpr) calc(16px + env(safe-area-inset-bottom, 0px)) var(--rpl); display: flex; flex-direction: column; gap: 12px; overflow: auto; overscroll-behavior: contain; }
+:root:not(:global(.den-one)) .cards { padding: 0 var(--rpr) calc(12px + env(safe-area-inset-bottom, 0px)) var(--rpl); }
+.cards.cols { flex-wrap: wrap; align-content: flex-start; }
+@container (min-width: 724px) { .cards.cols > .card { --rpn: 2; } }
+@container (min-width: 1076px) { .cards.cols > .card { --rpn: 3; } }
+@container (min-width: 1428px) { .cards.cols > .card { --rpn: 4; } }
+@container (min-width: 1780px) { .cards.cols > .card { --rpn: 5; } }
+/* つながらないときの帯が出ている間は、帯の分（折り返した 2 行の 60px と下の 24px）をあける。折り返して並べる一覧では、::after も 1 枚のカードとして並ぶので、下の padding に足す */
+:root:has([data-banner]) .cards:not(.cols)::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+:root:has([data-banner]) .cards.cols { padding-bottom: calc(16px + 60px + 24px + env(safe-area-inset-bottom, 0px)); }
+:root:has([data-banner]):not(:global(.den-one)) .cards.cols { padding-bottom: calc(12px + 60px + 24px + env(safe-area-inset-bottom, 0px)); }
+
+.card { flex: none; box-sizing: border-box; width: calc((100% - 12px * (var(--rpn) - 1)) / var(--rpn)); border-radius: var(--card-r); --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); overflow: hidden; }
+/* カードの上の段。絵文字、名前と歯車、owner/repo、保存先。右に「イシュー」「担当」のリンク */
+.top { display: flex; align-items: flex-start; gap: 6px; padding: 10px 8px 10px 12px; }
+.em { flex: none; width: 24px; text-align: center; font-size: 20px; line-height: 24px; }
+.id { flex: 1 1 auto; min-width: 0; }
+.name { display: flex; align-items: center; min-width: 0; height: 24px; }
+.name h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; line-height: 24px; }
+/* 歯車は 40px の押せる所の真ん中に小さく置き、名前の行の高さは変えない */
+.gear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -8px 0 -8px -5px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.gear svg { width: 16px; height: 16px; }
+.gear:is([data-hovered], [data-pressed]) { background: var(--fill); }
+.gear[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 2px 0 0; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.meta svg { flex: none; width: 14px; height: 14px; display: block; }
+.meta > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.links { flex: none; display: flex; }
+.link { display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 52px; height: 52px; border-radius: 10px; font-size: 11px; line-height: 1.3; color: var(--muted); text-decoration: none; outline: none; }
+.link[data-hovered] { background: var(--fill); }
+.link[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link svg { display: block; width: 20px; height: 20px; color: var(--fg); }
+
+/* カードの下の段。1 人 1 行。オンとオフ、記録のありなしで、高さと字の大きさと太さを変えない */
+.people { list-style: none; margin: 0; padding: 4px 0; }
+.row { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 12px 0 14px; }
+.who { flex: 1 1 auto; min-width: 0; }
+.l1 { display: flex; align-items: center; gap: 7px; min-width: 0; height: 22px; font-size: 15px; white-space: nowrap; }
+.n { position: relative; flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; font-weight: 600; line-height: 22px; }
+.row.off .n { color: var(--muted); }
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bad { flex: none; font-size: 12.5px; color: var(--crit); }
+.key { flex: none; display: grid; place-items: center; width: 28px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--on-accent); }
+.key svg { width: 11px; height: 11px; display: block; }
+.work { flex: none; display: flex; align-items: center; gap: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.flag { flex: none; display: flex; color: var(--accent); }
+.flag svg { width: 14px; height: 14px; display: block; }
+.wait { flex: none; display: flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--accent); }
+.wait svg { width: 14px; height: 14px; display: block; }
+.l2 { height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.l2.miss { color: var(--warn); }
+/* クローンできない理由は、切らずに全部見せる */
+.row:has(.blocked) { height: auto; min-height: 60px; padding-block: 8px; }
+.l2.blocked { height: auto; white-space: normal; overflow-wrap: anywhere; }
+.time { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 送っている間は、押した先の形で薄くする（押せなくするのは isReadOnly） */
+.busy { opacity: .55; }
+/* 送っている間のボタン。押せないことを押せないボタンと同じ薄さで見せ、フォーカスは残す（Esc で閉じられるように） */
+.sending[data-pending] { opacity: .55; }
+.clone { flex: none; }
+.clone[data-pending] { cursor: progress; }
+.clone > span { color: var(--accent); }
+
+/* 設定・追加・スキャンのフォーム。シートとダイアログで同じ。1 行の欄は 44px で、入っている間は枠を少し濃くするだけにする（コンソールはタッチが基本） */
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.form input:not([type="checkbox"]) { height: 44px; padding: 0 12px; }
+.form input:not([type="checkbox"])[data-focused] { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.form input:is([data-disabled], [readonly]) { color: var(--muted); }
+/* placeholder は、ブラウザの既定の色に戻す（--muted では入れた字と見分けにくい） */
+.form :is(input, textarea)::placeholder { color: revert; }
+.form .mono input { font-family: var(--font-mono); font-size: 15px; }
+.fields { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+.form .emoji input { padding: 0 6px; text-align: center; font-size: 22px; }
+.h { margin: 0; font-size: 17px; font-weight: 500; }
+.title { display: flex; align-items: center; gap: 8px; line-height: 1.4; }
+.title > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.title .em { width: 28px; font-size: 22px; line-height: 1; }
+.field { display: grid; gap: 4px; }
+.field > span { font-size: 12.5px; color: var(--muted); }
+/* グループの選択肢。入らなければ横にスクロールする */
+.groups { overflow-x: auto; }
+.note { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.note.busyNote { margin-top: 0; font-size: 13px; }
+.note.busyNote > span { width: 14px; height: 14px; color: var(--accent); }
+.bad.msg { margin: 0; white-space: pre-line; }
+/* スキャン。探す場所と「探す」、見つかったものをチェックボックス付きで並べる。追加できないもの（重なり、origin がない）は薄くして理由を添える */
+.scanRow { display: flex; gap: 8px; }
+.scanRow > :first-child { flex: 1 1 auto; min-width: 0; }
+.scanRow > button { flex: none; }
+.count { margin: 4px 0 -6px; font-size: 12.5px; color: var(--muted); }
+.scan { list-style: none; margin: 0; padding: 0; }
+.scan > li { border-bottom: 1px solid var(--line); }
+.pick { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
+.pick input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.pick .em { width: 28px; font-size: 22px; line-height: 1; }
+.offItem .pick { cursor: default; }
+.offItem .pick > :not(input) { opacity: .55; }
+.offItem .pick input { opacity: .35; }
+.body { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.45; }
+.sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.why { font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.none { margin: 0; color: var(--muted); font-size: 13.5px; }
+.done { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.done p { margin: 0; }
+.done .bad { font-size: 13px; }
+.fails { margin: 0; padding-left: 18px; color: var(--muted); }
+/* 名前は理由と同じく折り返す */
+.fails .nm { display: inline; color: var(--fg); white-space: normal; overflow-wrap: anywhere; font-size: inherit; }
+/* 「ひと眠り（全員）」の確かめの数 */
+.lines { margin: -4px 0 8px; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: var(--muted); }

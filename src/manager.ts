@@ -70,6 +70,7 @@ import { type Finding, type FindingRound, findingState, Findings, type GithubApp
 import { type ClosedPull, type ClosedRow, type PullEnd, type QueueKind, type QueueRow, Queues } from "./queues.ts";
 import { MergeGrants } from "./merge-grants.ts";
 import { type AllGreenMark, AllGreens, showsAllGreen } from "./all-green.ts";
+import { IssueWaits } from "./issue-waits.ts";
 import type { FilterDesk } from "./filter-desk.ts";
 import type { LogChoice, LogFilterDesk, LogFilterRow } from "./log-filter.ts";
 import type { Meeting, MeetingEnded, MeetingState } from "./meeting.ts";
@@ -84,8 +85,8 @@ import type { CustomReporters } from "./reporters.ts";
 import type { BundledRule } from "./bundled-rules.ts";
 import { BUNDLED_DIR, type BundledItem, type SharedDetail, type SharedInput, type SharedItem, SharedMemory, sharedDirOf } from "./shared-memory.ts";
 import { bunGit, type PullHead, resolvePullHead } from "./head.ts";
-import type { DiffSize } from "./diff-size.ts";
-import { branchLinkable, branchLinkPull, bunGh, type ClosedCursor, type Colleague, colleagueOf, type IssueDetail, type IssueEdits, type IssueLookup, type IssueReason, type PullChange, withoutEdits, withTimeout, Work, type WorkIssue, type WorkPull } from "./work.ts";
+import { type DiffSize, sumDiff } from "./diff-size.ts";
+import { branchLinkable, branchLinkPull, bunGh, type ClosedCursor, type Colleague, colleagueOf, type IssueDetail, type IssueBlocker, type IssueEdits, type IssueLookup, type IssueReason, type PullChange, waitChanges, withoutEdits, withTimeout, Work, type WorkIssue, type WorkPull } from "./work.ts";
 
 /** `offline` はプロセスがない、`starting` は接続中（起動の終わりを待っている）、`online` は動いている、`error` はハートビートが続けて失敗している。 */
 export type PersonaState = "offline" | "starting" | "online" | "error";
@@ -265,6 +266,8 @@ export type WorkingIssue = {
   diff?: DiffSize;
   /** PR の項目がオールグリーンなら true（#1147）。ほかは持たない。 */
   all_green?: true;
+  /** open な issue の項目を止めている issue（持っている結果から。閉じたものも。#1397）。ないものと、ほかの項目は持たない。 */
+  blocked_by?: IssueBlocker[];
   /** 結んだ記録。リポジトリの記録は `repo`（記録のリポジトリの短縮名）も持つ。 */
   events: Array<PersonaEvent & { persona: string | null; persona_name: string | null; repo?: string; status?: TalkStatus }>;
   events_more: boolean;
@@ -589,6 +592,7 @@ export type ClosedQuery = { before: ClosedCursor | null; limit: number };
  * `list_closed_issues` の 1 件。`kind` は issue か、issue のない閉じた PR（`pull`）。
  * `state_reason` は issue の閉じた理由（PR と、分からなければ null）、`pull_state` は PR の閉じ方（issue なら null）。
  * `owner` は閉じたときの受け持ちの人格（分からなければ null。一覧にもういない人格は名前が null）、`pulls` は issue を閉じる、閉じた PR（番号の順。PR なら空）。
+ * `diff` はマージした PR の変化量。issue なら、閉じたマージ済みの PR の分を足したもの（#1375）。マージした PR がない行と、見送りで閉じた issue と、数えられない行にはない。
  */
 export type ClosedIssueItem = {
   number: number;
@@ -599,6 +603,7 @@ export type ClosedIssueItem = {
   pull_state: PullEnd | null;
   owner: CreatorPersona | null;
   pulls: ClosedPull[];
+  diff?: DiffSize;
 };
 
 /** `list_closed_issues` の結果。`work_rev` は `list_work` と同じ。`more` はその先（古い側）にまだあるか。 */
@@ -778,6 +783,8 @@ export class Manager {
   private readonly pullCreators: PullCreators;
   /** PR のオールグリーン（#1147。`den.db`）。 */
   private readonly greens: AllGreens;
+  /** 止めている issue を待っている issue の印（#1397。`den.db`）。 */
+  private readonly waits: IssueWaits;
   /** issue ごとのレビューの指摘（`den.db`）。 */
   private readonly findings: Findings;
   /** リポジトリ（`owner/repo` の小文字）ごとの指摘のリビジョン（`daemon.findings_rev`）。den の中だけで持つ。 */
@@ -939,6 +946,7 @@ export class Manager {
     this.creators = new IssueCreators(options.events.database);
     this.pullCreators = new PullCreators(options.events.database);
     this.greens = new AllGreens(options.events.database);
+    this.waits = new IssueWaits(options.events.database);
     this.states = new IssueStates(options.events.database);
     this.findings = new Findings(options.events.database);
     this.questions = new Questions(options.events.database);
@@ -1036,13 +1044,21 @@ export class Manager {
       const id = owners.get(number);
       return id === undefined ? null : { id, name: names.get(id) ?? null };
     };
+    // マージした PR の変化量。数えられない PR は足さない
+    const diffOf = (numbers: readonly number[]) => {
+      const diff = sumDiff(numbers.flatMap((n) => this.workState.diff(repo.fullName, n, "merged", repo.excludedDirs) ?? []));
+      return diff ? { diff } : {};
+    };
     const issues = items.map((item): ClosedIssueItem => {
       if (item.kind === "issue") {
         const { number, title, state_reason, pulls } = item;
-        return { number, kind: "issue", title, closed_at: item.closed_at!, state_reason, pull_state: null, owner: ownerOf(number), pulls };
+        // 見送りで閉じた issue には出さない
+        const merged = state_reason === "not_planned" ? [] : pulls.filter((pull) => pull.state === "merged").map((pull) => pull.number);
+        return { number, kind: "issue", title, closed_at: item.closed_at!, state_reason, pull_state: null, owner: ownerOf(number), pulls, ...diffOf(merged) };
       }
       const { number, title, state } = item.pull;
-      return { number, kind: "pull", title, closed_at: item.pull.closed_at!, state_reason: null, pull_state: state === "merged" ? "merged" : "closed", owner: ownerOf(number), pulls: [] };
+      const merged = state === "merged";
+      return { number, kind: "pull", title, closed_at: item.pull.closed_at!, state_reason: null, pull_state: merged ? "merged" : "closed", owner: ownerOf(number), pulls: [], ...(merged ? diffOf([number]) : {}) };
     });
     return { repo: repo.name, repo_full: repo.fullName, work_rev: rev, issues, more };
   }
@@ -1129,6 +1145,7 @@ export class Manager {
     });
     // PR のお知らせの宛先は、キューから削除する前のオーナー
     const owners = this.pullOwners(changes);
+    const unblocked = this.unblockedOwners(repo, this.settleWaits(repo));
     // 宣言を外す処理が失敗しても（den.db・GitHub）、マージ権の外しと PR の記録は続ける
     if (this.working.any()) {
       await this.clearClosedMarks(repo).catch((error) => console.error(`working: ${repo.fullName}: 閉じた issue の宣言を外せません:`, error));
@@ -1143,7 +1160,7 @@ export class Manager {
     }
     const issueRights = [...this.merges.values()].some(hasIssueRight);
     const ended = changes.some((change) => change.state === "merged" || change.state === "closed");
-    if (!issueRights && !ended && owners.length === 0 && rewritten.length === 0) return;
+    if (!issueRights && !ended && owners.length === 0 && unblocked.length === 0 && rewritten.length === 0) return;
     // マージ権と記録は den.db に書くので、personas.json は書かない。一覧のリビジョンは、マージ権を外したときだけ増やす
     await this.locked(async () => {
       let dropped = this.resetClosedMerges(repos ?? (await this.availableRepos()));
@@ -1169,7 +1186,58 @@ export class Manager {
         this.addSharedEvent(repo.fullName, "pr", event.text, event.tags, event.at ?? this.now(), change.pull.url, change.pull.title ? { title: change.pull.title } : {});
       }
       this.noticePulls(owners);
+      this.noticeUnblocked(unblocked);
     }, false);
+  }
+
+  /**
+   * 持っている issue と `den.db` の待っている印（`issue-waits.ts`）を比べ、印を書き直す（#1397）。止めている issue がすべて閉じた issue を返す。
+   * その印は、知らせが人格に届いたときに消す（`notices`）。オーナーがいない・連絡係がオフで知らせられない間も残すので、後でオーナーが付けば知らせる。
+   * den が止まっている間に閉じた分と、届ける前に den が止まった分も、起動した後の見回りで返す。den.db を読み書きできなければ記録に残して空を返す。
+   */
+  private settleWaits(repo: Repo): WorkIssue[] {
+    const held = this.workState.get(repo.fullName);
+    if (held?.issues_at == null) return [];
+    try {
+      const { add, unblocked, drop } = waitChanges(held.issues, this.waits.of(repo.fullName));
+      if (add.length > 0 || drop.length > 0) this.waits.update(repo.fullName, add, drop, this.now());
+      return unblocked;
+    } catch (error) {
+      console.error(`issue: ${repo.fullName}: 待っている issue の印を読み書きできません:`, error);
+      return [];
+    }
+  }
+
+  /** 止めている issue がすべて閉じた issue（`issues`）ごとに、オーナー（キューに入れていた人格）を引く。オーナーのいない issue は返さない。連絡係を持たない den では引かない。 */
+  private unblockedOwners(repo: Repo, issues: readonly WorkIssue[]): Array<{ issue: WorkIssue; persona: string }> {
+    if (!this.options.liaison) return [];
+    return issues.flatMap((issue) => {
+      try {
+        const persona = this.working.owner(repo.fullName, issue.number)?.persona;
+        return persona ? [{ issue, persona }] : [];
+      } catch (error) {
+        console.error(`working: ${repo.fullName}: #${issue.number} のオーナーを引けません:`, error);
+        return [];
+      }
+    });
+  }
+
+  /**
+   * 止めている issue がすべて閉じた issue のオーナーに、連絡係で知らせる（#1397）。もういない人格には知らせない。まだ届けていない同じお知らせは重ねない。ロックの中で呼ぶ。
+   * 宛先がオフラインなら、ほかのお知らせと同じく、オンラインになってから届ける。
+   */
+  private noticeUnblocked(found: ReadonlyArray<{ issue: WorkIssue; persona: string }>): void {
+    let added = false;
+    for (const { issue, persona } of found) {
+      if (!this.store.get(persona)) continue;
+      const key = issue.url.toLowerCase();
+      if ([...this.reviews, ...this.delivering].some((row) => row.kind === "unblocked" && row.persona === persona && row.key === key)) continue;
+      this.reviews.push({ kind: "unblocked", persona, key, text: unblockedText(issue) });
+      added = true;
+    }
+    if (!added) return;
+    this.reviewRev++;
+    this.changes.notify();
   }
 
   /** 対象の PR（`diffTargets`）のうち open なものの変化量を読み直す。マージされた PR の分は `den.db` に残してある。失敗しても投げない。 */
@@ -3462,6 +3530,8 @@ export class Manager {
       };
       // オールグリーン（#1147）は、持っている結果で open な PR に立っている印（印はリポジトリごとに 1 回だけ読む）
       const greenOf = (at: number) => (showsAllGreen(greens, known.get(at)) ? { all_green: true as const } : {});
+      // 止めている issue（#1397）は、持っている結果で open な issue の分だけ
+      const blockers = kind === "issue" && closedAt === null ? this.workState.get(repo.fullName)?.issues.find((row) => row.number === number && row.state === "open")?.blocked_by : undefined;
       return {
         repo: repo.name,
         repo_full: repo.fullName,
@@ -3477,6 +3547,7 @@ export class Manager {
         draft: kind === "pull" && closedAt === null && draft,
         pulls: pulls.map((pull) => ({ number: pull.number, state: pull.state, url: pull.url, ...branchOf(pull.number), ...baseOf(pull.number), ...diffOf(pull.number, pull.state), ...greenOf(pull.number) })),
         ...(kind === "pull" ? { ...branchOf(number), ...baseOf(number), ...diffOf(number, pullState), ...greenOf(number) } : {}),
+        ...(blockers ? { blocked_by: blockers } : {}),
         events: this.withStatus(
           linked.slice(0, shown).map(({ persona, repo: owner, event }) => ({
             ...event,
@@ -6943,26 +7014,6 @@ export class Manager {
     }
   }
 
-  /**
-   * 人格 `id` に関わる今のリビジョンと、その人格のリポジトリの短縮名。人格は `resolve` で引く（いなければ `not_found`）。
-   * コンソールのページに埋め込む内容（`initial.ts`）を読む前に読む。
-   */
-  async versions(id: string): Promise<{ id: string; repo: string; versions: PanelVersions }> {
-    const [record, repo] = await this.resolve(id);
-    const view = this.viewOf(record, repo);
-    return {
-      id: record.id,
-      repo: repo.name,
-      versions: {
-        started: this.startedAt,
-        personas: this.personasRev,
-        events: this.events.newest(view) ?? 0,
-        event_edits: this.events.editRev(view),
-        work: this.workState.rev(repo.fullName),
-      },
-    };
-  }
-
   /** den 全体のリビジョン（起動した時刻と人格の一覧のリビジョン）。コンソールへの送り出しが、人格の一覧を作り直すかを決める。 */
   panelHead(): { started: number; personas: number } {
     return { started: this.startedAt, personas: this.personasRev };
@@ -7138,6 +7189,8 @@ export class Manager {
     const poked: Array<{ record: PersonaRecord; sessionId: string }> = [];
     /** 届けた質問の答えの番号。 */
     const answered: number[] = [];
+    /** 届けた、止めていた issue が閉じたお知らせの issue の URL。待っている印を消す（#1397）。 */
+    const unwaited: string[] = [];
     try {
       for (const review of taken) {
         // 終えた会議の依頼は届けない（届ける途中で会議が終わったものも）
@@ -7210,6 +7263,7 @@ export class Manager {
           if (review.kind === "meeting") meetingSent.set(sent.length - 1, review);
           // 届けた答えは、den を起動し直しても届け直さない
           if (review.kind === "answer" && review.key !== null) answered.push(parseQuestionRef(review.key));
+          if (review.kind === "unblocked" && review.key !== null) unwaited.push(review.key);
         }
       }
     } catch (error) {
@@ -7228,6 +7282,14 @@ export class Manager {
         this.questions.markDelivered(num, this.now());
       } catch (error) {
         console.error(`questions: #q${num} を配信したことにできません:`, error);
+      }
+    }
+    // 止めていた issue が閉じたお知らせは、届けたら待っている印を消す（届ける前に den が止まったら、起動した後の見回りで知らせ直す）
+    if (unwaited.length > 0) {
+      try {
+        this.waits.drop(unwaited);
+      } catch (error) {
+        console.error("issue: 待っている issue の印を消せません:", error);
       }
     }
     // 届けた声かけは、すぐにひと眠りを受け付け（保存は後で）、記録を残す。捨てた声かけは、受け付けず、記録も残さない
@@ -7556,17 +7618,17 @@ type WorkingCache = Map<string, Set<string> | null>;
  * 連絡係で人格に送る依頼。`kind` は検討の依頼（`request_review`）か作業の依頼（`advance_issue`）かひと眠りの依頼（自動と、コンソールの `ask_nap`）か質問の答え（`answer_question`）か取り下げ（`dismiss_question`。種類は答えと同じ `answer`）か、
  * サポートへのコマンドの解説の依頼（`explain_command`）か会議の依頼か、担当を増やすときの引き継ぎの日記の依頼（`split`）か、
  * デフォルトブランチ以外へのマージで issue が閉じないことのお知らせ（`unclosed`）か、受け持ちの PR がマージされた・出た・push されたお知らせ（`merged`・`opened`・`pushed`）か、
- * 手が止まったお知らせ（`stall`）。
+ * 手が止まったお知らせ（`stall`）か、受け持ちの issue を止めていた issue がすべて閉じたお知らせ（`unblocked`）。
  * `key` は同じ依頼を見分ける鍵（検討と作業の依頼は issue の URL、質問の答えと取り下げは `#q<番号>`、自動のひと眠りは null、コンソールから頼んだひと眠りは頼んだときのセッション、
  * 手が止まったお知らせは知らせると決めたときのセッション、
  * 解説の依頼は打った人格の id とコマンドを改行でつないだもの、会議の依頼は会議を始めた時刻、引き継ぎの日記の依頼（`split` の `from`）は増やす担当の id、
- * 閉じないお知らせはマージした PR の URL、PR のお知らせはその PR の URL（小文字））。
+ * 閉じないお知らせはマージした PR の URL、PR のお知らせはその PR の URL（小文字）、止めていた issue が閉じたお知らせは止められていた issue の URL（小文字））。
  * `tick` は PR のお知らせだけに付け、積んだときに見回りでトランスクリプトを読み終えた回数（`ticksRead`）。これより後の見回りを待って届ける。
  * `rounds`（head が変わったと見た回ごとの、前の問い合わせの時刻 `since` と、変わったと見た時刻 `at`）と `branch`（PR のブランチの URL）は push されたお知らせだけに付け、
  * 本人の push かを見るのに使う（`pullDoneBy`）。
  */
 type Request = {
-  kind: "review" | "advance" | "nap" | "answer" | "explain" | "meeting" | "split" | "unclosed" | "stall" | PullNotice;
+  kind: "review" | "advance" | "nap" | "answer" | "explain" | "meeting" | "split" | "unclosed" | "stall" | "unblocked" | PullNotice;
   persona: string;
   key: string | null;
   text: string;
@@ -7582,6 +7644,16 @@ type PullNotice = "merged" | "opened" | "pushed";
 export function pullNoticeText(kind: PullNotice, pull: Pick<WorkPull, "number" | "url">): string {
   const what = { merged: "がマージされました", opened: "が出ました", pushed: "に push されました" }[kind];
   return `den から、PR のお知らせです。\nPR #${pull.number}（${pull.url}）${what}。`;
+}
+
+/**
+ * 受け持ちの issue を止めていた issue（GitHub の依存関係の Blocked by）がすべて閉じたお知らせの文（#1397）。止めていた issue は、同じリポジトリなら `#n`、ほかは `owner/repo#n`。
+ * タイトルは入れない（外から書き換えられることがある）。
+ */
+export function unblockedText(issue: Pick<WorkIssue, "number" | "url" | "blocked_by">): string {
+  const repo = workItem(issue.url)?.repo.toLowerCase() ?? null;
+  const refs = (issue.blocked_by ?? []).map((blocker) => (blocker.repo.toLowerCase() === repo ? `#${blocker.number}` : `${blocker.repo}#${blocker.number}`));
+  return `den から、issue のお知らせです。\n#${issue.number}（${issue.url}）を止めていた ${refs.join("、")} がすべて閉じました。取りかかれるか確かめてください。`;
 }
 
 /** PR のブランチの URL（push の記録の URL と同じ形。`owner/repo` の `branch`）。 */

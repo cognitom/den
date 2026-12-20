@@ -1,0 +1,114 @@
+/* フィルターの画面（FilterView.tsx）。
+   地の上にヘッダーを置き、段ごとの行の束を、枠のない角 --card-r の --card のカードにする。本文の左右に 12px（切り欠きがあればその分。--sgl・--sgr）をあけて最大 720px。
+   カスタムフィルターの入力欄は、同じカードを幅いっぱいに 1 枚置き、カードの中でスクロールする */
+.view { --sgl: max(12px, env(safe-area-inset-left, 0px)); --sgr: max(12px, env(safe-area-inset-right, 0px)); --rpl: calc(var(--sgl) + 16px); --rpr: calc(var(--sgr) + 16px); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* 「‹」 */
+.back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
+.back svg { width: 20px; height: 20px; }
+.back:is([data-hovered], [data-pressed]) { background: var(--fill); }
+.back[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root:not(:global(.den-one)) .back { border-radius: 50%; }
+
+/* 読み込み中と空の知らせ、読めなかった知らせ */
+.none { margin: 0; padding: 20px var(--rpr) 0 var(--rpl); color: var(--muted); font-size: 13.5px; }
+.err { box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 10px; margin: 12px var(--sgr) 0 var(--sgl); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.err > span { flex: 1 1 auto; min-width: 0; }
+.view > .err { max-width: none; }
+
+/* ---------- カスタムフィルター ----------
+   入力欄（textarea）の後ろに、同じ字・同じ幅で行を並べた層を置く。層の行の高さで入力欄の高さが決まり、行番号と外れた行の色が折り返しを含めて行に揃う。
+   層の字は見せない（字を出すのは入力欄）。入力欄は層の上に重ね、背景を透かす。上下の内側の 12px は入力欄の中（層の上下と入力欄の上）にあけ、最後の行の下を押しても入力欄に入る */
+.body { --match-enclosing-surface: var(--card); flex: 1 1 0; min-height: 0; box-sizing: border-box; margin: 0 var(--sgr) 0 var(--sgl); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--card-r); background: var(--card); }
+.err + .body { margin-top: 12px; }
+.ed { --lfg: 44px; position: relative; font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; tab-size: 4; }
+.lines { padding-block: 12px; color: transparent; }
+.line { display: grid; grid-template-columns: var(--lfg) minmax(0, 1fr); }
+.n { box-sizing: border-box; width: calc(var(--lfg) - 10px); padding-right: 10px; border-right: 1px solid var(--line); text-align: right; font-size: 11px; color: color-mix(in srgb, var(--muted) 70%, var(--card)); user-select: none; }
+.t { padding-right: 12px; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }
+.line[data-bad] { background: var(--crit-soft); }
+.line[data-bad] .n { color: var(--crit); }
+.ta { position: absolute; top: 0; bottom: 0; left: var(--lfg); right: 0; box-sizing: border-box; width: calc(100% - var(--lfg)); margin: 0; padding: 12px 12px 0 0; border: 0; border-radius: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--fg); caret-color: var(--accent);
+  font: inherit; line-height: inherit; letter-spacing: normal; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; tab-size: inherit; }
+/* 保存の段。上に文（作り直している間・外れ・断られた理由）、下に左端の標準フィルターへのリンクと「元に戻す」「保存」。地の上に線なしで置き、字とボタンはカードの縁から 16px 内 */
+.bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px var(--rpr) calc(10px + env(safe-area-inset-bottom, 0px)) var(--rpl); }
+/* つながらないときの帯は、保存の段の 12px 上に浮かべる（段の高さは --lfbar-h。FilterView.tsx の useBarHeight） */
+:root:has(.bar) { --vb-low: calc(var(--lfbar-h, 0px) + 12px); }
+.msg { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.msg p { margin: 0; }
+.msg.bad { color: var(--crit); }
+.msg.warn { color: var(--warn); }
+.msg.busy { display: flex; align-items: center; gap: 8px; }
+.spin { width: 13px; height: 13px; box-sizing: border-box; color: var(--accent); }
+.miss { margin: 0; padding: 0; list-style: none; max-height: 30vh; overflow-y: auto; }
+.go { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.acts { display: flex; align-items: center; gap: 8px; }
+.link { margin: 0 auto 0 0; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.act { min-height: 40px; border-radius: 20px; font-size: 15px; }
+
+/* ---------- 標準フィルターとログフィルター ----------
+   上にキーワードの欄、スクロールする一覧、下に添え書き。欄・一覧・添え書きは、同じ最大幅（720px）にそろえる */
+.find { flex: none; box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 12px; height: 48px; margin: 8px var(--sgr) 0 var(--sgl); padding: 0 16px; border-radius: 24px; background: var(--card); font-size: 16px; }
+.find svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.find input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.find input::placeholder { color: var(--muted); }
+.count { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 24px; }
+.list > :is(.none, .offErr, .err) { box-sizing: border-box; max-width: 720px; }
+/* つながらないときの帯が出ている間は、一覧と入力欄の下に帯の分をあける */
+:root:has([data-banner]) :is(.list, .body)::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+/* command.switch を読めないとき、一覧の上に --crit の 1 行 */
+.offErr { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 10px 16px; font-size: 13px; line-height: 1.5; color: var(--crit); overflow-wrap: anywhere; }
+/* 段の見出しはカードと同じ左右に置き、字はカードの中の行と同じく 16px 内に、行の字と同じ 15px にする */
+.sec { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 20px 16px 8px; font-size: 15px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.card { --rpl: 16px; --rpr: 16px; --match-enclosing-surface: var(--card); box-sizing: border-box; display: block; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); overflow: hidden; border-radius: var(--card-r); background: var(--card); }
+.group { display: contents; }
+/* 下の添え書き。地の上に線なしで、カードと同じ左右に置く */
+.note { flex: none; box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 8px; margin: 0 var(--sgr) 0 var(--sgl); padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); font-size: 12.5px; color: var(--muted); }
+.note svg { flex: none; width: 14px; height: 14px; }
+.mark { border-radius: 2px; background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; }
+
+/* 標準フィルターの行。左に開くアイコン、見出しの文と :id、右にスイッチ。オーバーライド（data-ext）は字下げし、開くアイコンの代わりに「↳ 」。OFF の行と、添えた親の行（data-near）は薄く出す */
+.row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--rpr) 0 0; }
+.hit { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.hit[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cv { flex: none; display: flex; width: 18px; height: 18px; color: var(--muted); }
+.cv svg { width: 18px; height: 18px; }
+.tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.title { font-size: 15.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.row[data-ext] .hit { padding-left: 40px; }
+.row[data-ext] .cv { display: none; }
+.row[data-ext] .title::before { content: "↳ "; color: var(--muted); }
+.row:is([data-off], [data-near]) .tx { opacity: .45; }
+.id { font-family: var(--font-mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.n2 { margin-left: 6px; font-family: var(--font-body); }
+.sn { margin-top: 2px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 開いた行の中身。見出しの文、コマンドの例（--fill の箱）と結果、検出しない例 */
+.open { padding: 2px var(--rpr) 14px calc(var(--rpl) + 24px); }
+.variant { margin: 10px 0 4px; font-size: 14px; }
+.cmd { margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--fill); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+.out { margin: 0 0 4px 10px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.out::before { content: "→ "; }
+.negHead { margin: 14px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.neg { margin: 8px 0 2px; font-size: 14px; color: var(--muted); }
+/* 替えている間のスイッチ（isReadOnly）は、押せないスイッチと同じく薄くする。ON のまま押せないスイッチ（SendMessage）は、押せる形の矢印にしない */
+.held { opacity: .55; }
+.fixed[data-disabled] { cursor: default; }
+
+/* ログフィルター。覚えている間の 1 行、段の中の小見出し（「Claude Code」など）、行は 1 行目に名前（等幅）、2 行目に記録の文の例、右端にスイッチ */
+.learn { flex: none; box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 8px; margin: 0 var(--sgr) 0 var(--sgl); padding: 10px 16px 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.learn svg { flex: none; width: 16px; height: 16px; }
+.sub { margin: 0; padding: 14px var(--rpr) 2px var(--rpl); font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.logRow { gap: 12px; padding-left: var(--rpl); }
+.ltx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; padding: 9px 0; }
+.lname { font-family: var(--font-mono); font-size: 15px; line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+.lline { font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.logRow[data-off] :is(.lname, .lex, .ldot) { opacity: .45; }
+.ldot { margin: 0 6px; }
+.reset { margin: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.reset[data-disabled] { cursor: progress; }
+/* Bash の行は、行ごと押すボタン（右端の「›」でカスタムフィルターの画面へ） */
+.cmdRow { box-sizing: border-box; width: 100%; margin: 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.cmdRow[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lgo { flex: none; display: flex; justify-content: center; width: 44px; color: var(--muted); }
+.lgo svg { width: 18px; height: 18px; }

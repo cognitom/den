@@ -1,0 +1,118 @@
+/* ホームの issue の列（IssueColumn.tsx） */
+
+/* 見出しの中身。その issue のイシューの詳細へのリンク。押したときに薄い地 */
+.hhead { display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; text-decoration: none; border-radius: 3px; }
+a.hhead:active { background: var(--fill); box-shadow: 0 0 0 5px var(--fill); }
+.hrepo { overflow: hidden; text-overflow: ellipsis; }
+.hno { flex: none; color: var(--muted); font-weight: 400; }
+.hic { flex: none; display: inline-flex; color: var(--ok); }
+.hic svg { width: 15px; height: 15px; display: block; }
+.hic[data-tone="merged"] { color: var(--merged); }
+.hic[data-tone="shut"] { color: var(--muted); }
+.hic[data-tone="plain"] { color: inherit; }
+
+/* カード */
+.hcard { padding: 14px 16px 2px; }
+.htitle { display: block; font-size: 15.5px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; color: inherit; text-decoration: none; border-radius: 3px; }
+a.htitle:active { background: var(--fill); box-shadow: 0 0 0 5px var(--fill); }
+.howner { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+/* オーナーの行（イシューの詳細でも使う）。名前と、そのすぐ後ろの「#53 待ち」（間 8px）。名前が長ければ折り返す */
+.orow { display: flex; align-items: center; gap: 8px; }
+.oname { flex: none; max-width: 60%; overflow-wrap: anywhere; }
+/* 待ちのバッジは、行に入らなければ縮めて字を「…」で切る */
+.orow > :last-child:not(.oname) { min-width: 0; }
+/* PR の枠。左に PR の行を縦に並べて行の間に線、右にマージ権のスイッチの欄（左に線。高さは枠いっぱいで、スイッチは縦の中ほど） */
+.hprs { margin-top: 12px; display: flex; }
+.hprl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hmc { flex: none; display: flex; align-items: center; padding: 0 12px; border-left: 1px solid var(--line); }
+.hpr { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 6px; box-sizing: border-box; min-height: 48px; padding: 6px 12px; font-size: 13.5px; color: var(--fg); text-decoration: none; }
+.hpr + .hpr { border-top: 1px solid var(--line); }
+a.hpr:active { background: var(--fill); }
+.hpr > svg { flex: none; width: 15px; height: 15px; }
+.hpr > span { white-space: nowrap; }
+.nopr { color: var(--muted); }
+/* 長いマージ先のバッジは 56px まで詰める */
+.base { flex: 1 1 0; min-width: 56px; max-width: max-content; display: flex; }
+.hst { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.hst[data-state="merged"] { color: var(--merged); background: color-mix(in srgb, var(--merged) 14%, var(--float)); }
+.hst:is([data-state="closed"], [data-state="draft"]) { color: var(--muted); background: var(--fill); }
+
+/* 結んだ記録の並び。行の間に線を引かず、時間が空いた所に点線と時刻を入れる。左右（--fp）は PR の枠にそろえる */
+.hfeed { --fp: var(--feed-p, 16px); list-style: none; margin: 0; padding: 0; }
+/* 並びの外に置いたレビューのカード（リポジトリのイシューの画面の列）も、列の余白（--feed-p）にそろえる */
+.hrv { --fp: var(--feed-p, 16px); }
+.line { display: flex; align-items: center; gap: 10px; height: 20px; margin: 11px var(--fp) 5px; font-size: 12.5px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line::before, .line::after { content: ""; flex: 1; border-top: 1px dashed var(--muted); opacity: .6; }
+.hnone { margin: 0; padding: 12px var(--feed-p, 16px); font-size: 13.5px; color: var(--muted); }
+
+/* 押すと記録の詳細を開く行 */
+:is(.hp, .hl)[data-open] { cursor: pointer; }
+:is(.hp, .hl)[data-open]:hover, :is(.hp, .hl)[data-picked] { background: var(--fill); }
+/* 記録の詳細に出している行 */
+:is(.hp, .hl)[data-picked] { box-shadow: inset 3px 0 0 var(--accent); }
+.hp[data-picked] .hav { background: var(--card); }
+:is(.hp, .hl)[data-open] [role="button"][data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* 投稿（アバター付き） */
+.hp { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 10px; padding: 8px var(--fp); }
+.hav { position: relative; width: 34px; height: 34px; border-radius: 50%; background: var(--fill); display: grid; place-items: center; font-size: 19px; line-height: 1; }
+.hav svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.hav i { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--match-enclosing-surface); }
+.hp[data-open]:hover .hav { background: var(--card); }
+.hpb { min-width: 0; }
+/* 見出しは 1 行。縮めるのは宛先の名前から、それでも入らなければ送り主の名前。種類のバッジは縮めない */
+.hpm { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 13.5px; white-space: nowrap; }
+.hpn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ta { flex: none; color: var(--muted); }
+.to { flex: 0 10000000 auto; min-width: 0; margin-left: calc(0.25em - 5px); overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+@supports (min-width: calc-size(max-content, size)) {
+  .hpn { min-width: calc-size(max-content, min(size, 2em)); }
+  .to { min-width: calc-size(max-content, min(size, 3.5em)); }
+}
+.tg { flex: none; padding: 0 5px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; color: var(--muted); }
+.hpx { margin-top: 2px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.pext { display: inline-flex; vertical-align: middle; color: var(--muted); }
+.pext svg { width: 14px; height: 14px; display: block; }
+
+/* 1 行の記録 */
+.hl { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px var(--fp); font-size: 13px; color: var(--muted); }
+.hle { flex: none; width: 20px; font-size: 15px; text-align: center; }
+.hle svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.hlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.hlt[role="button"][data-focus-visible] { outline-offset: -2px; }
+/* 投稿の文は、後ろの ↗ と同じ行に続ける */
+.hpt { display: inline; }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.danger { color: var(--crit); }
+
+/* レビューの 1 回のカード。見た目は PR の枠と同じ */
+.hrv { padding: 6px var(--fp); }
+.hrvh { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 600; }
+.hrvt { min-width: 0; overflow-wrap: anywhere; }
+/* 見出しの右端の、記録した時刻（リポジトリのイシューの画面の列） */
+.htm { flex: none; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hrvl { list-style: none; display: grid; gap: 12px; margin: 8px 0 0; padding: 0; }
+.hfr { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 8px; }
+.fmk { flex: none; width: 16px; height: 19px; display: grid; place-items: center; color: var(--muted); }
+.fmk svg { width: 16px; height: 16px; display: block; }
+.hfb > p { margin: 0; overflow-wrap: anywhere; }
+.hfs { font-size: 13.5px; line-height: 1.45; }
+.frf { margin-right: 4px; font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.frf b { color: var(--fg); }
+.hfb > .fwhy { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.fwhy a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.hfm { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.fst { padding: 0 6px; border-radius: 4px; background: var(--fill); color: var(--muted); font-size: 11.5px; line-height: 17px; white-space: nowrap; }
+:is(.fmk, .fst)[data-state="accepted"] { color: var(--accent); }
+.fst[data-state="accepted"] { background: color-mix(in srgb, var(--accent) 12%, var(--match-enclosing-surface)); }
+:is(.fmk, .fst)[data-state="fixed"] { color: var(--ok); }
+.fst[data-state="fixed"] { background: var(--ok-soft); }
+:is(.fmk, .fst)[data-state="split"] { color: var(--split); }
+.fst[data-state="split"] { background: color-mix(in srgb, var(--split) 12%, var(--match-enclosing-surface)); }
+
+/* 「古い回はイシューの詳細で」 */
+.hfold { font-size: 12.5px; color: var(--muted); }
+.hfold > span, .hfopen { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 4px 14px 4px 38px; }
+.hfopen { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+/* 1 列の下のタブでは、タブのアイコンの大きさ（16px） */
+[role="tab"] .hic svg { width: 16px; height: 16px; }

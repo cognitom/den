@@ -1,10 +1,10 @@
-// 書き出し（#632）。コンソールの画面を、スクリプトのない静的な HTML のモックアップにする。shots.mjs から呼ぶ。場面は scenes.mjs の mockScenes。
+// 書き出し（#632）。コンソールの画面を、スクリプトのない静的な HTML のモックアップにする。jobs.mjs（場面ごと）と setup.mjs・teardown.mjs（一覧のページ）から呼ぶ。場面は scenes.mjs の mockScenes。
 // 仕様から作り直す Claude が見る参考実装（PoC）で、正本ではない。今の画面から機械的に書き出したもので、整えない。
 // 場面ごとに、幅（360px・700px・1440px）ごとにコンソールを開いて操作し、明るい画面と暗い画面を撮る（.shots/mock-<場面>-<幅>-<明暗>.png）。
 // 書き出し（--mocks）では、狭い幅（360px）と広い幅（1440px）で開いたときの DOM をコピーし、1 枚の HTML（docs/spec/mocks/<場面>.html）にする。
 // コンソールの列の並べ方は JS が幅で決めた DOM に入っているので、幅で形が変わる場面は 2 つの DOM を持ち、画面の幅（MOCK_BREAK 以上なら広い形）で
 // どちらを見せるかを CSS で切り替える。幅で形が変わらない場面（つながらないときのページ）は 1 つ。
-// CSS はコンソールの CSS（panel.css）を 1 つの docs/spec/mocks/console.css にまとめ、各 HTML は相対パスで読む。明暗は端末の設定（prefers-color-scheme）のまま。
+// CSS はコンソールの CSS（/console.css）を 1 つの docs/spec/mocks/console.css にまとめ、各 HTML は相対パスで読む。明暗は端末の設定（prefers-color-scheme）のまま。
 // html に付くフラグ（den-large など）と style（--lfbar-h など）は 2 つの DOM の入れ物に移し、CSS の中の html のフラグの規則は、入れ物のフラグと画面の幅の規則に書き換える（consoleCss）。
 // コピーするときは、スクリプトを外し、サイトの中を指すリンクの href を外し、form は送れない形（method="dialog"）にする。
 // アイコンの SVG は、内容を body の頭の <symbol> に 1 回ずつ置き、本文の svg は <use> で参照する。
@@ -37,7 +37,7 @@ export const MOCK_SIZES = [
 const THEMES = ["light", "dark"];
 /** コピーする狭い幅と広い幅。 */
 const NARROW_W = 360, WIDE_W = 1440;
-/** この幅（px）以上の画面では、広い幅の DOM を見せる。コンソールがペインを並べ始める幅（panel.css の --two-w、800px）より少し広くする */
+/** この幅（px）以上の画面では、広い幅の DOM を見せる。コンソールがペインを並べ始める幅（CSS の --two-w、800px）より少し広くする */
 const MOCK_BREAK = 900;
 /** 書き出しの「今」（ページの時計）とタイムゾーン。 */
 const MOCK_NOW = new Date("2026-11-30T15:00:00+09:00").getTime();
@@ -181,13 +181,22 @@ const MOCK_HALT = (() => {
   return haltPage({ request: fake(haltRequest(halt)), url: fake(haltUrl(halt)), mark: "m1" });
 })();
 
-/** 幅の小さな画面（1 列）では、レールとリポジトリの一覧を「☰」で開く。並べている（den-dock）なら何もしない。 */
+/** リポジトリの一覧が見えているか。 */
+const listShown = (page) => page.evaluate(() => {
+  const el = document.getElementById("navRepos");
+  return !!el && getComputedStyle(el).visibility === "visible";
+});
+
+/**
+ * レールとリポジトリの一覧を見せる。一覧を並べていれば何もしない。レールを並べる幅（html の den-dock）ではレールの「☰」（#drawerMenu）、
+ * 1 列ではヘッダーのバーの「☰」（#drawerBtn）で重ねて開く。
+ */
 async function openDrawer(page) {
-  if (await page.evaluate(() => document.documentElement.classList.contains("den-dock"))) return;
-  if (await page.evaluate(() => document.getElementById("drawer").classList.contains("open"))) return;
-  await page.click("#drawerBtn");
-  await page.waitForSelector(".drawer.open");
-  await page.waitForTimeout(300);
+  if (await listShown(page)) return;
+  const docked = await page.evaluate(() => document.documentElement.classList.contains("den-dock"));
+  await page.click(docked ? "#drawerMenu" : "#drawerBtn");
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("navRepos")).visibility === "visible");
+  await page.waitForTimeout(350);
 }
 
 /** 設定のメニューの項目（id）で画面を開き、ready が出るまで待つ。 */
@@ -200,27 +209,37 @@ async function openSetting(page, id, ready) {
   await page.waitForTimeout(300);
 }
 
-/** 「リポジトリ」の画面のカードに、直近の記録が出るのを待つ。 */
-async function reposReady(page) {
-  await page.waitForSelector("#repoList .rptime");
+/** 開いているメニュー（role=menu）が出るのを待つ。 */
+const menuShown = (page) => page.waitForFunction(() => [...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()), null, { timeout: 5000 });
+
+/** シートかダイアログが出て、動き（終わりのあるもの）が終わるのを待つ。 */
+async function dialogShown(page) {
+  await page.waitForSelector("[data-testid=dialog], [data-testid=sheet]");
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
   await page.waitForTimeout(400);
 }
 
-/** メンバーの列が出るのを待つ（記録のない人格だけを出しているときは、その見出し）。 */
+/** 「リポジトリ」の画面のカードに、直近の記録が出るのを待つ。 */
+async function reposReady(page) {
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=repo-card]").length > 0 && /分前/.test(document.querySelector("[data-testid=repo-list]")?.textContent ?? ""));
+  await page.waitForTimeout(400);
+}
+
+/** メンバーの列が出るのを待つ（記録のない人格だけを出しているときは、その列）。 */
 async function membersReady(page) {
-  await page.waitForSelector("#mcols .mhead");
+  await page.waitForSelector("#mcols [data-member]");
   await page.waitForTimeout(600);
 }
 
 /**
- * 記録の詳細を上の端と下の端までスクロールして、読み足せる記録をすべて読み、押した項目（.sel）を真ん中に戻す。
+ * 記録の詳細を上の端と下の端までスクロールして、読み足せる記録をすべて読み、押した項目（data-sel）を真ん中に戻す。
  * 端の近くに来ると読み足すので、項目の数が増えなくなるまで繰り返す。
  */
 async function zoomAll(page) {
-  const count = () => page.evaluate(() => document.querySelectorAll("#zoomScroll .zi").length);
+  const count = () => page.evaluate(() => document.querySelectorAll("#zoomScroll [data-zi]").length);
   // 項目の数が 600ms 変わらなくなるまで待つ（読み足しが遅くても、途中で次へ進まない）
   const settle = () => page.waitForFunction(() => {
-    const n = document.querySelectorAll("#zoomScroll .zi").length;
+    const n = document.querySelectorAll("#zoomScroll [data-zi]").length;
     const s = window.__zoomSettle;
     window.__zoomSettle = { n, t: s && s.n === n ? s.t : Date.now() };
     return Date.now() - window.__zoomSettle.t >= 600;
@@ -240,7 +259,7 @@ async function zoomAll(page) {
     if ((await count()) === n) break;
   }
   await page.evaluate(() => {
-    document.querySelector("#zoomScroll .zi.sel").scrollIntoView({ block: "center" });
+    document.querySelector("#zoomScroll [data-zi][data-sel]").scrollIntoView({ block: "center" });
   });
   await page.waitForTimeout(600);
 }
@@ -248,46 +267,65 @@ async function zoomAll(page) {
 /** 人格 id（省けばリポジトリのメイン）のメニューを、列の見出しから開く。 */
 async function openPersonaMenu(page, { scope, persona = scope }) {
   await membersReady(page);
-  await page.click(`[data-persona-toggle="${persona}"]`);
-  await page.waitForSelector("#personaMenu:not([hidden])");
-  await page.waitForTimeout(200);
+  await page.click(`[id="personaPick-${persona}"]`);
+  await menuShown(page);
+  await page.waitForTimeout(300);
 }
+
+/** イシューの一覧の行が出るのを待つ（一覧の中の issue と PR の行）。 */
+const issuesReady = (page) => page.waitForFunction(() => document.querySelectorAll("#repoIssues li button").length > 0).then(() => page.waitForTimeout(300));
 
 /** 場面の page ごとの、開いてからの操作。 */
 const MOCK_STEPS = {
+  // タイムラインは 4 件ずつ読むので、下へ送って読み終えさせ、一番上へ戻す
   home: async (page) => {
-    await page.waitForSelector("#tlStream > li", { timeout: 8000 });
-    await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 8, null, { timeout: 8000 });
+    await page.waitForSelector("[data-testid=timeline] > li", { timeout: 8000 });
+    await page.waitForFunction(() => {
+      const el = document.querySelector("[data-testid=home-tl]");
+      if (el) el.scrollTop = el.scrollHeight;
+      return !!el && !document.querySelector("[data-testid=home-more]");
+    }, null, { timeout: 15000, polling: 200 });
+    await page.evaluate(() => { for (const el of document.querySelectorAll("[data-testid=home-tl]")) el.scrollTop = 0; });
+    await page.waitForTimeout(400);
   },
   offline: async () => {},
   halted: async () => {},
   inbox: async (page) => {
-    await page.waitForSelector("#inbox .q");
+    await page.waitForSelector("[data-testid=inbox-list] ol > li[data-kind=q]");
     await page.waitForTimeout(300);
   },
-  issues: async (page) => {
-    await page.waitForSelector("#repoIssues [data-issue]");
-    await page.waitForTimeout(300);
-  },
+  issues: issuesReady,
   "issues-merge": async (page) => {
-    await page.waitForSelector("#repoIssues [data-issue]");
+    await issuesReady(page);
     await page.click("#mergeEdit");
     await page.waitForSelector("#mergeEditDone");
     await page.waitForTimeout(300);
   },
+  // 「完了」で 🔍 を押して「送料」と入れ、全部を読み足して絞り終えるまで待つ
+  "issues-done-find": async (page) => {
+    await issuesReady(page);
+    await page.click("#doneFindOpen");
+    await page.fill("#doneFind", "送料");
+    await page.waitForFunction(() => !document.querySelector("#repoIssues [role=status]") && document.querySelectorAll("#repoIssues li button").length > 0);
+    await page.waitForTimeout(300);
+  },
   "issues-ext": async (page) => {
-    await page.waitForSelector("#extSheet [data-issue]");
+    await page.waitForSelector("#extSheet li");
     await page.waitForTimeout(400);
   },
   // 広い幅はイシューと PR の列（PR の本文と指摘まで）、狭い幅はイシューの列
   issue: async (page) => {
-    await page.waitForSelector("#issueScroll .ibody.md");
-    await page.waitForFunction(() => !document.getElementById("pullScroll") || (document.querySelector("#pullScroll .ibody.md img")?.complete && document.querySelector("#pullScroll .hfr")));
+    await page.waitForFunction(() => {
+      const head = document.querySelector("section[data-pane=issue] [data-testid=issue-head], section[data-pane=pull] [data-testid=pull-head]");
+      return head?.textContent.includes("#53") && !document.querySelector("[data-testid=issue-body][data-state=loading]");
+    });
+    await page.waitForFunction(() => !document.getElementById("pullScroll") || (document.querySelector("#repoPullBody img")?.complete && document.querySelector("#pullScroll [data-ref]")));
+    await page.waitForFunction(() => [...document.querySelectorAll("#repoIssueBody img, #repoPullBody img")].every((img) => img.complete));
     await page.waitForTimeout(400);
   },
   members: membersReady,
   record: async (page) => {
-    await page.waitForSelector("#record .zi.sel");
+    await page.waitForSelector("#record #zoomScroll [data-zi][data-sel]");
     await page.waitForTimeout(400);
     await zoomAll(page);
   },
@@ -295,39 +333,40 @@ const MOCK_STEPS = {
     await membersReady(page);
     await openDrawer(page);
   },
+  // 名前を入れ、引き継ぎ元のメニューで担当を選ぶ（メニューの項目の名前は、担当の名前）
   "team-sheet": async (page, scene) => {
     await membersReady(page);
-    await page.click("#memberAdd");
-    await page.waitForSelector("#splitSheet");
-    await page.waitForFunction(() => document.getElementById("splitSheet").getAnimations().every((a) => a.playState === "finished"));
-    await page.fill("#splitName", scene.split.name);
+    await page.locator("#memberAdd").filter({ visible: true }).first().click();
+    await dialogShown(page);
+    await page.locator("[data-testid=split-form] input").first().fill(scene.split.name);
     await page.click("#splitFrom");
-    await page.click(`#splitFromMenu [data-from="${scene.split.from}"]`);
-    await page.waitForFunction(() => document.getElementById("splitFromMenu")?.hidden !== false);
-    await page.waitForTimeout(200);
+    await menuShown(page);
+    await page.getByRole("menuitemradio", { name: scene.split.from.split("--")[1] }).or(page.getByRole("menuitem", { name: scene.split.from.split("--")[1] })).first().click();
+    await page.waitForFunction(() => ![...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()));
+    await page.waitForTimeout(400);
   },
   "persona-menu": openPersonaMenu,
   // 人格のメニューの「近日の記録」（前のセッションへのリンク）を開く
   session: async (page, scene) => {
     await openPersonaMenu(page, scene);
-    await page.click("#pact-recent");
-    await page.waitForSelector("#recentMenu:not([hidden])");
-    await page.waitForTimeout(300);
+    await page.getByRole("menuitem", { name: "近日の記録" }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll("[role=menu]")].filter((el) => el.checkVisibility()).length >= 2);
+    await page.waitForTimeout(400);
   },
   retire: async (page, scene) => {
     await openPersonaMenu(page, scene);
-    await page.click("#pact-retire");
-    await page.waitForSelector("#retireSheet");
-    await page.waitForTimeout(400);
+    await page.getByRole("menuitem", { name: "おいとま" }).click();
+    await page.waitForSelector("#retireGo");
+    await dialogShown(page);
   },
   // リポジトリ。直近の記録が届くまで待つ
   repos: reposReady,
   // shop のカードの歯車から設定を開く。狭い幅ではシート、広い幅では真ん中のダイアログ
   "repos-edit": async (page) => {
     await reposReady(page);
-    await page.click('[data-repo-edit="shop"]');
-    await page.waitForSelector("#repoEditForm #repoBranches");
-    await page.waitForTimeout(400);
+    await page.click("[data-testid=repo-card][data-repo=shop] [data-testid=repo-edit]");
+    await page.getByLabel("マージを許すブランチ").waitFor();
+    await dialogShown(page);
   },
   store: (page) => openSetting(page, "openStore", "#storeSync"),
   filter: (page) => openSetting(page, "openFilter", "#lfText"),
@@ -352,50 +391,56 @@ const MOCK_STEPS = {
     await page.waitForTimeout(200);
     await openSetting(page, "openFilter", "#lfMiss");
   },
-  logfilter: (page) => openSetting(page, "openLogFilter", "#lgBody .lgrow"),
+  logfilter: (page) => openSetting(page, "openLogFilter", "#lgBody [data-lg-name]"),
   meeting: async (page, scene) => {
-    await openSetting(page, "openMeeting", "#smList .smrow");
+    await openSetting(page, "openMeeting", "#smList [data-sm-row]");
     await page.waitForSelector("#meetingFreq");
     await page.click(`[data-sm-row="${scene.memoryOpen}"]`);
-    await page.waitForSelector("#smList .smopen .smmd");
+    await page.waitForSelector(`[id="smOpen-${scene.memoryOpen}"] b`);
     await page.waitForTimeout(300);
   },
-  // リポジトリのスキャン。~/projects を探し、結果の一覧が出たところ
+  // リポジトリのスキャン。~/projects を探し、結果の一覧が出たところ（1 列の幅では「⋯」のメニューから開く）
   "repos-scan": async (page) => {
     await reposReady(page);
-    if (!(await page.isVisible("#repoScanOpen"))) await page.click("#reposMore");
-    await page.click("#repoScanOpen");
-    await page.waitForSelector("#repoScanDir");
-    await page.fill("#repoScanDir", "~/projects");
-    await page.click("#repoScanGo");
-    await page.waitForSelector("#repoScanList");
+    if (await page.isVisible("#repoScanOpen")) await page.click("#repoScanOpen");
+    else {
+      await page.click("#reposMore");
+      await page.getByRole("menuitem", { name: "スキャン" }).click();
+    }
+    await dialogShown(page);
+    await page.getByLabel("探す場所（3 階層まで）").fill("~/projects");
+    await page.getByTestId("repo-scan-go").click();
+    await page.waitForSelector("[data-testid=repo-scan-list]");
+    await page.waitForFunction(() => /見つかった/.test(document.body.textContent));
     await page.waitForTimeout(400);
   },
   support: async (page) => {
     await openDrawer(page);
     await page.click("#navSupport");
     await page.waitForSelector("#supportDlg");
-    await page.waitForTimeout(400);
+    await dialogShown(page);
   },
   banner: async (page) => {
-    await page.waitForSelector("#repoIssues [data-issue]");
-    // den がつなぐのを 4xx で断り、通知が切れた（つなぎ直さずに「切れた」にし、画面の下に通知を浮かべる）
+    await issuesReady(page);
+    // den からの変化の通知を断り、続けて 3 回つなげなかったら、画面の下に帯を浮かべる
     await page.evaluate(() => {
       window.__mockRefuse = true;
       window.__sseDrop();
     });
-    await page.waitForSelector(".vbanner .banner", { timeout: 8000 });
+    await page.waitForSelector("[data-testid=banner]", { timeout: 25000 });
     await page.waitForTimeout(300);
   },
 };
 
-/** 代用品の den を包み、window.__mockRefuse の間は、つなぐのを 4xx で断る（応答がないときのバー）。 */
+/** den からの変化の通知（/api/events）を、window.__mockRefuse の間は 503 で断る（応答がないときの帯）。代用品の den の入口を包む。 */
 function refusable() {
-  const install = window.__installDen;
-  window.__installDen = (den) => install({
-    ...den,
-    open: (query) => (window.__mockRefuse ? { status: 400, body: { error: "invalid", message: "つなげません" } } : den.open ? den.open(query) : null),
-  });
+  const inner = window.fetch;
+  window.__mockRefuse = false;
+  window.fetch = (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input.url, location.href);
+    if (window.__mockRefuse && url.pathname === "/api/events") return Promise.resolve(new Response(JSON.stringify({ error: "unavailable", message: "止めています" }), { status: 503, headers: { "Content-Type": "application/json" } }));
+    return inner(input, init);
+  };
 }
 
 /** 設定の画面の代用品に渡す値を、ページに置く（時刻は今からのずれを、ページの今の時刻に直す）。 */
@@ -413,7 +458,7 @@ function mockSettings({ canon, filter, build, std, log, meeting, memory, memoryT
 }
 
 /**
- * ブラウザの中で、まとめたコンソールの CSS（console.css）を作る。ページに読ませたコンソールの CSS（panel.css）を規則ごとに書き出す。
+ * ブラウザの中で、まとめたコンソールの CSS（console.css）を作る。ページに読ませたコンソールの CSS（/console.css）を規則ごとに書き出す。
  * html の要素の選択子（:root・html）にフラグ（クラス）が付いた規則は、2 つの DOM の入れ物（.mock-n が狭い幅、.mock-w が広い幅）に移したフラグを見る規則に書き換え、
  * 画面の幅（brk 未満は狭い幅、以上は広い幅）の @media に入れる。入れ物の中を見る規則（.den-dock .scrim など）は、入れ物にフラグがあるのでそのまま当たる。
  * 最後に、2 つの DOM の切り替えと、遷移と animation を止める規則（撮るときと同じく、有限のものは終わりの形に）を足す。
@@ -424,9 +469,10 @@ function consoleCss(brk) {
   const ROOT = /^(:root|html)((?:\((?:[^()]|\([^()]*\))*\)|[^\s>+~(])*)/;
   const MARK = /\.(den-[\w-]+)/g;
   const NARROW = `(max-width: ${brk - 0.02}px)`, WIDE = `(min-width: ${brk}px)`;
+  // :-webkit-any() は複合の選択子（> を含む :has()）を受けないので、書き換えた所は :is() にする（まとめた CSS には同じ規則の :is() の形もある）
   const moved = (part, box) => {
     const m = ROOT.exec(part);
-    return `${m[0].replace(MARK, `:has(> body > .${box}.$1)`)}${part.slice(m[0].length)}`;
+    return `${m[0].replace(MARK, `:has(> body > .${box}.$1)`).replace(/:-webkit-any\(/g, ":is(")}${part.slice(m[0].length)}`;
   };
   // 書き出した規則（選択子と内容の組）の数。読み直して同じ数だけ読めるかを確かめる（無効な規則は読み飛ばされる）
   let count = 0;
@@ -503,12 +549,15 @@ function captureDom({ mark }) {
     }
   });
   for (const el of clone.querySelectorAll("script, noscript, template, link, iframe, base")) el.remove();
+  // React Aria は head の頭に style を足すので、文字コードの宣言を head の頭に戻す
+  const charset = clone.querySelector("head > meta[charset]");
+  if (charset) clone.querySelector("head").prepend(charset);
   for (const a of clone.querySelectorAll("a[href]")) if (!/^https?:/i.test(a.getAttribute("href"))) a.removeAttribute("href");
   for (const form of clone.querySelectorAll("form")) {
     form.removeAttribute("action");
     form.setAttribute("method", "dialog");
   }
-  // lit-html が描いた所の目印（コメント）は、見た目にかかわらないので外す
+  // コメントは、見た目にかかわらないので外す
   const comments = document.createTreeWalker(clone, NodeFilter.SHOW_COMMENT);
   const drop = [];
   while (comments.nextNode()) drop.push(comments.currentNode);
@@ -596,8 +645,8 @@ export function mockIndex() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>den のモックアップ</title>
 <style>
-:root{color-scheme:light dark;--bg:#f9f9f7;--fg:#131313;--muted:#6b6b68;--line:#e1e1df;--accent:#c96442}
-@media (prefers-color-scheme:dark){:root{--bg:#151515;--fg:#f9f9f7;--muted:#a3a3a0;--line:#383838;--accent:#d97757}}
+:root{color-scheme:light dark;--bg:#f9f9f9;--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--accent:#c96442}
+@media (prefers-color-scheme:dark){:root{--bg:#151515;--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--accent:#d97757}}
 body{margin:0 auto;max-width:720px;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui,sans-serif}
 h1{font-size:18px;margin:0 0 4px}
 p{color:var(--muted);margin:0 0 16px}
@@ -764,12 +813,12 @@ function mockHomeData(now) {
 
 /**
  * 場面を開き、撮る形にするまで操作する。ガイドの画像（shots-guide.mjs）も、同じ場面をこれで開く。
- * ページの時計を決まった時刻から始める（同じ場面から同じ HTML と画像ができるように）。時計はそこからふつうに進む（読み足しの間隔などが進むように）。
+ * ページの時計を決まった時刻（MOCK_NOW）に合わせる（同じ場面から同じ HTML と画像ができるように）。時計は shots.playwright.mjs が context に入れたもので、2 度は入れない。
+ * 時計はそこからふつうに進む（読み足しの間隔などが進むように）。
  * コピーするまでは数秒なので、分の単位で出す時刻は変わらない。context は MOCK_CLOCK のタイムゾーンで開いておく。
  */
 export async function openMock(page, scene, { origin, addStub }) {
-  await page.clock.install({ time: MOCK_NOW });
-  await page.clock.resume();
+  await page.clock.setSystemTime(MOCK_NOW);
   if (scene.page === "offline") await page.setContent(OFFLINE_PAGE, { waitUntil: "load" });
   else if (scene.page === "halted") await page.setContent(MOCK_HALT, { waitUntil: "load" });
   else if (scene.page === "home") {
@@ -781,14 +830,15 @@ export async function openMock(page, scene, { origin, addStub }) {
       canon: MOCK_CANON, filter: MOCK_FILTER, build: scene.lfBuild ?? "idle", std: MOCK_STD, log: MOCK_LOG, meeting: MEETINGS.weekly, memory: scene.memory ?? [], memoryText: scene.memoryText ?? {}, rules: RULES,
     });
     await addStub(page, { scope: scene.scope, payloads: shiftTimes(scene.payloads), storage: scene.storage, client: scene.client }, async () => {
-      await page.addInitScript(refusable);
       await page.addInitScript(fakeRepos, MOCK_REPOS);
       await page.addInitScript(fakeCanon);
       await page.addInitScript(fakeFilters);
       await page.addInitScript(fakeMeeting);
     });
+    // 変化の通知を断る包みは、代用品の den が入口（fetch）を置いた後に包む
+    await page.addInitScript(refusable);
     await page.goto(`${origin}/r/${encodeURIComponent(scene.scope)}${scene.at ?? "?view=issues"}`, { waitUntil: "load" });
-    await page.waitForSelector(".nvitem", { state: "attached" });
+    await page.waitForSelector("#navRepos [data-nav-repo]", { state: "attached" });
   }
   await page.evaluate(() => document.fonts.ready);
   await MOCK_STEPS[scene.page](page, scene);
@@ -890,7 +940,7 @@ async function mockCheck(browser, file, shots, size) {
   return wrong;
 }
 
-/** 一覧のページと、まとめたコンソールの CSS（css はコンソールの CSS、panel.css の内容）を書き出す。違う点を出し、なければ true。 */
+/** 一覧のページと、まとめたコンソールの CSS（css はコンソールの CSS、/console.css の内容）を書き出す。違う点を出し、なければ true。 */
 export async function writeMockIndex(browser, css) {
   await mkdir(MOCK_DIR, { recursive: true });
   await writeFile(resolve(MOCK_DIR, "index.html"), await pretty(mockIndex(), "html"));

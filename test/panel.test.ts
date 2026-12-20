@@ -1,30 +1,28 @@
 import { expect, test } from "bun:test";
 import { BUILD } from "../src/build.ts";
-import { PANEL_BUILD, panelAssets } from "../src/panel.ts";
+import { consoleAssets, PANEL_BUILD } from "../src/panel.ts";
 
-test("コンソールの JS と CSS は panel/ をまとめたもの", async () => {
-  expect(panelAssets.css).toBe(await Bun.file("panel/panel.css").text());
-  // まとめた結果は、panel/ の内容（文字列）を含み、縮めてある（名前は短くなり、文字列は二重引用符に揃う）
-  const js = panelAssets.js;
+test("コンソールの JS と CSS は console/ をまとめたもの。CSS は色と寸法の変数と CSS Modules を含む", async () => {
+  const { js, css, version } = consoleAssets;
   expect(js.trim().length).toBeGreaterThan(1000);
-  for (const text of ["den-axis", "needs_reauth", 'online:"オンライン"']) expect(js).toContain(text);
-  // 文脈（ctx）のキー（モジュールがほかのモジュールに見せる関数）は縮めても残る。共通のモジュールから import する定数と小さな関数、モジュールの中の値の名前で確かめる
-  for (const name of ["STATE_LABEL", "scopedTo", "loadFeedTags", "loadFlag"]) expect(js).not.toContain(name);
-  // lit-html は本番版を入れる。開発版のマーク（dev mode の警告、警告の記録）がない
-  expect(js).toContain("lit$");
-  for (const mark of ["Lit is in dev mode", "litIssuedWarnings", "issueWarning"]) expect(js).not.toContain(mark);
-  expect(panelAssets.version).toMatch(/^[0-9a-z]+$/);
+  for (const text of ["den から応答がありません", "den-repos-pinned", "needs_reauth"]) expect(js).toContain(text);
+  // React は本番版を入れる（開発版の警告の文がない）
+  for (const mark of ["react-dom.development", "Warning: "]) expect(js).not.toContain(mark);
+  // 色と寸法は console/tokens.css の変数。CSS Modules のクラスの名前は、名前の後ろに印を付けて画面ごとに分ける。html の印（den-dock など）は名前のまま
+  expect(css).toContain("--ground:");
+  expect(css).toMatch(/\.drawer_[\w-]+\{/);
+  expect(css).toMatch(/\.den-dock \.drawer_[\w-]+\{/);
+  // version はバージョンを付ける前の内容から取る（ビルドし直して built_at が変わっても、内容が同じなら変わらない）
+  const head = js.split("\n")[0] ?? "";
+  expect(version).toMatch(/^[0-9a-z]+$/);
+  expect(version).toBe(Bun.hash(css + js.slice(head.length + 1)).toString(36));
 });
 
-test("コンソールの JS はバージョンを window.DEN_BUILD に入れる。build.panel は内容のバージョン（version）", () => {
-  expect(panelAssets.build).toEqual({ ...BUILD, panel: panelAssets.version });
-  expect(PANEL_BUILD).toEqual(panelAssets.build);
+test("コンソールの JS は先頭で window.DEN_BUILD を入れる。build.console は内容のバージョンで、build.panel も同じ値（前のコンソールを開いたままのページを読み直させる）", () => {
+  expect(PANEL_BUILD).toEqual({ ...BUILD, console: consoleAssets.version, panel: consoleAssets.version });
+  expect(consoleAssets.build).toEqual(PANEL_BUILD);
   const window: { DEN_BUILD?: unknown } = {};
   // 先頭の文だけを走らせて、まとめた JS が読む値を確かめる
-  const head = panelAssets.js.split("\n")[0] ?? "";
-  new Function("window", head)(window);
-  expect(window.DEN_BUILD).toEqual(panelAssets.build);
-  // version はバージョンを付ける前の内容から取る（ビルドし直して built_at が変わっても、内容が同じなら変わらない）
-  const { css, js } = panelAssets;
-  expect(panelAssets.version).toBe(Bun.hash(css + js.slice(head.length + 1)).toString(36));
+  new Function("window", consoleAssets.js.split("\n")[0] ?? "")(window);
+  expect(window.DEN_BUILD).toEqual(PANEL_BUILD);
 });

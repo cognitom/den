@@ -2,12 +2,12 @@
 // コンソールのページと /sw.js・/sw-register.js は、den と同じく src/site-page.ts から作る。/api/<ツールの名前> は answer で答え、/logout の POST は logouts に残す。
 // /api/events（SSE）は、つないだら hello と answer の今の一覧・リポジトリの記録・issue と PR（コンソールがリビジョンを持っていなければ）を送り、あとは control.beat ごとに合図を送る。
 import { createServer } from "node:http";
-import { haltPage, panelDocument, panelScript, SERVICE_WORKER, SW_REGISTER } from "../../src/site-page.ts";
+import { CONSOLE_CSS, CONSOLE_JS, consoleDocument, haltPage, SERVICE_WORKER, SW_REGISTER } from "../../src/site-page.ts";
 
 /**
  * den のサイトの代わりを立てる。
- * @param {{ css: string, js: string, answer: (tool: string, input: object) => unknown, port?: number }} options
- *   コンソールのページは、/r/<短縮名> のどの短縮名でも、そのリポジトリのコンソールとして配る。
+ * @param {{ css: string, js: string, answer: (tool: string, input: object) => unknown, port?: number }} assets
+ *   css と js はコンソール（dist/console.css・dist/console.js）。コンソールのページは、/ と /r/<短縮名> のどの短縮名でも同じページを配る。
  *   answer が投げたら、その code で 400 を返す（ツールの失敗）。port を渡せばそのポートで待ち受ける（止めて立て直すときに同じ Origin にする）。
  * @returns {Promise<{ origin: string, logouts: { origin: string | null }[], control: { status: number | "drop", delay: number, loggedIn: boolean, pages: number, gateway: boolean, silent: boolean }, close: () => Promise<void> }>}
  *   control.pages はコンソールのページを配った回数。control.gateway が true の間は、den が止まって tailscale serve だけが答えるときと同じく、すべてに 502 を返す。
@@ -19,7 +19,9 @@ import { haltPage, panelDocument, panelScript, SERVICE_WORKER, SW_REGISTER } fro
  *   control.halted に { request, url, mark } を入れている間は、マイグレーションが止まった den と同じく、コンソールのページの代わりに止まったページを出し、
  *   /api/ は 503 の halted、/health は halted に mark を返す。
  */
-export async function serveWeb({ css, js, answer, port = 0 }) {
+export async function serveWeb(assets) {
+  // css と js は配るたびに assets から読む（live.mjs は、まとめ直したら assets の中身を差し替える）
+  const { answer, port = 0 } = assets;
   const logouts = [];
   // つないだ SSE を順に残す（{ query, event(type, data) }。event で通知を 1 つ送る。切れた後は何もしない）
   const streams = [];
@@ -52,20 +54,13 @@ export async function serveWeb({ css, js, answer, port = 0 }) {
       }
     }
     if (pathname === "/health") return json(res, 200, { ok: true });
-    // / はコンソールのホーム（表示する人格がいないコンソール）
-    if (pathname === "/" && method === "GET") {
+    // / はホーム、/r/<短縮名> はリポジトリの画面。どちらも同じページで、コンソールがアドレスから読む
+    if ((pathname === "/" || /^\/r\/[^/]+$/.test(pathname)) && method === "GET") {
       control.pages++;
-      return send(res, 200, "text/html; charset=utf-8", panelDocument(panelScript(null)), { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
+      return send(res, 200, "text/html; charset=utf-8", consoleDocument(), { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
     }
-    // /r/<短縮名> はリポジトリの画面。表示する人格はメイン（id は短縮名と同じ）で、ホームではいない。最初の表示の内容は埋め込まない
-    const pageOf = /^\/r\/([^/]+)$/.exec(pathname);
-    if (pageOf && method === "GET") {
-      control.pages++;
-      const home = new URL(req.url, "http://x").searchParams.get("view") === "home";
-      return send(res, 200, "text/html; charset=utf-8", panelDocument(panelScript(home ? null : decodeURIComponent(pageOf[1]))), { "Cache-Control": "private, no-cache", "Referrer-Policy": "no-referrer" });
-    }
-    if (pathname === "/panel.css") return send(res, 200, "text/css", css);
-    if (pathname === "/panel.js") return send(res, 200, "text/javascript", js);
+    if (pathname === CONSOLE_CSS) return send(res, 200, "text/css", assets.css);
+    if (pathname === CONSOLE_JS) return send(res, 200, "text/javascript", assets.js);
     if (pathname === "/sw.js") return send(res, 200, "text/javascript", SERVICE_WORKER, { "Cache-Control": "private, no-cache" });
     if (pathname === "/sw-register.js") return send(res, 200, "text/javascript", SW_REGISTER);
     if (pathname === "/login" && method === "GET") return send(res, 200, "text/html; charset=utf-8", `<!doctype html><title>den</title><h1>den にログイン</h1>`);

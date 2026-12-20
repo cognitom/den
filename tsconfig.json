@@ -14,5 +14,7 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "migrations"]
+  "include": ["src", "test", "migrations"],
+  // コンソールの外枠のテストと、仮の DOM で画面を動かすテストは DOM の型の要る console/ を読むので、console/tsconfig.json で確かめる
+  "exclude": ["test/console-shell.test.ts", "test/console-dom.tsx", "test/console-*.test.tsx"]
 }

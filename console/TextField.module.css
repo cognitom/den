@@ -1,0 +1,13 @@
+/* 入力欄と複数行の入力欄（TextField.tsx）。
+   どちらも --float の地に --line の枠、角 10。1 行の欄は 16px の字（スマホで入るときに拡大させない）で、入っている間は --accent の輪。
+   複数行の欄は等幅の 15px・1 行 24px で、入っている間は枠を濃くする。書いた行の数に合わせて高くなる */
+.field { display: grid; gap: 4px; }
+.label { font-size: 12.5px; color: var(--muted); }
+.input, .area { box-sizing: border-box; width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--float); color: var(--fg); }
+.input { font: inherit; font-size: 16px; }
+.input[data-focused] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.area { display: block; min-height: calc(var(--rows, 3) * 24px + 22px); font-family: var(--font-mono); font-size: 15px; line-height: 24px; resize: none; field-sizing: content; }
+.area[data-focused] { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.input::placeholder, .area::placeholder { color: var(--muted); }
+.input[data-disabled], .area[data-disabled] { color: var(--muted); }
+.error { font-size: 12.5px; color: var(--crit); }

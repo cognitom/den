@@ -1,0 +1,136 @@
+/* 左のドロワー（Rail.tsx）。レールとリポジトリの一覧を横に並べる。
+   並べられない幅では、本文の上に左から重ねて出し、後ろを暗くする（.scrim）。外を押すと閉じる。開け閉めでは、ドロワーは滑って出入りし、暗い幕は薄れて出入りする。
+   レールを並べる幅（html.den-dock）では、本文の左に列として並べる。レールだけを並べているとき（html.den-thin）は、レールの幅だけにし、
+   レールを 2 か所に持つ。並べたレール（.dock）は定位置で左に並べる押せるレール、板（.sheet。ドロワーのレールと一覧をまとめた 1 枚）は左の外に隠して置き、☰ で開くと滑り込んで並べたレールを覆う。
+   html.den-dock か den-thin が付くか外れた描画では、.still でドロワーと板の動きを止める（開いたままピンで固定を外したとき、読み込んだとき、幅を変えたときに滑らせない） */
+
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 29; opacity: 0; visibility: hidden; transition: opacity .22s ease-out, visibility 0s .22s; }
+.scrim.open { opacity: 1; visibility: visible; transition: opacity .22s ease-out; }
+/* 薄れて消えていく間は、押下を後ろ（本文）へ通す */
+.scrim:not(.open) { pointer-events: none; }
+
+.drawer { position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: var(--drawer-now); background: var(--ground); box-shadow: var(--shadow-r); display: flex; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); transform: translateX(-105%); transition: transform .22s ease-out, visibility 0s .22s; visibility: hidden; }
+.drawer.open { transform: none; visibility: visible; transition: transform .22s ease-out; }
+/* 設定のメニューがレールの外（本文のヘッダーのバーの上）まで広がるので、バー（15）より上に置く。閉じた後も、板が滑り終えるまでは暗い幕（29）より上に置く */
+:global(.den-dock) .drawer { position: relative; z-index: 16; height: 100%; min-height: 0; width: auto; transform: none; visibility: visible; box-shadow: none; transition: z-index 0s .22s; }
+:global(.den-dock) .drawer.open { z-index: 30; transition: none; }
+/* 1 列の幅（html.den-one）で重ねて出すドロワーは、1 列のヘッダー（72px）とそろう大きさにする。--rail-w はドロワーの中だけで替える（幅を測る値は 72px のまま） */
+:global(.den-one) .drawer { --drawer-now: min(372px, 94vw / var(--z)); --rail-w: 84px; }
+
+/* レールと一覧を包む板。並べているときと、レールごと重ねて出す幅では箱を作らない（ドロワーがそのまま板になる） */
+.sheet { display: contents; }
+:global(.den-thin) .sheet { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; display: flex; width: var(--over-w, 340px); padding: inherit; background: var(--ground); box-shadow: var(--shadow-r); transform: translateX(-105%); visibility: hidden; transition: transform .22s ease-out, visibility 0s .22s; }
+:global(.den-thin) .drawer.open .sheet { transform: none; visibility: visible; transition: transform .22s ease-out; }
+.drawer.still, .drawer.still .sheet { transition: none; }
+/* 重ねて出すドロワー（並べられない幅のドロワーと、den-thin の板）は、右の上下の角を --drawer-r 丸め、暗い色では外側の縁（右・上・下）に線を引く。
+   線は、中身の位置を動かさないよう、上に重ねた枠（::after）で引く */
+:root:not(:global(.den-dock)) .drawer, :root:global(.den-thin) .sheet { border-radius: 0 var(--drawer-r) var(--drawer-r) 0; }
+:root:not(:global(.den-dock)) .drawer::after, :root:global(.den-thin) .sheet::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--over-edge); border-left: 0; border-radius: inherit; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .drawer.open, :global(.den-dock) .drawer, :global(.den-dock) .drawer.open, .scrim, .scrim.open { transition: none; }
+  :global(.den-thin) .drawer .sheet, :global(.den-thin) .drawer.open .sheet { transition: none; }
+}
+
+/* ---------- 左端のレール ----------
+   アプリとして開いたとき（macOS）は、レールの上にウィンドウの操作ボタンの高さの分を空ける。z-index は、設定のメニューを一覧の上に重ねるため */
+.rail { position: relative; z-index: 1; flex: none; width: var(--rail-w); min-height: 0; display: flex; flex-direction: column; padding: min(var(--wco-l), 40px) 0 8px; }
+.menu { flex: none; display: flex; align-items: center; justify-content: center; height: var(--dh-h); padding: 0; border: 0; background: transparent; color: var(--fg); }
+.menu svg { width: 20px; height: 20px; display: block; }
+/* 「☰」の左は、ヘッダーの「☰」と同じ 17px（safe-area の左は、ドロワーの左の余白で空けてある）。開いても横に跳ばない */
+:global(.den-one) .menu { width: 44px; height: 44px; margin: 14px 0 14px 17px; border-radius: 50%; background: var(--float); }
+:global(.den-one) .menu:hover { background: var(--line); }
+/* 低い画面では上の組の項目だけをスクロールさせ、下の組（レポート）とサポートと設定（とその上に開くメニュー）は下に残す */
+.items { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.items.low { flex: none; overflow: visible; }
+.item, .setbtn { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; flex: none; width: 100%; height: auto; padding: 7px 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 10.5px; line-height: 14px; text-decoration: none; white-space: nowrap; }
+.item:focus-visible, .menu:focus-visible, .setbtn:focus-visible, .row:focus-visible { outline-offset: -2px; }
+.ic { position: relative; display: flex; align-items: center; justify-content: center; width: 48px; height: 32px; border-radius: 16px; }
+.ic svg { width: 20px; height: 20px; display: block; }
+.item:hover .ic, .setbtn:is(:hover, [aria-expanded="true"]) svg { background: var(--card); }
+.item[aria-current] { color: var(--fg); }
+.item[aria-current] .ic { background: var(--card); color: var(--accent); }
+.item[aria-current] .lb { font-weight: 600; }
+/* 通知の数のバッジ。--accent の丸に --on-accent の数 */
+.badge { position: absolute; top: 0; right: 6px; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+/* レールの項目は、1 列の幅で重ねて出すレールと、レールだけを並べる幅（den-slim。レールは 80px）で同じ大きさにする */
+:is(:global(.den-one), :global(.den-slim)) :is(.item, .setbtn) { gap: 2px; padding: 8px 0; font-size: 12.5px; line-height: 16px; }
+:is(:global(.den-one), :global(.den-slim)) .ic { width: 56px; height: 36px; border-radius: 18px; }
+:is(:global(.den-one), :global(.den-slim)) :is(.ic, .setbtn) svg { width: 24px; height: 24px; }
+:is(:global(.den-one), :global(.den-slim)) .setbtn svg { padding: 6px 16px; border-radius: 18px; }
+:is(:global(.den-one), :global(.den-slim)) .ic .badge { right: 8px; }
+
+/* レールの一番下の「⚙ 設定」。押すと、アカウントのメニューを真上に開く */
+.acct { position: relative; flex: none; margin-top: 2px; }
+.setbtn { cursor: pointer; }
+.setbtn svg { width: 20px; height: 20px; display: block; flex: none; box-sizing: content-box; padding: 6px 14px; border-radius: 16px; }
+.acctMenu { position: absolute; bottom: calc(100% + 4px); left: 8px; min-width: 128px; display: grid; padding: 4px; background: var(--float); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); }
+.acctMenu[hidden] { display: none; }
+.acctMenu button { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); text-align: left; font-size: 15px; white-space: nowrap; }
+.acctMenu button:hover { background: var(--fill); }
+.acctMenu button svg { width: 16px; height: 16px; flex: none; }
+.acctMenu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.acctMenu button[aria-disabled="true"]:hover { background: transparent; }
+.acctMenu button[aria-disabled="true"] > * { opacity: .5; }
+.sep { height: 1px; margin: 4px 8px; background: var(--line); }
+
+/* ---------- リポジトリの一覧 ----------
+   行は絵文字と名前、右端に返事待ちのベルと、1 人 1 点の状態の丸。重ねて出すときもピンで固定して並べるときも、カードにせずドロワーの地のまま置く */
+.list { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 4px 8px 0; }
+:global(.den-dock) .list { padding-right: 6px; }
+:global(.den-dock):not(:global(.den-thin)) .list { padding-bottom: 12px; }
+/* レールだけを並べているときの一覧の下は 8px あける */
+:global(.den-thin) .list { padding-bottom: 8px; }
+/* 重ねて出すドロワーの一覧は、レールから 12px 離す。一覧の右端と下端はドロワーの右下の角に接するので、一覧もその角（--drawer-r）で丸めて切る */
+:root:is(:not(:global(.den-dock)), :global(.den-thin)) .list { margin-left: 12px; border-radius: 0 var(--drawer-r) var(--drawer-r) 0; overflow: clip; }
+.head { flex: none; display: flex; align-items: center; height: var(--dh-h); padding: 0 8px 0 max(16px, var(--wco-l) - var(--rail-w) + 8px); }
+.head h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; }
+:global(.den-one) .head { height: 72px; }
+:global(.den-one) .head h2 { font-size: 19px; }
+/* 見出しの右端のピン。押していれば地を塗り、ピンを塗りつぶす */
+.pin { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.pin svg { width: 18px; height: 18px; }
+.head .pin:hover { background: var(--line); }
+.pin[aria-pressed="true"] { color: var(--accent); background: var(--fill); }
+.pin[aria-pressed="true"] svg { fill: currentColor; }
+/* 一覧をスクロールさせる箱。リポジトリの行の後に、バージョンの表を置く */
+.scroll { --match-enclosing-surface: var(--ground); flex: 1 1 auto; overflow-y: auto; padding: 4px 0 12px; overscroll-behavior: contain; isolation: isolate; background: var(--match-enclosing-surface); }
+.repos { list-style: none; margin: 0; padding: 6px 0; }
+.row { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; color: var(--fg); text-decoration: none; white-space: nowrap; }
+/* 押したときと選んでいる行の地は、左右 6px（列を並べる幅では 12px）内側に角を丸めて敷く。選んでいる行は --card、押したときはその半分 */
+.row:is(:hover, [aria-current])::before { content: ""; position: absolute; z-index: -1; inset: 0 6px; border-radius: var(--row-r); background: var(--card); pointer-events: none; }
+.row:hover:not([aria-current])::before { background: color-mix(in srgb, var(--card) 50%, var(--ground)); }
+:root:not(:global(.den-one)) .row:is(:hover, [aria-current])::before { inset: 0 12px; }
+:root:not(:global(.den-one)) .row { padding: 0 24px; }
+.emoji { flex: none; width: 20px; text-align: center; font-size: 16px; }
+.name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.row.off .name { color: var(--muted); }
+:global(.den-one) .row { height: 52px; }
+:global(.den-one) .emoji { width: 24px; font-size: 18px; }
+:global(.den-one) .name { font-size: 16.5px; }
+.wait { flex: none; display: flex; color: var(--accent); }
+.wait svg { width: 17px; height: 17px; display: block; }
+/* 1 段に 5 つ（8px の丸と 4px の間）で折り返し、名前の場所を残す。出すのは 2 段（10 人）まで */
+.dots { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 56px; }
+.empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+
+/* バージョンの表。一覧の一番最後に置き、一覧と一緒にスクロールする */
+.build { --ver: color-mix(in srgb, var(--muted) 72%, var(--match-enclosing-surface)); margin: 14px 0 4px; display: grid; justify-items: center; }
+.build table { border-collapse: collapse; font-size: 12.5px; line-height: 22px; color: var(--ver); font-variant-numeric: tabular-nums; }
+.build th, .build td { vertical-align: middle; }
+.build th { font-weight: 400; text-align: left; padding: 1px 10px 1px 0; }
+.build td { padding: 1px 0 1px 10px; white-space: nowrap; }
+.build td:nth-child(2) { padding-left: 0; }
+.build td.rl { width: 28px; padding: 0 0 0 6px; }
+.build code { font-family: var(--font-mono); font-size: 12.5px; color: inherit; }
+.bic { display: flex; align-items: center; height: 22px; }
+.bic svg { width: 16px; height: 16px; display: block; }
+.rlbtn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -3px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ver); cursor: pointer; }
+.rlbtn:hover { background: var(--fill); color: var(--fg); }
+.rlbtn svg { width: 15px; height: 15px; display: block; }
+
+/* ウィンドウをつかんで動かせる所は、一覧の見出しの空いた所。ボタン・リンク・入力フィールド・スイッチ（label）は外す。一覧を重ねて出している間は、見出しの全体をつかめなくする */
+@media (display-mode: window-controls-overlay) {
+  .head { -webkit-app-region: drag; app-region: drag; }
+  .head :is(button, input, a, label) { -webkit-app-region: no-drag; app-region: no-drag; }
+  .drawer.open .head { -webkit-app-region: no-drag; app-region: no-drag; }
+}

@@ -1,0 +1,4 @@
+/* 読み込みの回転（Spin.tsx）。動きを減らす設定では止める */
+.spin { flex: none; width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

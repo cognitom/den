@@ -1,0 +1,8 @@
+/* トースト（Toast.tsx）。
+   画面の下から 76px（下のタブの上）の真ん中に、--fg の地に容れ物の地の色の字で出す。押下は後ろへ通す。
+   React Aria は新しいものを先に並べる（中の ol と li は display: contents）ので、下から積み、新しいものを下にする。
+   つながらないときの帯（Shell.tsx の Banner。目印は data-banner）が出ている間は、帯の上に上げる */
+.region { position: fixed; z-index: 40; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; outline: none; pointer-events: none; }
+:root:has([data-banner]) .region { bottom: calc(var(--vb-low) + 60px + 8px); }
+.toast { box-sizing: border-box; max-width: 420px; padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--match-enclosing-surface); box-shadow: var(--shadow); font-size: 13.5px; line-height: 1.6; outline: none; }
+.toast[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }

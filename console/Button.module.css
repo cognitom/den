@@ -1,0 +1,26 @@
+/* ボタン（Button.tsx）。
+   外 44・角 22 で、地は --float に --line の枠。触れたときと押している間は --fill にする（塗ったボタンは、塗りの色に --fg を 15% 混ぜる）。押せないときは薄くする */
+.btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--float); color: var(--fg); font: inherit; font-size: 14px; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.btn:is([data-hovered], [data-pressed]) { background: var(--fill); }
+.btn[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ボタンの形のリンク（ButtonLink）は React Aria を通さないので、:hover と :focus-visible で同じにする */
+/* :hover は、触れて押した後も残る端末（Android）があるので、ポインターで触れられる端末だけにする */
+@media (hover: hover) { a.btn:hover { background: var(--fill); } }
+a.btn:active { background: var(--fill); }
+a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn[data-disabled] { opacity: .55; cursor: default; }
+.btn[data-pending] { cursor: progress; }
+.btn svg { width: 14px; height: 14px; flex: none; }
+
+.fill { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 500; }
+.fill:is([data-hovered], [data-pressed]), a.fill:active { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); }
+@media (hover: hover) { a.fill:hover { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); } }
+.danger { border-color: var(--crit); background: var(--crit); color: var(--on-accent); font-weight: 500; }
+.danger:is([data-hovered], [data-pressed]) { background: color-mix(in srgb, var(--crit) 85%, var(--fg)); }
+/* 字だけ。枠と地を付けず、字の左端を周りの字にそろえる（左右の余白なし）。触れたときと押している間は字を --fg にする */
+.text { padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); }
+.text:is([data-hovered], [data-pressed]) { background: none; color: var(--fg); }
+
+.small { min-height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; }
+/* 字だけのボタンは低くしても、高さと角は字だけのボタンのまま（押せる所の高さを 44px に保つ）。字だけを 13px にする */
+.small.text { min-height: 44px; padding: 0; border-radius: 0; }

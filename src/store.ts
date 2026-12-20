@@ -139,7 +139,7 @@ export function markOf(saved: unknown): TranscriptMark | null {
   };
 }
 
-/** 人格のメニューで選べるモデル（`claude` の `--model` の別名）と、画面の名前。選ばなければプロファイルの既定のモデル。コンソールの一覧（`panel/models.js`）と同じ（テストで確かめる）。 */
+/** 人格のメニューで選べるモデル（`claude` の `--model` の別名）と、画面の名前。選ばなければプロファイルの既定のモデル。コンソールの一覧（`console/models.js`）と同じ（テストで確かめる）。 */
 export const MODELS: Readonly<Record<string, string>> = { fable: "Fable", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
 
 /** 担当を増やしたときの、引き継ぎ元（日記を書いた人格の id。なしは null）と時刻。 */

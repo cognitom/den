@@ -1,5 +1,5 @@
 // コンソールへの変化の送り出し（src/stream.ts）。SSE で変わった内容を送り、持っているリビジョンからの差分を送り、合図を一定の間隔で送る。
-// リポジトリ 1 つ分の記録の差分の作り方は manager.test.ts で試す。ここでは偽の den で、送り出しの決まりだけを試す。
+// リポジトリ 1 つ分の記録の差分の作り方は manager-changes.test.ts で試す。ここでは偽の den で、送り出しの決まりだけを試す。
 import { afterEach, expect, test } from "bun:test";
 import { DenError } from "../src/errors.ts";
 import type { Manager, PanelVersions } from "../src/manager.ts";

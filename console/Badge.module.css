@@ -1,0 +1,28 @@
+/* バッジ（Badge.tsx） */
+.badge { box-sizing: border-box; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; white-space: nowrap; }
+.badge svg { width: 13px; height: 13px; display: block; flex: none; }
+.line { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12px; line-height: 18px; }
+.pill { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 17px; }
+/* 人格と PR のバッジ。高さ 20 で、縁は 1.5px */
+.persona, .merge, .pr, .green, .maker { height: 20px; gap: 4px; padding: 0 8px; border: 1.5px solid var(--accent); border-radius: 999px; background: var(--float); color: var(--accent); font-size: 12.5px; line-height: 1; }
+.merge { background: var(--accent); color: var(--on-accent); }
+/* 人格とマージ権の長い名前は、枠の中で「…」で切る（アイコンは残す） */
+.persona, .merge { overflow: hidden; }
+.persona > :not(svg), .merge > :not(svg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; }
+/* 鍵だけのマージ権のバッジは、ダークでも白 */
+.merge:not(:has(> :not(svg))) { color: #ffffff; }
+.pr { border-color: var(--ok); color: var(--ok); font-variant-numeric: tabular-nums; }
+/* 字はダークでも白（鍵だけのバッジと同じ） */
+.green { border-color: var(--ok); background: var(--ok); color: #ffffff; font-variant-numeric: tabular-nums; }
+.green svg:last-child { stroke-width: 2; }
+.maker { gap: normal; overflow: hidden; border-color: var(--line); color: var(--muted); }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; }
+.warn { display: inline-block; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-family: var(--font-mono); font-size: 12px; line-height: 18px; }
+/* 止めている issue を待つ issue。形は人格・PR のバッジと同じ（縁の分は地で塗る） */
+.wait { height: 20px; gap: 4px; padding: 0 8px; border: 1.5px solid var(--warn-soft); border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12.5px; line-height: 1; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; }
+/* 番号が並んで長ければ、字を「…」で切る（アイコンは残す） */
+.wait > :not(svg) { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 17px; }
+/* レポートの種類 */
+.kind { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11.5px; font-weight: 400; line-height: 20px; }
+
+.count { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }

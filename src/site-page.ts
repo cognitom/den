@@ -1,8 +1,8 @@
 // HTTP サーバーのコンソールのページの形と、service worker の内容。
 // Bun に固有の読み込みを持たないので、撮影（node の test/panel/web-page.mjs）からも読む。
 
-/** コンソールの地の色（panel.css の --bg）。明るいモードと暗いモード。 */
-export const BG = { light: "#f9f9f7", dark: "#151515" };
+/** ログインや「つながりません」などの単独のページの地と、PWA のテーマの色。明るいモードと暗いモード。 */
+export const BG = { light: "#f9f9f9", dark: "#151515" };
 
 /**
  * コンソールのページの head の、文字コード・画面・色・アイコン・manifest。
@@ -33,7 +33,7 @@ export const TITLEBAR_STYLE = `.tbar{display:none}:root{--tbh:0px}
  * head には PANEL_HEAD を使う（viewport-fit=cover、interactive-widget=resizes-content、明暗の theme-color、ホーム画面のアプリの設定）。
  */
 export const LOGIN_STYLE = `${TITLEBAR_STYLE}body{background:${BG.light};color:#131313;padding:calc(24px + env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-@media (prefers-color-scheme:dark){body{background:${BG.dark};color:#f9f9f7}}
+@media (prefers-color-scheme:dark){body{background:${BG.dark};color:#f9f9f9}}
 html{touch-action:manipulation}
 `;
 
@@ -44,63 +44,41 @@ export const PAGE_PATH = "/p/";
 /** リポジトリの画面のパスの頭。`<REPO_PATH><リポジトリの短縮名を encodeURIComponent したもの>`。 */
 export const REPO_PATH = "/r/";
 
-/** 大きな画面の、画面の長い辺の下限（CSS の px）。panel/common.js の LARGE_SCREEN と同じ数にする（bun test で確かめる）。 */
+/** 大きな画面の、画面の長い辺の下限（CSS の px）。console/layout.ts の LARGE_SCREEN と同じ数にする（bun test で確かめる）。 */
 export const LARGE_SCREEN = 1200;
 
 /**
- * 大きな画面（画面の長い辺が LARGE_SCREEN 以上）なら html に den-large を付ける script の内容。コンソールを 0.875 倍で描くマーク（panel.css）。
+ * 大きな画面（画面の長い辺が LARGE_SCREEN 以上）なら html に den-large を付ける script の内容。コンソールを 0.875 倍で描くマーク（CSS）。
  * HTTP サーバーでは、コンソールの CSS より前に head で付ける。
  */
 export const LARGE_SCREEN_SCRIPT = `if(Math.max(screen.width,screen.height)>=${LARGE_SCREEN})document.documentElement.classList.add("den-large");`;
 
-/** script の中に置く JSON。`<` を逃がし、値の中の </script> で script が終わらないようにする。 */
-const scriptJson = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
+/** コンソール（console/）の JS と CSS のパス。 */
+export const CONSOLE_JS = "/console.js";
+export const CONSOLE_CSS = "/console.css";
 
 /**
- * コンソールのページの、人格の id を入れる script の内容。ページの値（window.DEN_WEB: リポジトリの画面のパスの頭）も渡す。
- * コンソールはリポジトリを差し替えるときに、この値でアドレスを書く。先頭で大きな画面のマークも付ける（LARGE_SCREEN_SCRIPT）。head に置く。
- * id が null ならコンソールのホーム（人格をまたいだタイムラインと対応中の issue。`/`）。
+ * コンソールのページ（`/` と `/r/<短縮名>`。どのアドレスでも同じ）。head の script は大きな画面のマーク（LARGE_SCREEN_SCRIPT）だけで、
+ * 表示するリポジトリと画面はコンソールがアドレスから読む。version はコンソールの JS と CSS の URL に付けるバージョン（なければ付けない）。
  */
-export function panelScript(id: string | null): string {
-  const web = { repo: REPO_PATH };
-  return `${LARGE_SCREEN_SCRIPT}window.DEN_SCOPE=${scriptJson(id)};window.DEN_WEB=${scriptJson(web)};`;
-}
-
-/** コンソールのページに埋め込む最初の表示の内容（src/initial.ts）を入れる script の id。panel/initial.js が読む。 */
-export const INITIAL_ID = "den-initial";
-
-/**
- * 最初の表示の内容を入れる script（`type="application/json"`。実行しないので CSP のハッシュは要らない）。内容がなければ空。
- * JSON の `<` は逃がし、値の中の </script> で script が終わらないようにする。
- */
-export function initialScript(initial: unknown): string {
-  return initial === null || initial === undefined ? "" : `<script type="application/json" id="${INITIAL_ID}">${scriptJson(initial)}</script>`;
-}
-
-/**
- * コンソールのページ。script は人格の id を入れる script の内容（panelScript）、version はコンソールの JS と CSS の URL に付けるバージョン（なければ付けない）。
- * initial は最初の表示の内容（src/initial.ts。なければ埋め込まない）。コンソールの JS より前に置く。
- */
-export function panelDocument(script: string, version?: string, initial?: unknown): string {
+export function consoleDocument(version?: string): string {
   const q = version ? `?v=${version}` : "";
   return `<!doctype html><html lang="ja"><head>${PANEL_HEAD}
-<script>${script}</script><link rel="stylesheet" href="/panel.css${q}"></head><body>
-<div class="layout"><aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧"></aside><div class="col"><div class="main"><main id="view" class="view" aria-label="人格"></main></div><footer class="statusbar" id="statusbar" aria-label="状態"></footer></div></div>
-<div id="scrim" class="scrim"></div><div class="toasts" id="toasts" aria-live="polite"></div>
-${initialScript(initial)}<script src="/panel.js${q}"></script>${SW_SCRIPT}</body></html>`;
+<script>${LARGE_SCREEN_SCRIPT}</script><link rel="stylesheet" href="${CONSOLE_CSS}${q}"></head><body>
+<div id="root"></div><script src="${CONSOLE_JS}${q}"></script>${SW_SCRIPT}</body></html>`;
 }
 
 /** den に届かないときに service worker が出すページ。「つながりません」と読み直すボタン。地の色はコンソールと同じ。 */
 export const OFFLINE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)"><title>den</title>
 <style>
-:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b68;--line:#e1e1df;--surface:#ffffff}
-@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f7;--muted:#a3a3a0;--line:#383838;--surface:#20201f}}
+:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--float:#ffffff}
+@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--float:#202020}}
 html{touch-action:manipulation}
 ${TITLEBAR_STYLE}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif;text-align:center}
 h1{margin:0;font-size:18px}
 p{margin:0;color:var(--muted);font-size:14px;max-width:36ch}
-button{font:inherit;font-size:15px;min-height:44px;padding:0 20px;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--fg);cursor:pointer}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 20px;border:1px solid var(--line);border-radius:22px;background:var(--float);color:var(--fg);cursor:pointer}
 </style></head><body>
 ${TITLEBAR}
 <h1>つながりません</h1>
@@ -142,8 +120,8 @@ export function haltPage(halt: { request: string; url: string; mark: string }): 
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)"><title>den</title>
 <link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="manifest" href="/manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b68;--line:#e1e1df;--surface:#ffffff;--accent:#b85434;--crit:#b1352e;--crit-soft:#f5e1dc}
-@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f7;--muted:#a3a3a0;--line:#383838;--surface:#20201f;--accent:#d97757;--crit:#ee7a70;--crit-soft:#3a211e}}
+:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--float:#ffffff;--accent:#b85434;--crit:#b1352e;--crit-soft:#f5e1dc}
+@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--float:#202020;--accent:#d97757;--crit:#ee7a70;--crit-soft:#3a211e}}
 html{touch-action:manipulation}
 ${TITLEBAR_STYLE}body{margin:0;min-height:100vh;min-height:100dvh;padding:calc(56px + env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
 main{max-width:560px;margin:0 auto}
@@ -151,7 +129,7 @@ main{max-width:560px;margin:0 auto}
 .mark svg{width:20px;height:20px}
 h1{margin:20px 0 4px;font-size:20px;line-height:1.4}
 .lead{margin:0;color:var(--muted);font-size:14px}
-.box{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.box{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--float);overflow:hidden}
 #ask{margin:0;padding:16px;font-size:15px;overflow-wrap:anywhere}
 #ask a{color:var(--accent);text-decoration:none}
 #copy{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:15px;cursor:pointer}
@@ -188,7 +166,7 @@ export const NAVIGATION_LIMIT_MS = 8000;
  * service worker（/sw.js）。受けるのは GET のページの移動だけ。den のレスポンスが NAVIGATION_LIMIT_MS までに届けばそのまま返し、
  * 届かないか UNREACHABLE のレスポンスなら「つながりません」のページを返す。上限に達した取得は abort して接続を残さない。何もキャッシュしない。
  * ブラウザの通知（Web Push。src/push.ts）も受けて、人格の名前と文を出す。出したら、通知に載った答えを待つ番号にない質問の通知（答え済み・取り下げ）を閉じる。押したら、開いているコンソール（ログインのページのほか）があれば前に出して「通知」の画面を開かせ
- * （ページに { den: "inbox" } を送る。panel/view-notify.js）、なければ通知の url（「通知」の画面）を新しく開く。
+ * （ページに { den: "inbox" } を送る。console/notify.ts）、なければ通知の url（「通知」の画面）を新しく開く。
  * ブラウザが購読を替えたら（pushsubscriptionchange）、新しい購読を前の購読と同じ種類で den に登録し直し、前の購読を den から外す。
  */
 export const SERVICE_WORKER = `// den の HTTP サーバーの service worker。src/site-page.ts が作る。
@@ -252,7 +230,7 @@ const closeAnswered = async (tag, waiting) => {
     if (num !== null && num <= upto && !open.has(num)) n.close();
   }
 };
-// den のツールを呼ぶ（panel/web-port.js と同じ /api/<ツールの名前>）。失敗は投げる
+// den のツールを呼ぶ（console/web-port.js と同じ /api/<ツールの名前>）。失敗は投げる
 const callDen = async (tool, input) => {
   const response = await fetch("/api/" + tool, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), credentials: "same-origin" });
   if (!response.ok) throw new Error(tool + ": HTTP " + response.status);

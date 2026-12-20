@@ -10,7 +10,9 @@ export type BuildInfo = {
 
 /** den の本体に埋め込んだコンソールの内容のバージョンを足したバージョン。`list_personas` の `daemon.build` と、コンソールの `window.DEN_BUILD`。 */
 export type PanelBuildInfo = BuildInfo & {
-  /** 埋め込んだコンソールの内容のバージョン。コンソールの JS と CSS の内容から決まる。 */
+  /** 埋め込んだコンソールの内容のバージョン。コンソールの JS と CSS の内容から決まる。コンソールが、読み直すかを決めるのに比べる。 */
+  console: string;
+  /** console と同じ値。前のコンソール（panel/）を開いたままのページが、これを比べて読み直す。 */
   panel: string;
 };
 

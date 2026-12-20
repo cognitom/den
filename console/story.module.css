@@ -1,0 +1,52 @@
+/* 部品の一覧の枠（story.tsx）。地の上にカードを置き、その上に部品を並べる */
+.board { display: grid; gap: 8px; max-width: 880px; margin: 0 auto 24px; }
+.title { margin: 0; font-size: 16px; font-weight: 600; }
+.card { display: grid; gap: 4px; padding: 16px; border-radius: var(--card-r); --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); }
+/* カードを敷かない段（カードそのものと、地の上の一覧を見せる） */
+.ground { display: grid; gap: 12px; padding: 0; }
+/* 流れの見本の幅。項目の間は 7px で、幅はメンバーの列の幅（358px から左右の 16px を引いた中身の幅） */
+.column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 326px; max-width: 100%; font-size: 16px; }
+.thing:has(> .column) { min-width: 0; max-width: 100%; }
+.row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.label { padding-top: 10px; font-size: 13px; color: var(--muted); }
+.cells { display: flex; flex-wrap: wrap; gap: 12px 20px; }
+.cell { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.thing { min-height: 44px; display: flex; align-items: center; }
+.state { font-size: 12px; color: var(--muted); }
+.stack { display: grid; gap: 6px; }
+/* 入力欄の見本の幅 */
+.field { width: 280px; max-width: 100%; }
+.thing:has(> .field) { min-width: 0; max-width: 100%; }
+/* 長押しの見本の吹き出し（届いた吹き出しと同じ --fill の地） */
+.bubble { max-width: 260px; padding: 8px 12px; border-radius: 16px; background: var(--fill); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.bubble[data-open] { box-shadow: 0 0 0 2px var(--line); }
+.bubble:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* カードの見本の中身。PR の枠、レビューの見出し、空のときの字 */
+.inner { display: grid; gap: 12px; padding: 16px; }
+.p { margin: 0; overflow-wrap: anywhere; }
+.none { margin: 0; padding: 12px 16px; font-size: 13.5px; color: var(--muted); }
+.inner .none, .stack .none { padding: 0; }
+.rvh { margin: 0 0 4px; font-size: 13.5px; line-height: 20px; font-weight: 600; }
+.prs { display: flex; }
+.prl { flex: 1; min-width: 0; }
+.prl > * + * { border-top: 1px solid var(--line); }
+.pr { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 6px; min-height: 48px; padding: 6px 12px; font-size: 13.5px; }
+.pr > svg { flex: none; width: 15px; height: 15px; }
+.mc { flex: none; display: flex; align-items: center; padding: 0 12px; border-left: 1px solid var(--line); }
+/* 一覧の見本。リポジトリの一覧の行の中身 */
+.emoji { font-size: 16px; }
+/* 一覧の列の、スクロールの中身の先頭と終わりの余白（最初の行が角の丸みに入らないよう 16px あける） */
+.listpad { padding: 16px 0; }
+/* 長い名前を切って見せる幅 */
+.narrow { display: block; max-width: 180px; }
+/* アイコンの一覧 */
+.icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; width: 100%; }
+.icon { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; color: var(--fg); font-size: 11px; text-align: center; overflow-wrap: anywhere; }
+.icon > svg { width: 20px; height: 20px; }
+.icon > span { color: var(--muted); }
+.thing:has(> .icons) { width: 100%; }
+@media (max-width: 520px) {
+  .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .label { padding-top: 0; }
+}

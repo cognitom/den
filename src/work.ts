@@ -37,7 +37,12 @@ export type WorkIssue = {
   updated_at: number;
   /** 閉じた時刻。open の issue と、取れなければ持たない。 */
   closed_at?: number;
+  /** GitHub の issue の依存関係で、この issue を止めている issue（Blocked by。閉じたものも）。なければ持たない（#1397）。 */
+  blocked_by?: IssueBlocker[];
 } & IssueEdits;
+
+/** issue を止めている issue。`repo` は `owner/repo`。 */
+export type IssueBlocker = { repo: string; number: number; state: IssueState };
 
 /** タイトルか本文の 1 回の変更。`actor` は変えた人の GitHub のアカウント（取れなければ null）。 */
 export type IssueChange = { at: number; actor: string | null };
@@ -142,6 +147,8 @@ const FILES_MAX = 3_000;
 
 /** issue ごとに取るアサインされた人とラベルの上限。 */
 const NAMES_LIMIT = 10;
+/** issue ごとに取る、止めている issue の上限。 */
+const BLOCKERS_LIMIT = 25;
 /** PR ごとに取る閉じる issue の上限。 */
 const CLOSING_LIMIT = 25;
 /** issue ごとに取る本文の編集とタイトルの変更の上限。新しいものから取る。 */
@@ -176,7 +183,7 @@ const ISSUE_QUERY = `query($owner: String!, $name: String!, $limit: Int!, $curso
     closed: issues(first: $limit, orderBy: {field: UPDATED_AT, direction: DESC}, states: [CLOSED]) @include(if: $closed) { nodes { ...issue } }
   }
 }
-fragment issue on Issue { number title state stateReason url author { login avatarUrl(size: ${AVATAR_SIZE}) } createdAt updatedAt closedAt ${EDIT_FIELDS} assignees(first: ${NAMES_LIMIT}) { nodes { login } } labels(first: ${NAMES_LIMIT}) { nodes { name } } }`;
+fragment issue on Issue { number title state stateReason url author { login avatarUrl(size: ${AVATAR_SIZE}) } createdAt updatedAt closedAt ${EDIT_FIELDS} assignees(first: ${NAMES_LIMIT}) { nodes { login } } labels(first: ${NAMES_LIMIT}) { nodes { name } } blockedBy(first: ${BLOCKERS_LIMIT}) { nodes { number state repository { nameWithOwner } } } }`;
 
 const PULL_QUERY = `query($owner: String!, $name: String!, $limit: Int!) {
   repository(owner: $owner, name: $name) {
@@ -533,6 +540,7 @@ function reasonOf(state: IssueState, value: unknown): IssueReason | null {
 function toIssue(row: Row): WorkIssue {
   const state = lower(row.state) === "open" ? "open" : "closed";
   const closedAt = state === "open" ? null : time(row.closedAt);
+  const blockers = blockersOf(row.blockedBy);
   return {
     number: Number(row.number),
     title: String(row.title ?? ""),
@@ -546,8 +554,45 @@ function toIssue(row: Row): WorkIssue {
     created_at: time(row.createdAt),
     updated_at: time(row.updatedAt) ?? 0,
     ...(closedAt === null ? {} : { closed_at: closedAt }),
+    ...(blockers.length === 0 ? {} : { blocked_by: blockers }),
     ...editsOf(row),
   };
+}
+
+/** `blockedBy { nodes { number state repository { nameWithOwner } } }` の、止めている issue。リポジトリか番号の分からないものは除く。 */
+function blockersOf(value: unknown): IssueBlocker[] {
+  return (nodesOf(value) ?? []).flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const row = item as Row;
+    const repo = ((row.repository ?? {}) as Row).nameWithOwner;
+    const number = Number(row.number);
+    if (typeof repo !== "string" || repo === "" || !Number.isInteger(number)) return [];
+    return [{ repo, number, state: lower(row.state) === "open" ? "open" : "closed" }];
+  });
+}
+
+/**
+ * 持っている issue と、待っている印（`waiting`。issue の URL の小文字。`issue-waits.ts`）を比べる（#1397）。
+ * - `add`: open な止めている issue のある open な issue で、まだ印のないもの。印を書く。
+ * - `unblocked`: 印のある open な issue で、止めている issue が 1 つ以上あり、すべて閉じたもの。オーナーに知らせる。印は、知らせが届いてから消す（ここでは消さない）。
+ * - `drop`: 消す印（止めている issue を外した issue と、閉じた issue の分）。持っている結果にない issue の印は残す。
+ */
+export function waitChanges(issues: readonly WorkIssue[], waiting: ReadonlySet<string>): { add: WorkIssue[]; unblocked: WorkIssue[]; drop: string[] } {
+  const add: WorkIssue[] = [];
+  const unblocked: WorkIssue[] = [];
+  const drop: string[] = [];
+  for (const issue of issues) {
+    const url = issue.url.toLowerCase();
+    const blockers = issue.blocked_by ?? [];
+    const marked = waiting.has(url);
+    if (issue.state === "open" && blockers.some((blocker) => blocker.state === "open")) {
+      if (!marked) add.push(issue);
+    } else if (marked) {
+      if (issue.state === "open" && blockers.length > 0) unblocked.push(issue);
+      else drop.push(url);
+    }
+  }
+  return { add, unblocked, drop };
 }
 
 /** `author { login }` の login。なければ null。 */

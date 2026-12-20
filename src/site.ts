@@ -1,8 +1,8 @@
 // HTTP サーバー。tailnet の中だけに出すコンソールのサイト（`tailscale serve --https=7443` の先）。
 import { createHash } from "node:crypto";
-import icon192 from "../panel/icons/icon-192.png" with { type: "file" };
-import icon512 from "../panel/icons/icon-512.png" with { type: "file" };
-import appleTouchIcon from "../panel/icons/apple-touch-icon.png" with { type: "file" };
+import icon192 from "../console/icons/icon-192.png" with { type: "file" };
+import icon512 from "../console/icons/icon-512.png" with { type: "file" };
+import appleTouchIcon from "../console/icons/apple-touch-icon.png" with { type: "file" };
 import { received, requestLine } from "./access-log.ts";
 import { handleApi } from "./api.ts";
 import type { AuthStore } from "./auth-store.ts";
@@ -10,12 +10,11 @@ import { errorResponse, failure } from "./errors.ts";
 import { Login, SAVE_FAILED } from "./login.ts";
 import type { Manager } from "./manager.ts";
 import { escapeHtml, hash, html, token } from "./html.ts";
-import { panelAssets } from "./panel.ts";
+import { consoleAssets } from "./panel.ts";
 import { AVATAR_ORIGIN } from "./work.ts";
 import { panelStream, type StreamOptions, sinceOf } from "./stream.ts";
-import { type PanelInitial, panelInitial } from "./initial.ts";
-import { readAt } from "../panel/zoom.js";
-import { BG, HALT_SCRIPT, haltPage, LOGIN_STYLE, PAGE_PATH, PANEL_HEAD, REPO_PATH, SERVICE_WORKER, SW_REGISTER, SW_SCRIPT, TITLEBAR, TOKEN_TTL, panelDocument, panelScript } from "./site-page.ts";
+import { readAt } from "../console/zoom.js";
+import { BG, CONSOLE_CSS, CONSOLE_JS, consoleDocument, HALT_SCRIPT, haltPage, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, PAGE_PATH, PANEL_HEAD, REPO_PATH, SERVICE_WORKER, SW_REGISTER, SW_SCRIPT, TITLEBAR, TOKEN_TTL } from "./site-page.ts";
 
 /** HTTP サーバーのポート。`DEN_WEB_PORT` が 1〜65535 の数でなければ 7812。 */
 export function webPort(value: string | undefined): number {
@@ -80,8 +79,8 @@ async function loadAssets(): Promise<Record<string, Asset>> {
   ];
   return {
     ...(certs.length > 0 ? { "/.well-known/assetlinks.json": asset(JSON.stringify(assetLinks), "application/json", true) } : {}),
-    "/panel.js": asset(panelAssets.js, "text/javascript; charset=utf-8"),
-    "/panel.css": asset(panelAssets.css, "text/css; charset=utf-8"),
+    [CONSOLE_JS]: asset(consoleAssets.js, "text/javascript; charset=utf-8"),
+    [CONSOLE_CSS]: asset(consoleAssets.css, "text/css; charset=utf-8"),
     "/manifest.webmanifest": asset(JSON.stringify(manifest), "application/manifest+json", true),
     "/sw.js": asset(SERVICE_WORKER, "text/javascript; charset=utf-8", true),
     "/sw-register.js": asset(SW_REGISTER, "text/javascript; charset=utf-8", true),
@@ -105,8 +104,6 @@ export type SiteOptions = {
   now?: () => number;
   /** コンソールへの変化の送り出しの間隔（合図、確かめ直し、まとめ）。省くと `stream.ts` の既定。 */
   stream?: Pick<StreamOptions, "heartbeatMs" | "refreshMs" | "settleMs">;
-  /** コンソールのページに埋め込む内容を読む時間の上限（ms）。省くと `initial.ts` の既定。 */
-  initialMs?: number;
 };
 
 /** 待ち受けているサーバー（Bun の `Server`）のうち、リクエストごとのアイドル切断を変えるところ。 */
@@ -176,32 +173,19 @@ export class Site {
     if (!read) return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     if (!key) return redirect("/login");
 
-    if (pathname === "/") return this.home(request);
-    const prefix = [PAGE_PATH, REPO_PATH].find((path) => pathname.startsWith(path));
-    const scope = prefix ? pathname.slice(prefix.length) : null;
-    if (scope && !scope.includes("/")) {
+    const trial = trialMoved(request);
+    if (trial) return redirect(trial);
+    if (isConsolePage(pathname)) return consolePage(request);
+    // 前の人格の画面のアドレス（/p/<id>）は、リポジトリの画面に移す
+    const old = pathname.startsWith(PAGE_PATH) ? pathname.slice(PAGE_PATH.length) : null;
+    if (old && !old.includes("/")) {
       let id: string;
       try {
-        id = decodeURIComponent(scope);
+        id = decodeURIComponent(old);
       } catch {
         return new Response(null, { status: 404 });
       }
-      const query = new URL(request.url).searchParams;
-      // 前の人格の画面のアドレスは、リポジトリの画面に移す
-      if (prefix === PAGE_PATH) return redirect(movedPage(id, query));
-      // リポジトリの画面が受けるのは短縮名（メインの id と同じ）だけ。担当の id は受けない
-      if (id.includes("--")) return new Response(null, { status: 404 });
-      // リポジトリの画面のホームは、`/` と同じく表示する人格がいない。短縮名はコンソールがアドレスから読む
-      if (query.get("view") === "home") return this.home(request);
-      // 最初の表示の内容を埋め込む（HEAD では読まない）。読めなければ埋め込まず、コンソールはツールで読む
-      const at = readAt(query.get("at"));
-      const initial = method === "GET" ? await panelInitial(this.manager(), id, at, { limitMs: this.options.initialMs, signal: request.signal }) : null;
-      const { page, csp } = panelPage(id, initial);
-      return send(request, page, {
-        "Content-Security-Policy": csp,
-        // 外への移動（GitHub など）に tailnet の URL と人格の id を渡さない
-        "Referrer-Policy": "no-referrer",
-      });
+      return redirect(movedPage(id, new URL(request.url).searchParams));
     }
     return asset ? send(request, asset) : new Response(null, { status: 404 });
   }
@@ -231,12 +215,14 @@ export class Site {
    */
   private halted(request: Request, pathname: string, key: string | null, halt: { request: string; url: string; mark: string }): Promise<Response> | Response {
     const { method } = request;
-    // 開いたままのコンソールは、この `halted` を見たら読み直して、止まったページを開く（panel/web-port.js）
+    // 開いたままのコンソールは、この `halted` を見たら読み直して、止まったページを開く（console/web-port.js）
     if (pathname.startsWith("/api/")) return key ? failure("halted", haltMessage, 503) : failure("unauthorized", "ログインしてください", 401);
     if (pathname === "/logout") return method === "POST" ? this.logout(request, key) : new Response(null, { status: 405, headers: { Allow: "POST" } });
     if (method !== "GET" && method !== "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     if (!key) return redirect("/login");
-    if (pathname !== "/" && !pathname.startsWith(PAGE_PATH) && !pathname.startsWith(REPO_PATH)) return new Response(null, { status: 404 });
+    const trial = trialMoved(request);
+    if (trial) return redirect(trial);
+    if (!pathname.startsWith(PAGE_PATH) && !pathname.startsWith(REPO_PATH) && !isConsolePage(pathname)) return new Response(null, { status: 404 });
     const page = haltPage(halt);
     // コンソールのページの代わり。内容はプロンプトから作るので、ETag は付けない
     const sha = createHash("sha256").update(HALT_SCRIPT).digest("base64");
@@ -300,12 +286,6 @@ export class Site {
     const origin = request.headers.get("origin");
     return origin === null || origin === this.options.origin;
   }
-
-  /** コンソールのホーム（人格をまたいだタイムラインと対応中の issue。#624）。内容は埋め込まず、コンソールがツールで読む。 */
-  private home(request: Request): Response {
-    const { page, csp } = panelPage(null, null);
-    return send(request, page, { "Content-Security-Policy": csp, "Referrer-Policy": "no-referrer" });
-  }
 }
 
 function cookie(request: Request, name: string): string | null {
@@ -340,6 +320,18 @@ function movedPage(id: string, query: URLSearchParams): string {
     if (id !== repo) to.set("of", id);
   }
   return `${REPO_PATH}${encodeURIComponent(repo)}?${to}`;
+}
+
+/**
+ * コンソールを試していたアドレス（`/panel2` と `/panel2/r/<短縮名>`）にあたる、今のアドレス（`/` と `/r/<短縮名>`。クエリはそのまま）。ほかは null。
+ * 開いたままのページが読み直したときや、ホーム画面とブックマークから開いたときに、白い 404 にしない。
+ */
+function trialMoved(request: Request): string | null {
+  const { pathname, search } = new URL(request.url);
+  if (pathname === "/panel2") return `/${search}`;
+  if (!pathname.startsWith("/panel2/r/")) return null;
+  const to = pathname.slice("/panel2".length);
+  return isConsolePage(to) ? `${to}${search}` : null;
 }
 
 function redirect(location: string, setCookie?: string): Response {
@@ -391,17 +383,37 @@ const BODY_MEDIA_SOURCES = "https://github.com https://*.githubusercontent.com";
 const BODY_EMOJI_ORIGIN = "https://github.githubassets.com";
 
 /**
- * コンソールのページと CSP。id を入れる script は CSP のハッシュで許す。最初の表示の内容（initial）は JSON の script で、実行しないのでハッシュは要らない。
+ * コンソールのページの CSP。head の script（script）は CSP のハッシュで許す。
  * 外の画像は、同僚の issue の作者のプロフィール画像の置き場（`AVATAR_ORIGIN`）と、issue の本文の画像の GitHub の置き場（`BODY_MEDIA_SOURCES`）と、
  * 本文の絵文字の画像の置き場（`BODY_EMOJI_ORIGIN`）だけを読む。
  * 動画は、issue の本文の動画の GitHub の置き場だけから読む。
  */
-function panelPage(id: string | null, initial: PanelInitial | null): { page: Asset; csp: string } {
-  const script = panelScript(id);
+function pageCsp(script: string): string {
   const sha = createHash("sha256").update(script).digest("base64");
-  return {
-    // 内容は開くたびに den が作るので、ETag を付けない（使い回すときは den から取り直す。戻る・進むでは bfcache から戻せる）
-    page: { body: panelDocument(script, panelAssets.version, initial), type: "text/html; charset=utf-8", etag: null },
-    csp: `default-src 'self'; script-src 'self' 'sha256-${sha}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${AVATAR_ORIGIN} ${BODY_MEDIA_SOURCES} ${BODY_EMOJI_ORIGIN}; media-src ${BODY_MEDIA_SOURCES}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
-  };
+  return `default-src 'self'; script-src 'self' 'sha256-${sha}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${AVATAR_ORIGIN} ${BODY_MEDIA_SOURCES} ${BODY_EMOJI_ORIGIN}; media-src ${BODY_MEDIA_SOURCES}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+}
+
+/**
+ * コンソールのページのパスか。`/`（ホーム）と `/r/<短縮名>`（リポジトリの画面）。
+ * 短縮名は、`/` を含まず、読める（decodeURIComponent できる）もので、担当の id（`--` を含む）は受けない。
+ */
+function isConsolePage(pathname: string): boolean {
+  if (pathname === "/") return true;
+  if (!pathname.startsWith(REPO_PATH)) return false;
+  const scope = pathname.slice(REPO_PATH.length);
+  if (!scope || scope.includes("/")) return false;
+  try {
+    return !decodeURIComponent(scope).includes("--");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * コンソールのページ。内容は埋め込まず、コンソールがツールと SSE で読む。どのアドレスでも同じページなので ETag を付ける。
+ * 外への移動（GitHub など）に tailnet の URL とリポジトリの短縮名を渡さない（no-referrer）。
+ */
+function consolePage(request: Request): Response {
+  const body = consoleDocument(consoleAssets.version);
+  return send(request, { body, type: "text/html; charset=utf-8", etag: etagOf(body) }, { "Content-Security-Policy": pageCsp(LARGE_SCREEN_SCRIPT), "Referrer-Policy": "no-referrer" });
 }

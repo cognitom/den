@@ -1,0 +1,33 @@
+/* 押した記録の詳細（Record.tsx）。
+   本文（#view）の右端に重ねて出す。固定すると（pin）列として右に並び、本文はその分だけ狭くなる。1 列（full）では全面に出す */
+.record {
+  position: absolute; z-index: 20; top: 0; bottom: 0; right: 0; box-sizing: border-box; display: flex; flex-direction: column;
+  width: 455px; max-width: 100%; min-height: 0; padding: 0 6px 12px; background: var(--ground); box-shadow: var(--shadow-lg);
+}
+.record[data-shape="pin"] { z-index: auto; box-shadow: none; }
+.record[data-shape="full"] { width: 100%; padding: 0; box-shadow: none; }
+.record:focus { outline: none; }
+/* 中身はカード。列を並べる幅では角を --card-r 丸め、1 列では上の角だけ 28px */
+.record > :last-child { border-radius: var(--card-r); }
+.record[data-shape="full"] > :last-child { border-radius: 28px 28px 0 0; }
+/* 固定している間は、本文を詳細の幅だけ狭くし、ウィンドウの操作ボタンは詳細の上に来る */
+:global(#view):has(> .record[data-shape="pin"]) { padding-right: 455px; }
+:global(#view):has(> .record[data-shape="pin"]) > :not(.record) { --wco-r: 0px; }
+/* つながらないときの帯は、重ねた詳細より上に出す */
+:root:has(.record) :global([data-banner]) { z-index: 21; }
+
+/* 見出し。左から ✕、人格の絵文字と名前、ピン。高さは本文のヘッダーのバーと同じ（--head-h。1 列では 72px） */
+.head { flex: none; display: flex; align-items: center; gap: 4px; height: calc(var(--sat) + var(--head-h)); padding: var(--sat) calc(16px + env(safe-area-inset-right, 0px) + var(--wco-r)) 0 6px; box-sizing: border-box; }
+.record[data-shape="full"] > .head { padding-left: calc(6px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+.name { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* アイコンだけのボタン（40px の丸）。地の上なので、触れたときの地は --line。固定している間のピンは --accent で塗り、地を --fill にする */
+.icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.icon svg { width: 18px; height: 18px; }
+.icon:hover { background: var(--line); }
+.icon[aria-pressed="true"] { color: var(--accent); background: var(--fill); }
+.icon[aria-pressed="true"] svg { fill: currentColor; }
+/* ウィンドウをつかんで動かせる所は、見出しの空いた所。ボタン・リンク・入力フィールド・スイッチ（label）は外す */
+@media (display-mode: window-controls-overlay) {
+  .head { -webkit-app-region: drag; app-region: drag; }
+  .head :is(button, input, a, label) { -webkit-app-region: no-drag; app-region: no-drag; }
+}

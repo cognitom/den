@@ -1,5 +1,6 @@
 // コンソールを確かめる場面。データは架空のもの。
-const NOW = Date.now();
+// 撮影（playwright.config.mjs）では決まった「今」にし、撮るたびに同じ画像にする
+const NOW = Number(process.env.DEN_SHOTS_NOW) || Date.now();
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 // バージョンの時刻。撮るたびに変わらないよう固定する
@@ -159,7 +160,7 @@ export const inboxScenes = [undefined, "dark"].map((colorScheme) => ({
   },
 }));
 
-// リポジトリの画面のレールと一覧（#1152。shots-rail.mjs と events.mjs）。19 のリポジトリのうち、オンラインのいるのは 7 つ、残りは全員オフライン。
+// リポジトリの画面のレールと一覧（#1152。shots-panel2.mjs と shots-panel2-keys.mjs）。19 のリポジトリのうち、オンラインのいるのは 7 つ、残りは全員オフライン。
 // den・polar・web は返事待ちのいるリポジトリ（den は 1 人がエラー）、monorepo は 14 人（状態の丸が折り返す）。並ぶ順は order
 const railRepo = (repo, emoji, ago, states = ["offline"], extra = {}) => states.map((state, i) => i === 0
   ? persona(repo, { emoji, state, last_active: NOW - ago * MIN, ...extra })
@@ -190,7 +191,7 @@ export const railScene = {
   },
 };
 
-// リポジトリの画面のメンバーの列（#1159。shots-members.mjs）。表示中のリポジトリは den。並ぶ順は columns（出来事の列の後に、メンバー。待っている増やしは引き継ぎ元の後ろ）。
+// リポジトリの画面のメンバーの列（#1159。shots-panel2-members.mjs）。表示中のリポジトリは den。並ぶ順は columns（出来事の列の後に、メンバー。待っている増やしは引き継ぎ元の後ろ）。
 // team はリポジトリ 1 つ分の記録（list_repo_timeline の形。新しい順）。memberRows の前に、3 人とリポジトリの古い記録を 240 件置く（1 回では読み切れない）。テストには記録がない。
 // リポジトリの記録と全体の記録（担当が「リポジトリ」「全体」）は、左端の出来事の列に出る（#1160）
 const memberId = (role) => (role === "メイン" ? "den" : `den--${role}`);
@@ -400,7 +401,7 @@ const shotSvg = (title, rows) => {
 const pullBody = (lead, image, alt) => [`<p dir="auto">${lead}</p>`, `<p dir="auto"><img src="${image}" alt="${alt}" style="max-width: 100%;"></p>`].join("\n");
 const STOCK_SHOT = shotSvg("商品の一覧", [["深川めし弁当", "¥980", "在庫 12", "#e9dcc6"], ["季節の幕の内", "¥1,280", "在庫 3", "#d6e4d0"], ["いなり詰め合わせ", "¥640", "売り切れ", "#ead2d4"], ["焼き鮭弁当", "¥860", "在庫 27", "#dcdcef"], ["のり弁当", "¥520", "在庫 8", "#e4e0d2"]]);
 const CART_SHOT = shotSvg("カート", [["深川めし弁当 × 2", "¥980 × 2", "¥1,960", "#e9dcc6"], ["季節の幕の内", "¥1,280", "¥1,280", "#d6e4d0"], ["いなり詰め合わせ", "¥640", "¥640", "#ead2d4"], ["クーポン 10%", "割引", "−¥388", "#e4e0d2"], ["合計", "割引の後", "¥3,492", "#dcdcef"]]);
-// リポジトリの画面のイシューの一覧の列（#1153。shots-repo-issues.mjs）。データは例のチームに、キューに入った PR（#97）とイシューなし PR（#99）を足したもの。
+// リポジトリの画面のイシューの一覧の列（#1153。shots-panel2-issues.mjs）。データは例のチームに、キューに入った PR（#97）とイシューなし PR（#99）を足したもの。
 // payloads.issues は list_working_issues の答え。対応中の #53（最後の記録は失敗したコマンド）、#54（最後の記録はリポジトリの記録で、頭は家のアイコン）、#55（最後の記録はメッセージ）に、結んだ記録を持たせる
 const recordOf = (seq, id, ago, extra) => ({ seq, at: NOW - ago * MIN, persona: id, persona_name: id.replace("--", "/"), kind: "talk", tags: ["talk"], ...extra });
 const workingIssue = (n, title, id, events) => ({
@@ -414,15 +415,20 @@ const closedItem = (number, title, closed_at, role, pulls = [], extra = {}) => (
   owner: role === null ? null : { id: role ? `${GUIDE}--${role}` : GUIDE, name: role === "おいとました担当" ? null : role ? `${GUIDE}/${role}` : GUIDE },
   pulls: pulls.map((n) => ({ number: n, state: "merged", url: `${GUIDE_GH}/pull/${n}` })), ...extra,
 });
+/** 分けた PR の変化量（src/diff-size.ts の DiffSize）。kinds は [拡張子, +, −]、ex は対象外フォルダの行数。 */
+const splitSize = (added, removed, kinds, exAdded, exRemoved) => ({
+  many_files: false, added, removed, kinds: kinds.map(([name, a, r]) => ({ name, added: a, removed: r })), excluded: { added: exAdded, removed: exRemoved },
+});
 const OLD_TITLES = ["商品の画像を遅れて読み込む", "注文の番号を検索できるようにする", "会員の住所を 2 件まで登録できるようにする", "カートの数が更新されないのを直す", "お知らせの一覧にページの切り替えを足す"];
 const guideClosed = [
-  closedItem(51, "注文の一覧を日付で絞り込む", TODAY + (NOW - TODAY) * 0.8, "", [95]),
-  closedItem(49, "ログインの失敗をまとめて記録する", TODAY + (NOW - TODAY) * 0.5, "調査担当", [94, 93]),
+  // diff はマージした PR の変化量（#1375。サーバーの DiffSize の形）。#49 は 2 つの PR を足した分、#47 はファイルが 100 を超える PR、#48 は PR なしで閉じたのでない
+  closedItem(51, "注文の一覧を日付で絞り込む", TODAY + (NOW - TODAY) * 0.8, "", [95], { diff: splitSize(128, 34, [[".ts", 110, 30], [".css", 18, 4]], 42, 3) }),
+  closedItem(49, "ログインの失敗をまとめて記録する", TODAY + (NOW - TODAY) * 0.5, "調査担当", [94, 93], { diff: splitSize(2310, 1045, [[".ts", 2200, 1000], [".md", 110, 45]], 380, 12) }),
   closedItem(48, "送料の表を CSV から読む（試作）", TODAY + (NOW - TODAY) * 0.2, "デザイン", [], { state_reason: "not_planned" }),
-  closedItem(47, "送料の表を 2027 年分に替える", TODAY - 5 * 60 * MIN, "", [92]),
-  closedItem(85, "README の手順を今の形に直す", TODAY - 7 * 60 * MIN, "デザイン", [], { kind: "pull", state_reason: null, pull_state: "merged" }),
-  closedItem(46, "商品の説明の改行が消えるのを直す", TODAY - 9 * 60 * MIN, "おいとました担当", [89]),
-  ...Array.from({ length: 64 }, (_, k) => closedItem(45 - k > 0 ? 45 - k : 1000 - k, OLD_TITLES[k % OLD_TITLES.length], TODAY - (2 + Math.floor(k / 3)) * DAY - (3 + (k % 3)) * 60 * MIN, null, k % 4 === 3 ? [] : [88 - k > 0 ? 88 - k : 900 - k])),
+  closedItem(47, "送料の表を 2027 年分に替える", TODAY - 5 * 60 * MIN, "", [92], { diff: { many_files: true, added: 4820, removed: 4796 } }),
+  closedItem(85, "README の手順を今の形に直す", TODAY - 7 * 60 * MIN, "デザイン", [], { kind: "pull", state_reason: null, pull_state: "merged", diff: splitSize(12, 9, [[".md", 12, 9]], 0, 0) }),
+  closedItem(46, "商品の説明の改行が消えるのを直す", TODAY - 9 * 60 * MIN, "おいとました担当", [89], { diff: splitSize(6, 2, [[".ts", 6, 2]], 14, 0) }),
+  ...Array.from({ length: 64 }, (_, k) => closedItem(45 - k > 0 ? 45 - k : 1000 - k, OLD_TITLES[k % OLD_TITLES.length], TODAY - (2 + Math.floor(k / 3)) * DAY - (3 + (k % 3)) * 60 * MIN, null, k % 4 === 3 ? [] : [88 - k > 0 ? 88 - k : 900 - k], k % 4 === 3 ? {} : { diff: splitSize(20 + k * 7, 3 + k * 2, [[".ts", 20 + k * 7, 3 + k * 2]], 10, 0) })),
 ];
 export const repoIssuesScene = {
   name: "repo-issues",
@@ -431,6 +437,8 @@ export const repoIssuesScene = {
   done: ["今日", "#51", "#49", "#48", "昨日", "#47", "#85", "#46"],
   doneMeta: ["メイン · PR #95", "調査担当 · PR #94 · PR #93", "デザイン", "メイン · PR #92", "デザイン", "おいとました担当 · PR #89", "PR #88"],
   doneCount: guideClosed.length,
+  // 「完了」の 1 ページ目に入らない古い issue の番号（探すと、残りを読み足して見つける。#1335）
+  oldNumber: 940,
   // 見出しと行の並び。queue は人格ごとのまとまり
   rows: ["キュー 5", "メイン 3", "#53", "#54", "#97", "調査担当 1", "#55", "レビュー 1", "#56", "イシュー 3", "#90", "#91", "#92", "要検討 1", "#74", "イシューなし PR 1", "#99"],
   notes: { "#53": "bun test が失敗", "#54": "PR #95 がマージされた", "#55": "PR #98 の割引の計算を読みました。合計の端数の丸め方だけ、ほかの割引とそろえてください。" },
@@ -469,7 +477,7 @@ export const repoIssuesScene = {
     ],
   },
 };
-// リポジトリの画面のイシューの詳細の列（#1156。shots-repo-issue.mjs）。上の一覧に、PR の枠の 4 つの形と、本文、指摘を足したもの。
+// リポジトリの画面のイシューの詳細の列（#1156。shots-panel2-issue.mjs）。上の一覧に、PR の枠の 4 つの形と、本文、指摘を足したもの。
 // #55 は行数が番号の右に収まる PR、#53 は収まらない PR、#54 はマージ先がデフォルトブランチ以外の PR、#56 は PR が 2 つ（1 つはマージ済み）
 const repoPull = (n, title, ago, branch, closes, diff, extra = {}) => ({ ...pull(n, title, ago, branch, [[`example/${GUIDE}`, closes]], { diff, ...extra }), url: `${GUIDE_GH}/pull/${n}` });
 const REVIEW55 = NOW - 5 * MIN;
@@ -563,7 +571,24 @@ export const repoIssueScene = {
     },
   },
 };
-// リポジトリの画面の、押した記録の詳細（#1163。shots-record.mjs）。上の場面の #55 のログの記録を、メンバーの列と人格の記録にも置く（同じ seq）。
+// 止めている issue を待つ issue の「#53 待ち」（#1397。shots-panel2-waiting.mjs）。上の場面に、GitHub の Blocked by を足したもの。
+// #53 は open な #41、#91 は open な #90 と #92、#74 は open な #53 が止めている。#55 を止めていた #41・#42 は閉じた（バッジを出さない）。
+// #54 は、ほかのリポジトリの #7 と #8 が止めている（番号が長く、狭い幅ではバッジの字を「…」で切る）
+const blocker = (number, state = "open", repo = `example/${GUIDE}`) => ({ repo, number, state });
+const BLOCKERS = { 53: [blocker(41)], 91: [blocker(90), blocker(92)], 74: [blocker(53)], 55: [blocker(41, "closed"), blocker(42, "closed")], 54: [blocker(7, "open", "example/warehouse"), blocker(8, "open", "example/warehouse")] };
+const withBlockers = (i) => (BLOCKERS[i.number ?? i.issue] ? { ...i, blocked_by: BLOCKERS[i.number ?? i.issue] } : i);
+export const waitingScene = {
+  ...repoIssueScene,
+  name: "waiting",
+  // 一覧の行の待ちのバッジ（null は出さない）
+  waiting: { "#53": "#41 待ち", "#91": "#90 #92 待ち", "#74": "#53 待ち", "#54": "example/warehouse#7 example/warehouse#8 待ち", "#55": null, "#90": null },
+  payloads: {
+    ...repoIssueScene.payloads,
+    work: { ...repoIssueScene.payloads.work, issues: repoIssueScene.payloads.work.issues.map(withBlockers) },
+    issues: repoIssueScene.payloads.issues.map(withBlockers),
+  },
+};
+// リポジトリの画面の、押した記録の詳細（#1163。shots-panel2-record.mjs）。上の場面の #55 のログの記録を、メンバーの列と人格の記録にも置く（同じ seq）。
 // 913 は本文の長いメッセージ、909 は複数行のコマンド
 const recordLogs = logs55.map((e) => (e.seq === 913 ? { ...e, body: [
   "PR #98 を出したよ。",
@@ -855,6 +880,7 @@ export const mockScenes = [
   { name: "issues-merge", title: "イシュー（マージ権）", note: "一覧のヘッダーの鍵を押したところ。キューの行の右端にマージ権のスイッチ、ほかのまとまりの行は薄くして押せない", page: "issues-merge", scope: GUIDE, payloads: mockRich },
   { name: "issue", title: "イシューと PR とログ", note: "#53 を選んだところ。ヘッダーの右端にマージ権のスイッチ、イシューの列に本文と PR のリスト（閉じた #94 と、選んだ #96）、PR の列に #96 の本文（画像付き。1/3 で切る。マージ先は release/winter-sale）とレビューの指摘（指摘なしの 3 回目と、状態が混ざった 5 件）、右にそのイシューのログ。狭い幅ではイシューの列を出し、下のスイッチで一覧・PR・ログに替える", page: "issue", at: "?view=issues&issue=53", scope: GUIDE, payloads: mockRich },
   { name: "issues-done", title: "イシュー（完了）", note: "一覧を「完了」に替えたところ。閉じた issue と PR が日付ごとに並ぶ", page: "issues", at: "?view=issues&list=done", scope: GUIDE, payloads: mockRich },
+  { name: "issues-done-find", title: "イシュー（完了を探す）", note: "「完了」でヘッダーの 🔍 を押し、一覧の上の欄に「送料」と入れたところ。日付の小見出しを外し、合う行だけを閉じた順に並べる", page: "issues-done-find", at: "?view=issues&list=done", scope: GUIDE, payloads: mockRich },
   { name: "issues-ext", title: "イシュー（外から）", note: "「外から」のシートを一覧の上に開いたところ", page: "issues-ext", at: "?view=issues&ext=1", scope: GUIDE, payloads: mockRich },
   {
     name: "members", title: "担当",
@@ -865,7 +891,7 @@ export const mockScenes = [
   { name: "record", title: "記録の詳細", note: "コマンドの記録を押したところ。コマンドの本文、ツールの名前、コピーのボタン。上と下には、3 日前・昨日の区切り、失敗した記録、記録した指摘（6 件のうち 5 件）、届かず・断られたメッセージ、detached HEAD への切り替え。広い幅では右に重ね、狭い幅では全面に出す", page: "record", at: `?view=members&at=${seqOf("PR #97 を作成")}`, scope: GUIDE, payloads: mockRich },
   { name: "team-sheet", title: "担当を増やすシート", note: "名前と引き継ぎ元を入れたところ", page: "team-sheet", at: "?view=members", split: { name: "在庫担当", from: `${GUIDE}--調査担当` }, scope: GUIDE, payloads: mockRich },
   { name: "persona-menu", title: "人格のメニュー", note: "列の見出しの「⌄」で開くメニュー。ひと眠り・オフにするの並び。狭い幅では記録の絞り込みも入る", page: "persona-menu", at: "?view=members", scope: GUIDE, payloads: mockRich },
-  { name: "session", title: "近日の記録", note: "人格のメニューの「近日の記録」で、前のセッションへのリンクを開いたところ", page: "session", at: "?view=members", scope: GUIDE, payloads: withMain(mockRich, { sessions: mockSessions }) },
+  { name: "session", title: "近日の記録", note: "人格のメニューの「近日の記録」で、日ごとに並べた前のセッションへのリンクのメニューを開いたところ", page: "session", at: "?view=members", scope: GUIDE, payloads: withMain(mockRich, { sessions: mockSessions }) },
   { name: "repos", title: "リポジトリ", note: "全リポジトリのカードと、1 人ずつのスイッチ。shop は 4 人で、対応中のイシュー・マージ権・返事待ち・直近の記録が見える。api はエラー、ローカルにない inventory には「クローン」", page: "repos", at: "?view=repos", scope: GUIDE, payloads: mockCrowd },
   { name: "repos-edit", title: "リポジトリの設定", note: "カードの歯車から shop の設定を開いたところ。マージを許すブランチと対象外フォルダは 1 行に 1 つ。広い幅では中央のダイアログ、狭い幅では下からのシート", page: "repos-edit", at: "?view=repos", scope: GUIDE, payloads: mockRich },
   { name: "store", title: "保存とバックアップの画面", note: "バックアップが ON の状態", page: "store", scope: GUIDE, payloads: mockRich },
@@ -887,7 +913,7 @@ export const mockScenes = [
   { name: "retire", title: "おいとまの確認", note: "オフラインの担当（デザイン）の人格のメニューから「おいとま」を押したところ", page: "retire", at: `?view=members&of=${encodeURIComponent(DESIGN)}`, persona: DESIGN, scope: GUIDE, payloads: mockRich },
   { name: "filter-failed", title: "コマンドフィルター（検証エラー）", note: "作り直したら検証エラーがあり、外れた行に色が付いたところ", page: "filter-failed", scope: GUIDE, payloads: mockRich },
   { name: "repos-scan", title: "リポジトリのスキャン", note: "~/projects を探した結果。docs・tools を選び、追加済みの example/shop を指す別の clone（shop-old）は選べない", page: "repos-scan", at: "?view=repos", scope: GUIDE, payloads: mockRich },
-  { name: "banner", title: "応答がないときのバナー", note: "den から応答がないときに、見出しのすぐ下に出すバナー", page: "banner", scope: GUIDE, payloads: mockRich },
+  { name: "banner", title: "応答がないときのバナー", note: "den から応答がないときに、画面の下に浮かべるバナー", page: "banner", scope: GUIDE, payloads: mockRich },
   {
     name: "no-session", title: "セッションのない担当の列", note: "増やしたばかりで、まだセッションも記録もない担当（下書き）", page: "members", at: `?view=members&of=${encodeURIComponent(`${GUIDE}--下書き`)}`, scope: GUIDE,
     payloads: { ...mockRich, personas: [...mockTeam.slice(0, 4), guideWorker("下書き", { state: "offline", session_id: null, session_url: null, origin: null, last_active: null, events: [] }), ...mockTeam.slice(4)] },

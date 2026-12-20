@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { AuthStore } from "../src/auth-store.ts";
 import { DenError } from "../src/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { BG, HALT_SCRIPT, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/site-page.ts";
+import { consoleAssets } from "../src/panel.ts";
+import { BG, consoleDocument, HALT_SCRIPT, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/site-page.ts";
 import { Site, siteOrigin, webPort } from "../src/site.ts";
 import { codeAt, encodeBase32 } from "../src/totp.ts";
 
@@ -373,17 +374,14 @@ test("service worker は、新しい通知を受けたら、答え済み・取�
   expect((await workerPush(["#q2"], plain)).sort()).toEqual(["#q12", "#q2"]);
 });
 
-test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地はコンソールと同じ色", async () => {
+test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地は manifest と同じ色", async () => {
   const manifest = (await (await call("/manifest.webmanifest")).json()) as Record<string, unknown>;
-  expect(manifest.theme_color).toBe("#f9f9f7");
-  expect(manifest.background_color).toBe("#f9f9f7");
+  expect(manifest.theme_color).toBe("#f9f9f9");
+  expect(manifest.background_color).toBe("#f9f9f9");
   expect(manifest.display).toBe("standalone");
   // アプリとして開いたウィンドウでは、タイトルバーをなくす（対応しないところは standalone）
   expect(manifest.display_override).toEqual(["window-controls-overlay"]);
   expect("orientation" in manifest).toBe(false);
-  // 色は panel.css の --bg（明るいモード、暗いモード）と同じ
-  const css = await Bun.file(new URL("../panel/panel.css", import.meta.url)).text();
-  expect([...css.matchAll(/--bg: (#[0-9a-f]{6})/g)].slice(0, 2).map((m) => m[1])).toEqual([BG.light, BG.dark]);
   const sw = await call("/sw.js");
   expect(sw.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
   expect(await sw.text()).toBe(SERVICE_WORKER);
@@ -408,7 +406,7 @@ test("ログインの画面と「つながりません」の画面は、タイ�
 
 test("cookie がないか違えば、ページはログインの画面へ、/api は 401", async () => {
   for (const headers of [{}, { Cookie: "__Host-den=wrong" }] as Record<string, string>[]) {
-    for (const path of ["/", "/p/den", "/r/den", "/panel.js", "/panel.css"]) {
+    for (const path of ["/", "/p/den", "/r/den", "/console.js", "/console.css"]) {
       const response = await call(path, { headers });
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe("/login");
@@ -473,20 +471,6 @@ test("/logout は POST だけで、自分のサイトの Origin だけを受け�
   expect((await call("/r/den", { headers: { Cookie: other } })).status).toBe(200);
 });
 
-test("/ はコンソールのホーム（DEN_SCOPE が null のコンソールのページ）を返し、最後に開いた人格の cookie を書かない", async () => {
-  const cookie = await session();
-  const response = await call("/", { headers: { Cookie: cookie } });
-  expect(response.status).toBe(200);
-  const text = await response.text();
-  expect(text).toContain("window.DEN_SCOPE=null;window.DEN_WEB=");
-  expect(text).not.toContain('id="den-initial"');
-  expect(response.headers.get("set-cookie")).toBeNull();
-  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-  const script = /<script>(.*?)<\/script>/.exec(text)![1]!;
-  const sha = new Bun.CryptoHasher("sha256").update(script).digest("base64");
-  expect(response.headers.get("content-security-policy")).toContain(`script-src 'self' 'sha256-${sha}'`);
-});
-
 test("/p/<id> は、その人格の列を見せたメンバーの画面へ移す。選んでいた記録とイシューも引き継ぐ", async () => {
   const cookie = await session();
   const moved = {
@@ -508,19 +492,23 @@ test("/p/<id> は、その人格の列を見せたメンバーの画面へ移す
   for (const path of ["/p/", "/p/den/x", "/p/%E0%A4%A"]) expect((await call(path, { headers: { Cookie: cookie } })).status).toBe(404);
 });
 
-test("/r/<短縮名> はメインの id を入れたコンソールのページを返し、CSP で id の script だけを許す", async () => {
+test("/ と /r/<短縮名> は同じコンソールのページを返し、CSP で大きな画面のマークの script だけを許す", async () => {
   const cookie = await session();
   const response = await call("/r/den", { headers: { Cookie: cookie } });
   expect(response.status).toBe(200);
   const text = await response.text();
-  expect(text).toContain('window.DEN_SCOPE="den";window.DEN_WEB=');
-  // コンソールが人格を差し替えるときに書くアドレスは、den が使う値と同じ。最後に開いた人格の cookie は書かない（/ はホーム）
-  const web = JSON.parse(/window\.DEN_WEB=(\{.*?\});/.exec(text)![1]!);
-  expect(web).toEqual({ repo: "/r/" });
+  // どのアドレスでも同じページ。表示するリポジトリと画面は、コンソールがアドレスから読む。最後に開いたリポジトリの cookie は書かない
+  for (const path of ["/", "/r/den?view=members&at=7", "/r/den?view=home", `/r/${encodeURIComponent("レシピ")}`, "/r/nobody"]) {
+    expect(await (await call(path, { headers: { Cookie: cookie } })).text()).toBe(text);
+  }
+  expect(text).toBe(consoleDocument(consoleAssets.version));
+  expect(text).toContain(`<link rel="stylesheet" href="/console.css?v=${consoleAssets.version}">`);
+  expect(text).toContain(`<script src="/console.js?v=${consoleAssets.version}"></script>`);
+  expect(text).toContain('<div id="root"></div>');
   expect(response.headers.get("set-cookie")).toBeNull();
   expect(text).toContain('<link rel="manifest" href="/manifest.webmanifest">');
   // ステータスバーの色はコンソールの地の色（明暗）。iOS のホーム画面のアプリは地を一番上まで広げ、名前は den
-  expect(text).toContain('<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">');
+  expect(text).toContain('<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">');
   expect(text).toContain('<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">');
   expect(text).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
   expect(text).toContain('<meta name="apple-mobile-web-app-title" content="den">');
@@ -529,12 +517,11 @@ test("/r/<短縮名> はメインの id を入れたコンソールのページ�
   expect(text).toContain("interactive-widget=resizes-content");
   // 大きな画面のフラグ（den-large）は、コンソールの CSS より前の head の script で付ける（1 倍で描いてから縮まない）
   const head = text.slice(0, text.indexOf("</head>"));
-  expect(head).toContain(`<script>${LARGE_SCREEN_SCRIPT}window.DEN_SCOPE=`);
-  expect(head.indexOf(LARGE_SCREEN_SCRIPT)).toBeLessThan(head.indexOf('<link rel="stylesheet" href="/panel.css'));
+  expect(head).toContain(`<script>${LARGE_SCREEN_SCRIPT}</script>`);
+  expect(head.indexOf(LARGE_SCREEN_SCRIPT)).toBeLessThan(head.indexOf('<link rel="stylesheet" href="/console.css'));
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-  // CSP のハッシュは、ページの中の script の SHA-256
-  const script = /<script>(.*?)<\/script>/.exec(text)![1]!;
-  const sha = new Bun.CryptoHasher("sha256").update(script).digest("base64");
+  // CSP のハッシュは、ページの中の script（大きな画面のマーク）の SHA-256
+  const sha = new Bun.CryptoHasher("sha256").update(LARGE_SCREEN_SCRIPT).digest("base64");
   expect(response.headers.get("content-security-policy")).toContain(`script-src 'self' 'sha256-${sha}'`);
   // 外の画像は、GitHub のプロフィール画像の置き場と、issue の本文の画像（GitHub の添付）の置き場と、本文の絵文字の画像の置き場だけを読む
   const directives = response.headers.get("content-security-policy")!.split(";").map((part) => part.trim());
@@ -545,86 +532,45 @@ test("/r/<短縮名> はメインの id を入れたコンソールのページ�
   expect(text).toContain(PANEL_HEAD);
   expect(text).toContain(SW_SCRIPT);
   expect(text).toContain('<!doctype html><html lang="ja"><head>');
-  // ページは開くたびに den が作るので ETag を付けない（If-None-Match にも 304 を返さない）。no-store にはしない（戻る・進むで bfcache から戻せる）
+  // どのアドレスでも同じページなので ETag を付け、If-None-Match が合えば 304。no-store にはしない（戻る・進むで bfcache から戻せる）
   expect(response.headers.get("cache-control")).toBe("private, no-cache");
-  expect(response.headers.get("etag")).toBeNull();
-  expect((await call("/r/den", { headers: { Cookie: cookie, "If-None-Match": "*" } })).status).toBe(200);
+  const etag = response.headers.get("etag")!;
+  expect(etag).toMatch(/^"[\w-]+"$/);
+  expect((await call("/", { headers: { Cookie: cookie, "If-None-Match": etag } })).status).toBe(304);
   const headOnly = await call("/r/den", { method: "HEAD", headers: { Cookie: cookie } });
   expect(headOnly.status).toBe(200);
   expect(await headOnly.text()).toBe("");
-});
-
-/** ページに埋め込んだ最初の表示の内容。 */
-const initialOf = (text: string) => {
-  const found = /<script type="application\/json" id="den-initial">(.*?)<\/script>/.exec(text);
-  return found ? JSON.parse(found[1]!) : null;
-};
-
-test("/r/<短縮名> は最初の表示の内容（一覧、issue と PR、リビジョン）をコンソールの JS より前に JSON で埋め込み、< を逃がす", async () => {
-  const cookie = await session();
-  const response = await call("/r/den?view=members&at=7", { headers: { Cookie: cookie } });
-  const text = await response.text();
-  const initial = initialOf(text);
-  expect(text.indexOf('id="den-initial"')).toBeLessThan(text.indexOf('<script src="/panel.js'));
-  expect(initial.id).toBe("den");
-  expect(initial.versions).toEqual(VERSIONS);
-  expect(initial.personas.personas.map((p: { id: string }) => p.id)).toEqual(ids);
-  expect(initial.work).toEqual({ repo: "den", work_rev: 0, title: "</script><b>" });
-  // アドレスの詳細の中心（at）の前後を、コンソールが呼ぶのと同じ引数で読んだ答え
-  expect(initial.calls.map((c: { input: unknown }) => c.input)).toEqual([
-    { id: "den", events_only: true, before: 8, limit: 5 },
-    { id: "den", events_only: true, after: 7, oldest_first: true, limit: 5 },
-  ]);
-  // 値の中の </script> で script が終わらない
-  expect(text).not.toContain("</script><b>");
-  expect(text).toContain("\\u003c/script>\\u003cb>");
-  // CSP のハッシュは id の script のまま（JSON の script は実行しない）
-  const script = /<script>(.*?)<\/script>/.exec(text)![1]!;
-  expect(response.headers.get("content-security-policy")).toContain(`'sha256-${new Bun.CryptoHasher("sha256").update(script).digest("base64")}'`);
-});
-
-test("/r/<短縮名> はメインを表示する人格にしたコンソールのページを返す。ホームでは表示する人格を入れず、担当の id は受けない", async () => {
-  const cookie = await session();
-  expect((await call("/r/den")).headers.get("location")).toBe("/login");
-  const text = await (await call("/r/den?view=members&at=7", { headers: { Cookie: cookie } })).text();
-  expect(text).toContain('window.DEN_SCOPE="den";window.DEN_WEB=');
-  expect(initialOf(text).id).toBe("den");
-  const home = await (await call("/r/den?view=home", { headers: { Cookie: cookie } })).text();
-  expect(home).toContain("window.DEN_SCOPE=null;window.DEN_WEB=");
-  expect(initialOf(home)).toBeNull();
-  for (const path of ["/r/", "/r/den--b", "/r/den/x", "/r/%E0%A4%A"]) expect((await call(path, { headers: { Cookie: cookie } })).status).toBe(404);
-});
-
-test("いない人格のページは一覧と gone を埋め込む。den が内容を読めなければ埋め込まない", async () => {
-  const cookie = await session();
-  const gone = initialOf(await (await call("/r/nobody", { headers: { Cookie: cookie } })).text());
-  expect(gone).toMatchObject({ id: "nobody", gone: true, versions: { started: 1, personas: 1 } });
-  const list = manager.list;
-  const spy = spyOn(console, "error").mockImplementation(() => {});
-  manager.list = async () => {
-    throw new Error("broken");
-  };
-  try {
-    const page = await call("/r/den", { headers: { Cookie: cookie } });
-    expect(page.status).toBe(200);
-    expect(initialOf(await page.text())).toBeNull();
-  } finally {
-    manager.list = list;
-    spy.mockRestore();
+  // 担当の id、/ を含む短縮名、読めない短縮名は受けない。前のコンソールの JS と CSS は配らない
+  for (const path of ["/r/", "/r/den--b", "/r/den/x", "/r/%E0%A4%A", "/panel2/", "/panel2/r/den--b", "/panel2/r/den/x", "/panel2/x", "/panel.js", "/panel.css"]) {
+    expect((await call(path, { headers: { Cookie: cookie } })).status).toBe(404);
   }
+  // コンソールを試していたアドレス（/panel2）は、クエリを付けたまま今のアドレスに移す
+  for (const [from, to] of [["/panel2", "/"], ["/panel2?view=report", "/?view=report"], ["/panel2/r/den?view=issues&issue=55", "/r/den?view=issues&issue=55"], [`/panel2/r/${encodeURIComponent("レシピ")}`, `/r/${encodeURIComponent("レシピ")}`]]) {
+    const moved = await call(from!, { headers: { Cookie: cookie } });
+    expect(moved.status).toBe(303);
+    expect(moved.headers.get("location")).toBe(to!);
+  }
+  expect((await call("/panel2")).headers.get("location")).toBe("/login");
+  // JS と CSS は console/ をまとめたもの
+  const js = await call("/console.js", { headers: { Cookie: cookie } });
+  expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+  expect(await js.text()).toBe(consoleAssets.js);
+  const css = await call("/console.css", { headers: { Cookie: cookie } });
+  expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
+  expect(await css.text()).toBe(consoleAssets.css);
 });
 
 test("ETag は内容のハッシュで、If-None-Match が合えば 304。HEAD は GET と同じヘッダー", async () => {
   const cookie = await session();
-  const get = await call("/panel.js", { headers: { Cookie: cookie } });
+  const get = await call("/console.js", { headers: { Cookie: cookie } });
   const etag = get.headers.get("etag")!;
   expect(etag).toMatch(/^"[\w-]+"$/);
   expect(get.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
-  expect((await call("/panel.css", { headers: { Cookie: cookie } })).headers.get("etag")).not.toBe(etag);
-  const again = await call("/panel.js", { headers: { Cookie: cookie, "If-None-Match": `"x", W/${etag}` } });
+  expect((await call("/console.css", { headers: { Cookie: cookie } })).headers.get("etag")).not.toBe(etag);
+  const again = await call("/console.js", { headers: { Cookie: cookie, "If-None-Match": `"x", W/${etag}` } });
   expect(again.status).toBe(304);
-  expect((await call("/panel.js", { headers: { Cookie: cookie, "If-None-Match": '"x"' } })).status).toBe(200);
-  const head = await call("/panel.js", { method: "HEAD", headers: { Cookie: cookie } });
+  expect((await call("/console.js", { headers: { Cookie: cookie, "If-None-Match": '"x"' } })).status).toBe(200);
+  const head = await call("/console.js", { method: "HEAD", headers: { Cookie: cookie } });
   expect(head.status).toBe(200);
   expect(await head.text()).toBe("");
   expect([...head.headers]).toEqual([...get.headers]);
@@ -649,7 +595,7 @@ test("マイグレーションが止まった den は、manager なしで、コ�
   expect((await call("/")).headers.get("location")).toBe("/login");
   expect((await call("/api/list_personas", { method: "POST" })).status).toBe(401);
   const cookie = await session();
-  for (const path of ["/", "/p/den", "/r/den"]) {
+  for (const path of ["/", "/p/den", "/r/den", "/r/den--b"]) {
     const page = await call(path, { headers: { Cookie: cookie } });
     // service worker が「つながりません」にしないよう、200 で返す
     expect(page.status).toBe(200);
@@ -664,13 +610,17 @@ test("マイグレーションが止まった den は、manager なしで、コ�
     expect(text).toContain(`<main data-halt="${mark}">`);
     expect(text).toContain('id="copy"');
     // コンソールの CSS と JS は読まない
-    expect(text).not.toContain("/panel.css");
-    expect(text).not.toContain("/panel.js");
+    expect(text).not.toContain("/console.css");
+    expect(text).not.toContain("/console.js");
     // 埋め込んだ script だけを CSP のハッシュで許す
     const sha = new Bun.CryptoHasher("sha256").update(HALT_SCRIPT).digest("base64");
     expect(page.headers.get("content-security-policy")).toContain(`script-src 'sha256-${sha}'`);
     expect(text).toContain(`<script>${HALT_SCRIPT}</script>`);
   }
+  // コンソールを試していたアドレスは、止まっていても今のアドレスに移す（移った先で止まったページを出す）
+  const moved = await call("/panel2/r/den?view=members", { headers: { Cookie: cookie } });
+  expect(moved.status).toBe(303);
+  expect(moved.headers.get("location")).toBe("/r/den?view=members");
   // コンソールのツールは断る
   const api = await call("/api/list_personas", { method: "POST", headers: { Cookie: cookie, Origin: ORIGIN } });
   expect(api.status).toBe(503);

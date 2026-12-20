@@ -1,6 +1,6 @@
 /** ブラウザの中で動く代用品の den。コンソールの本物のインターフェースが呼ぶ /api と /api/events に、ページの中で答える（fake-den.mjs の __installDen）。 */
 export function stub({ scope, payloads, storage, client }) {
-  // まとめた JS（dist/panel.js）はバージョンを入れないので、場面のバージョンをコンソールのバージョンにする
+  // まとめた JS（dist/console.js）はバージョンを入れないので、場面のバージョンをコンソールのバージョンにする
   if (client) window.DEN_BUILD = client;
   for (const [k, v] of Object.entries(storage ?? {})) localStorage.setItem(k, JSON.stringify(v));
   const repo = scope.split("--")[0];
@@ -140,7 +140,7 @@ export function stub({ scope, payloads, storage, client }) {
     probe.remove();
     return c;
   };
-  // コンソールは本物のインターフェース（panel/web-port.js）で、ページの中の代用品の den を呼ぶ（fake-den.mjs）。den は操作の後に変わった内容を送る
+  // コンソールは本物のインターフェース（console/web-port.js）で、ページの中の代用品の den を呼ぶ（fake-den.mjs）。den は操作の後に変わった内容を送る
   const newest = () => Math.max(0, ...(payloads.team?.[repo] ?? []).map((e) => e.seq));
   window.__installDen({
     beat: 1000,

@@ -1,0 +1,41 @@
+/* 担当を増やすシートと、おいとまの確認（TeamSheet.tsx） */
+.shead { display: flex; align-items: center; gap: 12px; }
+.stitle { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; }
+.sclose { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--muted); cursor: pointer; }
+.sclose svg { width: 18px; height: 18px; }
+.sclose[data-hovered] { color: var(--fg); }
+.sclose[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.split { display: grid; gap: 12px; }
+.note { margin: 0; font-size: 13.5px; color: var(--muted); }
+
+/* 「引き継ぎ元」の行。右に選んでいる引き継ぎ元と ⌄。押すとメニューを開く */
+.fromsel { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 16px; border: 0; border-radius: 22px; background: var(--line); color: var(--fg); font: inherit; font-size: 15.5px; text-align: left; white-space: nowrap; cursor: pointer; }
+.fic, .fchev { flex: none; display: flex; color: var(--muted); }
+.fic svg { width: 18px; height: 18px; }
+.fchev svg { width: 16px; height: 16px; }
+.fl { flex: none; }
+.fv { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fromsel:not([data-disabled]):is([data-hovered], [aria-expanded="true"]) .fchev { color: var(--fg); }
+.fromsel[data-disabled] { opacity: .55; cursor: default; }
+.fromsel[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 引き継ぎ元のメニューの項目。名前を「…」で詰め、右に小さな添え書き */
+.fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fs { margin-left: auto; padding-left: 12px; font-size: 12.5px; color: var(--muted); }
+.mh { padding: 4px 12px 2px; font-size: 11.5px; letter-spacing: .04em; color: var(--muted); }
+/* 選べない引き継ぎ元の状態の点（StateDot）は薄くする */
+[data-disabled] > [data-state] { opacity: .5; }
+
+/* 下のボタン。「キャンセル」と「担当を増やす」を同じ幅で並べる */
+.btns { display: flex; gap: 8px; }
+.btns > * { flex: 1 1 0; min-width: 0; }
+/* 「担当を増やす」の分割ボタン（グループが 2 つ以上のとき）。左で増やし、右端の ▾ でグループを選ぶ。1 つのボタンの形で、右端だけを細い線で区切る */
+.addsplit { position: relative; display: flex; }
+.addgo { flex: 1 1 auto; min-width: 0; border-radius: 22px 0 0 22px; }
+.addpick { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; min-height: 44px; margin: 0; padding: 0; border: 1px solid var(--accent); border-left-color: color-mix(in srgb, var(--on-accent) 45%, var(--accent)); border-radius: 0 22px 22px 0; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.addpick svg { width: 14px; height: 14px; }
+.addpick:is([data-hovered], [data-pressed], [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); }
+.addpick[data-disabled] { opacity: .55; cursor: default; }
+
+/* おいとまの確認の箇条書き */
+.tlist { margin: -4px 0 8px; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: var(--muted); }

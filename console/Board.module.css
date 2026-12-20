@@ -1,0 +1,44 @@
+/* 設定の画面のカードの盤（Board.tsx）。
+   --sgl・--sgr は本文の左右のあき（12px。切り欠きがあればその分）、--rpl・--rpr は行の字の左右（カードの中では 16px） */
+.view { --sgl: max(12px, env(safe-area-inset-left, 0px)); --sgr: max(12px, env(safe-area-inset-right, 0px)); --rpl: calc(var(--sgl) + 16px); --rpr: calc(var(--sgr) + 16px); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 「‹」。44px で角 10px、列を並べる幅では丸。触れたときは --line */
+.back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
+:root:not(:global(.den-one)) .back { border-radius: 50%; }
+.back svg { width: 20px; height: 20px; }
+.back:is([data-hovered], [data-pressed]) { background: var(--line); }
+.back[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+/* つながらないときの帯が出ている間は、帯の分だけ下をあける */
+:root:has([data-banner]) .body::after { content: ""; display: block; height: calc(60px + 24px); }
+
+/* 段の見出し。カードと同じ左右に置き、字はカードの中の行と同じく 16px 内に、行の字と同じ 15px の --muted */
+.sec { display: flex; box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 20px 16px 8px; font-size: 15px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.secEnd { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 段ごとの行の束。枠のない角 --card-r の --card のカード。中の行の字は 16px 内に置く */
+.group { --rpl: 16px; --rpr: 16px; --match-enclosing-surface: var(--card); box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); border-radius: var(--card-r); background: var(--card); overflow: hidden; }
+
+/* 1 行。左にアイコン（16px の --muted）と名前、右に値（右寄せ）。値の下の小さな字（sub）があれば折り返す */
+.row { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 6px var(--rpr) 6px var(--rpl); font-size: 15px; }
+.icon { flex: none; display: flex; color: var(--muted); }
+.icon svg { width: 16px; height: 16px; display: block; }
+.name { flex: none; white-space: nowrap; }
+.name > label { display: block; }
+.val { flex: 1 1 auto; min-width: 0; display: grid; justify-items: end; gap: 2px; text-align: right; overflow-wrap: anywhere; }
+.val.fill { justify-items: stretch; }
+.row.tall { flex-wrap: wrap; row-gap: 0; padding-block: 12px 10px; }
+.sub { flex: 1 0 100%; text-align: right; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.row.warn :is(.val, .icon) { color: var(--warn); }
+.row.muted .val { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: 13px; }
+
+/* 行の束の下の添え書き。ふだんは --muted、注意は --warn、断られた理由は --crit。している間は回るアイコンを左に */
+.note { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 10px 16px 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.note-warn { color: var(--warn); }
+.note-err { color: var(--crit); }
+.note-busy { display: flex; align-items: center; gap: 8px; }
+.note-busy > .spin { flex: none; width: 13px; height: 13px; color: var(--accent); }
+
+/* 読めなかった知らせと、読んでいる間・空の知らせ */
+.err { display: flex; align-items: center; gap: 10px; margin: 12px var(--sgr) 0 var(--sgl); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; }
+.err > span { flex: 1 1 auto; min-width: 0; }
+.empty { margin: 0; padding: 20px var(--rpr) 0 var(--rpl); color: var(--muted); font-size: 13.5px; }

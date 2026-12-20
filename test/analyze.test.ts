@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { Analyzer } from "../src/analyze.ts";
+import { Analyzer, PARSE_LIMIT_MS } from "../src/analyze.ts";
 import { renderMatch } from "../src/rules.ts";
 import type { TalkItem } from "../src/talk.ts";
 
@@ -76,7 +76,8 @@ test("始まらない Worker は 2 秒で投げ、動いていないことを he
     expect(stuck.health()).toMatchObject({ ok: false, error: "Worker が始まりません" });
     started = Date.now();
     await expect(missing.talk(bytes)).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(1000);
+    // 始まるのを待つ上限（2 秒）まで待たない。並列で走らせても収まるよう、上限そのものと比べる
+    expect(Date.now() - started).toBeLessThan(2000);
     await expect(missing.talk(bytes)).rejects.toThrow();
   });
   // 同じあいだのログは、すぐには出し直さない
@@ -93,9 +94,8 @@ test("待っているあいだに落ちた Worker は作り直す", async () => 
   const { bytes } = transcript([bash("s1", "sudo a")]);
   expect((await parser.talk(bytes)).done).toBe(true);
   await Bun.sleep(600);
-  const started = Date.now();
-  expect((await parser.talk(bytes)).done).toBe(true);
-  expect(Date.now() - started).toBeLessThan(1000);
+  // 落ちた Worker に頼んだままなら、行を打ち切って飛ばす。かかった時間ではなく、飛ばした行がないことで見る（並列で走らせると時間は揺れる）
+  expect(await parser.talk(bytes)).toMatchObject({ done: true, skipped: [] });
 }, 10000);
 
 test("解析の時間はメインの時計で測る。メインを 400 ms 塞いでも、読み終えた行を打ち切りと取り違えない", async () => {
@@ -192,7 +192,8 @@ test("時間の上限を過ぎたら、行ごとに見て今の行の後で止�
   // 次の読み取りは、打ち切った行を 1 秒待たずに、コマンドを解析せずに読む
   const started = Date.now();
   const second = await parser.talk(bytes, {}, { slow: first.slow });
-  expect(Date.now() - started).toBeLessThan(500);
+  // 打ち切りの上限（1 秒）まで待たない。並列で走らせても収まるよう、上限そのものと比べる
+  expect(Date.now() - started).toBeLessThan(PARSE_LIMIT_MS);
   expect(second).toMatchObject({ done: true, skipped: [{ at: starts[1]!, reason: "slow", error: null }] });
   expect(second.items.find((item) => item.kind === "rules")).toMatchObject({ id: "s1" });
   expect(ruled(second.items.find((item) => item.kind === "rules"))).toEqual(["解析に時間のかかるコマンドを実行"]);

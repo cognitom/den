@@ -1,4 +1,4 @@
-// Bun の `with { type: "text" }` で読み込む panel/ のファイル。
+// Bun の `with { type: "text" }` で読み込む CSS と SVG。
 declare module "*.css" {
   const text: string;
   export default text;
@@ -12,7 +12,7 @@ declare module "*.md" {
   const text: string;
   export default text;
 }
-// `with { type: "file" }` で読み込む panel/ のファイル。値はファイルのパス。
+// `with { type: "file" }` で読み込む console/icons/ のファイル。値はファイルのパス。
 declare module "*.png" {
   const path: string;
   export default path;

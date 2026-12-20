@@ -1,5 +1,5 @@
-// ガイド（docs/guide/）の画像を撮る（#677・#689）。shots.mjs から呼ぶ。
-// 明るい画面で撮り、guide-<ページ>.png に書く。撮った画像は docs/guide/images/ に同じ名前でコピーして commit する。
+// ガイド（docs/guide/）の画像を撮る（#677・#689）。jobs.mjs から呼ぶ。
+// 明るい画面で撮り、前に撮ったものと比べずに毎回 .shots/guide-<ページ>.png に書く（save）。撮った画像は docs/guide/images/ に同じ名前でコピーして commit する。
 // memory は、会議の画面（shots-meeting.mjs の代用品）を毎週の会議と場面の共有のメモリ（scenes.mjs の guideScene の memory）で開く。
 // repos・issues・members・records・merge は、「リポジトリ」「イシュー」「担当」の画面を書き出しの場面（scenes.mjs の mockScenes）と同じ開き方で開く（GUIDE_REPO）。
 // home は、コンソールのホームを開く（guide-home.png）。
@@ -78,7 +78,7 @@ export function guideHomeData(now) {
 }
 
 /** 明るい画面で name.png を 1 枚撮る。open(page) は、ページを開いて撮る形にするまでの操作。例の名前でない名前（strangers）が残っていれば NG にする。 */
-async function guideImage({ browser, out, name, context: options, strangers, open }) {
+async function guideImage({ browser, save, name, context: options, strangers, open }) {
   const context = await browser.newContext({ deviceScaleFactor: 2, colorScheme: "light", hasTouch: false, ...options });
   const page = await context.newPage();
   const errors = [];
@@ -91,7 +91,7 @@ async function guideImage({ browser, out, name, context: options, strangers, ope
     const names = await page.evaluate(() => document.body.innerText);
     for (const n of strangers) if (names.includes(n)) wrong.push(`例の名前でない名前が残っている: ${n}`);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `${out}/${name}.png`, animations: "disabled" });
+    await save(page, `${name}.png`);
   } catch (error) {
     wrong.push(error.message.split("\n")[0]);
   }
@@ -102,15 +102,24 @@ async function guideImage({ browser, out, name, context: options, strangers, ope
 }
 
 /** ガイドのホーム（guide-home.png）を、PC の幅（1440×960）で撮る。origin はコンソールのページのサーバー。 */
-export const guideHome = ({ browser, origin, out }) => guideImage({
-  browser, out, name: "guide-home", context: { viewport: LARGE_SCREEN, screen: LARGE_SCREEN }, strangers: ["polar", "cognitom", "🦊"],
+export const guideHome = ({ browser, origin, save }) => guideImage({
+  browser, save, name: "guide-home", context: { viewport: LARGE_SCREEN, screen: LARGE_SCREEN }, strangers: ["polar", "cognitom", "🦊"],
   async open(page) {
     await page.addInitScript(fakeTransport);
     await page.addInitScript(homeStub, guideHomeStory());
     await page.goto(`${origin}/`, { waitUntil: "load" });
-    await page.waitForSelector("#tlStream > li", { timeout: 8000 });
-    // 4 件ずつ読むので、画面が埋まるまで読み足すのを待つ（初めの読み足しは代用品が失敗させ、間をおいて読み直す）
-    await page.waitForFunction(() => document.querySelectorAll("#tlStream > li.sep").length >= 8, null, { timeout: 8000 });
+    await page.waitForSelector("[data-testid=timeline] > li", { timeout: 8000 });
+    // 4 件ずつ読むので、下へ送って読み終えさせ、一番上へ戻す
+    await page.waitForFunction(() => {
+      const el = document.querySelector("[data-testid=home-tl]");
+      if (el) el.scrollTop = el.scrollHeight;
+      return !!el && !document.querySelector("[data-testid=home-more]");
+    }, null, { timeout: 15000, polling: 200 });
+    await page.evaluate(() => { for (const el of document.querySelectorAll("[data-testid=home-tl]")) el.scrollTop = 0; });
+    // イシューの列を多く見せるよう、リポジトリの一覧の固定をレールの「☰」で外し、レールだけにする
+    await page.click("#drawerMenu");
+    await page.waitForFunction(() => getComputedStyle(document.getElementById("navRepos")).visibility === "hidden");
+    await page.waitForTimeout(500);
   },
 });
 
@@ -125,10 +134,12 @@ export const GUIDE_REPO = [
   // カードの幅は決まっていて PC の幅では右が余るので、レールを並べる一番狭い幅（883px）で撮る
   { name: "guide-repos", scene: mock("repos"), size: { width: 883, height: 727 } },
   {
-    // 一覧・イシュー・PR・ログの 4 列が右端まで収まるよう、リポジトリの一覧の固定を外し、幅を広げて撮る
+    // 一覧・イシュー・PR・ログの 4 列が右端まで収まるよう、リポジトリの一覧の固定をレールの「☰」で外し、幅を広げて撮る
     name: "guide-issues", scene: guideStoryScenes.issue, size: { width: 1600, height: 960 },
     async after(page) {
-      await page.click("[data-open-drawer]");
+      await page.click("#drawerMenu");
+      await page.waitForFunction(() => getComputedStyle(document.getElementById("navRepos")).visibility === "hidden");
+      await page.waitForTimeout(500);
     },
   },
   { name: "guide-members", scene: guideStoryScenes.members },
@@ -136,29 +147,30 @@ export const GUIDE_REPO = [
   {
     name: "guide-merge", scene: guideStoryScenes.members,
     async after(page, scene) {
-      await page.click(`[data-merge-toggle="${scene.scope}"]`);
-      await page.waitForSelector("#mergeMenu");
+      await page.click(`[id="mergePick-${scene.scope}"]`);
+      await page.waitForFunction(() => [...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()), null, { timeout: 5000 });
+      await page.waitForTimeout(300);
     },
   },
 ];
 
 /**
- * GUIDE_REPO の画像を 1 枚、PC の幅（1440×960。size があればその大きさ）で撮る。shot は GUIDE_REPO の 1 つ。
+ * GUIDE_REPO の画像を 1 枚、PC の幅（1440×960。size があればその大きさ）で撮る。entry は GUIDE_REPO の 1 つ。
  * open は場面を開く関数（shots-mock.mjs の openMock）、clock はそのタイムゾーン（MOCK_CLOCK）。時計を固定して開くので、画面が変わらなければ同じ画像になる。
  */
-export const guideRepo = ({ browser, shot, origin, addStub, open, clock, out }) => guideImage({
-  browser, out, name: shot.name, context: { viewport: shot.size ?? LARGE_SCREEN, screen: shot.size ?? LARGE_SCREEN, ...clock }, strangers: ["polar", "lunch", "tatami", "windmill", "cognitom", "🦊"],
+export const guideRepo = ({ browser, entry, origin, addStub, open, clock, save }) => guideImage({
+  browser, save, name: entry.name, context: { viewport: entry.size ?? LARGE_SCREEN, screen: entry.size ?? LARGE_SCREEN, ...clock }, strangers: ["polar", "lunch", "tatami", "windmill", "cognitom", "🦊"],
   async open(page) {
-    await open(page, shot.scene, { origin, addStub });
-    await shot.after?.(page, shot.scene);
+    await open(page, entry.scene, { origin, addStub });
+    await entry.after?.(page, entry.scene);
   },
 });
 
 /** 設定の画面は本文の幅（680px）が決まっていて右が余るので、その幅に合う狭い画面（720×900）で撮る。 */
 const NARROW = { width: 720, height: 900 };
 /** ガイドの会議と共有のメモリ（guide-memory.png）を撮る。scene は scenes.mjs の guideScene、addStub は場面の代用品の den を入れる関数。 */
-export const guideMemory = ({ browser, scene, pageOf, addStub, out }) => guideImage({
-  browser, out, name: scene.name, context: { viewport: NARROW, screen: NARROW }, strangers: ["polar", "lunch", "tatami", "windmill", "cognitom", "🦊"],
+export const guideMemory = ({ browser, scene, pageOf, addStub, save }) => guideImage({
+  browser, save, name: scene.name, context: { viewport: NARROW, screen: NARROW }, strangers: ["polar", "lunch", "tatami", "windmill", "cognitom", "🦊"],
   async open(page) {
     await addStub(page, { scope: scene.scope, payloads: scene.payloads }, () => page.addInitScript(fakeMeeting));
     // 時刻は今からのずれなので、ページの今の時刻に直す
@@ -172,17 +184,18 @@ export const guideMemory = ({ browser, scene, pageOf, addStub, out }) => guideIm
       window.__smRules = rules;
     }, { m: MEETINGS.weekly, items: scene.memory, rules: RULES });
     await page.goto(pageOf(scene), { waitUntil: "load" });
-    await page.waitForSelector("#drawer .nvitem", { state: "attached" });
-    // 狭い画面では一覧を並べないので、開いてから設定を押す
+    await page.waitForSelector("#navRepos [data-nav-repo]", { state: "attached" });
+    // 狭い画面ではレールを並べないので、「☰」で開いてから設定を押す
     if (!(await page.isVisible("#acctbtn"))) {
       await page.click("#drawerBtn");
-      await page.waitForFunction(() => document.getElementById("drawer").classList.contains("open"));
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => getComputedStyle(document.getElementById("navRepos")).visibility === "visible");
+      await page.waitForTimeout(350);
     }
     await page.click("#acctbtn");
     await page.waitForSelector("#acctmenu:not([hidden])");
     await page.click("#openMeeting");
     await page.waitForSelector("#meetingFreq");
-    await page.waitForSelector("#smList .smrow");
+    await page.waitForSelector("#smList [data-sm-row]");
+    await page.waitForTimeout(300);
   },
 });

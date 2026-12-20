@@ -35,7 +35,7 @@ const KEY_MAX = 200;
 export const SUBSCRIPTIONS_MAX = 50;
 /** 通知の文の長さの上限（字）。超えたら切って「…」を付ける。 */
 export const PUSH_BODY_MAX = 200;
-/** 通知を押したときに開くページ。コンソールのホームを開いて「通知」の画面を重ねる（panel/view-notify.js）。 */
+/** 通知を押したときに開くページ。コンソールのホームを開いて「通知」の画面を重ねる（console/notify.ts）。 */
 export const INBOX_URL = "/?inbox";
 /** 押し先のサービスが届けられないときに持っておく時間（秒）。 */
 const TTL_SECONDS = 24 * 3600;

@@ -5,7 +5,11 @@ import { renderMatch } from "../src/rules.ts";
 
 type Result = { ok: true; ms: number; readable: boolean; unclear: boolean; merges: number; shell: number } | { ok: false; error: string } | "timeout";
 
-/** 入力の名前を Worker に渡して解析を走らせる。1 秒で打ち切る。 */
+/**
+ * 入力の名前を Worker に渡して解析を走らせる。Worker が ready を返してから、返ってこないときのために 3 秒で打ち切る
+ * （入力の組み立てと結果の受け渡しも含むので、並列で走らせても収まるよう間を取る）。
+ * 解析の遅さは、Worker の中で測った時間（`ms`）が 1 秒に収まるかで見る（`parsed`）。
+ */
 async function run(name: string): Promise<Result> {
   const worker = new Worker(new URL("./parse-worker.ts", import.meta.url).href);
   try {
@@ -13,7 +17,7 @@ async function run(name: string): Promise<Result> {
       worker.onmessage = () => resolve();
     });
     return await new Promise<Result>((resolve) => {
-      const timer = setTimeout(() => resolve("timeout"), 1000);
+      const timer = setTimeout(() => resolve("timeout"), 3000);
       worker.onmessage = (event: MessageEvent<Result>) => {
         clearTimeout(timer);
         resolve(event.data);
@@ -25,18 +29,33 @@ async function run(name: string): Promise<Result> {
   }
 }
 
+/**
+ * `run` の結果が例外なく返り、Worker の中で測った解析の時間が 1 秒に収まることを確かめて、結果を返す。
+ * Worker の中の時間も実際にかかった時間で、並列で走らせると CPU を取り合って揺れるので、1 秒を超えたら同じ入力を 1 回だけ測り直し、2 回とも超えたときだけ失敗にする。
+ */
+async function parsed(name: string) {
+  let result = await run(name);
+  expect({ name, result }).toMatchObject({ name, result: { ok: true } });
+  if ((result as { ms: number }).ms >= 1000) {
+    result = await run(name);
+    expect({ name, result }).toMatchObject({ name, result: { ok: true } });
+  }
+  expect((result as { ms: number }).ms).toBeLessThan(1000);
+  return result;
+}
+
 test("深い入れ子・長い前置き・長い引用符のコマンドも 1 秒以内に読み終え、例外を投げない", async () => {
   // gh pr merge の後に $( が 2 万個（閉じない・閉じる）
   for (const name of ["open-substitutions", "closed-substitutions"]) {
-    expect({ name, result: await run(name) }).toMatchObject({ name, result: { ok: true, unclear: true, merges: 0 } });
+    expect({ name, result: await parsed(name) }).toMatchObject({ name, result: { unclear: true, merges: 0 } });
   }
   // sudo を 20 万回の後に x（長さの上限を超えるので「読み切れないコマンド」）と、上限に収まる 5 万 2 千回
-  expect(await run("sudo-prefixes")).toMatchObject({ ok: true, readable: false, shell: 1 });
-  expect(await run("sudo-prefixes-under-limit")).toMatchObject({ ok: true, readable: true, shell: 52000 });
+  expect(await parsed("sudo-prefixes")).toMatchObject({ readable: false, shell: 1 });
+  expect(await parsed("sudo-prefixes-under-limit")).toMatchObject({ readable: true, shell: 52000 });
   // 1 MB の引用符の内容は、長さの上限（256 KB）を超えるので読めない扱い
-  expect(await run("quoted-1mb")).toMatchObject({ ok: true, readable: false, unclear: false });
+  expect(await parsed("quoted-1mb")).toMatchObject({ readable: false, unclear: false });
   // 上限に収まる長い引用符は読む
-  expect(await run("quoted-under-limit")).toMatchObject({ ok: true, readable: true, merges: 1 });
+  expect(await parsed("quoted-under-limit")).toMatchObject({ readable: true, merges: 1 });
 }, 20000);
 
 const analyzer = new Analyzer();

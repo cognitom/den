@@ -1,0 +1,107 @@
+/* 色の変数とテーマ、寸法の変数。コンソールの CSS は、色と寸法をここの役割の変数で塗る。 */
+/* Layout (phone first): the home or one repository fills the page under a header band, a tab bar is fixed to the bottom of the one-column screens, and the rail and the list of repositories live in a drawer from the left (docked beside the body when the window is wide enough). */
+:root {
+  --match-enclosing-surface: var(--ground); --float: var(--card); --fill: #f4f4f4; --line: #e1e1e1; --fg: #131313; --muted: #6b6b6b;
+  --accent: #b85434; --on-accent: var(--card);
+  /* 選ぶ部品の、選んだものの地。地の灰（--line）の上に、影を付けずに置く。暗い色では #5a5a5a にする（スイッチのつまみは白のまま） */
+  --pick: var(--card);
+  --ok: #2b7a4c; --ok-soft: #e4efe7; --warn: #8f5f00; --warn-soft: #f4ebd6;
+  --crit: #b1352e; --crit-soft: #f5e1dc;
+  --mark: #c08a00; --merged: #8250df; --split: #3d6fb6;
+  /* 状態の色を混ぜる割合（--mix-*）。ここでは --card に混ぜ、容れ物の中（下の「カードの盤」）で --match-enclosing-surface に同じ割合で混ぜ直す */
+  --mix-crit: 7%; --mix-wait: 7%; --mix-ok: 10%;
+  --crit-code: color-mix(in srgb, var(--crit) var(--mix-crit), var(--card)); /* 危険（danger）の記録のコマンドのフィールドの地 */
+  --q-wait: color-mix(in srgb, var(--accent) var(--mix-wait), var(--card)); /* 答えを待つ質問のカードの地。暗い色では選択肢（--float）と見分けられるよう --accent を 20% 混ぜる */
+  /* 答えを待つ承認（--split の青）と連絡（--warn の黄）のカードの地。暗い色では質問と同じく 20% 混ぜる */
+  --q-ok: color-mix(in srgb, var(--split) var(--mix-ok), var(--card)); --q-note: var(--warn-soft);
+  --shadow: 0 1px 2px rgba(19, 19, 19, .05), 0 4px 16px rgba(19, 19, 19, .04);
+  --shadow-lg: -8px 0 32px rgba(19, 19, 19, .14); --shadow-r: 8px 0 32px rgba(19, 19, 19, .14);
+  /* 盤の地（--ground）と、その上に並べる列のカード（--card）。カードの中では --match-enclosing-surface をカードの色に替える（下の「カードの盤」）。
+     吹き出しの地は、届いたものは --fill、送ったものは --bub-out。枠線は引かない */
+  --ground: #efefef; --card: #ffffff;
+  --bub-out: color-mix(in srgb, var(--accent) 10%, var(--card));
+  --font-body: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 12px; --drawer-w: 340px; --rail-w: 72px;
+  /* レールだけを並べ、一覧は並べられない幅（html の den-slim）のレールの幅。項目の大きさは 1 列の幅で重ねて出すレールと同じ。レールを並べる幅（layout.ts）もこの幅から決める */
+  --rail-slim-w: 80px;
+  /* 重ねて出すドロワーの外側の縁（右・上・下）の線。暗い色でだけ --line で引く */
+  --over-edge: transparent;
+  /* 本文の内容の最大幅、左右の余白、スマホの幅、本文を 2 列にする幅。列の数とドロワーを並べる幅（layout.ts）もここから決める */
+  --content-max: 680px; --gutter: 16px; --phone-w: 360px; --two-w: 800px;
+  /* レールを本文の横に並べる幅は、レールの幅にこの幅を足した幅から（layout.ts）。折りたたみ端末を開いて横に持った 852px でも、縦に持った 883px と同じくレールを並べる */
+  --rail-body-w: 760px;
+  /* ドロワーの見出しの段と列の見出しの段。上下の余白と、中の 1 行の高さ。下の区切り線を含めた高さ（--dh-h）は 56px（列を並べる幅では 68px。下の「カードの盤」）。
+     本文のヘッダーのバーの高さは、下の --head-h に書き分ける */
+  --dh-row: 44px; --dh-h: 56px; --dh-pad: calc((var(--dh-h) - 1px - var(--dh-row)) / 2);
+  /* 本文のヘッダーのバー（Head・記録の詳細・担当の列の見出し）の高さ。列を並べる幅では --dh-h と同じで、1 列（den-one）では 72px（base.css）。
+     body の層に出すメニューの高さの上限も、この値から決める */
+  --head-h: var(--dh-h);
+  /* 列を並べる幅のカードの角（下の「カードの盤」）と、重ねて出すドロワーの右の角。大きな画面（den-large）では、どちらも 8px にする */
+  --card-r: 28px; --drawer-r: 28px;
+  /* 一覧の選んだ行の地の角（ドロワー・イシューの一覧・レポート）と、カードの中の囲み（PR の枠とレビューのカード）の角。大きな画面（den-large）では、どちらも 6px にする */
+  --row-r: 10px; --box-r: 10px;
+  /* コンソールを描く倍率（--z）。大きな画面（画面の長い辺が 1200px 以上。html の den-large）では --large-zoom 倍にし、それより小さな画面（スマホ）は 1 倍のまま。
+     den-large は、開いたときに screen.width と screen.height の大きいほうで決める（screen.ts の markLargeScreen。HTTP サーバーでは head の script でも付ける）。
+     ウィンドウの大きさを変えても、端末を回しても変わらない。マウスがつながっているか（any-pointer: fine）では分けない（タッチ画面の付いた Windows では、マウスをつないでも当たらない）。
+     倍率は html の zoom で掛け、文字、余白、ボタン、ドロワーの幅がそろって縮む。vh・vw は zoom で縮むので、画面の大きさに使うところは --z で割る。
+     幅で形を変える所（@media の幅、layout.ts の列の数）は、縮めたあとの大きさで測る（幅 × 1 / --large-zoom の画面とみなす） */
+  --large-zoom: .875; --z: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --match-enclosing-surface: var(--ground); --float: #202020; --fill: #333333; --line: #454545; --fg: #f9f9f9; --muted: #a3a3a3;
+    --accent: #d97757; --on-accent: var(--card); --pick: #5a5a5a;
+    --ok: #5bc287; --ok-soft: #1d2d24; --warn: #dfa43e; --warn-soft: #33291a;
+    --crit: #ee7a70; --crit-soft: #3a211e;
+    --mark: #f0c040; --merged: #a371f7; --split: #6f9fe3;
+    --mix-crit: 14%; --mix-wait: 20%; --mix-ok: 20%;
+    --crit-code: color-mix(in srgb, var(--crit) var(--mix-crit), var(--card));
+    --q-wait: color-mix(in srgb, var(--accent) var(--mix-wait), var(--card));
+    --q-ok: color-mix(in srgb, var(--split) var(--mix-ok), var(--card)); --q-note: color-mix(in srgb, var(--warn) 20%, var(--card));
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
+    --ground: #0b0b0b; --card: #151515; --over-edge: var(--line);
+    --bub-out: color-mix(in srgb, var(--accent) 30%, var(--card));
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --match-enclosing-surface: var(--ground); --float: #202020; --fill: #333333; --line: #454545; --fg: #f9f9f9; --muted: #a3a3a3;
+  --accent: #d97757; --on-accent: var(--card); --pick: #5a5a5a;
+  --ok: #5bc287; --ok-soft: #1d2d24; --warn: #dfa43e; --warn-soft: #33291a;
+  --crit: #ee7a70; --crit-soft: #3a211e;
+  --mark: #f0c040; --merged: #a371f7; --split: #6f9fe3;
+  --mix-crit: 14%; --mix-wait: 20%; --mix-ok: 20%;
+  --crit-code: color-mix(in srgb, var(--crit) var(--mix-crit), var(--card));
+  --q-wait: color-mix(in srgb, var(--accent) var(--mix-wait), var(--card));
+  --q-ok: color-mix(in srgb, var(--split) var(--mix-ok), var(--card)); --q-note: color-mix(in srgb, var(--warn) 20%, var(--card));
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: -8px 0 32px rgba(0, 0, 0, .45); --shadow-r: 8px 0 32px rgba(0, 0, 0, .45);
+  --ground: #0b0b0b; --card: #151515; --over-edge: var(--line);
+  --bub-out: color-mix(in srgb, var(--accent) 30%, var(--card));
+  color-scheme: dark;
+}
+/* 画面の上端の safe-area（切り欠き、ステータスバー）。本文のヘッダーのバー、イシューの列の見出し、イシューのドロワーの見出しの上に足す。
+   ドロワー（画面に固定する）も env(safe-area-inset-top) を取る */
+:root { --sat: env(safe-area-inset-top, 0px); }
+/* アプリとして開き、タイトルバーをなくしたとき（Window Controls Overlay）の、ウィンドウの操作ボタン（最小化・最大化・閉じる）の場所。
+   --tb-x・--tb-w は、タイトルバーをなくしているとき（display-mode: window-controls-overlay）だけ env(titlebar-area-x・width) を受ける（撮影ではここを差し替えて形を確かめる）。
+   ほか（ブラウザのタブ、ふつうのタイトルバーに戻したとき、env() がないとき）は、x が 0、幅がウィンドウの幅いっぱいで、操作ボタンの場所は左右とも 0 になる（場所を空けずに描く）。
+   --wco-l はウィンドウの左端から操作ボタンの右端まで（macOS）、--wco-r は操作ボタンの左端からウィンドウの右端まで（Windows など）。
+   操作ボタンの高さ（titlebar-area-height。Windows で 33px ほど）はヘッダーのバー（--head-h）に収まるので、バーの高さは変えない。
+   env() と vw は html の zoom で縮むので、コンソールの px に直すために --z で割る */
+:root { --tb-x: 0px; --tb-w: 100vw; }
+:root {
+  --wco-l: calc(var(--tb-x) / var(--z)); --wco-r: max(0px, (100vw - var(--tb-x) - var(--tb-w)) / var(--z));
+  /* 本文のヘッダーのバーの左に空ける分。ドロワーを並べているときは、ドロワーの見出しがウィンドウの左端にあるので空けない */
+  --wco-bl: var(--wco-l);
+  /* 重ねて出すときの左のドロワーの幅（レールと一覧を合わせた幅。ウィンドウの 94% まで） */
+  --drawer-now: min(352px, 94vw / var(--z));
+}
+/* つながらないときの通知（Shell.tsx）。リポジトリの画面・ホーム・全面のページ（レポート、通知、設定など）のどれでも同じ形で、画面の下に浮かべる、角の丸い --warn-soft の帯。左に文、右に「読み直す」。
+   画面の真ん中に置き、狭い幅では左右 12px まで広げて文を折り返す。下から 24px（--vb-low）。下のタブが見えているときと、フィルターの画面の保存の段の上に上げる値は、Shell.module.css と FilterView.module.css が --vb-low に入れる。
+   重なりは下のタブより上で、メニューとドロワーより下。記録の詳細が出ている間は、詳細の中で「読み直す」を押せるよう詳細より上に置く。タブが隠れたり出たりするときは、タブと同じ速さで動かす。
+   出ている間は、スクロールする列の下に帯の分（折り返した 2 行の 60px と下の 24px）をあけて最後の行を押せるようにし、トーストは帯の上に上げる */
+:root { --vb-low: calc(24px + env(safe-area-inset-bottom, 0px)); }
+/* 大きな画面（html の den-large）では、全体を縮め、角を小さくする */
+:root.den-large { --z: var(--large-zoom); zoom: var(--z); --card-r: 8px; --row-r: 6px; --box-r: 6px; }
+:root.den-large:not(.den-one) { --drawer-r: 8px; }

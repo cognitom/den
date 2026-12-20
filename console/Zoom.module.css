@@ -1,0 +1,103 @@
+/* 記録の詳細のタイムライン（Zoom.tsx）。
+   --zp は項目の左右の余白。見出しと中身の枠の左端をここに揃える。押した項目の印をペインの端から置くので、幅の上限（--content-max）は箱でなくこの余白で付ける。
+   読み足しで見ている位置を保つのはコンソールが行う（ブラウザのスクロールアンカーは使わない） */
+.scroll {
+  --zp: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px), (100% - var(--content-max)) / 2 + 16px);
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none;
+  padding: 4px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+  --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface);
+  --crit-code: color-mix(in srgb, var(--crit) var(--mix-crit), var(--match-enclosing-surface));
+}
+.scroll > :not(.tl, .empty) { max-width: var(--content-max); margin-inline: auto; }
+/* つながらないときの帯が出ている間は、帯の分だけ下をあける */
+:root:has([data-banner]) .scroll::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+
+.load { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 0 12px; font-size: 12.5px; color: var(--muted); }
+.empty { display: grid; justify-items: start; gap: 10px; padding: 0 var(--zp); }
+.none { margin: 0; font-size: 13.5px; color: var(--muted); }
+.tl { list-style: none; margin: 0; padding: 0; }
+
+/* 項目 */
+.item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0 14px; }
+/* 「解説」は下の段から上下に 8px ずつはみ出すので、その分をあける */
+.item[data-ask] { padding-bottom: 16px; }
+/* 押した項目。左端（ペインの端から 5px）に橙の縦線を、項目の上下の余白の内側に引く */
+.item[data-sel]::before { content: ""; position: absolute; left: 5px; top: 12px; bottom: 14px; width: 4px; border-radius: 2px; background: var(--accent); }
+.item[data-sel][data-ask]::before { bottom: 16px; }
+.hd, .meta { padding: 0 var(--zp); }
+.hd { display: flex; align-items: flex-start; gap: 6px; font-size: 15px; line-height: 1.5; color: var(--fg); }
+.hd [role="img"]:not(.rep) { height: 22.5px; align-items: center; }
+.hd [role="img"]:not(.rep) svg { width: 15px; height: 15px; }
+.ttl { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.item[data-danger] .ttl, .hd[data-danger] .ttl { color: var(--crit); font-weight: 700; }
+/* まとめた項目の見出しどうしは、項目の行の間（6px）より詰める */
+.hd + .hd { margin-top: -2px; }
+.time { flex: none; margin-left: auto; padding-left: 6px; font-size: 12.5px; line-height: 22.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ext { flex: none; display: flex; align-items: center; height: 22.5px; margin-left: auto; padding-left: 12px; color: var(--muted); }
+.time + .ext { padding-left: 8px; }
+.ext svg { width: 14px; height: 14px; display: block; }
+.hw { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sub { font-size: 14px; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/*
+ * 1 つのコマンドからできた記録をまとめた項目。見出しの字と、コマンドの全文のうち対応する部分を同じ色でハイライトする（その色を 20% にした地と、同じ色の 2px の下線）。
+ * 色は青・緑・オレンジ・紫の順で、5 つ目からは青に戻る。赤は危険の色なので使わない。ライトとダークで同じ色
+ */
+.part { --pc: #2f7fd8; background: color-mix(in srgb, var(--pc) 20%, transparent); border-bottom: 2px solid var(--pc); border-radius: 3px 3px 0 0; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.part[data-c="1"] { --pc: #2e9e6a; }
+.part[data-c="2"] { --pc: #c9831a; }
+.part[data-c="3"] { --pc: #8e6ad8; }
+.in .part { padding: 0; }
+/* 会話の見出し */
+.talk { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; }
+.rep { align-self: center; display: inline-flex; color: var(--muted); }
+.rep svg { width: 16px; height: 16px; display: block; }
+.who { display: inline-flex; align-items: baseline; gap: 0 5px; min-width: 0; }
+.miss { font-size: 12.5px; color: var(--warn); }
+/* 止められた操作の理由 */
+.why { margin: 2px var(--zp) 0; padding: 6px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* コマンドと会話の本文のフィールド。枠線を引かず、地を塗った角の丸い箱にする（地は --fill、危険な記録のコマンドだけ --crit-code）。
+   8 行を超えたら切り、下の 40px を地の色へ薄くする（data-over。コンソールが測る） */
+.blk { --zbg: var(--fill); position: relative; margin: 0 var(--zp); border-radius: 16px; background: var(--zbg); }
+.blk[data-crit] { --zbg: var(--crit-code); }
+.in { padding: 10px 16px; border-radius: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.blk:not([data-open]) > .in { max-height: calc(8 * 1.6em + 20px); }
+.blk[data-kind="code"] > .in { font-family: var(--font-mono); font-size: 12.5px; }
+.blk[data-kind="body"] > .in { font-size: 14px; }
+/* 記録した指摘のフィールド。行の数では切らず、件数で切る（5 件まで）。1 件 1 行、記号の列と要約の列に分け、要約の折り返しは要約の頭に揃える */
+.blk[data-kind="findings"] > .in { font-size: 14px; white-space: normal; max-height: none; }
+.fd { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; row-gap: 4px; align-items: baseline; }
+.fd > li { display: contents; }
+.frf { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--muted); }
+.frf b { color: var(--fg); }
+.fs { min-width: 0; }
+.blk[data-over] { cursor: pointer; }
+.blk[data-over]:not([data-open])::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; border-radius: 0 0 16px 16px; background: linear-gradient(to bottom, transparent, var(--zbg)); pointer-events: none; }
+/* 全文を開くボタン。フィールドの下端の中央に、下端をまたいで重ねる */
+.more { display: none; position: absolute; z-index: 2; left: 50%; bottom: -14px; transform: translateX(-50%); width: 28px; height: 28px; padding: 0; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--muted); box-shadow: var(--shadow); }
+.more svg { width: 16px; height: 16px; display: block; }
+.blk[data-over]:not([data-open]) > .more { display: flex; }
+/* 人格が打った Bash のコマンドのフィールド。右上にアイコンだけのコピーのボタン（44px。字に重ねないよう、右に 52px あける）。コピーした直後はチェック（--ok） */
+.blk[data-copy] > .in { padding-right: 52px; }
+.copy { position: absolute; z-index: 2; right: 6px; top: 0; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 22px; background: none; color: var(--muted); cursor: pointer; }
+.copy svg { width: 17px; height: 17px; display: block; }
+.copy[data-ok] { color: var(--ok); }
+
+/* その下の段。左にツールの名前など。フィールドの下は少しあけ、全文表示のボタン（下端から 14px はみ出す）が付くフィールドの下は 18px にする */
+.meta { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.meta code { font-family: var(--font-mono); font-size: 12px; }
+.blk + .meta { margin-top: 4px; }
+.blk[data-over]:not([data-open]) + .meta { margin-top: 12px; }
+/* 右端に「🛟 解説 ↗」（枠のない字とアイコン。押せる高さは 44px）。44px の中の余白は「解説」の側の負の margin で詰める
+   （段の側で詰めると、説明が折り返したときに、上の全文表示のボタンに字が重なる。#1216-a） */
+.ask { display: flex; align-items: center; gap: 8px; }
+.ask > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+.explain { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 44px; margin: -8px 0; padding: 0 0 0 12px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); text-decoration: none; cursor: pointer; }
+.supe { font-size: 14px; line-height: 1; }
+.exx { display: inline-flex; color: var(--muted); }
+.exx svg { width: 13px; height: 13px; display: block; }
+
+/* 日付の区切りとブランチのバー */
+.day { padding: 12px var(--zp) 2px; text-align: center; font-size: 12px; color: var(--muted); }
+.branch { max-width: var(--content-max); margin-inline: auto; display: flex; align-items: center; justify-content: center; gap: 4px; height: 18px; background: var(--line); box-shadow: inset 0 1px 2px rgba(19, 19, 19, .12); font-size: 11px; line-height: 1; color: var(--muted); }
+.branch svg { width: 11px; height: 11px; flex: none; }

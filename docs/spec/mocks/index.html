@@ -7,18 +7,18 @@
 		<style>
 			:root {
 				color-scheme: light dark;
-				--bg: #f9f9f7;
+				--bg: #f9f9f9;
 				--fg: #131313;
-				--muted: #6b6b68;
-				--line: #e1e1df;
+				--muted: #6b6b6b;
+				--line: #e1e1e1;
 				--accent: #c96442;
 			}
 			@media (prefers-color-scheme: dark) {
 				:root {
 					--bg: #151515;
-					--fg: #f9f9f7;
-					--muted: #a3a3a0;
-					--line: #383838;
+					--fg: #f9f9f9;
+					--muted: #a3a3a3;
+					--line: #454545;
 					--accent: #d97757;
 				}
 			}
@@ -72,7 +72,7 @@
 	<body>
 		<h1>den のモックアップ</h1>
 		<p>
-			コンソールの画面を、スクリプトのない静的な HTML に書き出したもの（32
+			コンソールの画面を、スクリプトのない静的な HTML に書き出したもの（33
 			場面）。仕様から作り直すときの参考実装で、正本ではありません。データはどれも架空のチーム 🛒 shop
 			のもの。どのページも、狭い幅（360px）で開いたときの画面です。幅で形が変わる場面は広い幅（1440px）の画面も持ち、ウィンドウの幅が
 			900px 以上なら広い形を見せます（列の並べ方は書き写した幅のまま）。360px と 1440px
@@ -126,6 +126,14 @@
 				><span>一覧を「完了」に替えたところ。閉じた issue と PR が日付ごとに並ぶ（狭い形と広い形の 2 つ）</span>
 			</li>
 			<li>
+				<a href="issues-done-find.html"><b>イシュー（完了を探す）</b> <code>issues-done-find</code></a
+				><span
+					>「完了」でヘッダーの 🔍
+					を押し、一覧の上の欄に「送料」と入れたところ。日付の小見出しを外し、合う行だけを閉じた順に並べる（狭い形と広い形の
+					2 つ）</span
+				>
+			</li>
+			<li>
 				<a href="issues-ext.html"><b>イシュー（外から）</b> <code>issues-ext</code></a
 				><span>「外から」のシートを一覧の上に開いたところ（狭い形と広い形の 2 つ）</span>
 			</li>
@@ -166,7 +174,10 @@
 			</li>
 			<li>
 				<a href="session.html"><b>近日の記録</b> <code>session</code></a
-				><span>人格のメニューの「近日の記録」で、前のセッションへのリンクを開いたところ（狭い形と広い形の 2 つ）</span>
+				><span
+					>人格のメニューの「近日の記録」で、日ごとに並べた前のセッションへのリンクのメニューを開いたところ（狭い形と広い形の
+					2 つ）</span
+				>
 			</li>
 			<li>
 				<a href="repos.html"><b>リポジトリ</b> <code>repos</code></a
@@ -259,7 +270,7 @@
 			</li>
 			<li>
 				<a href="banner.html"><b>応答がないときのバナー</b> <code>banner</code></a
-				><span>den から応答がないときに、見出しのすぐ下に出すバナー（狭い形と広い形の 2 つ）</span>
+				><span>den から応答がないときに、画面の下に浮かべるバナー（狭い形と広い形の 2 つ）</span>
 			</li>
 			<li>
 				<a href="no-session.html"><b>セッションのない担当の列</b> <code>no-session</code></a

@@ -57,6 +57,39 @@ export function diffSize(total: Omit<PullLines, "files">, files: () => readonly 
   return splitDiff(files(), excludedDirs);
 }
 
+/**
+ * 複数の PR の変化量を足して 1 つにする（1 つの issue を閉じた PR が複数あるとき）。なければ null。
+ * どれかのファイルが `FILES_LIMIT` を超えるなら、分けずに `many_files` にする。そのときは、分けた PR も対象外フォルダの分を足し戻した全体の数で足す。
+ * （ロックファイルの分は、分けた PR に残していないので足し戻せない。）
+ */
+export function sumDiff(diffs: readonly DiffSize[]): DiffSize | null {
+  if (diffs.length === 0) return null;
+  if (diffs.length === 1) return diffs[0]!;
+  const split = diffs.filter((d): d is Extract<DiffSize, { many_files: false }> => !d.many_files);
+  if (split.length < diffs.length) {
+    const whole = (d: DiffSize): Lines => (d.many_files ? d : { added: d.added + d.excluded.added, removed: d.removed + d.excluded.removed });
+    const lines = diffs.map(whole);
+    return { many_files: true, added: lines.reduce((n, l) => n + l.added, 0), removed: lines.reduce((n, l) => n + l.removed, 0) };
+  }
+  const added = split.reduce((n, d) => n + d.added, 0);
+  const removed = split.reduce((n, d) => n + d.removed, 0);
+  const excluded: Lines = { added: 0, removed: 0 };
+  const kinds = new Map<string, Lines>();
+  for (const d of split) {
+    excluded.added += d.excluded.added;
+    excluded.removed += d.excluded.removed;
+    for (const k of d.kinds) {
+      const to = kinds.get(k.name) ?? { added: 0, removed: 0 };
+      to.added += k.added;
+      to.removed += k.removed;
+      kinds.set(k.name, to);
+    }
+  }
+  const sorted = [...kinds].map(([name, lines]) => ({ name, ...lines }));
+  sorted.sort((a, b) => b.added + b.removed - (a.added + a.removed) || (a.name < b.name ? -1 : 1));
+  return { many_files: false, added, removed, kinds: sorted, excluded };
+}
+
 /** ファイルの一覧から変化量を数える。行数の変わらない種類（画像、名前だけの変更）は内訳に入れない。`excludedDirs` は `isExcludedFile` と同じ。 */
 export function splitDiff(files: readonly FileLines[], excludedDirs: readonly string[] = []): DiffSize {
   const total: Lines = { added: 0, removed: 0 };

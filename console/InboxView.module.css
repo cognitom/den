@@ -1,0 +1,34 @@
+/* 通知の画面（InboxView.tsx）と「通知の設定」 */
+.view { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* バーの右端の歯車。--fg の 44px（1 列の幅の角は 10px、ほかは丸） */
+.gear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
+:root:not(:global(.den-one)) .gear { border-radius: 50%; }
+.gear svg { width: 20px; height: 20px; }
+.gear[data-hovered] { background: var(--line); }
+.gear[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 並びのカード。1 列では画面の横いっぱいで上の角だけ 28px 丸め、ペインを並べる幅では左右と下に 12px（レールを並べていれば左は 6px）をあける。
+   カードの中の要素がスクロールし、最初の段が角の丸みに入らないよう、先頭に 16px をあける */
+.card { display: flex; flex-direction: column; overflow: hidden; }
+.wide > .card { margin: 0 12px 12px; }
+:root:global(.den-dock) .wide > .card { margin-left: 6px; }
+.scroll { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-top: 16px; }
+.scroll > ol { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.none { margin: 24px 16px 0; color: var(--muted); font-size: 14px; }
+
+/* 「通知の設定」の行。一番上の「ブラウザ通知を有効にする」の下に、種類の行を 16px 下げて並べ、行の間に線を引く */
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 15px; }
+.row + .row { border-top: 1px solid var(--line); }
+.label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kind { padding-left: 16px; }
+.icon { flex: none; display: inline-flex; color: var(--muted); }
+.icon svg { width: 18px; height: 18px; }
+/* 一番上がオフの間は、種類の行の字とアイコンを薄くし、スイッチは押せない（押せない形でも、待つ形のカーソルにしない） */
+.off :is(.label, .icon) { color: color-mix(in srgb, var(--muted) 70%, var(--match-enclosing-surface)); }
+.still[data-disabled] { cursor: default; }
+/* 呼んでいる間は、どのスイッチも押せない形に薄くする。フォーカスを外さないよう、押せなくするのは isReadOnly で */
+.wait { opacity: .55; }
+/* 「閉じる」の段は、行との間を 16px 足す */
+.close { margin-top: 16px; }

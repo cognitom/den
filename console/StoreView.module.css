@@ -1,0 +1,9 @@
+/* 保存とバックアップの画面（StoreView.tsx） */
+.last { display: inline-flex; align-items: center; gap: 4px; }
+.ok { display: flex; color: var(--ok); }
+.ok svg { width: 14px; height: 14px; display: block; }
+/* バックアップ先のフィールド（止めている間だけ）。断られたら --crit の枠 */
+.edit { margin: 0; }
+.input { box-sizing: border-box; width: 100%; height: 40px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--fg); }
+.input:is(:focus, :focus-visible) { outline: none; border-color: color-mix(in srgb, var(--fg) 35%, var(--line)); }
+.bad .input, .bad .input:focus { border-color: var(--crit); }

@@ -1,0 +1,39 @@
+/* メニュー（Menu.tsx）。
+   面は --float の地に --line の枠、角 10、内側 4px で、--shadow-lg で浮かせる。項目は高さ 44・角 8 で、触れた項目とキーで選んでいる項目を --fill にする */
+.popover { box-sizing: border-box; min-width: 128px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--float); color: var(--fg); box-shadow: var(--shadow-lg); outline: none; font-family: var(--font-body); font-size: 14px; line-height: 1.6; }
+/* 浮かべる層。html の zoom（--z）を打ち消し、React Aria が画面の座標で書く位置をそのまま置く。面は中で --z に縮め直す（Menu.tsx の MenuPopover） */
+.layer { zoom: calc(1 / var(--z)); }
+.place { outline: none; }
+.layer .popover { zoom: var(--z); }
+/* 見出しのバーのボタンから開くメニュー。長いときは画面の下の 96px 手前まででスクロールする。メニューは body の層に出すので、バーの高さは :root の --head-h（tokens.css）から読む */
+.head { min-width: 224px; max-height: calc(100dvh - var(--sat) - var(--head-h) - 96px); overflow-y: auto; padding: 6px; border-radius: 16px; }
+.head .menu { gap: 4px; }
+/* 見出しのメニューの項目は 40px */
+.head .item { height: 40px; font-size: 15.5px; }
+/* リポジトリの画面の見出しのバーの「⋯」から開くメニュー */
+.more { min-width: 200px; }
+.more .item { font-size: 15px; }
+.menu { display: grid; outline: none; }
+/* 長押しで開く所（LongPressMenu の target）。指の長押しを字の選択と iOS の長押しの吹き出しに取られず、メニューを開けるようにする */
+.target { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.item { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 8px; color: var(--fg); font-size: 14px; white-space: nowrap; cursor: pointer; outline: none; }
+/* 塗るのは触れている項目（指で押している間も）と、キーで選んでいる項目だけ。指やマウスで開いたときに 1 つ目の項目へ置くフォーカスでは塗らない */
+.item:is([data-hovered], [data-pressed], [data-focus-visible]) { background: var(--fill); }
+.item[data-disabled] { opacity: .55; cursor: default; }
+/* 選ぶメニューの、選んだ印。選んでいない項目では印を隠して、字の位置はそろえる */
+.check { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--accent); }
+.check svg { width: 16px; height: 16px; }
+.item:not([data-selected]) .check svg { visibility: hidden; }
+.sep { height: 1px; margin: 4px 8px; border: 0; background: var(--line); }
+/* 担当の列の名前から開く人格のメニュー */
+.persona { min-width: 204px; }
+.persona .item { font-size: 15px; }
+/* レポートの画面の月の絞り込み。長いときは画面の下の 96px 手前まででスクロールする */
+.month { min-width: 224px; max-height: calc(100dvh - var(--sat) - var(--head-h) - 96px); overflow-y: auto; padding: 6px; border-radius: 16px; }
+.month .menu { gap: 2px; }
+.month .item { gap: 10px; font-size: 15px; }
+/* 選んでいる月は、開いたときから --fill の地に --accent の字で、太さ 500。
+   地は触れている項目と同じ --fill なので、選んでいる月に触れても見た目は変わらない */
+.month .item[data-selected] { background: var(--fill); color: var(--accent); font-weight: 500; }
+/* 担当の列の吹き出しを長押しして開く要約のフラグのメニュー */
+.flag .item { font-size: 15px; }

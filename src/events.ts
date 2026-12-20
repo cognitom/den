@@ -506,10 +506,13 @@ export class Events {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path, { create: true, strict: true });
     this.db.exec("PRAGMA journal_mode = WAL;");
-    this.db.exec(SCHEMA);
-    this.db.exec(INDEXES);
-    this.db.exec(REFS_SCHEMA);
-    this.db.exec(DIGESTS_SCHEMA);
+    // 表と索引は 1 つのトランザクションで作る（文ごとにディスクへ書くと、空のファイルから作るのに 200 ms を超える）
+    this.db.transaction(() => {
+      this.db.exec(SCHEMA);
+      this.db.exec(INDEXES);
+      this.db.exec(REFS_SCHEMA);
+      this.db.exec(DIGESTS_SCHEMA);
+    })();
     // 取得し終えた位置の続きから、手がかりを取得する
     this.backfillRefs();
   }

@@ -1,0 +1,9 @@
+/* den の中のページへのリンク（Linked.tsx） */
+/* 文の中の番号。字の大きさと行の高さは周りの文のまま、色だけ変える。下線は引かない */
+.ref { color: var(--accent); text-decoration: none; }
+/* 人格の名前。見た目はそのまま、押したときに薄い地を影で外へ広げる（名前の幅と位置を変えない） */
+.who { color: inherit; text-decoration: none; border-radius: 3px; }
+.who:active { background: var(--fill); box-shadow: 0 0 0 5px var(--fill); }
+/* 記録の右端の ↗ */
+.ext { flex: none; align-self: center; color: var(--muted); }
+.ext svg { width: 14px; height: 14px; display: block; }

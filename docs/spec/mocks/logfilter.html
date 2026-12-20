@@ -2,12 +2,19 @@
 <html lang="ja">
 	<head>
 		<meta charset="utf-8" />
+		<style id="react-aria-pressable-style">
+			@layer {
+				[data-react-aria-pressable] {
+					touch-action: pan-x pan-y pinch-zoom;
+				}
+			}
+		</style>
 		<meta
 			name="viewport"
 			content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
 		/>
 		<title>ログフィルターの画面 — den のモックアップ</title>
-		<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,6 +23,18 @@
 	</head>
 	<body>
 		<svg hidden aria-hidden="true" style="display: none">
+			<symbol
+				id="icon-12cb7cw"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="9" cy="9" r="5.5"></circle>
+				<path d="M13.2 13.2L17 17"></path>
+			</symbol>
 			<symbol
 				id="icon-1ifer54"
 				viewBox="0 0 16 16"
@@ -105,17 +124,6 @@
 				<path d="M5.75 8.25h4.5M5.75 11h4.5"></path>
 			</symbol>
 			<symbol
-				id="icon-1t0gqd0"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<circle cx="9" cy="9" r="5.5"></circle>
-				<path d="M13.2 13.2L17 17"></path>
-			</symbol>
-			<symbol
 				id="icon-1z06jq8"
 				viewBox="0 0 16 16"
 				fill="none"
@@ -150,16 +158,6 @@
 				stroke-linejoin="round"
 			>
 				<path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"></path>
-			</symbol>
-			<symbol
-				id="icon-9q2i4j"
-				viewBox="0 0 20 20"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.8"
-				stroke-linecap="round"
-			>
-				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
 				id="icon-eow220"
@@ -207,6 +205,17 @@
 				<path
 					d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.7l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
 				></path>
+			</symbol>
+			<symbol
+				id="icon-mcy6lz"
+				viewBox="0 0 20 20"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M3 5h14M3 10h14M3 15h14"></path>
 			</symbol>
 			<symbol
 				id="icon-rmifa3"
@@ -272,928 +281,1575 @@
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
 			</symbol>
 		</svg>
-		<div class="mock-n den-one den-flow den-repos">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="false"
-								aria-label="一覧を開く"
-								title="一覧を開く"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh"><h2>den</h2></div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview sfview lgview sboard" id="lgFilter">
-								<div class="rhead" id="lgHead">
+		<div class="mock-n den-one">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="lgBack"
-										data-lg-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="false"
+										aria-label="一覧を開く"
+										title="一覧を開く"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">ログフィルター</h1>
-								</div>
-								<label class="sffind" id="lgFind"
-									><svg aria-hidden="true"><use href="#icon-1t0gqd0"></use></svg
-									><input
-										id="lgQuery"
-										type="text"
-										enterkeyhint="search"
-										placeholder="キーワードで探す"
-										aria-label="キーワードで探す"
-										autocomplete="off"
-										autocapitalize="off"
-										spellcheck="false"
-										style=""
-										value=""
-								/></label>
-								<div class="sfbody" id="lgBody">
-									<h2 class="sfsec">ツール</h2>
-									<div class="scard">
-										<h3 class="lgsub">Claude Code</h3>
-										<div class="sfrow lgrow" data-lg-name="Agent">
-											<span class="lgtx"
-												><span class="lgname">Agent</span
-												><span class="lgline"
-													><span class="lgex">サブエージェントに「在庫の読み出しを探す」を頼んだ</span></span
-												></span
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
 											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Agent"
-												data-lg-switch="Agent"
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
 											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="AskUserQuestion">
-											<span class="lgtx"
-												><span class="lgname">AskUserQuestion</span
-												><span class="lgline"><span class="lgex">「送料をどう出しますか」と聞いた</span></span></span
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
 											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="AskUserQuestion"
-												data-lg-switch="AskUserQuestion"
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
 											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<button type="button" class="sfrow lgrow lgcmd" data-lg-cmd="" data-lg-name="Bash">
-											<span class="lgtx"
-												><span class="lgname">Bash</span
-												><span class="lgline"><span class="lgex">コマンドフィルターで決める</span></span></span
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
 											>
-											<span class="lggo" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-											></span>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
-										<div class="sfrow lgrow" data-lg-name="Edit">
-											<span class="lgtx"
-												><span class="lgname">Edit</span
-												><span class="lgline"><span class="lgex">panel/cart.css を編集した</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Edit"
-												data-lg-switch="Edit"
-											>
-												<span class="sknob" aria-hidden="true"></span>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
 											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="Glob">
-											<span class="lgtx"><span class="lgname">Glob</span></span>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="Glob"
-												data-lg-switch="Glob"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="Grep">
-											<span class="lgtx"><span class="lgname">Grep</span></span>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="Grep"
-												data-lg-switch="Grep"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="Read">
-											<span class="lgtx"
-												><span class="lgname">Read</span
-												><span class="lgline"
-													><button type="button" class="lgreset" data-lg-reset="Read" aria-label="Read を既定に戻す">
-														既定に戻す
-													</button></span
-												></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Read"
-												data-lg-switch="Read"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="SendMessage">
-											<span class="lgtx"
-												><span class="lgname">SendMessage</span
-												><span class="lgline"><span class="lgex">shop/調査担当 に送った</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw lgfixed"
-												aria-checked="true"
-												aria-label="SendMessage"
-												disabled=""
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="WebSearch">
-											<span class="lgtx"
-												><span class="lgname">WebSearch</span
-												><span class="lgline"><span class="lgex">「redis cache ttl」を検索</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="WebSearch"
-												data-lg-switch="WebSearch"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="Write">
-											<span class="lgtx"
-												><span class="lgname">Write</span
-												><span class="lgline"><span class="lgex">src/stock.ts に書き込んだ</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Write"
-												data-lg-switch="Write"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<h3 class="lgsub">tracker</h3>
-										<div class="sfrow lgrow" data-lg-name="mcp__tracker__create_issue">
-											<span class="lgtx"
-												><span class="lgname">create_issue</span
-												><span class="lgline"><span class="lgex">tracker の create_issue</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="create_issue"
-												data-lg-switch="mcp__tracker__create_issue"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="mcp__tracker__list_issues">
-											<span class="lgtx"
-												><span class="lgname">list_issues</span
-												><span class="lgline"><span class="lgex">tracker の list_issues</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="list_issues"
-												data-lg-switch="mcp__tracker__list_issues"
-											>
-												<span class="sknob" aria-hidden="true"></span>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
 											</button>
 										</div>
 									</div>
-									<h2 class="sfsec">スキル</h2>
-									<div class="scard">
-										<div class="sfrow lgrow" data-lg-name="code-review">
-											<span class="lgtx"
-												><span class="lgname">code-review</span
-												><span class="lgline"><span class="lgex">code-review を使った</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="code-review"
-												data-lg-switch="code-review"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="simplify">
-											<span class="lgtx"
-												><span class="lgname">simplify</span
-												><span class="lgline"
-													><span class="lgex">simplify を使った</span><span class="lgdot" aria-hidden="true">·</span
-													><button
-														type="button"
-														class="lgreset"
-														data-lg-reset="simplify"
-														aria-label="simplify を既定に戻す"
-													>
-														既定に戻す
-													</button></span
-												></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="simplify"
-												data-lg-switch="simplify"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg"><h2>den</h2></div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
 										</div>
 									</div>
-								</div>
-								<p class="sfro" id="lgRo">OFF にしたツール・スキルは、記録に出さない</p>
+								</section>
 							</div>
-						</main>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_OTa5Pw" id="lgFilter" data-testid="filter-log">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="filter-head">
+											<button
+												id="lgBack"
+												class="back_OTa5Pw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+												data-focused="true"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">ログフィルター</span></h1>
+										</div>
+										<label class="find_OTa5Pw" data-testid="filter-find"
+											><svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+											><input
+												id="lgQuery"
+												enterkeyhint="search"
+												placeholder="キーワードで探す"
+												aria-label="キーワードで探す"
+												autocomplete="off"
+												autocapitalize="off"
+												spellcheck="false"
+												type="text"
+												value=""
+												style=""
+										/></label>
+										<div class="list_OTa5Pw" id="lgBody" data-testid="filter-list">
+											<section aria-label="ツール">
+												<h2 class="sec_OTa5Pw">ツール</h2>
+												<div class="card_OTa5Pw" data-testid="filter-card">
+													<div class="group_OTa5Pw">
+														<h3 class="sub_OTa5Pw">Claude Code</h3>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Agent" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Agent</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw"
+																		>サブエージェントに「在庫の読み出しを探す」を頼んだ</span
+																	></span
+																></span
+															><label
+																data-lg-switch="Agent"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Agent"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="AskUserQuestion"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">AskUserQuestion</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">「送料をどう出しますか」と聞いた</span></span
+																></span
+															><label
+																data-lg-switch="AskUserQuestion"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="AskUserQuestion"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<button
+															data-lg-cmd=""
+															data-lg-name="Bash"
+															class="row_OTa5Pw logRow_OTa5Pw cmdRow_OTa5Pw"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															id="react-aria2635861321-_r_16_"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Bash</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">コマンドフィルターで決める</span></span
+																></span
+															><span class="lgo_OTa5Pw" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
+															></span>
+														</button>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Edit" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Edit</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">panel/cart.css を編集した</span></span
+																></span
+															><label
+																data-lg-switch="Edit"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Edit"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="Glob"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"><span class="lname_OTa5Pw">Glob</span></span
+															><label
+																data-lg-switch="Glob"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Glob"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="Grep"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"><span class="lname_OTa5Pw">Grep</span></span
+															><label
+																data-lg-switch="Grep"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Grep"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Read" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Read</span
+																><span class="lline_OTa5Pw"
+																	><button
+																		data-lg-reset="Read"
+																		class="reset_OTa5Pw"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		aria-label="Read を既定に戻す"
+																		id="react-aria2635861321-_r_1e_"
+																	>
+																		既定に戻す
+																	</button></span
+																></span
+															><label
+																data-lg-switch="Read"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Read"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="SendMessage"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">SendMessage</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">shop/調査担当 に送った</span></span
+																></span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA fixed_OTa5Pw"
+																data-rac=""
+																data-selected="true"
+																data-disabled="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="SendMessage"
+																		disabled=""
+																		data-react-aria-pressable="true"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="WebSearch" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">WebSearch</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">「redis cache ttl」を検索</span></span
+																></span
+															><label
+																data-lg-switch="WebSearch"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="WebSearch"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Write" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Write</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">src/stock.ts に書き込んだ</span></span
+																></span
+															><label
+																data-lg-switch="Write"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Write"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+													<div class="group_OTa5Pw">
+														<h3 class="sub_OTa5Pw">tracker</h3>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="mcp__tracker__create_issue"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">create_issue</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">tracker の create_issue</span></span
+																></span
+															><label
+																data-lg-switch="mcp__tracker__create_issue"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="create_issue"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="mcp__tracker__list_issues"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">list_issues</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">tracker の list_issues</span></span
+																></span
+															><label
+																data-lg-switch="mcp__tracker__list_issues"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="list_issues"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+												</div>
+											</section>
+											<section aria-label="スキル">
+												<h2 class="sec_OTa5Pw">スキル</h2>
+												<div class="card_OTa5Pw" data-testid="filter-card">
+													<div class="group_OTa5Pw">
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="code-review"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">code-review</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">code-review を使った</span></span
+																></span
+															><label
+																data-lg-switch="code-review"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="code-review"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="simplify"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">simplify</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">simplify を使った</span
+																	><span class="ldot_OTa5Pw" aria-hidden="true">·</span
+																	><button
+																		data-lg-reset="simplify"
+																		class="reset_OTa5Pw"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		aria-label="simplify を既定に戻す"
+																		id="react-aria2635861321-_r_1u_"
+																	>
+																		既定に戻す
+																	</button></span
+																></span
+															><label
+																data-lg-switch="simplify"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="simplify"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+												</div>
+											</section>
+										</div>
+										<p class="note_OTa5Pw" id="lgRo">OFF にしたツール・スキルは、記録に出さない</p>
+									</div>
+								</main>
+							</div>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
-		<div class="mock-w den-large den-dock den-flow den-repos">
-			<div class="layout">
-				<aside id="drawer" class="drawer" aria-label="画面とリポジトリの一覧">
-					<div class="nvsheet">
-						<nav class="nvrail" aria-label="画面">
-							<button
-								type="button"
-								class="nvmenu"
-								data-open-drawer=""
-								aria-controls="navRepos"
-								id="drawerMenu"
-								aria-expanded="true"
-								aria-label="一覧を閉じる"
-								title="一覧を閉じる"
-							>
-								<svg aria-hidden="true"><use href="#icon-9q2i4j"></use></svg>
-							</button>
-							<ul class="nvitems">
-								<li>
-									<a class="nvitem" id="nav-home" data-nav-view="home" aria-label="ホーム">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
-										><span class="nvlb">ホーム</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-inbox" data-nav-view="inbox" aria-label="通知">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
-										><span class="nvlb">通知</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
-										><span class="nvlb">リポジトリ</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-issues" data-nav-view="issues" aria-current="page" aria-label="イシュー">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
-										><span class="nvlb">イシュー</span>
-									</a>
-								</li>
-								<li>
-									<a class="nvitem" id="nav-members" data-nav-view="members" aria-label="担当">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
-										><span class="nvlb">担当</span>
-									</a>
-								</li>
-							</ul>
-							<ul class="nvitems nvlow">
-								<li>
-									<a class="nvitem" id="nav-report" data-nav-view="report" aria-label="レポート">
-										<span class="nvic" aria-hidden="true"
-											><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
-										><span class="nvlb">レポート</span>
-									</a>
-								</li>
-							</ul>
-							<button type="button" class="nvitem" data-support-open="" aria-haspopup="dialog" id="navSupport">
-								<span class="nvic" aria-hidden="true"
-									><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
-								><span class="nvlb">サポート</span>
-							</button>
-							<div class="dacct" id="dacct">
-								<button
-									type="button"
-									class="setbtn"
-									id="acctbtn"
-									data-account-toggle=""
-									aria-haspopup="menu"
-									aria-controls="acctmenu"
-									aria-expanded="false"
-								>
-									<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
-								</button>
-								<div class="dmenu acctmenu" id="acctmenu" role="menu" aria-label="設定" hidden="">
-									<button type="button" role="menuitem" id="logout" data-logout="">
-										<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-									</button>
-									<div class="pmsep" role="separator"></div>
-									<button type="button" role="menuitem" id="openStore" data-store-open="">
-										<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg><span>保存とバックアップ</span>
-									</button>
-									<button type="button" role="menuitem" id="openLogFilter" data-logfilter-open="">
-										<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg><span>ログフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openFilter" data-filter-open="">
-										<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg><span>コマンドフィルター</span>
-									</button>
-									<button type="button" role="menuitem" id="openMeeting" data-meeting-open="">
-										<svg aria-hidden="true"><use href="#icon-1o31byl"></use></svg><span>会議と共有のメモリ</span>
-									</button>
-								</div>
-							</div>
-						</nav>
-						<section class="nvlist" id="navRepos" aria-label="リポジトリ">
-							<div class="nvh">
-								<h2>den</h2>
-								<button
-									type="button"
-									class="iconbtn rcpin"
-									id="reposPin"
-									data-repos-pin=""
-									aria-label="固定する"
-									aria-pressed="true"
-									title="固定を外す"
-								>
-									<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
-								</button>
-							</div>
-							<div class="dlist" id="dlist">
-								<ul class="nvrepos">
-									<li>
-										<a
-											class="nvrow"
-											data-nav-repo="shop"
-											aria-current="page"
-											aria-label="shop（オンライン 2、オフライン 2）"
-										>
-											<span class="nvemoji" aria-hidden="true">🛒</span><span class="nvname">shop</span>
-											<span class="nvdots" aria-hidden="true"
-												><span class="dot online"></span><span class="dot online"></span
-												><span class="dot offline"></span><span class="dot offline"></span
-											></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="blog" aria-label="blog（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">📝</span><span class="nvname">blog</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-									<li>
-										<a class="nvrow off" data-nav-repo="api" aria-label="api（オフライン 1）">
-											<span class="nvemoji" aria-hidden="true">🔌</span><span class="nvname">api</span>
-											<span class="nvdots" aria-hidden="true"><span class="dot offline"></span></span>
-										</a>
-									</li>
-								</ul>
-								<div class="dbuild" id="dbuild">
-									<table aria-label="バージョン">
-										<tbody>
-											<tr>
-												<th scope="row">
-													<span class="bic" role="img" aria-label="サーバー（den）" title="サーバー（den）"
-														><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
-													></span>
-												</th>
-												<td><code>e4f5a6b</code></td>
-												<td>11/7 13:30</td>
-												<td class="rl"></td>
-											</tr>
-											<tr>
-												<th scope="row">
-													<span
-														class="bic"
-														role="img"
-														aria-label="クライアント（このコンソール）"
-														title="クライアント（このコンソール）"
-														><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
-													></span>
-												</th>
-												<td><code>a1b2c3d</code></td>
-												<td>11/7 14:20</td>
-												<td class="rl">
-													<button
-														type="button"
-														class="rlbtn"
-														id="reloadPanel"
-														data-reload-panel=""
-														aria-label="読み直す"
-														title="読み直す"
-													>
-														<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
-													</button>
-												</td>
-											</tr>
-										</tbody>
-									</table>
-								</div>
-							</div>
-						</section>
-					</div>
-				</aside>
-				<div class="col">
-					<div class="main">
-						<main id="view" class="view" aria-label="人格">
-							<div class="rview sfview lgview sboard" id="lgFilter">
-								<div class="rhead" id="lgHead">
+		<div class="mock-w den-large den-dock">
+			<div id="root">
+				<div data-testid="console" data-link="open" style="display: contents">
+					<div class="layout_9l4Ggw">
+						<aside id="drawer" data-testid="drawer" class="drawer_L2KvYg" aria-label="画面とリポジトリの一覧">
+							<div class="sheet_L2KvYg">
+								<nav class="rail_L2KvYg" aria-label="画面">
 									<button
 										type="button"
-										class="iconbtn rback"
-										id="lgBack"
-										data-lg-back=""
-										aria-label="戻る"
-										title="戻る"
+										class="menu_L2KvYg"
+										id="drawerMenu"
+										aria-controls="navRepos"
+										aria-expanded="true"
+										aria-label="一覧を閉じる"
+										title="一覧を閉じる"
 									>
-										<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+										<svg aria-hidden="true"><use href="#icon-mcy6lz"></use></svg>
 									</button>
-									<h1 class="rtitle">ログフィルター</h1>
-								</div>
-								<label class="sffind" id="lgFind"
-									><svg aria-hidden="true"><use href="#icon-1t0gqd0"></use></svg
-									><input
-										id="lgQuery"
-										type="text"
-										enterkeyhint="search"
-										placeholder="キーワードで探す"
-										aria-label="キーワードで探す"
-										autocomplete="off"
-										autocapitalize="off"
-										spellcheck="false"
-										style=""
-										value=""
-								/></label>
-								<div class="sfbody" id="lgBody">
-									<h2 class="sfsec">ツール</h2>
-									<div class="scard">
-										<h3 class="lgsub">Claude Code</h3>
-										<div class="sfrow lgrow" data-lg-name="Agent">
-											<span class="lgtx"
-												><span class="lgname">Agent</span
-												><span class="lgline"
-													><span class="lgex">サブエージェントに「在庫の読み出しを探す」を頼んだ</span></span
-												></span
+									<ul class="items_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-home" data-nav-view="home" aria-label="ホーム"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-rmifa3"></use></svg></span
+												><span class="lb_L2KvYg">ホーム</span></a
 											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Agent"
-												data-lg-switch="Agent"
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-inbox" data-nav-view="inbox" aria-label="通知"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-4yv5l7"></use></svg></span
+												><span class="lb_L2KvYg">通知</span></a
 											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="AskUserQuestion">
-											<span class="lgtx"
-												><span class="lgname">AskUserQuestion</span
-												><span class="lgline"><span class="lgex">「送料をどう出しますか」と聞いた</span></span></span
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-repos" data-nav-view="repos" aria-label="リポジトリ"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-5ez9p6"></use></svg></span
+												><span class="lb_L2KvYg">リポジトリ</span></a
 											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="AskUserQuestion"
-												data-lg-switch="AskUserQuestion"
+										</li>
+										<li>
+											<a
+												class="item_L2KvYg"
+												id="nav-issues"
+												data-nav-view="issues"
+												aria-current="page"
+												aria-label="イシュー"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1qkj3pd"></use></svg></span
+												><span class="lb_L2KvYg">イシュー</span></a
 											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<button type="button" class="sfrow lgrow lgcmd" data-lg-cmd="" data-lg-name="Bash">
-											<span class="lgtx"
-												><span class="lgname">Bash</span
-												><span class="lgline"><span class="lgex">コマンドフィルターで決める</span></span></span
+										</li>
+										<li>
+											<a class="item_L2KvYg" id="nav-members" data-nav-view="members" aria-label="担当"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1ifer54"></use></svg></span
+												><span class="lb_L2KvYg">担当</span></a
 											>
-											<span class="lggo" aria-hidden="true"
-												><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
-											></span>
+										</li>
+									</ul>
+									<ul class="items_L2KvYg low_L2KvYg">
+										<li>
+											<a class="item_L2KvYg" id="nav-report" data-nav-view="report" aria-label="レポート"
+												><span class="ic_L2KvYg" aria-hidden="true"
+													><svg aria-hidden="true"><use href="#icon-1rcfokz"></use></svg></span
+												><span class="lb_L2KvYg">レポート</span></a
+											>
+										</li>
+									</ul>
+									<button type="button" class="item_L2KvYg" id="navSupport" aria-haspopup="dialog">
+										<span class="ic_L2KvYg" aria-hidden="true"
+											><svg aria-hidden="true"><use href="#icon-yyg07j"></use></svg></span
+										><span class="lb_L2KvYg">サポート</span>
+									</button>
+									<div class="acct_L2KvYg" id="dacct">
+										<button
+											type="button"
+											class="setbtn_L2KvYg"
+											id="acctbtn"
+											aria-haspopup="menu"
+											aria-expanded="false"
+											aria-controls="acctmenu"
+										>
+											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
-										<div class="sfrow lgrow" data-lg-name="Edit">
-											<span class="lgtx"
-												><span class="lgname">Edit</span
-												><span class="lgline"><span class="lgex">panel/cart.css を編集した</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Edit"
-												data-lg-switch="Edit"
-											>
-												<span class="sknob" aria-hidden="true"></span>
+										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
+											<button type="button" role="menuitem" id="logout">
+												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
 											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="Glob">
-											<span class="lgtx"><span class="lgname">Glob</span></span>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="Glob"
-												data-lg-switch="Glob"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="Grep">
-											<span class="lgtx"><span class="lgname">Grep</span></span>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="Grep"
-												data-lg-switch="Grep"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="Read">
-											<span class="lgtx"
-												><span class="lgname">Read</span
-												><span class="lgline"
-													><button type="button" class="lgreset" data-lg-reset="Read" aria-label="Read を既定に戻す">
-														既定に戻す
-													</button></span
-												></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Read"
-												data-lg-switch="Read"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="SendMessage">
-											<span class="lgtx"
-												><span class="lgname">SendMessage</span
-												><span class="lgline"><span class="lgex">shop/調査担当 に送った</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw lgfixed"
-												aria-checked="true"
-												aria-label="SendMessage"
-												disabled=""
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="WebSearch">
-											<span class="lgtx"
-												><span class="lgname">WebSearch</span
-												><span class="lgline"><span class="lgex">「redis cache ttl」を検索</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="WebSearch"
-												data-lg-switch="WebSearch"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow" data-lg-name="Write">
-											<span class="lgtx"
-												><span class="lgname">Write</span
-												><span class="lgline"><span class="lgex">src/stock.ts に書き込んだ</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="Write"
-												data-lg-switch="Write"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<h3 class="lgsub">tracker</h3>
-										<div class="sfrow lgrow" data-lg-name="mcp__tracker__create_issue">
-											<span class="lgtx"
-												><span class="lgname">create_issue</span
-												><span class="lgline"><span class="lgex">tracker の create_issue</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="create_issue"
-												data-lg-switch="mcp__tracker__create_issue"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="mcp__tracker__list_issues">
-											<span class="lgtx"
-												><span class="lgname">list_issues</span
-												><span class="lgline"><span class="lgex">tracker の list_issues</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="list_issues"
-												data-lg-switch="mcp__tracker__list_issues"
-											>
-												<span class="sknob" aria-hidden="true"></span>
+											<div class="sep_L2KvYg" role="separator"></div>
+											<button type="button" role="menuitem" id="openStore">
+												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
+												><span>保存とバックアップ</span></button
+											><button type="button" role="menuitem" id="openLogFilter">
+												<svg aria-hidden="true"><use href="#icon-1p0hpre"></use></svg
+												><span>ログフィルター</span></button
+											><button type="button" role="menuitem" id="openFilter">
+												<svg aria-hidden="true"><use href="#icon-jlb7cg"></use></svg
+												><span>コマンドフィルター</span></button
+											><button type="button" role="menuitem" id="openMeeting">
+												<svg aria-hidden="true" data-icon="talk"><use href="#icon-1o31byl"></use></svg
+												><span>会議と共有のメモリ</span>
 											</button>
 										</div>
 									</div>
-									<h2 class="sfsec">スキル</h2>
-									<div class="scard">
-										<div class="sfrow lgrow" data-lg-name="code-review">
-											<span class="lgtx"
-												><span class="lgname">code-review</span
-												><span class="lgline"><span class="lgex">code-review を使った</span></span></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="true"
-												aria-label="code-review"
-												data-lg-switch="code-review"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
-										</div>
-										<div class="sfrow lgrow off" data-lg-name="simplify">
-											<span class="lgtx"
-												><span class="lgname">simplify</span
-												><span class="lgline"
-													><span class="lgex">simplify を使った</span><span class="lgdot" aria-hidden="true">·</span
-													><button
-														type="button"
-														class="lgreset"
-														data-lg-reset="simplify"
-														aria-label="simplify を既定に戻す"
-													>
-														既定に戻す
-													</button></span
-												></span
-											>
-											<button
-												type="button"
-												role="switch"
-												class="sswitch sfsw"
-												aria-checked="false"
-												aria-label="simplify"
-												data-lg-switch="simplify"
-											>
-												<span class="sknob" aria-hidden="true"></span>
-											</button>
+								</nav>
+								<section class="list_L2KvYg" id="navRepos" aria-label="リポジトリ">
+									<div class="head_L2KvYg">
+										<h2>den</h2>
+										<button
+											type="button"
+											class="pin_L2KvYg"
+											id="reposPin"
+											aria-pressed="true"
+											aria-label="固定する"
+											title="固定を外す"
+										>
+											<svg aria-hidden="true"><use href="#icon-m83nxn"></use></svg>
+										</button>
+									</div>
+									<div class="scroll_L2KvYg" id="dlist">
+										<ul class="repos_L2KvYg">
+											<li>
+												<a
+													class="row_L2KvYg"
+													data-nav-repo="shop"
+													aria-current="page"
+													aria-label="shop（オンライン 2、オフライン 2）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🛒</span><span class="name_L2KvYg">shop</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="online" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="blog" aria-label="blog（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">📝</span><span class="name_L2KvYg">blog</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+											<li>
+												<a class="row_L2KvYg off_L2KvYg" data-nav-repo="api" aria-label="api（オフライン 1）"
+													><span class="emoji_L2KvYg" aria-hidden="true">🔌</span><span class="name_L2KvYg">api</span
+													><span class="dots_L2KvYg" aria-hidden="true"
+														><span class="dot_OTgcdQ" data-state="offline" aria-hidden="true"></span></span
+												></a>
+											</li>
+										</ul>
+										<div class="build_L2KvYg" id="dbuild">
+											<table aria-label="バージョン">
+												<tbody>
+													<tr>
+														<th scope="row">
+															<span class="bic_L2KvYg" role="img" aria-label="サーバー（den）" title="サーバー（den）"
+																><svg aria-hidden="true"><use href="#icon-g7g1c3"></use></svg
+															></span>
+														</th>
+														<td><code>e4f5a6b</code></td>
+														<td>11/7 13:30</td>
+														<td class="rl_L2KvYg"></td>
+													</tr>
+													<tr>
+														<th scope="row">
+															<span
+																class="bic_L2KvYg"
+																role="img"
+																aria-label="クライアント（このコンソール）"
+																title="クライアント（このコンソール）"
+																><svg aria-hidden="true"><use href="#icon-1q87b4z"></use></svg
+															></span>
+														</th>
+														<td><code>a1b2c3d</code></td>
+														<td>11/7 14:20</td>
+														<td class="rl_L2KvYg">
+															<button
+																type="button"
+																class="rlbtn_L2KvYg"
+																id="reloadPanel"
+																aria-label="読み直す"
+																title="読み直す"
+															>
+																<svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg>
+															</button>
+														</td>
+													</tr>
+												</tbody>
+											</table>
 										</div>
 									</div>
-								</div>
-								<p class="sfro" id="lgRo">OFF にしたツール・スキルは、記録に出さない</p>
+								</section>
 							</div>
-						</main>
+						</aside>
+						<div id="scrim" data-testid="scrim" class="scrim_L2KvYg"></div>
+						<div class="col_9l4Ggw">
+							<div class="main_9l4Ggw">
+								<main id="view" class="view_9l4Ggw" aria-label="shop">
+									<div class="view_OTa5Pw" id="lgFilter" data-testid="filter-log">
+										<div class="head_9l4Ggw nomenu_9l4Ggw edge_9l4Ggw" data-testid="filter-head">
+											<button
+												id="lgBack"
+												class="back_OTa5Pw"
+												data-rac=""
+												type="button"
+												tabindex="0"
+												data-react-aria-pressable="true"
+												aria-label="戻る"
+												data-focused="true"
+											>
+												<svg aria-hidden="true"><use href="#icon-vki5yy"></use></svg>
+											</button>
+											<h1 class="title_9l4Ggw"><span class="titleText_9l4Ggw">ログフィルター</span></h1>
+										</div>
+										<label class="find_OTa5Pw" data-testid="filter-find"
+											><svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+											><input
+												id="lgQuery"
+												enterkeyhint="search"
+												placeholder="キーワードで探す"
+												aria-label="キーワードで探す"
+												autocomplete="off"
+												autocapitalize="off"
+												spellcheck="false"
+												type="text"
+												value=""
+												style=""
+										/></label>
+										<div class="list_OTa5Pw" id="lgBody" data-testid="filter-list">
+											<section aria-label="ツール">
+												<h2 class="sec_OTa5Pw">ツール</h2>
+												<div class="card_OTa5Pw" data-testid="filter-card">
+													<div class="group_OTa5Pw">
+														<h3 class="sub_OTa5Pw">Claude Code</h3>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Agent" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Agent</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw"
+																		>サブエージェントに「在庫の読み出しを探す」を頼んだ</span
+																	></span
+																></span
+															><label
+																data-lg-switch="Agent"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Agent"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="AskUserQuestion"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">AskUserQuestion</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">「送料をどう出しますか」と聞いた</span></span
+																></span
+															><label
+																data-lg-switch="AskUserQuestion"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="AskUserQuestion"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<button
+															data-lg-cmd=""
+															data-lg-name="Bash"
+															class="row_OTa5Pw logRow_OTa5Pw cmdRow_OTa5Pw"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															id="react-aria6379221818-_r_16_"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Bash</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">コマンドフィルターで決める</span></span
+																></span
+															><span class="lgo_OTa5Pw" aria-hidden="true"
+																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg
+															></span>
+														</button>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Edit" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Edit</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">panel/cart.css を編集した</span></span
+																></span
+															><label
+																data-lg-switch="Edit"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Edit"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="Glob"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"><span class="lname_OTa5Pw">Glob</span></span
+															><label
+																data-lg-switch="Glob"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Glob"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="Grep"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"><span class="lname_OTa5Pw">Grep</span></span
+															><label
+																data-lg-switch="Grep"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Grep"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Read" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Read</span
+																><span class="lline_OTa5Pw"
+																	><button
+																		data-lg-reset="Read"
+																		class="reset_OTa5Pw"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		aria-label="Read を既定に戻す"
+																		id="react-aria6379221818-_r_1e_"
+																	>
+																		既定に戻す
+																	</button></span
+																></span
+															><label
+																data-lg-switch="Read"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Read"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="SendMessage"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">SendMessage</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">shop/調査担当 に送った</span></span
+																></span
+															><label
+																data-react-aria-pressable="true"
+																class="switch_z24KEA fixed_OTa5Pw"
+																data-rac=""
+																data-selected="true"
+																data-disabled="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="SendMessage"
+																		disabled=""
+																		data-react-aria-pressable="true"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="WebSearch" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">WebSearch</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">「redis cache ttl」を検索</span></span
+																></span
+															><label
+																data-lg-switch="WebSearch"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="WebSearch"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div class="row_OTa5Pw logRow_OTa5Pw" data-lg-name="Write" data-testid="filter-log-row">
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">Write</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">src/stock.ts に書き込んだ</span></span
+																></span
+															><label
+																data-lg-switch="Write"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="Write"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+													<div class="group_OTa5Pw">
+														<h3 class="sub_OTa5Pw">tracker</h3>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="mcp__tracker__create_issue"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">create_issue</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">tracker の create_issue</span></span
+																></span
+															><label
+																data-lg-switch="mcp__tracker__create_issue"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="create_issue"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="mcp__tracker__list_issues"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">list_issues</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">tracker の list_issues</span></span
+																></span
+															><label
+																data-lg-switch="mcp__tracker__list_issues"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="list_issues"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+												</div>
+											</section>
+											<section aria-label="スキル">
+												<h2 class="sec_OTa5Pw">スキル</h2>
+												<div class="card_OTa5Pw" data-testid="filter-card">
+													<div class="group_OTa5Pw">
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="code-review"
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">code-review</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">code-review を使った</span></span
+																></span
+															><label
+																data-lg-switch="code-review"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																data-selected="true"
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="code-review"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		checked=""
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+														<div
+															class="row_OTa5Pw logRow_OTa5Pw"
+															data-lg-name="simplify"
+															data-off=""
+															data-testid="filter-log-row"
+														>
+															<span class="ltx_OTa5Pw"
+																><span class="lname_OTa5Pw">simplify</span
+																><span class="lline_OTa5Pw"
+																	><span class="lex_OTa5Pw">simplify を使った</span
+																	><span class="ldot_OTa5Pw" aria-hidden="true">·</span
+																	><button
+																		data-lg-reset="simplify"
+																		class="reset_OTa5Pw"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		aria-label="simplify を既定に戻す"
+																		id="react-aria6379221818-_r_1u_"
+																	>
+																		既定に戻す
+																	</button></span
+																></span
+															><label
+																data-lg-switch="simplify"
+																data-react-aria-pressable="true"
+																class="switch_z24KEA"
+																data-rac=""
+																><span
+																	style="
+																		border: 0px;
+																		clip: rect(0px, 0px, 0px, 0px);
+																		clip-path: inset(50%);
+																		height: 1px;
+																		margin: -1px;
+																		overflow: hidden;
+																		padding: 0px;
+																		position: absolute;
+																		width: 1px;
+																		white-space: nowrap;
+																	"
+																	><input
+																		aria-label="simplify"
+																		data-react-aria-pressable="true"
+																		tabindex="0"
+																		role="switch"
+																		type="checkbox"
+																		style="" /></span
+																><span class="track_z24KEA" aria-hidden="true"><span class="knob_z24KEA"></span></span
+															></label>
+														</div>
+													</div>
+												</div>
+											</section>
+										</div>
+										<p class="note_OTa5Pw" id="lgRo">OFF にしたツール・スキルは、記録に出さない</p>
+									</div>
+								</main>
+							</div>
+						</div>
 					</div>
-					<footer class="statusbar" id="statusbar" aria-label="状態"></footer>
 				</div>
 			</div>
-			<div id="scrim" class="scrim"></div>
-			<div class="toasts" id="toasts" aria-live="polite"></div>
-			<div id="sheetroot"></div>
 		</div>
 		<a
 			class="mock-index"

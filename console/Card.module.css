@@ -1,0 +1,14 @@
+/* カード（Card.tsx） */
+.card {
+  min-width: 0; border-radius: var(--card-r);
+  --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface);
+  /* --match-enclosing-surface から混ぜる色も、カードの色で混ぜ直す */
+  --crit-code: color-mix(in srgb, var(--crit) var(--mix-crit), var(--match-enclosing-surface));
+  --q-wait: color-mix(in srgb, var(--accent) var(--mix-wait), var(--match-enclosing-surface));
+  --q-ok: color-mix(in srgb, var(--split) var(--mix-ok), var(--match-enclosing-surface));
+}
+.top { border-radius: 28px 28px 0 0; }
+.scroll { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+
+.box { min-width: 0; border: 1px solid var(--line); border-radius: var(--box-r); background: var(--float); overflow: hidden; }
+.padded { padding: 12px; }

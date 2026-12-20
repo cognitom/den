@@ -27,8 +27,8 @@ public class MainActivity extends Activity {
     private static final String KEY_ORIGIN = "origin";
     /** リンクを、den のタスクで開き直した印。 */
     private static final String EXTRA_REOPENED = "io.github.cognitom.den.REOPENED";
-    /** コンソールの地の色（src/site-page.ts の BG）。 */
-    private static final int BG_LIGHT = Color.parseColor("#f9f9f7");
+    /** ログインや「つながりません」などの単独のページの地と、PWA のテーマの色（src/site-page.ts の BG）。 */
+    private static final int BG_LIGHT = Color.parseColor("#f9f9f9");
     private static final int BG_DARK = Color.parseColor("#151515");
 
     /** den の HTTP サーバーのポート（tailscale serve の 7443）。 */

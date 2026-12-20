@@ -1,0 +1,25 @@
+/* 担当の列の流れ（MemberStream.tsx）。左右の余白は列の中身（.flow）が持つ。
+   項目の間は 7px。続く記録の行は詰め、会話とカードの後の記録の行は 13px あける */
+.stream { list-style: none; margin: 0; padding: 10px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.stream > li { min-width: 0; }
+.stream > [data-kind="ev"] + [data-kind="ev"] { margin-top: -7px; }
+.stream > :is([data-kind="msg"], [data-kind="q"]) + [data-kind="ev"] { margin-top: 6px; }
+.stream > .line + [data-kind="ev"] { margin-top: 0; }
+/* 1 人ずつ出す幅で点線の下に書いた出来事の後は、12px あけて列の記録と分ける */
+.stream > [data-shared] + li:not([data-shared], .line, .sep) { margin-top: 12px; }
+
+/* 会話の相手の段。絵文字と名前だけ。時刻と線は出さない */
+.sep { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; margin: 5px 0 0; padding: 12px 4px 0; }
+.stream > .sep:first-child { margin-top: 0; padding-top: 0; }
+.stream > .sep + [data-kind="msg"] { margin-top: -3px; }
+.who { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 16px; font-weight: 600; color: var(--fg); }
+.bem { flex: none; font-size: 18px; }
+.bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 点線。中央に時刻 */
+.line { display: flex; align-items: center; gap: 10px; height: 20px; margin-top: 6px; font-size: 12.5px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line::before, .line::after { content: ""; flex: 1; border-top: 1px dashed var(--muted); opacity: .6; }
+
+/* 要約のフラグのメニューの項目のアイコン */
+.flagic { flex: none; display: inline-flex; color: var(--accent); }
+.flagic svg { width: 16px; height: 16px; }

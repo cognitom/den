@@ -47,7 +47,7 @@ den を呼ぶ入口は 3 つ。人格は MCP（ホストの中の Unix ソケッ
 
 - den は HTTP サーバーをホストの中のアドレス（`DEN_BIND`。既定は `127.0.0.1`）とポート（`DEN_WEB_PORT`）でリッスンし、ホストの外には直に公開しない。tailnet への公開は、ホストの `tailscale serve` が受け持つ。導入のときに一度だけ手で起動し、den からは起動しない。
 - ホスト名は `DEN_WEB_HOST`。書いていなければ、ホストの Tailscale の自分の DNS 名を使い、取得できるまで HTTP サーバーを起動しない。認証（`auth.json`）が未設定なら起動しない。
-- 配るもの: ログインの画面（`/login`）と `/logout`、コンソールのページ（`/`、`/r/<短縮名>`。`/p/<id>` は `/r/` へリダイレクトする）、コンソールの JS と CSS、PWA の manifest とアイコンと service worker、Android のアプリ（`android/`。den を TWA で開く）との結び付き（`/.well-known/assetlinks.json`。`DEN_ANDROID_CERTS` に署名の SHA-256 を書いたときだけ）、`/api/<ツールの名前>`、イベントストリーム（`/api/events`）、`/health`。
+- 配るもの: ログインの画面（`/login`）と `/logout`、コンソールのページ（`/`、`/r/<短縮名>`。どのアドレスでも同じページで、表示するリポジトリと画面はコンソールがアドレスから読む。`/p/<id>` は `/r/` へリダイレクトする）、コンソールの JS と CSS（`console/` をバンドルしたもの）、PWA の manifest とアイコンと service worker、Android のアプリ（`android/`。den を TWA で開く）との結び付き（`/.well-known/assetlinks.json`。`DEN_ANDROID_CERTS` に署名の SHA-256 を書いたときだけ）、`/api/<ツールの名前>`、イベントストリーム（`/api/events`）、`/health`。
 - 環境に固有の値は、設定の git に入れない `den.env`（付録 [`files.md`](appendix/files.md)）に書く。変数の一覧は [`.env.example`](../../.env.example)。
 
 ### 認証

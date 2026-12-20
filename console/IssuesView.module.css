@@ -1,0 +1,50 @@
+/* イシューの画面（IssuesView.tsx）。
+   列の中身の左右の余白（--pl・--pr）は、1 列では 16px（safe-area を含む）、列を並べる幅では 24px */
+.one, .list { --pl: max(16px, env(safe-area-inset-left, 0px)); --pr: max(16px, env(safe-area-inset-right, 0px)); }
+:root:not(:global(.den-one)) .list { --pl: max(24px, env(safe-area-inset-left, 0px)); --pr: max(24px, env(safe-area-inset-right, 0px)); }
+
+/* 1 列。一覧とイシュー・ログの列を画面の幅いっぱいで横に並べ、左右に払うと隣の列に止まる。払っている間に隣の列のカードが続いて見えないよう、列の間に 10px の地をあける */
+.strip { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; column-gap: 10px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
+.one { box-sizing: border-box; flex: none; width: 100%; min-height: 0; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+
+/* 列を並べる幅。一覧の列（400px）の右に、イシューの列とログの列。入らない幅では、横にスクロールする */
+.cols { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding-right: 6px; }
+.list, .detail, .fixed, .log, .far { box-sizing: border-box; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 6px 12px; }
+.list { flex: none; width: 400px; }
+.detail, .log { flex: 1 1 0; }
+.fixed { flex: none; width: clamp(400px, 100% - 400px, 440px); }
+.far { flex: 1 0 410px; }
+/* 右にログの列がある、横にスクロールしない 3 列以上のイシューの列は、ウィンドウの操作ボタンの分を空けない */
+.inner { --wco-r: 0px; }
+
+/* 列のカード。1 列では画面の横いっぱいで上の角だけ 28px、列を並べる幅では --card-r 丸める */
+.body { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
+:root:not(:global(.den-one)) .body { border-radius: var(--card-r); }
+
+/* 一覧のスクロール。上の余白に見出しが貼り付かないよう、余白を中身の先頭の空の要素にする（1 列で一覧が収まるかの判定も、この高さを数える） */
+.scroll { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); font-size: 16px; }
+/* カードの上で横に払っても、列の並びを横に動かす。一覧と、イシュー・PR・ログの列（IssueDetail.tsx の data-scroll） */
+:is(.strip, .cols) :is(.scroll, [data-scroll]) { overscroll-behavior-x: auto; }
+.scroll::before { content: ""; flex: none; height: 16px; }
+.scroll > :not([data-testid=ext-open]) { flex: none; }
+.scroll:has(> [data-testid=ext-open]) { padding-bottom: 0; }
+/* 1 列では、下のスイッチが重なるので、一覧の下をその分あける。「外から」のある一覧は、一番下まで出したらスイッチを隠すのであけない。スクロールしない一覧（data-fit）は隠さずにあける */
+:root:has(:global(#issueTabs)) .one .scroll:is(:not(:has(> [data-testid=ext-open])), [data-fit]) { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
+/* つながらないときの帯が出ている間は、帯の分（折り返した 2 行の 60px と下の 24px）をあけて、最後の行を押せるようにする */
+:root:has([data-banner]) .scroll:not([data-fit])::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+
+.none { margin: 0; padding: 16px var(--pr) 0 var(--pl); color: var(--muted); }
+.empty { margin: 0; padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13.5px; }
+
+/* 一覧のバーの「プラン｜完了」と鍵。「プラン｜完了」はバーの右寄りに置き、その右に鍵（マージ権の設定）。「完了」では、鍵の所に同じ形の 🔍（探す欄を開く）を置き、「プラン｜完了」の位置を変えない */
+.lists { margin: 0 4px 0 auto; }
+.key { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -4px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+:root:not(:global(.den-one)) .key { border-radius: 50%; }
+:global(.den-one) .key { margin-right: 0; }
+.key svg { width: 20px; height: 20px; }
+.key[data-hovered] { background: var(--line); }
+.key[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* マージ権を設定している間のバーの右端の「完了」。字は 13px */
+.done { flex: none; display: inline-flex; align-items: center; height: 44px; margin: 0 -4px 0 auto; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.5; }
+.done[data-hovered] { background: var(--fill); }
+.done[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }

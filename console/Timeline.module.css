@@ -1,0 +1,45 @@
+/* ホームのタイムライン（Timeline.tsx）。
+   項目の間は 7px。続く記録の行は詰め、会話とカードの後の記録の行は 13px あける */
+.stream { list-style: none; margin: 0; padding: 0 var(--pr, 16px) 12px var(--pl, 16px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.stream > li { min-width: 0; }
+.stream > [data-kind="ev"] + [data-kind="ev"] { margin-top: -7px; }
+.stream > :is([data-kind="msg"], [data-kind="q"], [data-kind="to"]) + [data-kind="ev"], .stream > [data-kind="ev"] + [data-kind="msg"] { margin-top: 6px; }
+
+/* 人格の段。絵文字と名前だけ（時刻と線は出さず、時間が空いた所の点線が代わる）。名前は左に寄せ、点線の左端とそろえる */
+.sep { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; margin: 5px calc(-1 * var(--pr, 16px)) 0 calc(-1 * var(--pl, 16px)); padding: 12px calc(4px + var(--pr, 16px)) 0 calc(4px + var(--pl, 16px)); }
+.stream > .sep:first-child { margin-top: 5px; padding-top: 5px; }
+.stream > .line + .sep { margin-top: 0; padding-top: 2px; }
+.stream > .sep + [data-kind="msg"] { margin-top: -3px; }
+/* 通知の画面（stamped）。段の上に線を引き、右端に時刻。最初の段は線を引かずに上を 12px あける */
+.stamped > .sep { border-top: 1px solid var(--line); }
+.stamped > .sep:first-child { padding-top: 12px; border-top: 0; }
+.btime { flex: none; margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.who { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; font-size: 16px; font-weight: 600; color: var(--fg); }
+.bem { flex: none; }
+.who > .bem { font-size: 18px; }
+.bem svg { width: 1em; height: 1em; vertical-align: -0.125em; }
+.bname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 点線。中央に時刻 */
+.line { display: flex; align-items: center; gap: 10px; height: 20px; margin: 14px 4px 0; font-size: 12.5px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.line::before, .line::after { content: ""; flex: 1; border-top: 1px dashed var(--muted); opacity: .6; }
+
+/* 送り先の行。右寄せの 1 行で、宛先の名前を「…」で詰める（種類は詰めない。名前の地が切れないよう、詰めるのは名前の中だけ） */
+.to { display: flex; justify-content: flex-end; gap: 4px; min-width: 0; margin: -3px 4px 0 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.tn { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+.tar { flex: none; }
+.tnx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk { flex: none; }
+.tmiss { color: var(--warn); }
+
+/* ぶら下げた返事。最初の吹き出しの下に字下げし、左に線を引く */
+.th { margin: 4px 0 0 14px; padding-left: 12px; border-left: 2px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.rp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; min-width: 0; }
+.rw { display: flex; align-items: baseline; gap: 5px; width: 100%; font-size: 13.5px; }
+.rwho { display: flex; align-items: baseline; gap: 5px; min-width: 0; color: inherit; }
+.rw .bem { font-size: 15px; }
+.rn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ra { flex: none; font-size: 12px; color: var(--muted); }
+.tev { width: 100%; margin-top: 2px; }
+/* ぶら下げた吹き出しは、返事の幅いっぱいまで */
+.th .rp > [data-place] { max-width: 100%; }

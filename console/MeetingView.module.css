@@ -1,0 +1,60 @@
+/* 会議と共有のメモリの画面（MeetingView.tsx）。カードの中の行の字は 16px 内に置く */
+
+/* 頻度。名前の行は上 14px・下 10px で低くし、選ぶ部品は名前の頭（アイコンの右）にそろえる。会議の間は薄くして押せない */
+.freqHead { min-height: 0; padding-block: 14px 10px; }
+.seg { display: flex; margin: 0 var(--rpr) 0 calc(var(--rpl) + 28px); max-width: calc(100% - var(--rpl) - var(--rpr) - 28px); }
+/* 幅が足りなければ、頻度のボタンを縮めて地の中に収める。替えている間は薄くせずに押せなくする */
+.seg > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.freq .seg > [data-disabled] { opacity: 1; cursor: default; }
+.freq[aria-busy="true"] .seg > * { cursor: progress; }
+.freq[data-off] { opacity: .5; }
+.afterFreq { margin-top: 14px; }
+
+/* 「今すぐ開く」。高さ 40px・角 20px の 15px の字 */
+.openNow { min-height: 40px; border-radius: 20px; font-size: 15px; gap: 8px; }
+.openNow svg { width: 14px; height: 14px; flex: none; }
+/* 会議の間。回るアイコンを「開いています」と始まってからの時間の 2 行の左に */
+.run { display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; align-items: center; column-gap: 8px; row-gap: 0; }
+.run > .runSpin { grid-row: span 2; width: 14px; height: 14px; color: var(--accent); }
+.openNow > .openSpin { width: 13px; height: 13px; color: var(--accent); }
+.since { grid-column: 2; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+/* メモリの容量。− ・値・＋ を 3 つに区切った枠（頻度と同じ高さ 40px。押す所は幅 44px） */
+.cap { display: inline-flex; height: 40px; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: transparent; }
+.step { display: flex; align-items: center; justify-content: center; width: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
+.step svg { width: 16px; height: 16px; }
+.step[data-hovered]:not([data-disabled]) { background: var(--fill); }
+.step[data-disabled] { color: var(--muted); opacity: .5; cursor: default; }
+.capValue { display: flex; align-items: center; justify-content: center; min-width: 50px; padding: 0 6px; border-inline: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* 共有のメモリと den のルールの行。左に開くアイコン、タイトルと要点（1 行で切る）、右端に星か鍵 */
+.item { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--rpr) 0 0; background: transparent; }
+.hit { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.hit[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chev { flex: none; display: flex; width: 18px; height: 18px; color: var(--muted); }
+.chev svg { width: 18px; height: 18px; }
+.text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.title { font-size: 15.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.desc { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 右端の星。★（塗り、--accent）がコアルール、☆（線、--muted）がそれ以外 */
+.star { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.star[data-hovered] { background: var(--fill); }
+.star[data-selected] { color: var(--accent); }
+.star[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.star[data-disabled] { cursor: default; }
+.star[data-busy] { cursor: progress; }
+.star svg { width: 22px; height: 22px; }
+/* den のルールの右端の鍵。星と同じ 44px の幅に、同じ大きさで --muted */
+.lock { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--muted); }
+.lock svg { width: 22px; height: 22px; }
+
+/* 開いた内容。種類・元の人格・上げた日の 1 行と、本文を --fill の箱に */
+.open { padding: 0 var(--rpr) 14px calc(var(--rpl) + 24px); background: transparent; }
+.meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.md { padding: 10px 12px; border-radius: 10px; background: var(--fill); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.md p { margin: 0 0 6px; white-space: pre-line; }
+.md p:last-child { margin: 0; }
+.md b { font-weight: 600; }
+.wait { margin: 0; font-size: 13px; color: var(--muted); }
+.wait.bad { display: flex; align-items: center; gap: 10px; color: var(--crit); }
+.wait.bad > span { flex: 1 1 auto; min-width: 0; }

@@ -1,0 +1,98 @@
+/* 担当の画面（MembersView.tsx）。
+   列を並べる幅では、全員のログを 1 人 1 列（358px）で並べ、横にスクロールする。列の中は縦にだけスクロールし、横の動きは列の並びへ渡す。一番右の列の後ろに、列の幅の半分の余白を空け、中央に「＋」を置く。
+   見出しは縦にスクロールする箱の外（地の上）に置く。左端の出来事の列（300px）は、一覧を並べられる幅とレールを並べない幅（.pin）では、横にスクロールしても左に残す */
+.cols { --col-w: 358px; --log-w: 300px; flex: 1 1 0; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.col { --pl: 16px; --pr: 16px; box-sizing: border-box; flex: none; width: var(--col-w); min-height: 0; display: flex; flex-direction: column; }
+.cols:not(.one) > .col { padding: 0 6px 12px; }
+.log { width: var(--log-w); }
+.pin { scroll-padding-left: var(--log-w); }
+/* 左に残す出来事の列は、後ろを通る列を隠すよう、右のカードとの間の地も塗る。メンバーの列のメニューよりは下 */
+.pin > .log { position: sticky; left: 0; z-index: 4; background: var(--ground); box-shadow: 6px 0 0 var(--ground); }
+/* 右上にウィンドウの操作ボタンがあれば、その幅に 12px を足した幅より狭くしない（右端まで送ったとき、最後の列の見出しがボタンにかからない） */
+.tail { flex: none; display: flex; align-items: center; justify-content: center; width: max(var(--col-w) / 2, var(--wco-r) + 12px); }
+/* 担当を増やす「＋」 */
+.madd { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 48px; height: 48px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--float); color: var(--muted); cursor: pointer; }
+.madd[data-hovered] { background: var(--fill); }
+.madd[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.madd svg { width: 22px; height: 22px; }
+
+/* 列の見出し。地の上に置き、左に名前、右にマージ権のボタン */
+.mhead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; height: calc(var(--sat) + var(--dh-h)); padding: var(--sat) var(--pr) 0 var(--pl); white-space: nowrap; }
+.loghead { justify-content: flex-start; gap: 4px; padding-left: calc(var(--pl) - 6px + var(--wco-bl)); }
+.loghead[data-has-menu] { padding-left: calc(4px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+.loghead > .pickwrap { margin-left: auto; }
+/* 地の上のバーに置くので、絞り込みのボタンは地と逆のカードの色 */
+.pickwrap { position: relative; flex: none; display: flex; }
+.loghead > .pickwrap > button { background: var(--card); }
+@media (display-mode: window-controls-overlay) {
+  .mhead { -webkit-app-region: drag; app-region: drag; }
+  .mhead :is(button, input, a, label) { -webkit-app-region: no-drag; app-region: no-drag; }
+}
+.rtitle { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; overflow: hidden; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.rtitle > span { flex: none; }
+.rtitle > .lname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loghead > .rtitle { margin-left: 4px; }
+.loghead:not([data-has-menu]) > .rtitle { margin-left: 0; }
+
+/* 人格の名前と「⌄」の箱。伸びずに字の幅まで縮み、入らなければ「…」で省く */
+.bph { flex: 0 1 auto; min-width: 0; display: flex; margin: 0; font-size: inherit; font-weight: inherit; }
+.bpname { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.bpname[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bpchev { flex: none; display: inline-flex; color: var(--muted); }
+.bpchev svg { width: 16px; height: 16px; }
+.bpname:is([data-hovered], [aria-expanded="true"]) .bpchev { color: var(--fg); }
+.mname { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.col[data-off] .mname { color: var(--muted); font-weight: 500; }
+.mhead > .spin + .mname { flex: 1 1 0; }
+.vhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 日記を待つ間の回るアイコン（Spin）は、見出しでは 10px の --accent */
+.mhead > .spin { width: 10px; height: 10px; color: var(--accent); }
+
+/* マージ権のボタン「⚿ なし ⌄」。「イシュー」は字を --accent に、「すべて」は --accent で塗る。地の上のバーなので、ふだんの地はカードの色 */
+.bpick { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin: 0; padding: 0 11px 0 13px; border: 0; border-radius: 20px; background: var(--card); color: var(--fg); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.bpick > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
+.bchev { display: flex; color: var(--muted); }
+.bchev svg { width: 16px; height: 16px; }
+.bpick:not([data-mode="issues"], [data-mode="all"]):is([data-hovered], [aria-expanded="true"]) .bchev { color: var(--fg); }
+.bpick[data-mode="issues"] { color: var(--accent); }
+.bpick[data-mode="all"] { background: var(--accent); color: #ffffff; }
+.bpick:is([data-mode="issues"], [data-mode="all"]) > svg, .bpick[data-mode="all"] .bchev { color: currentColor; }
+.bpick[aria-busy="true"] { cursor: progress; }
+.bpick[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* マージ権のボタンの件数の丸 */
+.mcount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #ffffff; font-size: 12.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+/* マージ権の変更に失敗した理由。列の見出しのすぐ下に置く */
+.strip { flex: none; display: grid; gap: 2px; padding: 8px var(--pr) 8px var(--pl); border-bottom: 1px solid var(--line); }
+.merr { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--crit); }
+
+/* 人格のメニューの項目。リンクの項目（右に ↗）とサブメニューを開く項目（右に ›）。右に今の値（モデル・絞り込み） */
+.pml { flex: 1 1 auto; display: flex; align-items: center; justify-content: space-between; gap: 24px; white-space: nowrap; }
+.pml > svg, .pmr > svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.pmr { display: inline-flex; align-items: center; gap: 6px; }
+.pmv { color: var(--muted); }
+
+/* 列のカード。中をスクロールし、上に 16px あける。角は --card-r（1 列では上の角だけ 28px） */
+.col > .card { display: flex; flex-direction: column; overflow: hidden; overscroll-behavior-x: auto; }
+.one > .col > .card { border-radius: 28px 28px 0 0; }
+/* 列の中身。縦の位置は align.ts が決めるので、ブラウザのスクロールアンカーは止める。縦の位置をそろえる余白は .body に付ける */
+.flow { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; overscroll-behavior: auto contain; padding: 16px var(--pr) calc(8px + env(safe-area-inset-bottom, 0px)) var(--pl); font-size: 16px; }
+.body { flex: none; }
+.none { margin: 0; padding: 10px 0 8px; color: var(--muted); }
+/* つながらないときの帯が出ている間は、帯の分だけ下を空ける */
+:global(:root:has([data-banner])) .flow::after { content: ""; display: block; flex: none; height: calc(60px + 24px); }
+
+/* 1 列。1 人ずつ画面の幅いっぱいで横に並べ、左右に払うと隣の列に止まる。列の間に 10px の地をあける */
+.one { --col-w: 100%; column-gap: 10px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.one::-webkit-scrollbar { display: none; }
+.sec { scroll-snap-align: start; scroll-snap-stop: always; }
+/* 1 列の見出しは、本文のヘッダーのバーと同じ高さ（--head-h の 72px）。「☰」と名前を左に寄せ、マージ権のボタンを右端に置く */
+.one .mhead { justify-content: flex-start; gap: 4px; height: calc(var(--sat) + var(--head-h)); padding: var(--sat) calc(16px + env(safe-area-inset-right, 0px) + var(--wco-r)) 0 calc(17px + env(safe-area-inset-left, 0px) + var(--wco-bl)); }
+.one .mhead > .pickwrap { margin-left: auto; }
+.one .mhead > .spin { margin: 0 4px; }
+.one .flow { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+
+/* 1 列の下のタブの「＋」。タブの並びの右端に、タブと一緒に送る */
+.tabadd { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--muted); cursor: pointer; }
+.tabadd svg { width: 20px; height: 20px; }
+.tabadd[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }

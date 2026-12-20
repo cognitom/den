@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isExcludedFile, isLockFile, kindOf, splitDiff } from "../src/diff-size.ts";
+import { isExcludedFile, isLockFile, kindOf, splitDiff, sumDiff } from "../src/diff-size.ts";
 
 test("対象外フォルダを決めていなければ、途中に test か tests のフォルダがあるものだけを除く。ファイル名では見分けない", () => {
   for (const path of ["test/a.ts", "tests/unit/a.py", "src/Tests/a.php", "apps/web/TEST/fixtures/a.json"]) {
@@ -79,4 +79,22 @@ test("対象外フォルダとロックファイルを除いた行数と、拡�
     ],
     excluded: { added: 51, removed: 7 },
   });
+});
+
+test("複数の PR の変化量を足す。ファイルの多い PR があれば、分けた PR も対象外の分を足し戻した全体の数で足す（#1375）", () => {
+  const a = splitDiff([{ path: "src/a.ts", added: 3, removed: 1 }, { path: "test/a.test.ts", added: 5, removed: 0 }]);
+  const b = splitDiff([{ path: "src/b.ts", added: 2, removed: 2 }, { path: "README.md", added: 1, removed: 0 }]);
+  expect(sumDiff([])).toBeNull();
+  expect(sumDiff([a])).toBe(a);
+  expect(sumDiff([a, b])).toEqual({
+    many_files: false,
+    added: 6,
+    removed: 3,
+    kinds: [
+      { name: ".ts", added: 5, removed: 3 },
+      { name: ".md", added: 1, removed: 0 },
+    ],
+    excluded: { added: 5, removed: 0 },
+  });
+  expect(sumDiff([a, { many_files: true, added: 400, removed: 100 }])).toEqual({ many_files: true, added: 408, removed: 101 });
 });

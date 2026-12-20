@@ -8,19 +8,35 @@
     "migrations": "bun src/migrations-pick.ts",
     "build": "bun src/migrations-pick.ts --check && bun build --compile --minify src/cli.ts src/parse-worker.ts --outfile dist/den",
     "panel": "bun src/panel-bundle.ts",
-    "typecheck": "tsc --noEmit",
-    "test": "bun test",
-    "check": "tsc --noEmit && bun test"
+    "panel:watch": "bun src/panel-bundle.ts --watch",
+    "shots": "node test/panel/shots.mjs",
+    "parts": "ladle serve",
+    "parts:build": "ladle build",
+    "typecheck": "tsc --noEmit && tsc -p console --noEmit",
+    "test": "bun test --parallel",
+    "check": "tsc --noEmit && tsc -p console --noEmit && bun test --parallel"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "@ladle/react": "5.1.1",
+    "@playwright/test": "1.61.1",
+    "@testing-library/dom": "10.4.2",
     "@types/bun": "latest",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/web-push": "3.6.4",
+    "happy-dom": "21.0.4",
     "playwright": "1.61.1",
     "prettier": "3.10.1",
     "typescript": "^5"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.108.9",
     "lit-html": "3.3.3",
+    "react": "19.3.1",
+    "react-aria": "3.54.0",
+    "react-aria-components": "1.23.0",
+    "react-dom": "19.3.1",
     "unbash": "6.0.4",
     "web-push": "3.6.7"
   }

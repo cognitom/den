@@ -1,0 +1,13 @@
+/* アイコンの印（icons.tsx）。
+   タグのアイコンの大きさは置く所が決める（記録の行は 15px。RecordRow.module.css） */
+.ics { flex: none; display: inline-flex; gap: 3px; color: var(--muted); }
+.ics svg { width: 13px; height: 13px; display: block; }
+.ic { color: var(--muted); }
+.ic[data-tag="important"] { color: var(--mark); }
+.ic:is([data-tag="alert"], [data-tag="danger"]) { color: var(--crit); }
+/* サブエージェントの印。タグのアイコンと同じ 15px の枠 */
+.submark { flex: none; display: inline-flex; align-items: center; color: var(--muted); opacity: .75; }
+.submark svg { width: 15px; height: 15px; display: block; }
+/* オールグリーンの印 */
+.agreen { display: inline-flex; flex: none; align-items: center; }
+.agreen svg { display: block; width: 15px; height: 15px; }

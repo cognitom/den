@@ -10,7 +10,7 @@ import { bunPrint, type PrintExec } from "./claude.ts";
 import { type Events, failedSql } from "./events.ts";
 import { LIAISON_CHIRPS, LIAISON_NAME } from "./liaison.ts";
 import { addressKey } from "./talk.ts";
-import { ACT_LABELS, actLabel, DOER_LABELS, doerLabel } from "../panel/talk-kinds.js";
+import { ACT_LABELS, actLabel, DOER_LABELS, doerLabel } from "../console/talk-kinds.js";
 
 /**
  * `list_flagged_digests` の行。フラグの付いた要約。`seq` はメッセージの記録の `seq`。`body` は記録の伏せた本文（なければ null）。
@@ -49,10 +49,10 @@ function laterRun(run: () => void, ms: number): () => void {
   return () => clearTimeout(timer);
 }
 
-/** 送った側がしていること。値とラベルは `panel/talk-kinds.js`。 */
+/** 送った側がしていること。値とラベルは `console/talk-kinds.js`。 */
 export type DigestAct = keyof typeof ACT_LABELS;
 export const DIGEST_ACTS = Object.keys(ACT_LABELS) as DigestAct[];
-/** メッセージの中の作業をする人。`self` は送った側。値とラベルは `panel/talk-kinds.js`。 */
+/** メッセージの中の作業をする人。`self` は送った側。値とラベルは `console/talk-kinds.js`。 */
 export type DigestDoer = keyof typeof DOER_LABELS;
 export const DIGEST_DOERS = Object.keys(DOER_LABELS) as DigestDoer[];
 

@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { haltPage, HALT_POLL_MS } from "../../src/site-page.ts";
 import { haltRequest, haltUrl } from "../../src/migrations.ts";
+import { forwardUntil } from "./clock.mjs";
 
 export const HALT_WIDTHS = [360, 1440];
 
@@ -55,7 +56,7 @@ async function serveHalt({ request, url }) {
 }
 
 /** 1 つの止まり方を、明暗の 1 つで、360px と 1440px で撮る。check なら、コピーとコンソールへの戻り方も確かめる。成り立てば true。 */
-export async function haltShots({ browser, out, kind, colorScheme, check }) {
+export async function haltShots({ browser, shot, kind, colorScheme, check }) {
   const { request, url } = HALTS[kind];
   const den = await serveHalt(HALTS[kind]);
   const wrong = [];
@@ -89,37 +90,48 @@ export async function haltShots({ browser, out, kind, colorScheme, check }) {
       if (seen.scroll > 0) wrong.push(`横スクロールがある（${seen.scroll}px）`);
       if (seen.main > 560) wrong.push(`中身の幅が 560px を超える（${seen.main}px）`);
       if (seen.box.right > width - 16 || seen.box.left < 16) wrong.push(`頼み文の欄が左右の余白にかかる: ${JSON.stringify(seen.box)}`);
-      await page.screenshot({ path: `${out}/halt-${kind}-${colorScheme}-${width}.png` });
+      await shot(page, `halt-${kind}-${colorScheme}-${width}.png`);
 
       if (check && width === 360) {
         // コピーのボタンでプロンプトをクリップボードにコピーし、ボタンの字で知らせる
         // click は writeText を待たずに返るので、字が替わるのを待つ
+        // 読み直しの間（HALT_POLL_MS）は、ページの時計を進めて待つ。開き直したら（den が数えたページが増えたら）、新しいページを読み終えるまで待つ
+        // （古いページのまま後の確かめを通さない）。開き直すはずのとき（reopen）は、実際の時間で長めに待ち、開き直さなければ false を返す。
+        // 開き直さないはずのときは、読み直しが届くだけの短い間（1 秒）を見る
+        const poll = async ({ reopen = false } = {}) => {
+          const was = den.control.pages;
+          await page.evaluate(() => (window.oldPage = true));
+          await page.clock.fastForward(HALT_POLL_MS + 800);
+          const until = Date.now() + (reopen ? 10_000 : 1000);
+          while (den.control.pages === was && Date.now() < until) await page.waitForTimeout(50);
+          if (den.control.pages === was) return false;
+          return page.waitForFunction(() => !window.oldPage && document.readyState === "complete", null, { timeout: 10_000 }).then(() => true, () => false);
+        };
         await page.click("#copy");
         await page.waitForFunction(() => document.getElementById("copy").textContent.trim() === "コピーしました", null, { timeout: 5000 }).catch(() => wrong.push("コピーしたことをボタンに出さない"));
         const copied = await page.evaluate(() => navigator.clipboard.readText());
         if (copied !== request) wrong.push(`コピーした文が頼み文でない: ${copied}`);
         // 止まったままなら読み直さない
         const pages = den.control.pages;
-        await page.waitForTimeout(HALT_POLL_MS + 800);
+        await poll();
         if (den.control.pages !== pages) wrong.push("止まったままの den で読み直す");
         // アプリに戻って見えたときは開き直す
         await Promise.all([page.waitForNavigation(), page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))]);
         if (den.control.pages !== pages + 1) wrong.push("アプリに戻っても開き直さない");
         // den が起動し直した（届かなくなった後に届いた）ら、止まったままでも開き直す
         den.control.down = true;
-        await page.waitForTimeout(HALT_POLL_MS + 800);
+        await poll();
         den.control.down = false;
-        await page.waitForTimeout(HALT_POLL_MS + 800);
+        if (!(await poll({ reopen: true })) || den.control.pages < pages + 2) wrong.push("den が起動し直しても開き直さない");
         await page.waitForSelector("h1");
-        if (den.control.pages < pages + 2) wrong.push("den が起動し直しても開き直さない");
         // 別の止まり方（マークが違う）で答えたら、開き直して今の止まったページにする
         const before = den.control.pages;
         den.control.mark = "m2";
-        await page.waitForFunction(() => document.querySelector("main")?.dataset.halt === "m2", null, { timeout: HALT_POLL_MS * 3 }).catch(() => wrong.push("別の止まり方の den が答えても、開き直さない"));
+        if (!(await forwardUntil(page, () => document.querySelector("main")?.dataset.halt === "m2", { step: HALT_POLL_MS, max: 3 }))) wrong.push("別の止まり方の den が答えても、開き直さない");
         if (den.control.pages <= before) wrong.push("別の止まり方で開き直さない");
-        // 止まっていない den が答えたら、いつものコンソールに切り替わる
+        // 止まっていない den が答えたら、いつものコンソール（ここでは代わりの #board のページ）に切り替わる
         den.control.halted = false;
-        await page.waitForSelector("#board", { timeout: HALT_POLL_MS * 3 }).catch(() => wrong.push("止まっていない den が答えても、いつもの盤に切り替わらない"));
+        if (!(await forwardUntil(page, "#board", { step: HALT_POLL_MS, max: 3 }))) wrong.push("止まっていない den が答えても、いつものコンソールの代わりのページに切り替わらない");
         den.control.halted = true;
       }
       await context.close();

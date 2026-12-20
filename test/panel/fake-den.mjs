@@ -1,4 +1,4 @@
-// 確かめ（events.mjs、shots.mjs）で、コンソールの本物のインターフェース（panel/web-port.js）がページの中の代用品の den を呼ぶための入口。
+// 撮影（shots.mjs）で、コンソールの本物のインターフェース（console/web-port.js）がページの中の代用品の den を呼ぶための入口。
 // ページの fetch を差し替え、同じサイトの /api/<ツールの名前>（POST）と /api/events（SSE）にページの中で答える。ほかは本物の fetch に渡す。
 // ツールの答えとリビジョンは代用品が渡す（__installDen）。SSE の送り方は den（src/stream.ts）と同じ: つないだ直後に hello と、持っているリビジョンからの差分を送り、
 // __push() で変わった内容だけを送る（den の変化の通知）。表示するリポジトリの人格が一覧にいなければ gone を送る。合図（コメント行）は den.beat ごとに送る。
