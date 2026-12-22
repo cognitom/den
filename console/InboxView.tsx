@@ -14,7 +14,7 @@ import type { Inbox } from "./data.ts";
 import type { PersonaList } from "./den.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { type Item, people } from "./home-model.ts";
-import { ApproveIcon, BellIcon, GearIcon, QuestionIcon } from "./icons.tsx";
+import { ApproveIcon, BellIcon, GearIcon, QuestionIcon, SigninIcon } from "./icons.tsx";
 import { type NotifyState, PUSH_KINDS, type PushKind } from "./notify.ts";
 import { useRecord } from "./Record.tsx";
 import { Head, useShell } from "./Shell.tsx";
@@ -30,6 +30,7 @@ const KIND_ROW: Record<PushKind, { label: string; icon: ReactNode }> = {
   question: { label: "質問", icon: <QuestionIcon /> },
   approval: { label: "承認", icon: <ApproveIcon /> },
   notice: { label: "連絡", icon: <BellIcon /> },
+  account: { label: "アカウント", icon: <SigninIcon /> },
 };
 
 /** ほかの画面へ移って戻ったときに戻す、並びの読み位置。 */
@@ -79,7 +80,7 @@ export function InboxView({ list, inbox, linked, notify }: InboxViewProps) {
   }, []);
 
   let body: ReactNode;
-  if (items.length) body = <Timeline items={items} stamped />;
+  if (items.length) body = <Timeline items={items} stamped flush />;
   // 一度読めていれば、読み直している間も空の一言を出す（最後のカードを片付けた後に「読み込んでいます…」を挟まない）
   else if (!inbox.read && !inbox.loaded)
     body = (

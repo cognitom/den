@@ -6,10 +6,10 @@
 
 den が扱う作業の単位。GitHub の issue と PR を合わせて、den が GitHub から取得して手元に持ち、コンソールの一覧とマージ権の元データにする。
 
-- オンラインの人格のいるリポジトリの issue と PR を、定期的に取得してキャッシュする。人格が `gh` や `git push` で issue や PR を変えた後は、定期の取得を待たずに再取得する。オフラインのリポジトリも、den の起動の後に 1 度は取得する。閉じた issue と、閉じた PR（変更したファイルごとの行数も）は `den.db` に保存し、取り直さない（付録 [`db.md`](appendix/db.md)）。
+- オンラインの人格のいるリポジトリの issue と PR を、定期的に取得してキャッシュする。人格が `gh` や `git push` で issue や PR を変えた後は、定期の取得を待たずに再取得する。オフラインのリポジトリも、den の起動の後に 1 度は取得する。コンソールでイシューの一覧を下に引くと、オフラインのリポジトリも定期の取得を待たずに再取得する。閉じた issue と、閉じた PR（変更したファイルごとの行数も）は `den.db` に保存し、取り直さない（付録 [`db.md`](appendix/db.md)）。
 - PR はクローズ対象の issue（`closes`）を持つ。GitHub の `closingIssuesReferences` に、den が本文のクロージングキーワードから検出したものを足す。
 - 信頼するアカウントは、den を動かしているアカウントと、`den.env` の `DEN_TRUSTED_ACCOUNTS` のアカウント。「外から」の判定とマージ権で使う。
-- 読むツールは `list_work`（🖥️。キャッシュから一覧を返す）と `get_issue`（🖥️。1 件を本文まで GitHub から取得する）。ツールは付録 [`mcp-tools.md`](appendix/mcp-tools.md)。
+- 読むツールは `list_work`（🖥️。キャッシュから一覧を返す）、`refresh_work`（🖥️。一覧を GitHub から取得し直して返す）、`get_issue`（🖥️。1 件を本文まで GitHub から取得する）。ツールは付録 [`mcp-tools.md`](appendix/mcp-tools.md)。
 
 ## イシューの段階
 

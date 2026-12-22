@@ -3,13 +3,15 @@
  * 書くのは「📝 レポート」のセッション（`report.ts` の `Reporter`）で、ここは読むだけ。速報を頼まない den（`DEN_REPORT=false`）でも、残っている md は読める。
  * - 一覧（`list_reports`）は日ごとに、日次のまとめ（要約の 1 行目と気にすべき点の数）と、その日の速報（範囲と気にすべき点の数）と、
  *   カスタムのレポーター（#1062）の速報（`<日>-<名前>-<時分>.md`。レポーターの名前と時刻と気にすべき点の数）を新しい日から返す。
- *   材料に何も入れなかった速報（`quiet: true`）は返さず、日次のまとめも中身のある速報もない日は日ごと返さない。
+ *   会議の記録（#1046。`<日>-<時分>-meeting.md`。定期の会議か小さな会議かと、終えた時刻と要約の 1 行目）も、日ごとに返す。
+ *   材料に何も入れなかった速報（`quiet: true`）は返さず、日次のまとめも中身のある速報も会議の記録もない日は日ごと返さない（会議の記録だけの日は返す）。
  * - 1 本（`get_report`）はフロントマターを除いた md を返す。
+ * - 書くのは会議の記録（`writeMeeting`）だけ。議長の 🛟 サポートが `finish_meeting` で渡した本文に、den がフロントマターと見出しを付けて置く。
  */
-import { readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { DenError } from "./errors.ts";
-import { readOptional } from "./fs-util.ts";
+import { isFile, readOptional, writeAtomic } from "./fs-util.ts";
 import { quietFlash, stripFrontMatter } from "./report.ts";
 
 /** レポートの md のファイル名。日と、速報の連番か `daily`。 */
@@ -17,6 +19,15 @@ const REPORT_NAME = /^(\d{4}-\d{2}-\d{2})-(\d+|daily)\.md$/;
 
 /** カスタムのレポーター（#1062）の速報の md のファイル名。日と、レポーターの名前と、書いた時分。名前は英小文字で始まるので、上の形と重ならない。 */
 const CUSTOM_NAME = /^(\d{4}-\d{2}-\d{2})-([a-z][a-z0-9-]*)-(\d{2})(\d{2})\.md$/;
+
+/**
+ * 会議の記録（#1046）の md のファイル名。日と、終えた時分と、同じ分に重なったときの連番（2 から）。
+ * 日の後が数字なので、カスタムのレポーターの速報（英小文字で始まる名前）と重ならず、`meeting` で終わるので速報の連番とも重ならない。
+ */
+const MEETING_NAME = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})-meeting(?:-(\d+))?\.md$/;
+
+/** 会議の記録の本文の長さの上限（文字）。 */
+export const MEETING_REPORT_MAX = 50_000;
 
 /** 一覧で 1 回に返す日の数の既定と上限。 */
 const DAYS_DEFAULT = 20;
@@ -31,17 +42,20 @@ export type DailyEntry = { name: string; summary: string; concerns: number };
 /** 一覧のカスタムのレポーターの速報 1 本。`reporter` はレポーターの名前、`at` は書いた時刻（`H:MM`）。 */
 export type ReporterEntry = { name: string; reporter: string; at: string; concerns: number };
 
-/** 一覧の 1 日。`day` は `YYYY-MM-DD`。速報は範囲の早い順、カスタムのレポーターの速報は時刻の早い順。 */
-export type ReportDay = { day: string; daily: DailyEntry | null; flashes: FlashEntry[]; reporters: ReporterEntry[] };
+/** 一覧の会議の記録 1 本。`small` は小さな会議か、`at` は終えた時刻（`H:MM`）、`summary` は要約の 1 行目。 */
+export type MeetingEntry = { name: string; small: boolean; at: string; summary: string };
+
+/** 一覧の 1 日。`day` は `YYYY-MM-DD`。速報は範囲の早い順、カスタムのレポーターの速報と会議の記録は時刻の早い順。 */
+export type ReportDay = { day: string; daily: DailyEntry | null; flashes: FlashEntry[]; reporters: ReporterEntry[]; meetings: MeetingEntry[] };
 
 /** `list_reports` の結果。`today` は den の手元の今日、`months` は一覧に出るもののある月（`YYYY-MM`。新しい順）、`more` は続き（もっと古い日）があるか。 */
 export type ReportList = { today: string; months: string[]; days: ReportDay[]; more: boolean };
 
-/** `get_report` の結果。`text` はフロントマターを除いた md。`kind` の `reporter` はカスタムのレポーターの速報。 */
-export type ReportText = { name: string; kind: "flash" | "daily" | "reporter"; day: string; text: string };
+/** `get_report` の結果。`text` はフロントマターを除いた md。`kind` の `reporter` はカスタムのレポーターの速報、`meeting` は会議の記録で、会議の記録にだけ小さな会議か（`small`）を添える。 */
+export type ReportText = { name: string; kind: "flash" | "daily" | "reporter" | "meeting"; day: string; text: string; small?: boolean };
 
 /** 日ごとにまとめたファイル名。 */
-type DayFiles = { flashes: string[]; daily: string | null; reporters: string[] };
+type DayFiles = { flashes: string[]; daily: string | null; reporters: string[]; meetings: string[] };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -110,9 +124,11 @@ export class ReportShelf {
     const byDay = new Map<string, DayFiles>();
     for (const name of await this.names()) {
       const custom = CUSTOM_NAME.exec(name);
-      const day = custom ? custom[1]! : REPORT_NAME.exec(name)![1]!;
-      const entry = byDay.get(day) ?? { flashes: [], daily: null, reporters: [] };
+      const meeting = MEETING_NAME.exec(name);
+      const day = custom ? custom[1]! : meeting ? meeting[1]! : REPORT_NAME.exec(name)![1]!;
+      const entry = byDay.get(day) ?? { flashes: [], daily: null, reporters: [], meetings: [] };
       if (custom) entry.reporters.push(name);
+      else if (meeting) entry.meetings.push(name);
       else if (REPORT_NAME.exec(name)![2] === "daily") entry.daily = name;
       else entry.flashes.push(name);
       byDay.set(day, entry);
@@ -137,13 +153,40 @@ export class ReportShelf {
 
   /** 1 本の md（フロントマターを除く）。名前の形でなければ `invalid`、なければ `not_found`。 */
   async get(name: unknown): Promise<ReportText> {
-    if (typeof name !== "string" || !isReportName(name)) throw new DenError("invalid", "name はレポートのファイル名（<日>-<連番>.md・<日>-daily.md・<日>-<レポーター>-<時分>.md）です");
+    if (typeof name !== "string" || !isReportName(name))
+      throw new DenError("invalid", "name はレポートのファイル名（<日>-<連番>.md・<日>-daily.md・<日>-<レポーター>-<時分>.md・<日>-<時分>-meeting.md）です");
     const text = await readOptional(join(this.dir, name));
     if (text === null) throw new DenError("not_found", `レポート ${name} はありません`);
     const custom = CUSTOM_NAME.exec(name);
     if (custom) return { name, kind: "reporter", day: custom[1]!, text: stripFrontMatter(text) };
+    const meeting = MEETING_NAME.exec(name);
+    if (meeting) return { name, kind: "meeting", day: meeting[1]!, text: stripFrontMatter(text), small: smallMeeting(text) };
     const [, day, part] = REPORT_NAME.exec(name)!;
     return { name, kind: part === "daily" ? "daily" : "flash", day: day!, text: stripFrontMatter(text) };
+  }
+
+  /**
+   * 会議の記録を置き、ファイル名を返す。`text` は議長が書いた本文（頭のフロントマターと `# ` の見出しは外す）。den が種類（`meeting`）・定期の会議か小さな会議か・
+   * 開いた時刻と終えた時刻のフロントマターと、見出し（`# 会議 <日時>`）を付ける。名前は終えた時分で、同じ分の記録があれば連番を付けて上書きしない。
+   */
+  async writeMeeting(input: { small: boolean; startedAt: number | null; finishedAt: number; text: string }): Promise<string> {
+    const body = stripFrontMatter(input.text.trim()).replace(/^#\s[^\n]*\n*/, "").trim();
+    const [day, time] = stamp(input.finishedAt).split(" ");
+    const base = `${day}-${time!.replace(":", "")}-meeting`;
+    await mkdir(this.dir, { recursive: true, mode: 0o700 });
+    let name = `${base}.md`;
+    for (let n = 2; await isFile(join(this.dir, name)); n++) name = `${base}-${n}.md`;
+    const label = input.small ? "小さな会議" : "会議";
+    const front = [
+      "---",
+      "kind: meeting",
+      `meeting: ${input.small ? "small" : "regular"}`,
+      ...(input.startedAt === null ? [] : [`started: ${stamp(input.startedAt)}`]),
+      `finished: ${stamp(input.finishedAt)}`,
+      "---",
+    ].join("\n");
+    await writeAtomic(join(this.dir, name), `${front}\n\n# ${label} ${stamp(input.finishedAt)}\n\n${body}\n`, 0o600);
+    return name;
   }
 
   /** `reports/` のレポートの md の名前。ディレクトリがなければ空。 */
@@ -155,10 +198,10 @@ export class ReportShelf {
     return entries.filter((entry) => entry.isFile() && isReportName(entry.name)).map((entry) => entry.name);
   }
 
-  /** その日に一覧に出るもの（日次のまとめか、中身のある速報か、カスタムのレポーターの速報）があるか。 */
+  /** その日に一覧に出るもの（日次のまとめか、中身のある速報か、カスタムのレポーターの速報か、会議の記録）があるか。 */
   private async visible(files: DayFiles): Promise<boolean> {
     if (files.daily && (await readOptional(join(this.dir, files.daily))) !== null) return true;
-    for (const name of files.reporters) if ((await readOptional(join(this.dir, name))) !== null) return true;
+    for (const name of [...files.reporters, ...files.meetings]) if ((await readOptional(join(this.dir, name))) !== null) return true;
     for (const name of files.flashes) {
       const text = await readOptional(join(this.dir, name));
       if (text !== null && !quietFlash(text)) return true;
@@ -201,8 +244,16 @@ export class ReportShelf {
       const [, , reporter, hours, minutes] = CUSTOM_NAME.exec(name)!;
       reporters.push({ name, reporter: reporter!, at: clockOf(Number(hours), Number(minutes)), concerns: concernCount(stripFrontMatter(text)) });
     }
-    if (!daily && flashes.length === 0 && reporters.length === 0) return null;
-    return { day, daily, flashes, reporters };
+    // 会議の記録は、名前の時分と連番の順。定期の会議か小さな会議かはフロントマターで見る
+    const meetings: MeetingEntry[] = [];
+    for (const name of [...files.meetings].sort((a, b) => meetingOrder(a) - meetingOrder(b))) {
+      const text = await readOptional(join(this.dir, name));
+      if (text === null) continue;
+      const [, , hours, minutes] = MEETING_NAME.exec(name)!;
+      meetings.push({ name, small: smallMeeting(text), at: clockOf(Number(hours), Number(minutes)), summary: summaryLine(stripFrontMatter(text)) });
+    }
+    if (!daily && flashes.length === 0 && reporters.length === 0 && meetings.length === 0) return null;
+    return { day, daily, flashes, reporters, meetings };
   }
 
   /** md を `day` の後（次の日以降）に書いたか。 */
@@ -221,9 +272,31 @@ export class ReportShelf {
   }
 }
 
-/** レポートの md のファイル名（速報・日次のまとめ・カスタムのレポーターの速報）か。 */
+/** レポートの md のファイル名（速報・日次のまとめ・カスタムのレポーターの速報・会議の記録）か。 */
 function isReportName(name: string): boolean {
-  return REPORT_NAME.test(name) || CUSTOM_NAME.test(name);
+  return REPORT_NAME.test(name) || CUSTOM_NAME.test(name) || MEETING_NAME.test(name);
+}
+
+/** 会議の記録が小さな会議のものか（フロントマターの `meeting: small`）。 */
+function smallMeeting(text: string): boolean {
+  return /^meeting:\s*small\s*$/m.test(frontOf(text));
+}
+
+/** 会議の記録の名前の並び順（時分と連番）。 */
+function meetingOrder(name: string): number {
+  const [, , hours, minutes, n] = MEETING_NAME.exec(name)!;
+  return (Number(hours) * 60 + Number(minutes)) * 1000 + Number(n ?? 1);
+}
+
+/** md の頭のフロントマター（`---` で囲んだブロックの中）。なければ空。 */
+function frontOf(text: string): string {
+  return /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text)?.[1] ?? "";
+}
+
+/** den の手元の時刻の `YYYY-MM-DD HH:MM`。 */
+function stamp(at: number): string {
+  const date = new Date(at);
+  return `${dateOf(at)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** カスタムのレポーターの速報の名前の時分（`HHMM`）。 */

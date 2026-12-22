@@ -333,7 +333,7 @@ test("split は brief を渡しても受け取らない", async () => {
   expect(value.structuredContent).toEqual({ repo: "a", name: "担当", brief: "", from: "a" });
 });
 
-test("split はグループを渡し、空文字は既定のプロファイルにする", async () => {
+test("split はプロファイルを渡し、空文字は既定のプロファイルにする", async () => {
   const call = async (group: unknown) =>
     (await result(await rpc("tools/call", { name: "split", arguments: { repo: "a", name: "担当", group } }))).structuredContent;
   expect((await call("acme")).group).toBe("acme");

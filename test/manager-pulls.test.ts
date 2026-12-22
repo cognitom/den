@@ -164,7 +164,7 @@ test("オンラインの人格のいるリポジトリを問い合わせ、open 
   const den = await manager([repo("a")]);
   await den.turnOn("a");
   // まだ問い合わせていないので空
-  expect(await den.work("a")).toEqual({ repo: "a", repo_full: "o/a", work_rev: 0, issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [] });
+  expect(await den.work("a")).toEqual({ repo: "a", repo_full: "o/a", work_rev: 0, issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [], rereads: {} });
   await den.pollWork();
   expect(h.ghCalls.map(ghLabel)).toEqual(["issue list o/a", "pr list o/a"]);
   const work = await den.work("a");
@@ -282,6 +282,33 @@ test("問い合わせに失敗したら前の結果を持ち続け、次の見�
   await den.pollWork();
   expect((await den.work("a")).pulls).toEqual([]);
   expect(await pullEventsOf(den, "a")).toEqual([{ text: "PR #3 がマージされた", tags: ["github", "important"], url: "https://github.com/o/a/pull/3" }]);
+});
+
+test("refresh_work は、オフラインのリポジトリも見回りを待たずに問い合わせ直して list_work と同じものを返す。issue か PR を取れなければ github_failed（#1430）", async () => {
+  fakeGh({ "o/a": [pr(3, "OPEN")] }, { "o/a": [issueNode(1)] });
+  const den = await manager([repo("a")]);
+  await den.pollWork();
+  // オフラインのリポジトリは、1 度取れた後は見回りで取り直さない
+  fakeGh({ "o/a": [pr(3, "OPEN"), pr(5, "OPEN")] }, { "o/a": [issueNode(1), issueNode(2)] });
+  await den.pollWork();
+  expect(h.ghCalls).toEqual([]);
+  const got = await callTool(den, "panel", "refresh_work", { repo: "a" });
+  expect(h.ghCalls.map(ghLabel).sort()).toEqual(["issue list o/a", "pr list o/a"]);
+  expect(got).toEqual(await den.work("a"));
+  expect((got.issues as { number: number }[]).map((issue) => issue.number)).toEqual([1, 2]);
+  expect((got.pulls as { number: number }[]).map((pull) => pull.number)).toEqual([3, 5]);
+  // PR だけ取れなくても github_failed で、前の結果を持ち続ける
+  const working = h.gh;
+  h.gh = async (args) => (ghLabel(args) === "pr list o/a" ? { code: 1, stdout: "", stderr: "HTTP 502" } : working(args));
+  const original = console.error;
+  console.error = () => {};
+  try {
+    expect(await code(callTool(den, "panel", "refresh_work", { repo: "a" }))).toBe("github_failed");
+  } finally {
+    console.error = original;
+  }
+  expect((await den.work("a")).pulls.map((pull) => pull.number)).toEqual([3, 5]);
+  expect(await code(callTool(den, "panel", "refresh_work", { repo: "nope" }))).toBe("not_found");
 });
 
 test("前の問い合わせで open だった PR がマージ・閉じられたら、リポジトリの記録に 1 件足す。起動直後の 1 回目は出さない", async () => {

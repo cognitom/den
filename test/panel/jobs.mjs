@@ -4,7 +4,7 @@
 //   browser（新しい context を開いて撮る）、origin（代用品のエンドポイントで開くコンソールのページ）、addStub、pageOf、
 //   shot(page, name)（画像を前に撮ったものと比べる。toHaveScreenshot）、save(page, name)（比べずに .shots/ に書く。ガイドの画像）、out（比べない画像と止まったときの画像の置き場）、serve(payloads)（den の代わりのサーバーを新しく立てる）
 // 書き出しの場面（mock-）は、mocks が真のときだけ入れる（write が真なら docs/spec/mocks/ に書き出す）。
-import { inboxScenes, membersScene, mockScenes, normalScene, railScene, recordLongScene, recordScene, repoIssueScene, repoIssuesScene, reposScene, supportScene, guideScene, waitingScene } from "./scenes.mjs";
+import { accountScene, inboxScenes, membersScene, mockScenes, normalScene, railScene, recordLongScene, recordScene, repoIssueScene, repoIssuesScene, reposScene, signinScene, supportScene, guideScene, waitingScene } from "./scenes.mjs";
 import { HALTS, haltShots } from "./shots-halt.mjs";
 import { GUIDE_REPO, guideHome, guideMemory, guideRepo } from "./shots-guide.mjs";
 import { MOCK_CLOCK, mockShot, openMock } from "./shots-mock.mjs";
@@ -13,6 +13,7 @@ import { PANEL2_HOME_SCENES, panel2HomeShots, panel2HomeSizes } from "./shots-pa
 import { panel2IssuesShots } from "./shots-panel2-issues.mjs";
 import { panel2MembersShots } from "./shots-panel2-members.mjs";
 import { panel2IssueShots } from "./shots-panel2-issue.mjs";
+import { panel2PullShots } from "./shots-panel2-pull.mjs";
 import { panel2WaitingShots } from "./shots-panel2-waiting.mjs";
 import { panel2RecordLongShots, panel2RecordShots } from "./shots-panel2-record.mjs";
 import { PANEL2_REPORT_SIZES, panel2ReportShots } from "./shots-panel2-report.mjs";
@@ -20,6 +21,8 @@ import { PANEL2_MEETING_SIZES, PANEL2_STORE_SIZES, panel2MeetingShots, panel2Set
 import { PANEL2_SUPPORT_SIZES, panel2SupportShots } from "./shots-panel2-support.mjs";
 import { PANEL2_NAP_ALL_SIZES, PANEL2_REPO_SIZES, panel2NapAllShots, panel2ReposShots } from "./shots-panel2-repos.mjs";
 import { PANEL2_INBOX_SIZES, panel2InboxShots } from "./shots-panel2-inbox.mjs";
+import { PANEL2_SIGNIN_SIZES, panel2SigninShots } from "./shots-panel2-signin.mjs";
+import { panel2AccountShots } from "./shots-panel2-account.mjs";
 import { PANEL2_FILTER_SIZES, panel2FilterShots } from "./shots-panel2-filter.mjs";
 import { panel2KeysShots } from "./shots-panel2-keys.mjs";
 import { webOffline, haltOpen } from "./shots-web.mjs";
@@ -57,6 +60,8 @@ export function shotJobs({ mocks = false, write = false } = {}) {
   for (const size of PANEL2_RAIL_SIZES) job("issues", `issues-${sized(size)}`, (ctx) => panel2IssuesShots({ ...ctx, scene: repoIssuesScene, size }));
   for (const size of PANEL2_RAIL_SIZES) job("members", `members-${sized(size)}`, (ctx) => panel2MembersShots({ ...ctx, scene: membersScene, size }));
   for (const size of PANEL2_RAIL_SIZES) job("repo-issue", `repo-issue-${sized(size)}`, (ctx) => panel2IssueShots({ ...ctx, scene: repoIssueScene, size }));
+  // イシューの列のカードを下に引いて読み直す（#1430）。444px・883px・1440px を明るい画面で
+  for (const size of PANEL2_RAIL_SIZES.filter((s) => [444, 883, 1440].includes(s.width) && s.colorScheme === "light")) job("pull", `pull-${sized(size)}`, (ctx) => panel2PullShots({ ...ctx, scene: repoIssueScene, size }));
   // 止めている issue を待つ issue の「#53 待ち」（#1397）。444px・1440px を明暗で
   for (const size of PANEL2_RAIL_SIZES.filter((s) => s.width === 444 || s.width === 1440)) job("waiting", `waiting-${sized(size)}`, (ctx) => panel2WaitingShots({ ...ctx, scene: waitingScene, size }));
   for (const size of PANEL2_RAIL_SIZES) job("record", `record-${sized(size)}`, (ctx) => panel2RecordShots({ ...ctx, scene: recordScene, size }));
@@ -64,7 +69,7 @@ export function shotJobs({ mocks = false, write = false } = {}) {
   // レポートの画面（#1355）。444px・883px・1440px を明暗で
   for (const size of PANEL2_REPORT_SIZES) job("report", `report-${sized(size)}`, (ctx) => panel2ReportShots({ ...ctx, scene: normalScene, size }));
   // 保存とバックアップの画面（360px・1440px）と会議と共有のメモリの画面（444px・1440px）を明暗で（#1357）。
-  // 設定の画面の開け閉めと履歴は、撮らないので仮の DOM で確かめる（test/console-settings-history.test.tsx）
+  // 設定の画面の開け閉めと履歴は、撮らないのでヘッドレス DOM（happy-dom）で確かめる（test/console-settings-history.test.tsx）
   for (const size of PANEL2_STORE_SIZES) job("store", `store-${sized(size)}`, (ctx) => panel2StoreShots({ ...ctx, scene: normalScene, size }));
   // 設定の画面に一覧を重ねて読み直す確かめは、本物の読み直しで、1440px の明るい画面だけ（撮らない）
   for (const size of PANEL2_STORE_SIZES.filter((s) => s.width === 1440 && s.colorScheme === "light")) job("store", "store-reload-1440", (ctx) => panel2SettingsReload({ ...ctx, scene: recordScene, size }));
@@ -76,6 +81,10 @@ export function shotJobs({ mocks = false, write = false } = {}) {
   for (const size of PANEL2_NAP_ALL_SIZES) job("nap-all", `nap-all-${sized(size)}`, (ctx) => panel2NapAllShots({ ...ctx, scene: supportScene, size }));
   // 通知の画面と「通知の設定」（#1356）。444px・883px・1440px を明暗で
   for (const size of PANEL2_INBOX_SIZES) job("notify", `notify-${sized(size)}`, (ctx) => panel2InboxShots({ ...ctx, scene: inboxScenes[0], size }));
+  // 「サインイン」の画面とアカウントの通知のカード（#1409）。444px・1440px を明暗で
+  for (const size of PANEL2_SIGNIN_SIZES) job("signin", `signin-${sized(size)}`, (ctx) => panel2SigninShots({ ...ctx, scene: signinScene, size }));
+  // 設定の「アカウント」の画面（#1425）。444px・883px・1440px を明暗で
+  for (const size of PANEL2_RAIL_SIZES.filter((s) => [444, 883, 1440].includes(s.width))) job("account", `account-${sized(size)}`, (ctx) => panel2AccountShots({ ...ctx, scene: accountScene, size }));
   // フィルターの画面（#1358）。444px・1440px を明暗で。場面は、カスタムフィルターのバーの「🛟 サポート」も確かめるよう、サポートのいる supportScene
   for (const size of PANEL2_FILTER_SIZES) job("filter", `filter-${sized(size)}`, (ctx) => panel2FilterShots({ ...ctx, scene: supportScene, size }));
   // キーボードショートカット（#1379）。444px・1440px を明暗で

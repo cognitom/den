@@ -5,7 +5,6 @@
 .row[data-open]:hover, .row[data-picked] { --match-enclosing-surface: var(--fill); background: var(--match-enclosing-surface); }
 .open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 24px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 [role="button"].open { cursor: pointer; }
-.open[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 /* タグのアイコンは 15px（icons.module.css の 13px より大きく） */
 .open [role="img"] svg { width: 15px; height: 15px; }
 .text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -20,4 +19,3 @@
 /* ↗ の押せる所は、行の高さいっぱいと右の余白まで使った幅 40px。アイコンの位置は行の右端から 4px のまま */
 .ext { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; width: 40px; margin: 0 -4px 0 auto; padding: 0 4px 0 0; color: var(--muted); }
 .ext svg { width: 13px; height: 13px; display: block; }
-.ext:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

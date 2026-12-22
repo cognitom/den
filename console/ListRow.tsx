@@ -1,6 +1,6 @@
 // 一覧の行（イシューの一覧、レポートの一覧、地の上のリポジトリの一覧）。
 // 行を押すと詳細を開く（onPress）。右端の操作（↗ のリンク、マージ権のスイッチ）は end に置き、行の押す所とは分ける。
-// 押したときと選んだ行の地は、行の左右 6px（列を並べる幅では 12px）内側に角 --row-r で敷き、字の位置はほかの行のまま。
+// 押したときと選んだ行の地は、行の左右 6px（列を並べる幅では 8px）内側に角 --row-r で敷き、字の位置はほかの行のまま。
 import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
 import styles from "./ListRow.module.css";
@@ -12,13 +12,15 @@ export type RowListProps = {
   label?: string;
   /** 行の間をあけない（イシューの一覧）。 */
   tight?: boolean;
+  /** 列のカードの一番上に置く一覧（イシューの一覧）。最初の見出しの字を、列が上にあけた 16px の所に置く。 */
+  top?: boolean;
   children: ReactNode;
 };
 
 /** 行を並べる一覧。行の地は、一覧の左右の余白の外まで（置いた所の端まで）広げる。中身の左右の余白（--pl・--pr）はここで決める。 */
-export function RowList({ onGround = false, label, tight = false, children }: RowListProps) {
+export function RowList({ onGround = false, label, tight = false, top = false, children }: RowListProps) {
   return (
-    <ul className={[styles.list, onGround && styles.ground, tight && styles.tight].filter(Boolean).join(" ")} aria-label={label}>
+    <ul className={[styles.list, onGround && styles.ground, tight && styles.tight, top && styles.top].filter(Boolean).join(" ")} aria-label={label}>
       {children}
     </ul>
   );

@@ -2,7 +2,7 @@
 // 場面の多くは、コンソールの本物のインターフェースが呼ぶ /api と /api/events に、ページの中の代用品の den が答える（fake-den.mjs）。
 // つながらないときと den が止まったときの場面は、手元のサーバーの /api を呼ぶ。
 // 仕事 1 つが 1 つのテストで、@playwright/test がワーカーに分けて同時に走らせる（playwright.config.mjs）。画像は toHaveScreenshot で前に撮ったもの（.shots/）と比べる。
-// 動きだけを確かめる所は、bun の中の仮の DOM で確かめる（test/console-*.test.tsx）。ここでは、本物のブラウザでしか分からない見た目と測りを確かめる。
+// 動きだけを確かめる所は、bun の中のヘッドレス DOM（happy-dom）で確かめる（test/console-*.test.tsx）。ここでは、本物のブラウザでしか分からない見た目と測りを確かめる。
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";

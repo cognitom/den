@@ -1,0 +1,32 @@
+/* 「アカウント」の画面（AccountView.tsx）。カードの盤（Board.module.css）の上に置く。左右の置き方は盤の段の見出しとカードと同じ */
+
+/* 「Claude」「den」の見出し。段の見出しより大きな 18px の太字で、--fg */
+.title { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 26px 16px 2px; font-size: 18px; font-weight: 700; line-height: 1.4; color: var(--fg); }
+.title:first-child { padding-top: 18px; }
+/* アカウントの段の見出し（盤の段の見出しと同じ 15px の --muted）。右端に「Team」 */
+.head { display: flex; align-items: baseline; gap: 12px; box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 20px 16px 8px; font-size: 15px; font-weight: 400; line-height: 1.4; color: var(--muted); }
+.name { min-width: 0; overflow-wrap: anywhere; }
+.plan { margin-left: auto; flex: none; }
+
+/* プロファイルの行とログアウトの行。カードいっぱいの押せる行で、高さは設定の段の行（--row-h）以上。行どうしの間に --line の線を引く */
+.row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: var(--row-h); margin: 0; padding: 8px var(--rpr) 8px var(--rpl); border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.row + .row { border-top: 1px solid var(--line); }
+.row[data-hovered] { background: var(--fill); }
+/* 左のディレクトリ（等幅）と、その下の使うリポジトリの数 */
+.text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.dir { font-family: var(--font-mono); font-size: 13.5px; overflow-wrap: anywhere; }
+.repos { font-size: 13px; color: var(--muted); }
+/* 右の期限。ふだんは --muted、もうすぐ切れるなら --warn、切れたら --crit で、注意の三角を添える */
+.limit { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; text-align: right; color: var(--muted); }
+.limit[data-tone="warn"] { color: var(--warn); }
+.limit[data-tone="crit"] { color: var(--crit); }
+.warn { flex: none; display: flex; }
+.warn svg { width: 15px; height: 15px; display: block; }
+.chev { flex: none; display: flex; color: var(--fg); }
+.chev svg { width: 16px; height: 16px; display: block; }
+
+/* ログアウトの行。扉のアイコンと字を --crit で。送っている間は薄くして押せない */
+.logout { color: var(--crit); }
+.icon { flex: none; display: flex; }
+.icon svg { width: 16px; height: 16px; display: block; }
+.logout[data-disabled] { opacity: .5; cursor: progress; }

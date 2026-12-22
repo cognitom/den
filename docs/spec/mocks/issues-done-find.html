@@ -339,19 +339,6 @@
 				<path d="M12.5 13.5V11H10"></path>
 			</symbol>
 			<symbol
-				id="icon-y083fk"
-				viewBox="0 0 16 16"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.6"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M9.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h5"></path>
-				<path d="M7 8h7"></path>
-				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
-			</symbol>
-			<symbol
 				id="icon-yyg07j"
 				viewBox="0 0 24 24"
 				fill="none"
@@ -363,6 +350,18 @@
 				<circle cx="12" cy="12" r="9"></circle>
 				<circle cx="12" cy="12" r="3.8"></circle>
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
+			</symbol>
+			<symbol
+				id="icon-zx8iy9"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="5" r="2.75"></circle>
+				<path d="M3 13.75v-.75a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.75"></path>
 			</symbol>
 		</svg>
 		<div class="mock-n den-one">
@@ -451,11 +450,9 @@
 											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
 										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
-											<button type="button" role="menuitem" id="logout">
-												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-											</button>
-											<div class="sep_L2KvYg" role="separator"></div>
-											<button type="button" role="menuitem" id="openStore">
+											<button type="button" role="menuitem" id="openAccount">
+												<svg aria-hidden="true"><use href="#icon-zx8iy9"></use></svg><span>アカウント</span></button
+											><button type="button" role="menuitem" id="openStore">
 												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
 												><span>保存とバックアップ</span></button
 											><button type="button" role="menuitem" id="openLogFilter">
@@ -610,102 +607,113 @@
 													<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg>
 												</button>
 											</div>
-											<div class="body_aBwutg" data-testid="pane">
-												<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
-													<div class="find_GNHEwA" data-testid="done-find">
-														<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
-														><input
-															id="doneFind"
-															enterkeyhint="search"
-															placeholder="件名や番号で探す"
-															aria-label="件名や番号で探す"
-															autocomplete="off"
-															autocapitalize="off"
-															spellcheck="false"
-															type="text"
-															value="送料"
-															style=""
-														/><button
-															id="doneFindClose"
-															class="close_GNHEwA"
-															data-rac=""
-															type="button"
-															tabindex="0"
-															data-react-aria-pressable="true"
-															aria-label="探すのをやめる"
-														>
-															<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
-														</button>
-													</div>
-													<ul class="list_0dOjag tight_0dOjag" aria-label="完了">
-														<li class="item_0dOjag">
-															<div class="row_0dOjag" data-done="true">
-																<button
-																	class="open_0dOjag"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	id="react-aria2327025565-_r_6_"
-																>
-																	<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
-																		><svg aria-hidden="true" data-icon="issue-skip">
-																			<use href="#icon-dkvaip"></use></svg></span
-																	><span class="body_0dOjag"
-																		><span class="title_0dOjag"
-																			><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
-																		><span class="meta_0dOjag"><span>デザイン · 10時間</span></span></span
-																	></button
-																><span class="end_0dOjag"
-																	><a
-																		href="https://github.com/example/shop/issues/48"
-																		target="_blank"
-																		rel="noopener"
-																		aria-label="#48 を GitHub で開く"
-																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
-																></span>
-															</div>
-														</li>
-														<li class="item_0dOjag">
-															<div class="row_0dOjag" data-done="true">
-																<button
-																	class="open_0dOjag"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	id="react-aria2327025565-_r_8_"
-																>
-																	<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
-																		><svg aria-hidden="true" data-icon="issue-done">
-																			<use href="#icon-1k79wo2"></use></svg></span
-																	><span class="body_0dOjag"
-																		><span class="title_0dOjag"
-																			><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
-																		><span class="meta_0dOjag"
-																			><span>メイン · PR #92 · 18時間</span
-																			><span class="diff_GNHEwA"
-																				><span class="diff_kWYyjQ"
-																					><span class="many_kWYyjQ"
-																						><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
-																						files</span
-																					><span class="add_kWYyjQ">+4,820</span
-																					><span class="del_kWYyjQ">−4,796</span></span
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="body_aBwutg" data-testid="pane">
+													<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
+														<div class="find_GNHEwA" data-testid="done-find">
+															<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+															><input
+																id="doneFind"
+																enterkeyhint="search"
+																placeholder="件名や番号で探す"
+																aria-label="件名や番号で探す"
+																autocomplete="off"
+																data-1p-ignore="true"
+																data-lpignore="true"
+																data-bwignore="true"
+																data-form-type="other"
+																autocapitalize="off"
+																spellcheck="false"
+																type="search"
+																value="送料"
+																style=""
+															/><button
+																id="doneFindClose"
+																class="close_GNHEwA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="探すのをやめる"
+															>
+																<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+															</button>
+														</div>
+														<ul class="list_0dOjag tight_0dOjag top_0dOjag" aria-label="完了">
+															<li class="item_0dOjag">
+																<div class="row_0dOjag" data-done="true">
+																	<button
+																		class="open_0dOjag"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		id="react-aria-n0-_r_6_"
+																	>
+																		<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
+																			><svg aria-hidden="true" data-icon="issue-skip">
+																				<use href="#icon-dkvaip"></use></svg></span
+																		><span class="body_0dOjag"
+																			><span class="title_0dOjag"
+																				><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
+																			><span class="meta_0dOjag"><span>デザイン · 12時間</span></span></span
+																		></button
+																	><span class="end_0dOjag"
+																		><a
+																			href="https://github.com/example/shop/issues/48"
+																			target="_blank"
+																			rel="noopener"
+																			aria-label="#48 を GitHub で開く"
+																			><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																	></span>
+																</div>
+															</li>
+															<li class="item_0dOjag">
+																<div class="row_0dOjag" data-done="true">
+																	<button
+																		class="open_0dOjag"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		id="react-aria-n0-_r_8_"
+																	>
+																		<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
+																			><svg aria-hidden="true" data-icon="issue-done">
+																				<use href="#icon-1k79wo2"></use></svg></span
+																		><span class="body_0dOjag"
+																			><span class="title_0dOjag"
+																				><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
+																			><span class="meta_0dOjag"
+																				><span>メイン · PR #92 · 20時間</span
+																				><span class="diff_GNHEwA"
+																					><span class="diff_kWYyjQ"
+																						><span class="many_kWYyjQ"
+																							><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
+																							files</span
+																						><span class="add_kWYyjQ">+4,820</span
+																						><span class="del_kWYyjQ">−4,796</span></span
+																					></span
 																				></span
 																			></span
-																		></span
-																	></button
-																><span class="end_0dOjag"
-																	><a
-																		href="https://github.com/example/shop/issues/47"
-																		target="_blank"
-																		rel="noopener"
-																		aria-label="#47 を GitHub で開く"
-																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
-																></span>
-															</div>
-														</li>
-													</ul>
+																		></button
+																	><span class="end_0dOjag"
+																		><a
+																			href="https://github.com/example/shop/issues/47"
+																			target="_blank"
+																			rel="noopener"
+																			aria-label="#47 を GitHub で開く"
+																			><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																	></span>
+																</div>
+															</li>
+														</ul>
+													</div>
 												</div>
 											</div>
 										</section>
@@ -732,41 +740,50 @@
 												</div>
 												<span class="end_a5vy4w"></span>
 											</div>
-											<div class="card_a5vy4w">
-												<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
-													<div class="hd_a5vy4w">
-														<div class="title_a5vy4w">
-															<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
-															<a
-																class="ext_a5vy4w"
-																href="https://github.com/example/shop/issues/51"
-																target="_blank"
-																rel="noopener"
-																aria-label="#51 を GitHub で開く"
-																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
-															></a>
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="card_a5vy4w">
+													<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
+														<div class="hd_a5vy4w">
+															<div class="title_a5vy4w">
+																<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
+																<a
+																	class="ext_a5vy4w"
+																	href="https://github.com/example/shop/issues/51"
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="#51 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+															<div class="owner_a5vy4w orow_wFsVyw" data-testid="owner">
+																<span class="oname_wFsVyw">オーナー 🛒 shop</span>
+															</div>
+															<div class="box_rpDviA prs_a5vy4w">
+																<button
+																	data-pull-pick="95"
+																	class="pick_a5vy4w"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-current="true"
+																	id="react-aria-n0-_r_1u_"
+																>
+																	<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																		><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
+																	><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
+																	><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
+																</button>
+															</div>
 														</div>
-														<div class="owner_a5vy4w" data-testid="owner">オーナー 🛒 shop</div>
-														<div class="box_rpDviA prs_a5vy4w">
-															<button
-																data-pull-pick="95"
-																class="pick_a5vy4w"
-																data-rac=""
-																type="button"
-																tabindex="0"
-																data-react-aria-pressable="true"
-																aria-current="true"
-																id="react-aria2327025565-_r_1u_"
-															>
-																<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
-																	><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
-																><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
-																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
-															</button>
+														<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
+															<p class="none_q8qVtw">本文はありません</p>
 														</div>
-													</div>
-													<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
-														<p class="none_q8qVtw">本文はありません</p>
 													</div>
 												</div>
 											</div>
@@ -792,41 +809,48 @@
 													>
 												</div>
 											</div>
-											<div class="card_a5vy4w">
-												<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
-													<div class="hd_a5vy4w">
-														<div class="title_a5vy4w">
-															<h2 class="htitle_a5vy4w">PR #95</h2>
-															<a
-																class="ext_a5vy4w"
-																href="https://github.com/example/shop/pull/95"
-																target="_blank"
-																rel="noopener"
-																aria-label="#95 を GitHub で開く"
-																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
-															></a>
-														</div>
-													</div>
-													<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
-														<div>
-															<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
-																<p class="none_q8qVtw">本文はありません</p>
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="card_a5vy4w">
+													<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
+														<div class="hd_a5vy4w">
+															<div class="title_a5vy4w">
+																<h2 class="htitle_a5vy4w">PR #95</h2>
+																<a
+																	class="ext_a5vy4w"
+																	href="https://github.com/example/shop/pull/95"
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="#95 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
 															</div>
 														</div>
+														<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
+															<div>
+																<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
+																	<p class="none_q8qVtw">本文はありません</p>
+																</div>
+															</div>
+														</div>
+														<button
+															data-testid="pull-more"
+															class="more_q8qVtw"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-expanded="false"
+															aria-controls="repoPullBody"
+															id="react-aria-n0-_r_20_"
+														>
+															続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
+														</button>
 													</div>
-													<button
-														data-testid="pull-more"
-														class="more_q8qVtw"
-														data-rac=""
-														type="button"
-														tabindex="0"
-														data-react-aria-pressable="true"
-														aria-expanded="false"
-														aria-controls="repoPullBody"
-														id="react-aria2327025565-_r_20_"
-													>
-														続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
-													</button>
 												</div>
 											</div>
 										</section>
@@ -973,11 +997,9 @@
 											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
 										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
-											<button type="button" role="menuitem" id="logout">
-												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-											</button>
-											<div class="sep_L2KvYg" role="separator"></div>
-											<button type="button" role="menuitem" id="openStore">
+											<button type="button" role="menuitem" id="openAccount">
+												<svg aria-hidden="true"><use href="#icon-zx8iy9"></use></svg><span>アカウント</span></button
+											><button type="button" role="menuitem" id="openStore">
 												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
 												><span>保存とバックアップ</span></button
 											><button type="button" role="menuitem" id="openLogFilter">
@@ -1133,102 +1155,113 @@
 													<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg>
 												</button>
 											</div>
-											<div class="body_aBwutg" data-testid="pane">
-												<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
-													<div class="find_GNHEwA" data-testid="done-find">
-														<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
-														><input
-															id="doneFind"
-															enterkeyhint="search"
-															placeholder="件名や番号で探す"
-															aria-label="件名や番号で探す"
-															autocomplete="off"
-															autocapitalize="off"
-															spellcheck="false"
-															type="text"
-															value="送料"
-															style=""
-														/><button
-															id="doneFindClose"
-															class="close_GNHEwA"
-															data-rac=""
-															type="button"
-															tabindex="0"
-															data-react-aria-pressable="true"
-															aria-label="探すのをやめる"
-														>
-															<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
-														</button>
-													</div>
-													<ul class="list_0dOjag tight_0dOjag" aria-label="完了">
-														<li class="item_0dOjag">
-															<div class="row_0dOjag" data-done="true">
-																<button
-																	class="open_0dOjag"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	id="react-aria9673674608-_r_6_"
-																>
-																	<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
-																		><svg aria-hidden="true" data-icon="issue-skip">
-																			<use href="#icon-dkvaip"></use></svg></span
-																	><span class="body_0dOjag"
-																		><span class="title_0dOjag"
-																			><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
-																		><span class="meta_0dOjag"><span>デザイン · 10時間</span></span></span
-																	></button
-																><span class="end_0dOjag"
-																	><a
-																		href="https://github.com/example/shop/issues/48"
-																		target="_blank"
-																		rel="noopener"
-																		aria-label="#48 を GitHub で開く"
-																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
-																></span>
-															</div>
-														</li>
-														<li class="item_0dOjag">
-															<div class="row_0dOjag" data-done="true">
-																<button
-																	class="open_0dOjag"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	id="react-aria9673674608-_r_8_"
-																>
-																	<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
-																		><svg aria-hidden="true" data-icon="issue-done">
-																			<use href="#icon-1k79wo2"></use></svg></span
-																	><span class="body_0dOjag"
-																		><span class="title_0dOjag"
-																			><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
-																		><span class="meta_0dOjag"
-																			><span>メイン · PR #92 · 18時間</span
-																			><span class="diff_GNHEwA"
-																				><span class="diff_kWYyjQ"
-																					><span class="many_kWYyjQ"
-																						><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
-																						files</span
-																					><span class="add_kWYyjQ">+4,820</span
-																					><span class="del_kWYyjQ">−4,796</span></span
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="body_aBwutg" data-testid="pane">
+													<div class="scroll_aBwutg" id="repoIssues" data-testid="issue-list">
+														<div class="find_GNHEwA" data-testid="done-find">
+															<svg aria-hidden="true"><use href="#icon-12cb7cw"></use></svg
+															><input
+																id="doneFind"
+																enterkeyhint="search"
+																placeholder="件名や番号で探す"
+																aria-label="件名や番号で探す"
+																autocomplete="off"
+																data-1p-ignore="true"
+																data-lpignore="true"
+																data-bwignore="true"
+																data-form-type="other"
+																autocapitalize="off"
+																spellcheck="false"
+																type="search"
+																value="送料"
+																style=""
+															/><button
+																id="doneFindClose"
+																class="close_GNHEwA"
+																data-rac=""
+																type="button"
+																tabindex="0"
+																data-react-aria-pressable="true"
+																aria-label="探すのをやめる"
+															>
+																<svg aria-hidden="true"><use href="#icon-12osltk"></use></svg>
+															</button>
+														</div>
+														<ul class="list_0dOjag tight_0dOjag top_0dOjag" aria-label="完了">
+															<li class="item_0dOjag">
+																<div class="row_0dOjag" data-done="true">
+																	<button
+																		class="open_0dOjag"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		id="react-aria-w0-_r_6_"
+																	>
+																		<span class="ic_0dOjag" data-tone="muted" aria-hidden="true"
+																			><svg aria-hidden="true" data-icon="issue-skip">
+																				<use href="#icon-dkvaip"></use></svg></span
+																		><span class="body_0dOjag"
+																			><span class="title_0dOjag"
+																				><span class="n_kWYyjQ">#48</span> 送料の表を CSV から読む（試作）</span
+																			><span class="meta_0dOjag"><span>デザイン · 12時間</span></span></span
+																		></button
+																	><span class="end_0dOjag"
+																		><a
+																			href="https://github.com/example/shop/issues/48"
+																			target="_blank"
+																			rel="noopener"
+																			aria-label="#48 を GitHub で開く"
+																			><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																	></span>
+																</div>
+															</li>
+															<li class="item_0dOjag">
+																<div class="row_0dOjag" data-done="true">
+																	<button
+																		class="open_0dOjag"
+																		data-rac=""
+																		type="button"
+																		tabindex="0"
+																		data-react-aria-pressable="true"
+																		id="react-aria-w0-_r_8_"
+																	>
+																		<span class="ic_0dOjag" data-tone="merged" aria-hidden="true"
+																			><svg aria-hidden="true" data-icon="issue-done">
+																				<use href="#icon-1k79wo2"></use></svg></span
+																		><span class="body_0dOjag"
+																			><span class="title_0dOjag"
+																				><span class="n_kWYyjQ">#47</span> 送料の表を 2027 年分に替える</span
+																			><span class="meta_0dOjag"
+																				><span>メイン · PR #92 · 20時間</span
+																				><span class="diff_GNHEwA"
+																					><span class="diff_kWYyjQ"
+																						><span class="many_kWYyjQ"
+																							><svg aria-hidden="true"><use href="#icon-8fs86f"></use></svg>100+
+																							files</span
+																						><span class="add_kWYyjQ">+4,820</span
+																						><span class="del_kWYyjQ">−4,796</span></span
+																					></span
 																				></span
 																			></span
-																		></span
-																	></button
-																><span class="end_0dOjag"
-																	><a
-																		href="https://github.com/example/shop/issues/47"
-																		target="_blank"
-																		rel="noopener"
-																		aria-label="#47 を GitHub で開く"
-																		><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
-																></span>
-															</div>
-														</li>
-													</ul>
+																		></button
+																	><span class="end_0dOjag"
+																		><a
+																			href="https://github.com/example/shop/issues/47"
+																			target="_blank"
+																			rel="noopener"
+																			aria-label="#47 を GitHub で開く"
+																			><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg></a
+																	></span>
+																</div>
+															</li>
+														</ul>
+													</div>
 												</div>
 											</div>
 										</section>
@@ -1250,41 +1283,50 @@
 												</div>
 												<span class="end_a5vy4w"></span>
 											</div>
-											<div class="card_a5vy4w">
-												<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
-													<div class="hd_a5vy4w">
-														<div class="title_a5vy4w">
-															<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
-															<a
-																class="ext_a5vy4w"
-																href="https://github.com/example/shop/issues/51"
-																target="_blank"
-																rel="noopener"
-																aria-label="#51 を GitHub で開く"
-																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
-															></a>
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="card_a5vy4w">
+													<div class="scroll_a5vy4w" id="issueScroll" data-scroll="">
+														<div class="hd_a5vy4w">
+															<div class="title_a5vy4w">
+																<h2 class="htitle_a5vy4w">注文の一覧を日付で絞り込む</h2>
+																<a
+																	class="ext_a5vy4w"
+																	href="https://github.com/example/shop/issues/51"
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="#51 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
+															</div>
+															<div class="owner_a5vy4w orow_wFsVyw" data-testid="owner">
+																<span class="oname_wFsVyw">オーナー 🛒 shop</span>
+															</div>
+															<div class="box_rpDviA prs_a5vy4w">
+																<button
+																	data-pull-pick="95"
+																	class="pick_a5vy4w"
+																	data-rac=""
+																	type="button"
+																	tabindex="0"
+																	data-react-aria-pressable="true"
+																	aria-current="true"
+																	id="react-aria-w0-_r_1u_"
+																>
+																	<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
+																		><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
+																	><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
+																	><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
+																</button>
+															</div>
 														</div>
-														<div class="owner_a5vy4w" data-testid="owner">オーナー 🛒 shop</div>
-														<div class="box_rpDviA prs_a5vy4w">
-															<button
-																data-pull-pick="95"
-																class="pick_a5vy4w"
-																data-rac=""
-																type="button"
-																tabindex="0"
-																data-react-aria-pressable="true"
-																aria-current="true"
-																id="react-aria9673674608-_r_1u_"
-															>
-																<span class="hic_wFsVyw" data-tone="merged" aria-hidden="true"
-																	><svg aria-hidden="true"><use href="#icon-bc35n2"></use></svg></span
-																><span class="rpno_a5vy4w">PR #95<span class="vhide_a5vy4w">（マージ）</span></span
-																><svg aria-hidden="true"><use href="#icon-eow220"></use></svg>
-															</button>
+														<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
+															<p class="none_q8qVtw">本文はありません</p>
 														</div>
-													</div>
-													<div class="body_q8qVtw" id="repoIssueBody" data-testid="issue-body" data-state="ok">
-														<p class="none_q8qVtw">本文はありません</p>
 													</div>
 												</div>
 											</div>
@@ -1300,41 +1342,48 @@
 													>
 												</div>
 											</div>
-											<div class="card_a5vy4w">
-												<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
-													<div class="hd_a5vy4w">
-														<div class="title_a5vy4w">
-															<h2 class="htitle_a5vy4w">PR #95</h2>
-															<a
-																class="ext_a5vy4w"
-																href="https://github.com/example/shop/pull/95"
-																target="_blank"
-																rel="noopener"
-																aria-label="#95 を GitHub で開く"
-																><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
-															></a>
-														</div>
-													</div>
-													<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
-														<div>
-															<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
-																<p class="none_q8qVtw">本文はありません</p>
+											<div class="pull_6Cl3lw" data-testid="pull" style="--pull: 0px; --pull-o: 0; --pull-turn: 0deg">
+												<div class="ring_6Cl3lw" data-testid="pull-ring" aria-hidden="true">
+													<span class="arrow_6Cl3lw"
+														><svg aria-hidden="true"><use href="#icon-1z06jq8"></use></svg
+													></span>
+												</div>
+												<div class="card_a5vy4w">
+													<div class="scroll_a5vy4w" id="pullScroll" data-scroll="">
+														<div class="hd_a5vy4w">
+															<div class="title_a5vy4w">
+																<h2 class="htitle_a5vy4w">PR #95</h2>
+																<a
+																	class="ext_a5vy4w"
+																	href="https://github.com/example/shop/pull/95"
+																	target="_blank"
+																	rel="noopener"
+																	aria-label="#95 を GitHub で開く"
+																	><svg aria-hidden="true"><use href="#icon-4bxfyh"></use></svg
+																></a>
 															</div>
 														</div>
+														<div class="clip_q8qVtw" id="repoPullBody" data-testid="pull-body">
+															<div>
+																<div class="body_q8qVtw" data-testid="issue-body" data-state="ok">
+																	<p class="none_q8qVtw">本文はありません</p>
+																</div>
+															</div>
+														</div>
+														<button
+															data-testid="pull-more"
+															class="more_q8qVtw"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-expanded="false"
+															aria-controls="repoPullBody"
+															id="react-aria-w0-_r_20_"
+														>
+															続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
+														</button>
 													</div>
-													<button
-														data-testid="pull-more"
-														class="more_q8qVtw"
-														data-rac=""
-														type="button"
-														tabindex="0"
-														data-react-aria-pressable="true"
-														aria-expanded="false"
-														aria-controls="repoPullBody"
-														id="react-aria9673674608-_r_20_"
-													>
-														続きを表示<svg aria-hidden="true"><use href="#icon-uvdsz4"></use></svg>
-													</button>
 												</div>
 											</div>
 										</section>

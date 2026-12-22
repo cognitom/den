@@ -1,8 +1,10 @@
 // manager のテスト: レビューの記録とマージの判定。下ごしらえは manager-harness.ts。
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { reviewSummary } from "../src/findings.ts";
+import { acceptedText, splitText } from "../src/manager.ts";
 import { callTool } from "../src/tools.ts";
-import { append, appendSubagent, bash, bashResult, closing, fakeGh, h, issueNode, manager, mergeEventsOf, quietly, repo, tool, toolResult, useManagerHarness } from "./manager-harness.ts";
+import { append, appendSubagent, bash, bashResult, closing, code, fakeGh, h, issueNode, manager, mergeEventsOf, online, quietly, repo, tool, toolResult, useManagerHarness } from "./manager-harness.ts";
 
 useManagerHarness();
 
@@ -512,4 +514,161 @@ test("オーナーと一緒に移したマージ権は、前のオーナーに�
   await append("a", worker.session_id!, ...reviewCall("r1", "85"));
   expect((await den.mergeCheck(worker.session_id!, "gh pr merge 85", "/p/a")).decision).toBe("deny");
   expect((await den.get(worker.id)).merge).toMatchObject({ mode: "none", issues: [] });
+});
+
+test("accept_finding: 見送りの指摘を採用に替え、回を記録した人格に連絡係で知らせる（オフラインならオンにしてから）。記録した人格が分からなければ issue のオーナーに知らせる", async () => {
+  h.liaisonOn = true;
+  fakeGh({ "o/a": [closing(85, [90])] }, { "o/a": [issueNode(90)] });
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  const worker = await den.split("a", "担当", "", null);
+  await den.pollWork();
+  const panel = (args: Record<string, unknown>) => callTool(den, "panel", "accept_finding", args);
+  const list = async () => (await den.listFindings("a", 90, undefined)).rounds.flatMap((round) => round.findings.map(({ ref, state, reason }) => [ref, state, reason]));
+  // PR #85 の回（担当が記録した）と、PR のない回（記録した人格が分からない）
+  await den.recordFindings("a", 90, undefined, 85, [{ source: "skill", summary: "一つ目" }, { source: "skill", summary: "二つ目" }]);
+  await den.setFinding("a", "#85-b", "declined", "今回の範囲の外", undefined);
+  await append("a", worker.session_id!, ...findingsCall("f1", 85));
+  await den.tick();
+  await den.recordFindings("a", 90, undefined, undefined, [{ source: "user", summary: "三つ目" }]);
+  await den.setFinding("a", "#90-a", "declined", "あとで", undefined);
+  await den.notices(0);
+
+  // 見送りでない指摘・ない指摘・読めない指し方
+  expect(await code(panel({ repo: "a", finding: "#85-a" }))).toBe("conflict");
+  expect(await code(panel({ repo: "a", finding: "#85-z" }))).toBe("not_found");
+  expect(await code(panel({ repo: "a", finding: "#85" }))).toBe("invalid");
+
+  // 記録した担当がオフラインなら、オンにしに行き、オンラインになってから届ける
+  await den.turnOff(worker.id);
+  const result = (await panel({ repo: "a", finding: "#85-b" })) as { finding: { state: string; reason: string }; persona: unknown; issue: number };
+  expect(result).toMatchObject({ issue: 90, persona: { id: worker.id, name: "💻 表示A/担当" }, finding: { state: "accepted", reason: "見送りから採用に替えました。💻 表示A/担当 に知らせました" } });
+  // オンにするのは待たずに返すので、接続中になるまで待つ
+  for (let i = 0; i < 100 && (await den.get(worker.id)).state !== "starting"; i++) await Bun.sleep(10);
+  expect((await den.get(worker.id)).state).toBe("starting");
+  expect(await den.notices(0)).toEqual({ notices: [] });
+  await Bun.write(join(h.dir, "logs", `${worker.id}.log`), `${new Date(2_000_000).toISOString()} Heartbeat sent\n`);
+  expect((await den.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([[worker.id, acceptedText("#85-b", 90, "https://github.com/o/a/issues/90")]]);
+  expect(await den.notices(0)).toEqual({ notices: [] });
+  // 替えた後は見送りでないので、もう一度は替えない
+  expect(await code(panel({ repo: "a", finding: "#85-b" }))).toBe("conflict");
+
+  // 記録した人格の分からない回は、issue のオーナー（ここでは担当）に知らせる
+  await den.acceptIssue("a", 90);
+  await den.queueIssue(worker.id, 90, undefined);
+  await den.notices(0);
+  expect(((await panel({ repo: "a", finding: "#90-a" })) as { persona: unknown }).persona).toEqual({ id: worker.id, name: "💻 表示A/担当" });
+  expect((await den.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([[worker.id, acceptedText("#90-a", 90, "https://github.com/o/a/issues/90")]]);
+  expect(await list()).toEqual([
+    ["#85-a", "open", null],
+    ["#85-b", "accepted", "見送りから採用に替えました。💻 表示A/担当 に知らせました"],
+    ["#90-a", "accepted", "見送りから採用に替えました。💻 表示A/担当 に知らせました"],
+  ]);
+});
+
+test("split_finding: PR がマージされて issue が閉じ、オーナーがいなくなった後は、記録した人格の分からない指摘をリポジトリのメインに知らせる", async () => {
+  h.liaisonOn = true;
+  fakeGh({ "o/a": [closing(85, [90])] }, { "o/a": [issueNode(90)] });
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  const worker = await den.split("a", "担当", "", null);
+  await online(den, worker.id);
+  await den.pollWork();
+  await den.acceptIssue("a", 90);
+  await den.queueIssue(worker.id, 90, undefined);
+  await den.recordFindings("a", 90, undefined, 85, [{ source: "skill", summary: "一つ目" }]);
+  await den.setFinding("a", "#85-a", "declined", "今回の範囲の外", undefined);
+
+  fakeGh({ "o/a": [closing(85, [90], "MERGED")] }, { "o/a": [issueNode(90, "CLOSED")] });
+  await den.pollWork();
+  expect((await den.work("a")).queues[worker.id] ?? []).toEqual([]);
+  await den.notices(0);
+  expect(await code(callTool(den, "panel", "accept_finding", { repo: "a", finding: "#85-a" }))).toBe("conflict");
+  expect(await callTool(den, "panel", "split_finding", { repo: "a", finding: "#85-a" })).toMatchObject({ persona: { id: "a", name: "💻 表示A" }, finding: { state: "split", split_to: null } });
+  expect((await den.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([["a", splitText("#85-a", 90, "https://github.com/o/a/issues/90")]]);
+});
+
+test("accept_finding: PR の状態が分からない指摘は採用に替えず、別 issue にはできる。PR のない回の指摘は採用に替えられる", async () => {
+  h.liaisonOn = true;
+  fakeGh({ "o/a": [] }, { "o/a": [issueNode(90)] });
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  await den.pollWork();
+  await den.recordFindings("a", 90, undefined, 85, [{ source: "skill", summary: "一つ目" }]);
+  await den.recordFindings("a", 90, undefined, undefined, [{ source: "user", summary: "二つ目" }]);
+  for (const ref of ["#85-a", "#90-a"]) await den.setFinding("a", ref, "declined", "今回の範囲の外", undefined);
+  expect(await code(callTool(den, "panel", "accept_finding", { repo: "a", finding: "#85-a" }))).toBe("conflict");
+  expect(await callTool(den, "panel", "split_finding", { repo: "a", finding: "#85-a" })).toMatchObject({ finding: { state: "split" } });
+  expect(await callTool(den, "panel", "accept_finding", { repo: "a", finding: "#90-a" })).toMatchObject({ finding: { state: "accepted" } });
+});
+
+test("split_finding: 見送りの指摘を分けた先のないまま別 issue に替え、回を記録した人格に知らせる。人格が set_finding で分けた先を入れる。PR がマージされた後は採用に替えず、別 issue にはできる", async () => {
+  h.liaisonOn = true;
+  fakeGh({ "o/a": [closing(85, [90], "MERGED")] }, { "o/a": [issueNode(90)] });
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  const worker = await den.split("a", "担当", "", null);
+  await online(den, worker.id);
+  await den.pollWork();
+  const panel = (name: string, args: Record<string, unknown>) => callTool(den, "panel", name, args);
+  const list = async () => (await den.listFindings("a", 90, undefined)).rounds.flatMap((round) => round.findings.map(({ ref, state, reason, split_to }) => [ref, state, reason, split_to]));
+  await den.recordFindings("a", 90, undefined, 85, [{ source: "skill", summary: "一つ目" }, { source: "skill", summary: "二つ目" }]);
+  await den.setFinding("a", "#85-a", "declined", "今回の範囲の外", undefined);
+  await den.setFinding("a", "#85-b", "open", undefined, undefined);
+  await append("a", worker.session_id!, ...findingsCall("f1", 85));
+  await den.tick();
+  await den.notices(0);
+
+  // マージした PR の指摘は、採用に替えない（直しを入れる先がない）
+  expect(await code(panel("accept_finding", { repo: "a", finding: "#85-a" }))).toBe("conflict");
+  // 見送りでない指摘・ない指摘は、別 issue にもしない
+  expect(await code(panel("split_finding", { repo: "a", finding: "#85-b" }))).toBe("conflict");
+  expect(await code(panel("split_finding", { repo: "a", finding: "#85-z" }))).toBe("not_found");
+
+  const result = await panel("split_finding", { repo: "a", finding: "#85-a" });
+  expect(result).toMatchObject({ issue: 90, persona: { id: worker.id, name: "💻 表示A/担当" }, finding: { state: "split", reason: "見送りから別イシューに替えました。💻 表示A/担当 に知らせました", split_to: null } });
+  expect((await den.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([[worker.id, splitText("#85-a", 90, "https://github.com/o/a/issues/90")]]);
+  expect(splitText("#85-a", 90, "https://github.com/o/a/issues/90")).toContain("set_finding で #85-a の分けた先（split_to）");
+  // 人格は分けた先のないまま別 issue にはできない。issue を立てて分けた先を入れる
+  expect(await code(callTool(den, "mcp", "set_finding", { repo: "a", finding: "#85-a", state: "split" }))).toBe("invalid");
+  await den.setFinding("a", "#85-a", "split", undefined, "#120");
+  expect(await list()).toEqual([
+    ["#85-a", "split", null, "#120"],
+    ["#85-b", "open", null, null],
+  ]);
+});
+
+test("accept_finding: 採用に替えたお知らせを届ける前に den が止まったら、起動し直した den が届ける。届けた後は届け直さない。届ける前に宛先の担当がおいとましたら、メインに届ける", async () => {
+  h.liaisonOn = true;
+  fakeGh({ "o/a": [closing(85, [90])] });
+  const den = await manager([repo("a")]);
+  await online(den, "a");
+  const worker = await den.split("a", "担当", "", null);
+  await den.pollWork();
+  await den.recordFindings("a", 90, undefined, 85, [{ source: "skill", summary: "一つ目" }, { source: "skill", summary: "二つ目" }]);
+  await den.setFinding("a", "#85-a", "declined", "今回の範囲の外", undefined);
+  await den.setFinding("a", "#85-b", "declined", "今回の範囲の外", undefined);
+  await append("a", worker.session_id!, ...findingsCall("f1", 85));
+  await den.tick();
+  await den.notices(0);
+  await callTool(den, "panel", "accept_finding", { repo: "a", finding: "#85-a" });
+  // 待たずに走らせたオンにするが終わるのを待つ（ロックの後ろに並ぶ）
+  await den.turnOn(worker.id);
+  await Bun.write(join(h.dir, "logs", `${worker.id}.log`), `${new Date(2_000_000).toISOString()} Heartbeat sent\n`);
+  const restarted = await manager([repo("a")]);
+  expect((await restarted.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([[worker.id, acceptedText("#85-a", 90, "https://github.com/o/a/issues/90")]]);
+  expect(await restarted.notices(0)).toEqual({ notices: [] });
+  expect(await (await manager([repo("a")])).notices(0)).toEqual({ notices: [] });
+
+  // 届ける前に担当がおいとましたら、メインに付け替える（起動し直しても、メインに届ける）
+  const again = await manager([repo("a")]);
+  await again.pollWork();
+  await again.turnOff(worker.id);
+  await callTool(again, "panel", "accept_finding", { repo: "a", finding: "#85-b" });
+  await again.turnOn(worker.id);
+  await again.turnOff(worker.id);
+  await again.retire(worker.id);
+  const after = await manager([repo("a")]);
+  await online(after, "a");
+  expect((await after.notices(0)).notices.map(({ persona, text }) => [persona, text])).toEqual([["a", acceptedText("#85-b", 90, "https://github.com/o/a/issues/90")]]);
 });

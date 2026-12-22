@@ -1429,6 +1429,87 @@ command = "gh api -X PUT repos/cognitom/den/subscription -F subscribed=true"
 events = ["gh api で書き込み（repos/cognitom/den/subscription）"]
 
 [[rule]]
+id = "blocked-by"
+source = "4815fd4624df926b"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+extends = "api-write"
+text = ["issue {repo_label}#{number} に待ちを付けた", "issue #{number} に待ちを付けた"]
+url = ["https://github.com/{repo_full}/issues/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["api"]
+no_option = { -X = "DELETE" }
+check = "issue-dependency"
+[rule.take]
+number = [{ check = "issue-dependency", field = "number" }]
+repo = [{ check = "issue-dependency", field = "repo" }, { env = "GH_REPO", via = "repo-name" }]
+[[rule.examples]]
+command = "gh api -X POST repos/cognitom/den/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue #12 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue #12 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api -X POST repos/{owner}/{repo}/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue #12 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api -X POST repos/:owner/:repo/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue #12 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api --method POST repos/cognitom/polar/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue polar#12 に待ちを付けた"]
+[[rule.examples]]
+command = "GH_REPO=cognitom/polar gh api -X POST repos/{owner}/{repo}/issues/12/dependencies/blocked_by -F issue_id=123"
+events = ["issue polar#12 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api -X POST repos/someone/lib/issues/3/dependencies/blocked_by -F issue_id=123"
+events = ["issue someone/lib#3 に待ちを付けた"]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues/12/dependencies/blocked_by"
+events = []
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues/12/dependencies/blocked_by --jq '.[].number'"
+events = []
+[[rule.examples]]
+command = "gh api -X GET repos/cognitom/den/issues/12/dependencies/blocked_by -f per_page=100"
+events = []
+
+[[rule]]
+id = "blocked-by-remove"
+source = "4a6efb0cbed6f02b"
+kind = "github"
+fire = "ok"
+unwrap = "elevated"
+extends = "api-write"
+text = ["issue {repo_label}#{number} の待ちを外した", "issue #{number} の待ちを外した"]
+url = ["https://github.com/{repo_full}/issues/{number}"]
+tags = ["github"]
+[[rule.when]]
+command = "gh"
+sub = ["api"]
+option = { -X = "DELETE" }
+check = "issue-dependency"
+remove = true
+[rule.take]
+number = [{ check = "issue-dependency", field = "number" }]
+repo = [{ check = "issue-dependency", field = "repo" }, { env = "GH_REPO", via = "repo-name" }]
+[[rule.examples]]
+command = "gh api -X DELETE repos/cognitom/den/issues/12/dependencies/blocked_by/123"
+events = ["issue #12 の待ちを外した"]
+[[rule.examples]]
+command = "gh api --method DELETE repos/cognitom/polar/issues/12/dependencies/blocked_by/123"
+events = ["issue polar#12 の待ちを外した"]
+[[rule.examples]]
+command = "gh api -X DELETE repos/someone/lib/issues/3/dependencies/blocked_by/123"
+events = ["issue someone/lib#3 の待ちを外した"]
+[[rule.examples]]
+command = "gh api repos/cognitom/den/issues/12/dependencies/blocked_by/123"
+events = []
+
+[[rule]]
 id = "docker-remove"
 source = "3c6631cb4fa7645c"
 kind = "command"

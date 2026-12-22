@@ -164,13 +164,13 @@ export async function writeSupportSettings(options: {
   memoryDir?: string;
   /** サポートに書かせる日記（設定のディレクトリの `handoffs/_support.md`）。den がサポートの保存した日記として読むパスと同じもの（`Canon.handoffFile`）を渡す。 */
   handoffFile?: string;
-  /** トランスクリプト（`<プロファイル>/projects/`）を読ませるプロファイルのディレクトリ。既定のプロファイルと、選べるグループのもの。ディレクトリのないものは除く。 */
+  /** トランスクリプト（`<プロファイル>/projects/`）を読ませるプロファイルのディレクトリ。既定のプロファイルと、選べるプロファイル。ディレクトリのないものは除く。 */
   profileDirs?: readonly string[];
 }): Promise<void> {
   await mkdir(options.dir, { recursive: true, mode: 0o700 });
   await mkdir(dirname(options.file), { recursive: true, mode: 0o700 });
   const user = await readUserSettings(join(options.profileDir, "settings.json"));
-  // ディレクトリのないプロファイル（まだサインインしていないグループなど）には、読む許可を付けない
+  // ディレクトリのないプロファイル（repos.json にあるが、まだサインインしていないものなど）には、読む許可を付けない
   const profiles = options.profileDirs ?? [];
   const present = await Promise.all(profiles.map((profile) => stat(profile).then((info) => info.isDirectory(), () => false)));
   const profileDirs = profiles.filter((_, index) => present[index]);

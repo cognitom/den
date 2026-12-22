@@ -2,7 +2,7 @@
 // 場面は normalScene と、レポートのツールの代用品（shots-report.mjs の fakeReport）。/r/<短縮名> を開いてレールの「レポート」から開き、操作して撮る。
 // 撮るたびに、横にスクロールしないかを確かめる。
 // 要素は、クラスの名前でなく id・data-testid・role・aria で探す。画像は report-<幅>-<明暗>-<形>.png。
-//   444・883・1440（明暗とも）: list（開いた形。列を並べる幅では一番新しい日次のまとめを並べる）・month（月の絞り込みのメニュー）・custom（カスタムのレポーターの速報）
+//   444・883・1440（明暗とも）: list（開いた形。列を並べる幅では一番新しい日次のまとめを並べる）・month（月の絞り込みのメニュー）・custom（カスタムのレポーターの速報）・meeting（会議の記録。#1046）
 //   444: doc（日次のまとめの中身）。883・1440: flash（速報を押して右の中身を替えた形）
 // 確かめること:
 //   - 1 列で中身に移ると「‹」にフォーカスし、「‹」で一覧に戻ると読んでいた位置と開いていた行に戻る。戻る・進むでも一覧と中身を行き来し、広げても選んだものを保つ
@@ -20,6 +20,9 @@ const DAY = "#rpList [data-testid=report-day]";
 const DOC_HEAD = "[data-testid=report-doc-head]";
 const MD = "#rpDoc > article";
 const MENU = "[role=menu][aria-label=月]";
+/** 日のカードの速報の行と、会議の記録の行（#1046。ファイル名で見分ける）。 */
+const FLASH_ROW = "li [data-rp-pick]:not([data-rp-pick$='-meeting.md'])";
+const MEETING_ROW = "li [data-rp-pick$='-meeting.md']";
 
 /** 横にスクロールする要素を並べる（なければ空）。 */
 const measure = (page) => page.evaluate(() => {
@@ -81,16 +84,32 @@ export async function panel2ReportShots({ browser, scene, origin, addStub, shot,
       await page.waitForSelector(DAY);
     } else {
       // 昨日の最初の速報を押すと、右の中身が替わる
-      await page.locator(DAY).nth(1).locator("li button, li [role=button]").first().click();
+      await page.locator(DAY).nth(1).locator(FLASH_ROW).first().click();
       await page.waitForFunction((sel) => /速報/.test(document.querySelector(sel)?.textContent ?? ""), DOC_HEAD);
       await page.waitForSelector(`${MD} h2`);
       await shoot("flash");
     }
     // カスタムのレポーターの速報（昨日の 2 本目）
-    await page.locator(DAY).nth(1).locator("li button, li [role=button]").nth(1).click();
+    await page.locator(DAY).nth(1).locator(FLASH_ROW).nth(1).click();
     await page.waitForFunction((sel) => /disk-usage/.test(document.querySelector(sel)?.textContent ?? ""), DOC_HEAD);
     await page.waitForSelector(`${MD} h2`);
     await shoot("custom");
+    // 会議の記録（昨日の定期の会議）。1 列では一覧に戻ってから押す
+    if (phone) {
+      await page.click("#reportBack");
+      await page.waitForSelector(DAY);
+    }
+    await page.locator(DAY).nth(1).locator(MEETING_ROW).first().click();
+    await page.waitForFunction((sel) => /会議/.test(document.querySelector(sel)?.textContent ?? ""), DOC_HEAD);
+    await page.waitForSelector(`${MD} h2`);
+    await shoot("meeting");
+    if (phone) {
+      // 「‹」へのフォーカスの確かめは、下のカスタムのレポーターの速報を開き直して行う
+      await page.click("#reportBack");
+      await page.waitForSelector(DAY);
+      await page.locator(DAY).nth(1).locator(FLASH_ROW).nth(1).click();
+      await page.waitForSelector(`${MD} h2`);
+    }
 
     if (phone) {
       // 1 列: 「‹」にフォーカスし、「‹」で一覧に戻ると、読んでいた位置と開いていた行に戻る
@@ -160,7 +179,7 @@ export async function panel2ReportShots({ browser, scene, origin, addStub, shot,
     await page.$eval("#rpList", (el) => { el.scrollTop = 300; });
     await page.evaluate(() => { window.__rpCalls = []; });
     await page.click("#rpMonthBtn");
-    await page.locator(`${MENU} [role^=menuitem]`).nth(2).click();
+    await page.locator(`${MENU} [role^=menuitem]`).last().click();
     await page.waitForFunction(() => window.__rpCalls.some((c) => c.tool === "list_reports" && c.input.month), null, { timeout: 3000 }).catch(() => wrong.push("月を選んでも、その月を読まない"));
     await page.waitForTimeout(300);
     const month = (await calls()).find((c) => c.input.month)?.input.month ?? "";
@@ -180,6 +199,23 @@ export async function panel2ReportShots({ browser, scene, origin, addStub, shot,
     if (again.length !== 1 || again[0].input.month !== month || again[0].input.before) wrong.push(`開き直しても、選んだ月の一覧を読み直さない: ${JSON.stringify(again)}`);
     const label = await page.evaluate(() => document.getElementById("rpMonthBtn")?.textContent.trim());
     if (!label?.endsWith(`${Number(month.slice(5))}月`)) wrong.push(`開き直すと月の絞り込みが戻る: ${label}`);
+    // 低いウィンドウでメニューがスクロールするとき、開いたら選んだ月（一番下）が見える所まで送る
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: 280 });
+    await page.waitForTimeout(300);
+    await page.click("#rpMonthBtn");
+    await page.waitForSelector(MENU);
+    await page.waitForTimeout(300);
+    const seen = await page.$eval(MENU, (menu) => {
+      const box = menu.parentElement;
+      const item = menu.querySelector("[aria-checked=true]");
+      const [b, i] = [box.getBoundingClientRect(), item?.getBoundingClientRect()];
+      return { scrolls: box.scrollHeight > box.clientHeight, inside: !!i && i.top >= b.top - 0.5 && i.bottom <= b.bottom + 0.5, top: box.scrollTop };
+    });
+    if (!seen.scrolls) wrong.push("低いウィンドウで月のメニューがスクロールしない（確かめられない）");
+    else if (!seen.inside) wrong.push(`開いた月のメニューで、選んだ月が見えない: ${JSON.stringify(seen)}`);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize(size);
   } catch (error) {
     wrong.push(error.message.split("\n").slice(0, 3).join(" "));
   }

@@ -14,7 +14,7 @@ export type TranscriptMark = {
   compactions: number;
   /** 結果を待っている `SendMessage` の id と宛先・要約・本文（伏せたもの）・本文の SHA-256。 */
   sends: Record<string, PendingSend>;
-  /** 結果を待っている Bash の呼び出しの id と、`gh pr edit`。 */
+  /** 結果を待っている Bash の呼び出しの id と、`gh pr edit`・`gh issue edit`。 */
   commands: Record<string, GitOp[]>;
   /** 結果を待っている Bash の呼び出しの id と、コマンドのルールの当たり。 */
   rules: Record<string, Prepared[]>;
@@ -207,7 +207,7 @@ export type PersonaRecord = {
 /** `personas.json` に書くフィールドのうち、省けるもの（ないときは持たない）。 */
 const OPTIONAL_FIELDS = ["sessionAt", "resumed", "napAsked", "meetingQuiet", "napDelivered", "napDeliveredAt", "napHeld", "stallNoticed", "diary", "diaryAfter", "model"] as const satisfies readonly (keyof PersonaRecord)[];
 
-/** `personas.json` の 1 行。今のフィールドだけを読み、欠けたフィールドは既定（グループは既定のプロファイル、手でオフにしていない）にする。 */
+/** `personas.json` の 1 行。今のフィールドだけを読み、欠けたフィールドは既定（プロファイルは既定、手でオフにしていない）にする。 */
 function recordOf(row: Partial<Record<keyof PersonaRecord, unknown>>): PersonaRecord {
   const record: PersonaRecord = {
     id: row.id as string,

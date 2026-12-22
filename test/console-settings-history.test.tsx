@@ -1,4 +1,4 @@
-// 設定の画面（console/StoreView.tsx・MeetingView.tsx。#1357）の開け閉めと履歴（console/history.ts）を、仮の DOM で確かめる。
+// 設定の画面（console/StoreView.tsx・MeetingView.tsx。#1357）の開け閉めと履歴（console/history.ts）を、ヘッドレス DOM（happy-dom）で確かめる。
 // 場面は記録の詳細を開ける recordScene と、設定のツールの代用品（test/panel/shots-store.mjs の fakeCanon）。撮影（shots-panel2-settings.mjs）は、画面の形を撮り、読み直しの確かめ（本物の page.reload()。store-reload-1440）をする。
 import { $, back, key, openConsole, press, resize, settle, until, useConsoleDom } from "./console-dom.tsx";
 import { expect, test } from "bun:test";

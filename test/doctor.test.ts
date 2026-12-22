@@ -246,7 +246,7 @@ test("連絡係: 止まっていれば ok でなく、ログを見るよう出�
   expect(byKind(await doctor(options()), "liaison")[0]!.ok).toBe(true);
 });
 
-test("プロファイルは既定と repos.json のグループ", () => {
+test("プロファイルは既定と repos.json に出てくるもの", () => {
   expect(profileDirs("/h", [])).toEqual(["/h/.claude"]);
 });
 
@@ -611,7 +611,7 @@ test("コンソールの URL: DEN_WEB_HOST がなければ、den serve と同じ
   expect(one(await doctor(options()), "web")).toMatchObject({ ok: true, detail: "https://devbox.example.ts.net:7443 の 7443 → http://172.30.0.1:7812（/health に接続できる）" });
 });
 
-test("リポジトリとグループのプロファイル: clone されていない、ディレクトリがないときは要対応", async () => {
+test("リポジトリとプロファイル: clone されていない、ディレクトリがないときは要対応", async () => {
   await rm(join(home, "projects/lib/.git"), { recursive: true });
   await rm(join(home, ".claude-acme"), { recursive: true });
   const checks = await doctor(options());
@@ -624,7 +624,7 @@ test("リポジトリ: repos.json がなければ要対応", async () => {
   const checks = await doctor(options());
   expect(one(checks, "repos")).toMatchObject({ ok: false, detail: "~/.config/den/repos.json がありません" });
   expect(one(checks, "repos").fix).toContain("den repos add");
-  // グループが分からないので、既定のプロファイルだけを見る
+  // プロファイルが分からないので、既定のプロファイルだけを見る
   expect(byKind(checks, "plugin").map((check) => check.label)).toEqual(["プラグインのバージョン（~/.claude、user）"]);
 });
 

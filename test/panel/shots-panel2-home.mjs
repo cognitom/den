@@ -64,7 +64,19 @@ export const PANEL2_HOME_SCENES = {
   "home-merge": { data: () => homeMergeData(SCENES_NOW), tab: "#621", all: true },
   // 要約待ちのメッセージ（点 3 つ）
   "home-pending": { data: () => homePendingData(SCENES_NOW), tab: "#621", all: true },
+  // 見送りの指摘（#621 の PR #622 の #622-b）の行を長押し（右クリック）して「採用に替える」「別イシューに」のメニューを開いた所と、選んで採用に替えた後（#1416。444 と 1440 だけ）
+  "home-accept": { data: () => homeData(SCENES_NOW), tab: "#621", accept: "menu", widths: [444, 1440] },
+  "home-accepted": { data: () => homeData(SCENES_NOW), tab: "#621", accept: "done", widths: [444, 1440] },
+  // PR #622 をマージした後に開いたメニュー（「別イシューに」だけ）と、「別イシューに」を選んで替えた後（#1443。444 と 1440 だけ）
+  "home-split": { data: () => mergedPull(homeData(SCENES_NOW)), tab: "#621", accept: "menu", widths: [444, 1440] },
+  "home-splitted": { data: () => homeData(SCENES_NOW), tab: "#621", accept: "split", widths: [444, 1440] },
 };
+
+/** #621 の PR #622 をマージした形にする（#1443）。 */
+function mergedPull(data) {
+  for (const i of data.issues) if (i.issue === 621) i.pulls = i.pulls.map((pr) => (pr.number === 622 ? { ...pr, state: "merged" } : pr));
+  return data;
+}
 
 /** タイムラインのスクロールする箱、読み足し中の行、タイムラインの項目。 */
 const TL = "[data-testid=home-tl]", MORE = "[data-testid=home-more]", ITEMS = "[data-testid=timeline] > li";
@@ -229,7 +241,7 @@ async function swipes(page, one, errors) {
 /** 1 つの場面を 1 つの大きさで撮って確かめる。撮れないか確かめに失敗すれば false を返す。 */
 export async function panel2HomeShots({ browser, origin, shot: snap, size, scene }) {
   const { width, height, options, colorScheme } = size;
-  const { data, tab, menu } = PANEL2_HOME_SCENES[scene];
+  const { data, tab, menu, accept } = PANEL2_HOME_SCENES[scene];
   const one = width < 800;
   const errors = [];
   const name = `${scene}-${width}-${colorScheme}.png`;
@@ -261,6 +273,20 @@ export async function panel2HomeShots({ browser, origin, shot: snap, size, scene
       // 絞り込みのボタン（#feedPick）を押し、開いたメニュー（role=menu）が出るまで待つ
       await page.click("#feedPick");
       await page.waitForFunction(() => [...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()), null, { timeout: 5000 });
+      await page.waitForTimeout(400);
+    }
+    if (accept) {
+      // 見送りの指摘の行を右クリックして（長押しと同じメニュー）開く。done なら「採用に替える」、split なら「別イシューに」を選び、行が替わるのを待つ
+      const row = page.locator('[data-ref="#622-b"] [aria-haspopup=menu]').first();
+      await row.scrollIntoViewIfNeeded();
+      await row.click({ button: "right" });
+      await page.waitForFunction(() => [...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()), null, { timeout: 5000 });
+      if (accept === "done" || accept === "split") {
+        const [label, state] = accept === "done" ? ["採用に替える", "accepted"] : ["別イシューに", "split"];
+        await page.getByRole("menuitem", { name: label }).click();
+        await page.waitForSelector(`[data-ref="#622-b"] [data-state=${state}][role=img]`, { timeout: 5000 });
+        await page.mouse.move(width - 5, height - 5);
+      }
       await page.waitForTimeout(400);
     }
     await snap(page, name);

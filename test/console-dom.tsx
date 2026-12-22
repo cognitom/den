@@ -1,14 +1,14 @@
-// コンソールの画面の動きを、bun の中の仮の DOM（happy-dom）で確かめるための道具。test/console-*.test.tsx が、ほかのどの import より先に読む。
+// コンソールの画面の動きを、bun の中のヘッドレス DOM（happy-dom）で確かめるための道具。test/console-*.test.tsx が、ほかのどの import より先に読む。
 // 読むと happy-dom を globalThis に入れる。入れるのはプロセスで 1 度だけで、外さない（入れ直すと、console/history.ts などが読み込み時に付けた
 // popstate の受け口が古い Window に残る）。テストのファイルは先頭で useConsoleDom() を呼び、ファイルの終わりにコンソールを閉じて保存した値を消す。
 // bun test --parallel（--isolate を含む）ではファイルごとに global を分けるので、ほかのテストのファイルには DOM が漏れない。
 // openConsole は、撮影（test/panel/shots.playwright.mjs）と同じ代用品の den（fake-den.mjs の fakeTransport・stub.mjs）と場面（scenes.mjs）で、コンソールを描く。
-// 仮の DOM は配置を計算しない（大きさ・位置・見えるか・CSS の値は測れない）ので、測る確かめは撮影に残し、ここではアドレス・履歴・DOM の有無・送ったものを確かめる。
+// ヘッドレス DOM は配置を計算しない（大きさ・位置・見えるか・CSS の値は測れない）ので、測る確かめは撮影に残し、ここではアドレス・履歴・DOM の有無・送ったものを確かめる。
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll } from "bun:test";
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: "http://den.test/", width: 1440, height: 960 });
-/** 仮の DOM の素の fetch。代用品の den はこれを包むので、開き直すたびにこれに戻してから包む。 */
+/** ヘッドレス DOM の素の fetch。代用品の den はこれを包むので、開き直すたびにこれに戻してから包む。 */
 const plainFetch = window.fetch;
 
 /** テストのファイルの先頭で呼ぶ。ファイルの終わりに、コンソールを閉じて保存した値（localStorage・sessionStorage）を消す。 */
@@ -24,7 +24,7 @@ const { waitFor } = await import("@testing-library/dom");
 const { QueryClient, QueryClientProvider, isServer } = await import("@tanstack/react-query");
 // 同じプロセスで DOM を入れる前に console/ や react-query を読んでいたら（--parallel なしで DOM のないテストと続けて回したとき）、
 // 読み込み時に DOM がないと決めた部品が残り、画面が正しく動かない。分からない失敗にせず、ここで止める
-if (isServer) throw new Error("仮の DOM を入れる前に react-query を読んだプロセスでは、仮の DOM のテストを回せません。bun test --parallel で回すか、test/console-*.test.tsx だけを渡してください");
+if (isServer) throw new Error("ヘッドレス DOM を入れる前に react-query を読んだプロセスでは、ヘッドレス DOM のテストを回せません。bun test --parallel で回すか、test/console-*.test.tsx だけを渡してください");
 const { StrictMode, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { RouterProvider } = await import("react-aria-components");

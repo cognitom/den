@@ -5,7 +5,7 @@ import type { Changes } from "../src/changes.ts";
 import { Manager, type RepoChanges, type RepoEvent, type WorkingIssue } from "../src/manager.ts";
 import { panelStream } from "../src/stream.ts";
 import { callTool } from "../src/tools.ts";
-import { active, append, bash, bashResult, classifier, closedIdle, closing, code, decided, fakeGh, fresh, ghLabel, graphqlOf, graphqlReply, h, issue, issueLookup, issueNode, manager, online, pr, queued, repo, settle, useManagerHarness, waitChanges, watching } from "./manager-harness.ts";
+import { active, append, bash, bashResult, classifier, closedIdle, closing, code, decided, fakeGh, fresh, ghLabel, graphqlOf, graphqlReply, h, isIssueLookup, issue, issueLookup, issueNode, manager, online, pr, queued, repo, settle, useManagerHarness, waitChanges, watching } from "./manager-harness.ts";
 
 useManagerHarness();
 
@@ -77,6 +77,66 @@ test("フックの依頼（work-refresh）で、すぐにそのリポジトリ�
   expect(await den.workRefresh("000000a0-session", "gh issue close 5", "/p/b/sub")).toEqual({ repos: ["b"] });
   expect(await den.workRefresh("000000a0-session", "git -C /p/b push && gh issue comment 1 -R o/a -b x", "/tmp")).toEqual({ repos: ["b", "a"] });
   expect(await den.workRefresh("000000a0-session", "git push", "/tmp")).toEqual({ repos: ["a"] });
+});
+
+test("人格が本文かタイトルを書き換えたら、その番号の連番を list_work の rereads に記録し、リビジョンで知らせる。den は本文を引かず、同じ呼び出しは重ねない", async () => {
+  fakeGh({ "o/a": [pr(3, "OPEN")] }, { "o/a": [issueNode(12)] });
+  // 本文を引く問い合わせ（bodyHTML を読むもの）を数える。den は書き換えを記録するだけで、本文はコンソールが get_issue で引く
+  const reads: number[] = [];
+  const inner = h.gh;
+  h.gh = async (args) => {
+    if (isIssueLookup(args) && args.some((arg) => arg.includes("bodyHTML"))) reads.push(Number(args.find((arg) => arg.startsWith("number="))!.slice("number=".length)));
+    return inner(args);
+  };
+  const den = await manager([repo("a"), repo("b")]);
+  await den.turnOn("a");
+  await den.pollWork();
+  const rereads = async () => (await den.work("a")).rereads;
+  const before = await den.work("a");
+  expect(before.rereads).toEqual({});
+  // 失敗した書き換えと、本文に触れない編集は記録しない
+  await append(
+    "a",
+    "000000a0-session",
+    bash("f1", "gh issue edit 12 --body-file b.md"),
+    fresh(bashResult("f1", "", "HTTP 502", 1)),
+    bash("f2", "gh issue edit 12 --add-label bug"),
+    fresh(bashResult("f2", "https://github.com/o/a/issues/12")),
+  );
+  await den.tick();
+  expect(await rereads()).toEqual({});
+  // den の起動より前の書き換え（トランスクリプトを頭から読み直したときの古い記録）は記録しない
+  await append("a", "000000a0-session", bash("o1", "gh issue edit 12 -b x"), bashResult("o1", "https://github.com/o/a/issues/12"));
+  await den.tick();
+  expect(await rereads()).toEqual({});
+  // 成功した gh issue edit <n> --body-file … の後は、その issue の連番を記録し、リビジョンを上げる
+  await append("a", "000000a0-session", bash("e1", "gh issue edit 12 --body-file b.md"), fresh(bashResult("e1", "https://github.com/o/a/issues/12")));
+  await den.tick();
+  const after = await den.work("a");
+  expect(Object.keys(after.rereads)).toEqual(["12"]);
+  expect(after.work_rev).toBeGreaterThan(before.work_rev);
+  // 続けてもう 1 度書き換えたら（別の呼び出し）、同じ時刻でも連番が変わる
+  await append("a", "000000a0-session", bash("e2", "gh issue edit 12 -b y"), fresh(bashResult("e2", "https://github.com/o/a/issues/12")));
+  await den.tick();
+  const second = (await rereads())[12]!;
+  expect(second).toBeGreaterThan(after.rereads[12]!);
+  // フックの依頼では、番号を指さない gh pr edit の PR を標準出力の URL から決め、すぐ記録する。成功を示す呼び出しの id がなければ記録しない
+  expect(await den.workRefresh("000000a0-session", "gh pr edit --body-file b.md", "/p/a", "https://github.com/o/a/pull/3")).toEqual({ repos: ["a"] });
+  expect(await rereads()).toEqual({ 12: second });
+  expect(await den.workRefresh("000000a0-session", "gh pr edit --body-file b.md", "/p/a", "https://github.com/o/a/pull/3", "h1")).toEqual({ repos: ["a"] });
+  const hooked = await rereads();
+  expect(hooked).toEqual({ 12: second, 3: expect.any(Number) });
+  // 同じ呼び出しを見回りでトランスクリプトから読んでも、重ねて記録しない
+  await append("a", "000000a0-session", bash("h1", "gh pr edit --body-file b.md"), fresh(bashResult("h1", "https://github.com/o/a/pull/3")));
+  await den.tick();
+  expect(await rereads()).toEqual(hooked);
+  // repos.json にないリポジトリは記録しない
+  await append("a", "000000a0-session", bash("e3", "gh issue edit 5 -R someone/else -t t"), fresh(bashResult("e3", "https://github.com/someone/else/issues/5")));
+  await den.tick();
+  expect(await rereads()).toEqual(hooked);
+  // den は本文を引かない
+  await settle();
+  expect(reads).toEqual([]);
 });
 
 test("list_timeline はオンラインかによらず人格の記録を新しい順に結んだ issue 付きで返し、list_working_issues は対応中の issue にタイトル・受け持ち・PR・結んだ記録を付ける", async () => {
@@ -415,7 +475,7 @@ test("list_activity は、人格ごとの対応中と、オン・オフ、ひと
 
   const add = (kind: "den" | "merge" | "command" | "tool", text: string, summary?: string) => h.events!.add("a", { at: h.clock, kind, text, tags: [kind], ...(summary ? { summary } : {}) });
   const worked = add("command", "bun test");
-  for (const text of ["日記を保存した", "ひと眠りした（前のセッション 000000a0）", "「テスト」を増やすため、日記を頼んだ", "対応中の issue があるので、会議の後もオンのままにした", "ディレクトリを trust した", "グループを 指定なし から work に移した"]) add("den", text);
+  for (const text of ["日記を保存した", "ひと眠りした（前のセッション 000000a0）", "「テスト」を増やすため、日記を頼んだ", "対応中の issue があるので、会議の後もオンのままにした", "ディレクトリを trust した", "プロファイルを 指定なし から work に移した", "グループを 指定なし から work に移した"]) add("den", text);
   h.events!.addShared("o/a", { at: h.clock, kind: "pr", text: "PR #8 をマージ", tags: ["github"] });
   expect((await of("a"))!.last!.text).toBe("bun test");
   // オフにすると、オフの記録と、それに伴うマージ権の記録が付く。対応中はオフラインの間は出さない

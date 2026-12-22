@@ -327,11 +327,11 @@ test("一覧: 手元にないものも、保存先があるか（present）と c
   expect(await error(reposFile().cloneMissing("c"))).toEqual(["conflict", `~/p/c に${blocked}`]);
   expect((await error(reposFile().cloneMissing("d")))?.[0]).toBe("conflict");
   expect(runs).toEqual([]);
-  // コンソールの一覧はグループも添える
+  // コンソールの一覧はプロファイルも添える
   expect((await reposFile().listing()).groups).toEqual([null, "acme"]);
 });
 
-test("選べるグループ: 既定を先頭に、使われているグループとプロファイルのディレクトリがあるグループを名前の順で", async () => {
+test("選べるプロファイル: 既定を先頭に、使われているものとディレクトリがあるものを名前の順で", async () => {
   await Bun.write(file, json([
     { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: "zeta" },
     { path: "~/p/b", repo: "o/b", name: "b", emoji: "", display_name: "", group: null },
@@ -524,14 +524,14 @@ test("スキャンの下見: スキャンと同じものを返し、repos.json �
   expect((await error(reposFile().previewScan("~/none")))?.[0]).toBe("not_found");
 });
 
-test("編集: 絵文字・表示名・グループだけを書き換え、保存先・短縮名・ほかの鍵と、ほかの項目は変えない", async () => {
+test("編集: 絵文字・表示名・プロファイルだけを書き換え、保存先・短縮名・ほかの鍵と、ほかの項目は変えない", async () => {
   const a = { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: null, memo: "残す" };
   const b = { path: "/srv/b", repo: "o/b", name: "b", emoji: "📚", display_name: "ビー", group: "acme" };
   await Bun.write(file, JSON.stringify({ note: "手で書いた", repos: [{ name: "壊れた項目" }, a, b] }));
   const row = await reposFile().edit("a", { emoji: "🦊", display_name: "エー", group: "acme", path: "/x", name: "z", repo: "x/y" } as never);
   expect(row).toEqual({ name: "a", repo: "o/a", path: "~/p/a", emoji: "🦊", display_name: "エー", group: "acme", merge_branches: [], excluded_dirs: [], present: false, blocked: null });
   expect(await written()).toEqual({ note: "手で書いた", repos: [{ name: "壊れた項目" }, { ...a, emoji: "🦊", display_name: "エー", group: "acme" }, b] });
-  // 付けた項目だけを変える。空なら既定に戻り、グループは null に戻せる
+  // 付けた項目だけを変える。空なら既定に戻り、プロファイルは null に戻せる
   expect(await reposFile().edit("a", { display_name: "", group: null })).toMatchObject({ emoji: "🦊", display_name: "", group: null });
   expect((await written()).repos[1]).toEqual({ ...a, emoji: "🦊" });
 });
@@ -545,7 +545,7 @@ test("編集: ZWJ を含む絵文字も書き、一覧はそのまま返す（�
   expect((await files.read())[0]!.emoji).toBe("💻");
   expect(writes).toBe(1);
   const before = await Bun.file(file).text();
-  // list_repos の値をそのまま送り返す・何も付けない・空文字のグループ（null と同じ）
+  // list_repos の値をそのまま送り返す・何も付けない・空文字のプロファイル（null と同じ）
   const [row] = await files.list();
   expect(await files.edit("a", { emoji: row!.emoji, display_name: row!.display_name, group: row!.group })).toEqual(row!);
   expect(await files.edit("a", {})).toEqual(row!);
@@ -554,20 +554,20 @@ test("編集: ZWJ を含む絵文字も書き、一覧はそのまま返す（�
   expect(await Bun.file(file).text()).toBe(before);
 });
 
-test("編集: 使われていないグループ・形の合わない値・ない短縮名は書かない", async () => {
+test("編集: 使われていないプロファイル・形の合わない値・ない短縮名は書かない", async () => {
   await Bun.write(file, json([
     { path: "~/p/a", repo: "o/a", name: "a", emoji: "", display_name: "", group: null },
     { path: "~/p/b", repo: "o/b", name: "b", emoji: "", display_name: "", group: "acme" },
   ]));
   const before = await Bun.file(file).text();
-  expect(await error(reposFile().edit("a", { group: "other" }))).toEqual(["invalid", "選べないグループです: other"]);
+  expect(await error(reposFile().edit("a", { group: "other" }))).toEqual(["invalid", "選べないプロファイルです: other"]);
   expect((await error(reposFile().edit("a", { group: 3 })))?.[0]).toBe("invalid");
   expect((await error(reposFile().edit("a", { emoji: 1 })))?.[0]).toBe("invalid");
   expect((await error(reposFile().edit("a", { display_name: null })))?.[0]).toBe("invalid");
   expect((await error(reposFile().edit("none", { emoji: "🦊" })))?.[0]).toBe("not_found");
   expect(await Bun.file(file).text()).toBe(before);
   expect((await reposFile().edit("a", { group: "acme" })).group).toBe("acme");
-  // 最後の 1 件を既定に戻しても、プロファイルのディレクトリ（~/.claude-<グループ>）があれば選び直せる
+  // 最後の 1 件を既定に戻しても、プロファイルのディレクトリ（~/.claude-<名前>）があれば選び直せる
   await reposFile().edit("a", { group: null });
   await reposFile().edit("b", { group: null });
   expect((await error(reposFile().edit("a", { group: "acme" })))?.[0]).toBe("invalid");

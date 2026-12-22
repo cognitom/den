@@ -1,5 +1,5 @@
 // コンソール（console/。#1343）の保存とバックアップの画面と会議と共有のメモリの画面（#1357。console/StoreView.tsx・MeetingView.tsx）を撮って確かめる。jobs.mjs から呼ぶ。
-// 開け閉めと履歴は、仮の DOM で確かめる（test/console-settings-history.test.tsx）。
+// 開け閉めと履歴は、ヘッドレス DOM（happy-dom）で確かめる（test/console-settings-history.test.tsx）。
 // 場面は normalScene と、設定のツールの代用品（shots-store.mjs の fakeCanon、shots-meeting.mjs の fakeMeeting）。/r/<短縮名> を開き、
 // レールの「⚙ 設定」のメニューから開いて操作し、形ごとに撮る。要素は、クラスの名前でなく id・data-testid・role で探す。
 // 画像は store-<幅>-<明暗>-<形>.png・meeting-<幅>-<明暗>-<形>.png。
@@ -379,7 +379,7 @@ export function panel2MeetingShots(arg) {
 
 /**
  * 設定の画面に一覧を重ねて読み直しても、「‹」の 1 回で設定の画面を開く前の表示に戻るかを確かめる（1440px の明るい画面。撮らない）。
- * 読み直しは、console/history.ts などのモジュールの値を持ち越さないよう、本物の page.reload() で確かめる（ほかの開け閉めと履歴は、仮の DOM の test/console-settings-history.test.tsx）。
+ * 読み直しは、console/history.ts などのモジュールの値を持ち越さないよう、本物の page.reload() で確かめる（ほかの開け閉めと履歴は、ヘッドレス DOM の test/console-settings-history.test.tsx）。
  */
 export async function panel2SettingsReload({ browser, scene, origin, addStub, size }) {
   const { width, height, options } = size;

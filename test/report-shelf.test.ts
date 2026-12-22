@@ -58,6 +58,7 @@ test("日ごとに新しい日から返す。速報の範囲は前の速報の�
         { name: "2026-12-04-02.md", start: "11:20", end: "15:40", concerns: 1 },
       ],
       reporters: [],
+      meetings: [],
     },
     {
       day: "2026-12-03",
@@ -67,12 +68,14 @@ test("日ごとに新しい日から返す。速報の範囲は前の速報の�
         { name: "2026-12-03-02.md", start: "10:10", end: "24:00", concerns: 2 },
       ],
       reporters: [],
+      meetings: [],
     },
     {
       day: "2026-11-30",
       daily: { name: "2026-11-30-daily.md", summary: "動きは api の 1 本だけ。", concerns: 0 },
       flashes: [{ name: "2026-11-30-01.md", start: "0:00", end: "10:00", concerns: 0 }],
       reporters: [],
+      meetings: [],
     },
   ]);
 });
@@ -106,8 +109,8 @@ test("日次のまとめがなく、最後の速報をその日のうちに書�
   await utimes(join(shelf.dir, "2026-12-01-01.md"), next, next);
   const list = await shelf.list({}, NOW);
   expect(list.days).toEqual([
-    { day: "2026-12-03", daily: null, flashes: [{ name: "2026-12-03-01.md", start: "0:00", end: "22:40", concerns: 0 }], reporters: [] },
-    { day: "2026-12-01", daily: null, flashes: [{ name: "2026-12-01-01.md", start: "0:00", end: "24:00", concerns: 0 }], reporters: [] },
+    { day: "2026-12-03", daily: null, flashes: [{ name: "2026-12-03-01.md", start: "0:00", end: "22:40", concerns: 0 }], reporters: [], meetings: [] },
+    { day: "2026-12-01", daily: null, flashes: [{ name: "2026-12-01-01.md", start: "0:00", end: "24:00", concerns: 0 }], reporters: [], meetings: [] },
   ]);
   expect(list.months).toEqual(["2026-12"]);
 });
@@ -130,11 +133,42 @@ test("カスタムのレポーターの速報は、レポーターの名前と�
         { name: "2026-12-02-load-0930.md", reporter: "load", at: "9:30", concerns: 1 },
         { name: "2026-12-02-disk-1405.md", reporter: "disk", at: "14:05", concerns: 2 },
       ],
+      meetings: [],
     },
   ]);
   const one = await shelf.get("2026-12-02-disk-1405.md");
   expect(one).toMatchObject({ name: "2026-12-02-disk-1405.md", kind: "reporter", day: "2026-12-02" });
   expect(one.text.startsWith("# 速報 disk 2026-12-02 14:05")).toBe(true);
+});
+
+test("会議の記録は、フロントマターと見出しを付けて終えた時分の名前で置き、同じ分なら連番を付ける。一覧には定期の会議か小さな会議かと時刻と要約を、それだけの日も返す", async () => {
+  const shelf = await shelfWith({ "2026-12-02-01.md": flash("2026-12-02", "動きなし", "", [], true) });
+  const started = new Date(2026, 11, 2, 9, 0).getTime();
+  const finished = new Date(2026, 11, 2, 9, 40).getTime();
+  const regular = await shelf.writeMeeting({ small: false, startedAt: started, finishedAt: finished, text: "# 議長の見出し\n\n共有の項目を 1 つ足した。\n\n## 足した項目\n\n- 返事の形（reply-style.md）\n" });
+  expect(regular).toBe("2026-12-02-0940-meeting.md");
+  const small = await shelf.writeMeeting({ small: true, startedAt: null, finishedAt: finished, text: "---\nkind: x\n---\n項目を 1 つ直した。\n" });
+  expect(small).toBe("2026-12-02-0940-meeting-2.md");
+  const text = await Bun.file(join(shelf.dir, regular)).text();
+  expect(text).toBe("---\nkind: meeting\nmeeting: regular\nstarted: 2026-12-02 09:00\nfinished: 2026-12-02 09:40\n---\n\n# 会議 2026-12-02 09:40\n\n共有の項目を 1 つ足した。\n\n## 足した項目\n\n- 返事の形（reply-style.md）\n");
+  const list = await shelf.list({}, NOW);
+  expect(list.months).toEqual(["2026-12"]);
+  expect(list.days).toEqual([
+    {
+      day: "2026-12-02",
+      daily: null,
+      flashes: [],
+      reporters: [],
+      meetings: [
+        { name: regular, small: false, at: "9:40", summary: "共有の項目を 1 つ足した。" },
+        { name: small, small: true, at: "9:40", summary: "項目を 1 つ直した。" },
+      ],
+    },
+  ]);
+  const one = await shelf.get(small);
+  expect(one).toMatchObject({ name: small, kind: "meeting", day: "2026-12-02", small: true });
+  expect((await shelf.get(regular)).small).toBe(false);
+  expect(one.text).toBe("# 小さな会議 2026-12-02 09:40\n\n項目を 1 つ直した。\n");
 });
 
 test("見出しを読めない今日の速報の終わりは、md を書いた時刻", async () => {

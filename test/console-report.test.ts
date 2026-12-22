@@ -15,6 +15,7 @@ const page = readPage({
       daily: { name: "2026-12-19-daily.md", summary: "要約", concerns: 2 },
       flashes: [{ name: "2026-12-19-02.md", start: "10:10", end: "14:30" }, { name: "2026-12-19-01.md", start: "0:00", end: "10:10" }, { bad: 1 }],
       reporters: [{ name: "2026-12-19-disk-usage-0930.md", reporter: "disk-usage", at: "9:30", concerns: 1 }],
+      meetings: [{ name: "2026-12-19-1530-meeting.md", small: true, at: "15:30", summary: "項目を直した" }, { bad: 1 }],
     },
     { day: "2026-11-30", daily: { name: "2026-11-30-daily.md" }, flashes: [] },
     { nope: true },
@@ -25,6 +26,8 @@ test("返事を読む: 形の違うものは捨てる", () => {
   expect(page.days.map((d) => d.day)).toEqual(["2026-12-20", "2026-12-19", "2026-11-30"]);
   expect(page.months).toEqual(["2026-12", "2026-11"]);
   expect(page.days[1]!.flashes).toHaveLength(2);
+  expect(page.days[1]!.meetings.map((m) => m.name)).toEqual(["2026-12-19-1530-meeting.md"]);
+  expect(page.days[0]!.meetings).toEqual([]);
   expect(readPage(null)).toEqual({ today: null, months: [], days: [], more: false });
 });
 
@@ -58,13 +61,18 @@ test("出す中身: 選んだもの、列を並べる幅では一番新しい日
   expect(shownPick(page, null, false)).toBe("2026-12-19-daily.md");
   expect(shownPick(page, null, true)).toBeNull();
   expect(shownPick({ ...page, days: [page.days[0]!] }, null, false)).toBe("2026-12-20-01.md");
+  expect(shownPick({ ...page, days: [{ ...page.days[1]!, daily: null }] }, null, false)).toBe("2026-12-19-1530-meeting.md");
 });
 
 test("レポートの日と種類。一覧になければファイルの名前から読む", () => {
-  expect(infoOf(page, "2026-12-19-01.md")).toEqual({ day: "2026-12-19", daily: false, when: "0:00〜10:10" });
-  expect(infoOf(page, "2026-12-19-disk-usage-0930.md")).toEqual({ day: "2026-12-19", daily: false, when: "disk-usage 9:30" });
-  expect(infoOf(null, "2026-10-01-daily.md")).toEqual({ day: "2026-10-01", daily: true, when: null });
-  expect(infoOf(null, "2026-10-01-disk-usage-0905.md")).toEqual({ day: "2026-10-01", daily: false, when: "disk-usage 9:05" });
+  expect(infoOf(page, "2026-12-19-01.md")).toEqual({ day: "2026-12-19", kind: "速報", when: "0:00〜10:10" });
+  expect(infoOf(page, "2026-12-19-disk-usage-0930.md")).toEqual({ day: "2026-12-19", kind: "速報", when: "disk-usage 9:30" });
+  expect(infoOf(page, "2026-12-19-1530-meeting.md")).toEqual({ day: "2026-12-19", kind: "小さな会議", when: "15:30" });
+  expect(infoOf(null, "2026-10-01-daily.md")).toEqual({ day: "2026-10-01", kind: "日次", when: null });
+  expect(infoOf(null, "2026-10-01-disk-usage-0905.md")).toEqual({ day: "2026-10-01", kind: "速報", when: "disk-usage 9:05" });
+  expect(infoOf(null, "2026-10-01-0905-meeting-2.md")).toEqual({ day: "2026-10-01", kind: "会議", when: "9:05" });
+  // 一覧にない会議の記録は、読んだ中身の small でバッジを決める
+  expect(infoOf(null, "2026-10-01-0905-meeting.md", true)).toEqual({ day: "2026-10-01", kind: "小さな会議", when: "9:05" });
   expect(infoOf(null, "memo.md")).toBeNull();
 });
 

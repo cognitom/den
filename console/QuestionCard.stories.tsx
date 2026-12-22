@@ -1,4 +1,4 @@
-// 質問・承認・連絡のカード（QuestionCard.tsx）。答えを待つ・答え済み・取り下げ、送っている間と押せないとき、長い文、選択肢やチャットの行き先がないとき。
+// 質問・承認・連絡・アカウントのカード（QuestionCard.tsx）。答えを待つ・答え済み・取り下げ、送っている間と押せないとき、長い文、選択肢やチャットの行き先がないとき。
 import type { Story } from "@ladle/react";
 import { useState } from "react";
 import { Button } from "./Button.tsx";
@@ -75,6 +75,11 @@ export const Questions: Story = () => (
       <Row label="連絡">
         <Column testId="q-notice">
           <Notice />
+        </Column>
+      </Row>
+      <Row label="アカウント">
+        <Column testId="q-account">
+          <QuestionCard q={{ id: "#q19", kind: "account", state: "waiting", text: "Claude のサインイン（~/.claude-librize）が切れました。" }} onSignin={() => {}} onDismiss={() => {}} />
         </Column>
       </Row>
       <Row label="取り下げる">

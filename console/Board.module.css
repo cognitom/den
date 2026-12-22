@@ -6,7 +6,6 @@
 :root:not(:global(.den-one)) .back { border-radius: 50%; }
 .back svg { width: 20px; height: 20px; }
 .back:is([data-hovered], [data-pressed]) { background: var(--line); }
-.back[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 /* つながらないときの帯が出ている間は、帯の分だけ下をあける */
 :root:has([data-banner]) .body::after { content: ""; display: block; height: calc(60px + 24px); }
@@ -14,11 +13,12 @@
 /* 段の見出し。カードと同じ左右に置き、字はカードの中の行と同じく 16px 内に、行の字と同じ 15px の --muted */
 .sec { display: flex; box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 20px 16px 8px; font-size: 15px; font-weight: 400; line-height: 1.4; color: var(--muted); }
 .secEnd { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* 段ごとの行の束。枠のない角 --card-r の --card のカード。中の行の字は 16px 内に置く */
-.group { --rpl: 16px; --rpr: 16px; --match-enclosing-surface: var(--card); box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); border-radius: var(--card-r); background: var(--card); overflow: hidden; }
+/* 段ごとの行の束。枠のない角 --card-r の --card のカード。中の行の字は 16px 内に置く。
+   どの設定の段も、上下に 4px をあけ、中の行の高さは --row-h（56px）以上にする（フィルターの画面、アカウントの画面の行も、この値を使う） */
+.group { --rpl: 16px; --rpr: 16px; --row-h: 56px; --match-enclosing-surface: var(--card); box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding-block: 4px; border-radius: var(--card-r); background: var(--card); overflow: hidden; }
 
 /* 1 行。左にアイコン（16px の --muted）と名前、右に値（右寄せ）。値の下の小さな字（sub）があれば折り返す */
-.row { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 6px var(--rpr) 6px var(--rpl); font-size: 15px; }
+.row { display: flex; align-items: center; gap: 12px; min-height: var(--row-h); margin: 0; padding: 6px var(--rpr) 6px var(--rpl); font-size: 15px; }
 .icon { flex: none; display: flex; color: var(--muted); }
 .icon svg { width: 16px; height: 16px; display: block; }
 .name { flex: none; white-space: nowrap; }

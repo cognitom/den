@@ -289,19 +289,6 @@
 				<path d="M12.5 13.5V11H10"></path>
 			</symbol>
 			<symbol
-				id="icon-y083fk"
-				viewBox="0 0 16 16"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.6"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M9.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h5"></path>
-				<path d="M7 8h7"></path>
-				<path d="M11.5 5.5L14 8l-2.5 2.5"></path>
-			</symbol>
-			<symbol
 				id="icon-yyg07j"
 				viewBox="0 0 24 24"
 				fill="none"
@@ -313,6 +300,18 @@
 				<circle cx="12" cy="12" r="9"></circle>
 				<circle cx="12" cy="12" r="3.8"></circle>
 				<path d="M5.6 5.6l3.7 3.7M14.7 9.3l3.7-3.7M14.7 14.7l3.7 3.7M9.3 14.7l-3.7 3.7"></path>
+			</symbol>
+			<symbol
+				id="icon-zx8iy9"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.6"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<circle cx="8" cy="5" r="2.75"></circle>
+				<path d="M3 13.75v-.75a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.75"></path>
 			</symbol>
 		</svg>
 		<div class="mock-n den-one" style="overflow: hidden">
@@ -332,8 +331,8 @@
 				"
 			>
 				<div role="log" aria-live="assertive" aria-relevant="additions">
-					<div role="img" aria-labelledby="react-aria4847362040-_r_1h_"></div>
-					<div role="img" aria-labelledby="react-aria4847362040-_r_1h_"></div>
+					<div role="img" aria-labelledby="react-aria-n0-_r_1r_"></div>
+					<div role="img" aria-labelledby="react-aria-n0-_r_1r_"></div>
 				</div>
 				<div role="log" aria-live="polite" aria-relevant="additions"></div>
 			</div>
@@ -422,11 +421,9 @@
 											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
 										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
-											<button type="button" role="menuitem" id="logout">
-												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-											</button>
-											<div class="sep_L2KvYg" role="separator"></div>
-											<button type="button" role="menuitem" id="openStore">
+											<button type="button" role="menuitem" id="openAccount">
+												<svg aria-hidden="true"><use href="#icon-zx8iy9"></use></svg><span>アカウント</span></button
+											><button type="button" role="menuitem" id="openStore">
 												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
 												><span>保存とバックアップ</span></button
 											><button type="button" role="menuitem" id="openLogFilter">
@@ -565,21 +562,7 @@
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">🛒</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="shop">shop</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="shop の設定"
-																	id="react-aria4847362040-_r_6_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="shop">shop</h2></div>
 															<p class="meta_qDyXwQ" title="example/shop">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
 															</p>
@@ -778,26 +761,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="shop に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_e_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="shop の設定"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_g_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="blog">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">📝</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="blog">blog</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="blog の設定"
-																	id="react-aria4847362040-_r_g_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="blog">blog</h2></div>
 															<p class="meta_qDyXwQ" title="example/blog">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
 															</p>
@@ -866,26 +864,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="blog に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_k_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="blog の設定"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_m_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="api">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">🔌</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="api">api</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="api の設定"
-																	id="react-aria4847362040-_r_k_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="api">api</h2></div>
 															<p class="meta_qDyXwQ" title="example/api">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
 															</p>
@@ -955,26 +968,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="api に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_q_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="api の設定"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_s_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="inventory">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">📦</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="在庫">在庫</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="在庫 の設定"
-																	id="react-aria4847362040-_r_o_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="在庫">在庫</h2></div>
 															<p class="meta_qDyXwQ" title="example/inventory">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg
 																><span>example/inventory</span>
@@ -999,32 +1027,48 @@
 																tabindex="0"
 																data-react-aria-pressable="true"
 																aria-label="在庫 をクローン"
-																id="react-aria4847362040-_r_q_"
+																id="react-aria-n0-_r_u_"
 															>
 																クローン
 															</button>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															disabled=""
+															data-react-aria-pressable="true"
+															aria-label="在庫 に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_10_"
+															data-disabled="true"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="在庫 の設定"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_12_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="notes">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">💻</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="notes">notes</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="notes の設定"
-																	id="react-aria4847362040-_r_s_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="notes">notes</h2></div>
 															<p class="meta_qDyXwQ" title="example/notes">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
 															</p>
@@ -1065,6 +1109,36 @@
 															</div>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															disabled=""
+															data-react-aria-pressable="true"
+															aria-label="notes に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_14_"
+															data-disabled="true"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="notes の設定"
+															aria-haspopup="dialog"
+															id="react-aria-n0-_r_16_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 											</ul>
 										</div>
@@ -1075,7 +1149,6 @@
 					</div>
 				</div>
 			</div>
-			<div class="layer_3V1EHA" data-react-aria-top-layer="true"></div>
 			<span data-focus-scope-start="true" hidden="" inert=""></span>
 			<div
 				class="back_jLYx3w"
@@ -1103,23 +1176,17 @@
 						"
 					>
 						<button
-							id="react-aria4847362040-_r_19_"
+							id="react-aria-n0-_r_1j_"
 							aria-label="閉じる"
 							tabindex="-1"
 							style="width: 1px; height: 1px"
 						></button>
 					</div>
-					<section
-						class="body_jLYx3w"
-						data-rac=""
-						aria-labelledby="react-aria4847362040-_r_1a_"
-						role="dialog"
-						tabindex="-1"
-					>
+					<section class="body_jLYx3w" data-rac="" aria-labelledby="react-aria-n0-_r_1k_" role="dialog" tabindex="-1">
 						<div class="grab_jLYx3w" aria-hidden="true"></div>
 						<div data-testid="repo-sheet-scan" style="display: contents">
 							<form class="form_qDyXwQ" novalidate="" method="dialog">
-								<h2 id="react-aria4847362040-_r_1a_" slot="title" class="h_qDyXwQ">スキャン</h2>
+								<h2 id="react-aria-n0-_r_1k_" slot="title" class="h_qDyXwQ">スキャン</h2>
 								<div class="field_qDyXwQ">
 									<span id="repoScanLabel">探す場所（3 階層まで）</span>
 									<div class="scanRow_qDyXwQ">
@@ -1129,7 +1196,7 @@
 												autocomplete="off"
 												spellcheck="false"
 												tabindex="0"
-												id="react-aria4847362040-_r_1c_"
+												id="react-aria-n0-_r_1m_"
 												class="input_ctHTWg"
 												data-rac=""
 												type="text"
@@ -1145,7 +1212,7 @@
 											type="submit"
 											tabindex="0"
 											data-react-aria-pressable="true"
-											id="react-aria4847362040-_r_1h_"
+											id="react-aria-n0-_r_1r_"
 											data-focused="true"
 										>
 											探す
@@ -1191,7 +1258,7 @@
 										type="button"
 										tabindex="0"
 										data-react-aria-pressable="true"
-										id="react-aria4847362040-_r_1j_"
+										id="react-aria-n0-_r_1t_"
 									>
 										キャンセル</button
 									><button
@@ -1200,7 +1267,7 @@
 										data-rac=""
 										type="button"
 										data-react-aria-pressable="true"
-										id="react-aria4847362040-_r_1l_"
+										id="react-aria-n0-_r_1v_"
 										tabindex="0"
 									>
 										追加（2）
@@ -1230,8 +1297,8 @@
 				"
 			>
 				<div role="log" aria-live="assertive" aria-relevant="additions">
-					<div role="img" aria-labelledby="react-aria4114418357-_r_18_"></div>
-					<div role="img" aria-labelledby="react-aria4114418357-_r_18_"></div>
+					<div role="img" aria-labelledby="react-aria-w0-_r_1i_"></div>
+					<div role="img" aria-labelledby="react-aria-w0-_r_1i_"></div>
 				</div>
 				<div role="log" aria-live="polite" aria-relevant="additions"></div>
 			</div>
@@ -1320,11 +1387,9 @@
 											<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg><span>設定</span>
 										</button>
 										<div class="acctMenu_L2KvYg" id="acctmenu" role="menu" aria-label="設定" hidden="">
-											<button type="button" role="menuitem" id="logout">
-												<svg aria-hidden="true"><use href="#icon-y083fk"></use></svg><span>ログアウト</span>
-											</button>
-											<div class="sep_L2KvYg" role="separator"></div>
-											<button type="button" role="menuitem" id="openStore">
+											<button type="button" role="menuitem" id="openAccount">
+												<svg aria-hidden="true"><use href="#icon-zx8iy9"></use></svg><span>アカウント</span></button
+											><button type="button" role="menuitem" id="openStore">
 												<svg aria-hidden="true"><use href="#icon-vzpcvp"></use></svg
 												><span>保存とバックアップ</span></button
 											><button type="button" role="menuitem" id="openLogFilter">
@@ -1473,21 +1538,7 @@
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">🛒</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="shop">shop</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="shop の設定"
-																	id="react-aria4114418357-_r_8_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="shop">shop</h2></div>
 															<p class="meta_qDyXwQ" title="example/shop">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/shop</span>
 															</p>
@@ -1686,26 +1737,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="shop に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_g_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="shop の設定"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_i_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="blog">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">📝</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="blog">blog</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="blog の設定"
-																	id="react-aria4114418357-_r_i_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="blog">blog</h2></div>
 															<p class="meta_qDyXwQ" title="example/blog">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/blog</span>
 															</p>
@@ -1774,26 +1840,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="blog に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_m_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="blog の設定"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_o_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="api">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">🔌</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="api">api</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="api の設定"
-																	id="react-aria4114418357-_r_m_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="api">api</h2></div>
 															<p class="meta_qDyXwQ" title="example/api">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/api</span>
 															</p>
@@ -1863,26 +1944,41 @@
 															></label>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="api に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_s_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="api の設定"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_u_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="inventory">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">📦</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="在庫">在庫</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="在庫 の設定"
-																	id="react-aria4114418357-_r_q_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="在庫">在庫</h2></div>
 															<p class="meta_qDyXwQ" title="example/inventory">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg
 																><span>example/inventory</span>
@@ -1907,32 +2003,48 @@
 																tabindex="0"
 																data-react-aria-pressable="true"
 																aria-label="在庫 をクローン"
-																id="react-aria4114418357-_r_s_"
+																id="react-aria-w0-_r_10_"
 															>
 																クローン
 															</button>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															disabled=""
+															data-react-aria-pressable="true"
+															aria-label="在庫 に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_12_"
+															data-disabled="true"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="在庫 の設定"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_14_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 												<li class="card_qDyXwQ" data-testid="repo-card" data-repo="notes">
 													<div class="top_qDyXwQ">
 														<span class="em_qDyXwQ" aria-hidden="true">💻</span>
 														<div class="id_qDyXwQ">
-															<div class="name_qDyXwQ">
-																<h2 title="notes">notes</h2>
-																<button
-																	data-testid="repo-edit"
-																	class="gear_qDyXwQ"
-																	data-rac=""
-																	type="button"
-																	tabindex="0"
-																	data-react-aria-pressable="true"
-																	aria-label="notes の設定"
-																	id="react-aria4114418357-_r_u_"
-																>
-																	<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg>
-																</button>
-															</div>
+															<div class="name_qDyXwQ"><h2 title="notes">notes</h2></div>
 															<p class="meta_qDyXwQ" title="example/notes">
 																<svg aria-hidden="true"><use href="#icon-tkxud5"></use></svg><span>example/notes</span>
 															</p>
@@ -1973,6 +2085,36 @@
 															</div>
 														</li>
 													</ul>
+													<div class="foot_qDyXwQ">
+														<button
+															data-testid="repo-split"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															disabled=""
+															data-react-aria-pressable="true"
+															aria-label="notes に担当を増やす"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_16_"
+															data-disabled="true"
+														>
+															<svg aria-hidden="true"><use href="#icon-1ts6llo"></use></svg
+															><span aria-hidden="true">担当を増やす</span></button
+														><button
+															data-testid="repo-edit"
+															class="footBtn_qDyXwQ"
+															data-rac=""
+															type="button"
+															tabindex="0"
+															data-react-aria-pressable="true"
+															aria-label="notes の設定"
+															aria-haspopup="dialog"
+															id="react-aria-w0-_r_18_"
+														>
+															<svg aria-hidden="true"><use href="#icon-1powa7v"></use></svg
+															><span aria-hidden="true">設定</span>
+														</button>
+													</div>
 												</li>
 											</ul>
 										</div>
@@ -2010,22 +2152,16 @@
 						"
 					>
 						<button
-							id="react-aria4114418357-_r_10_"
+							id="react-aria-w0-_r_1a_"
 							aria-label="閉じる"
 							tabindex="-1"
 							style="width: 1px; height: 1px"
 						></button>
 					</div>
-					<section
-						class="body_jLYx3w"
-						data-rac=""
-						aria-labelledby="react-aria4114418357-_r_11_"
-						role="dialog"
-						tabindex="-1"
-					>
+					<section class="body_jLYx3w" data-rac="" aria-labelledby="react-aria-w0-_r_1b_" role="dialog" tabindex="-1">
 						<div data-testid="repo-sheet-scan" style="display: contents">
 							<form class="form_qDyXwQ" novalidate="" method="dialog">
-								<h2 id="react-aria4114418357-_r_11_" slot="title" class="h_qDyXwQ">スキャン</h2>
+								<h2 id="react-aria-w0-_r_1b_" slot="title" class="h_qDyXwQ">スキャン</h2>
 								<div class="field_qDyXwQ">
 									<span id="repoScanLabel">探す場所（3 階層まで）</span>
 									<div class="scanRow_qDyXwQ">
@@ -2035,7 +2171,7 @@
 												autocomplete="off"
 												spellcheck="false"
 												tabindex="0"
-												id="react-aria4114418357-_r_13_"
+												id="react-aria-w0-_r_1d_"
 												class="input_ctHTWg"
 												data-rac=""
 												type="text"
@@ -2051,7 +2187,7 @@
 											type="submit"
 											tabindex="0"
 											data-react-aria-pressable="true"
-											id="react-aria4114418357-_r_18_"
+											id="react-aria-w0-_r_1i_"
 											data-focused="true"
 										>
 											探す
@@ -2097,7 +2233,7 @@
 										type="button"
 										tabindex="0"
 										data-react-aria-pressable="true"
-										id="react-aria4114418357-_r_1a_"
+										id="react-aria-w0-_r_1k_"
 									>
 										キャンセル</button
 									><button
@@ -2106,7 +2242,7 @@
 										data-rac=""
 										type="button"
 										data-react-aria-pressable="true"
-										id="react-aria4114418357-_r_1c_"
+										id="react-aria-w0-_r_1m_"
 										tabindex="0"
 									>
 										追加（2）

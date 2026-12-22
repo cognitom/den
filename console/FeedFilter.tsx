@@ -3,8 +3,8 @@
 // メニューは「選択解除」「全選択」、区切りの線、タグの順に並べ、押しても閉じない。タグの一番下に question（質問のカード）を置く。
 // 質問のカードはいつも出すので、常に選んだ形で押せない。
 import { Button, MenuItem, MenuSection, type Selection } from "react-aria-components";
-import { CheckIcon, ChevronIcon, FunnelIcon, QuestionIcon, TAGS, type Tag, TagIcon } from "./icons.tsx";
-import { Menu, MenuSeparator } from "./Menu.tsx";
+import { ChevronIcon, FunnelIcon, QuestionIcon, TAGS, type Tag, TagIcon } from "./icons.tsx";
+import { Menu, MenuCheck, MenuSeparator } from "./Menu.tsx";
 import styles from "./FeedFilter.module.css";
 
 /** 今の絞り込みの名前。全部なら「すべて」、一部なら選んだタグの数、何も選んでいなければ「なし」。 */
@@ -62,23 +62,19 @@ export function FeedItems({ tags, onChange }: { tags: readonly Tag[]; onChange: 
       <MenuSection aria-label="タグ" selectionMode="multiple" selectedKeys={new Set<string>([...tags, "question"])} onSelectionChange={(keys) => onSelect(keys === "all" ? keys : new Set([...keys].filter((k) => k !== "question")))}>
         {TAGS.map((t) => (
           <MenuItem key={t} id={t} textValue={t} className={styles.tag}>
-            <span className={styles.check} aria-hidden="true">
-              <CheckIcon />
-            </span>
             <span className={styles.ic} data-tag={t}>
               <TagIcon tag={t} />
             </span>
             {t}
+            <MenuCheck />
           </MenuItem>
         ))}
         <MenuItem id="question" textValue="question" isDisabled className={`${styles.tag} ${styles.question}`}>
-          <span className={styles.check} aria-hidden="true">
-            <CheckIcon />
-          </span>
           <span className={styles.ic}>
             <QuestionIcon />
           </span>
           question
+          <MenuCheck />
         </MenuItem>
       </MenuSection>
     </>

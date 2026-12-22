@@ -6,7 +6,6 @@
 }
 .record[data-shape="pin"] { z-index: auto; box-shadow: none; }
 .record[data-shape="full"] { width: 100%; padding: 0; box-shadow: none; }
-.record:focus { outline: none; }
 /* 中身はカード。列を並べる幅では角を --card-r 丸め、1 列では上の角だけ 28px */
 .record > :last-child { border-radius: var(--card-r); }
 .record[data-shape="full"] > :last-child { border-radius: 28px 28px 0 0; }

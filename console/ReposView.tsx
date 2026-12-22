@@ -2,23 +2,27 @@
 // リポジトリごとに 1 枚のカードを並べ、全員の様子（マージ権、対応中、返事待ち、直近の記録）を見て、スイッチでオン・オフする。
 // - 並びは開いたときに決め、開いている間は動かさない。後から増えたリポジトリと担当は、後ろに足す（repos-model.ts の keepOrder）。
 // - ペインを並べる幅では、列を下まで埋めてから次の列へ進み、入らない列は横に送る。1 列の幅では縦に並べる。
-// - カードの歯車でリポジトリの設定を、見出しのボタンで追加・スキャン・ひと眠り（全員）を開く。どれもペインを並べる幅では真ん中のダイアログ、1 列の幅では下からのシート（Dialog.tsx）。
-// 下書きと押した操作は repos-data.ts（App が 1 回だけ作り、画面を閉じても残す）。
-import { type FormEvent, type ReactNode, useEffect, useRef } from "react";
+// - カードの下の段の「設定」でリポジトリの設定を、見出しのボタンで追加・スキャン・ひと眠り（全員）を開く。どれもペインを並べる幅では真ん中のダイアログ、1 列の幅では下からのシート（Dialog.tsx）。
+// - カードの下の段の「担当を増やす」で、担当の画面と同じ「<メインの表示名> に担当を増やす」のシート（TeamSheet.tsx）を開く。どの幅でも下からのシート。
+// 下書きと押した操作は repos-data.ts（App が 1 回だけ作り、画面を閉じても残す）。担当を増やすシートの書きかけは、この画面を開いている間だけ持つ。
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button as AriaButton, Heading, Link } from "react-aria-components";
 import { urlOf } from "./address.ts";
 import { Button } from "./Button.tsx";
 import { repoRows, rowsOf } from "./data.ts";
-import { type Persona, STATE_LABEL, isOn } from "./den.ts";
+import { type Persona, type PersonaList, STATE_LABEL, isOn } from "./den.ts";
 import { Dialog, DialogActions } from "./Dialog.tsx";
 import { BellIcon, FolderIcon, GearIcon, IssueIcon, KeyIcon, MembersIcon, MoreIcon, PlusIcon, SearchIcon, TagIcon, WorkingIcon } from "./icons.tsx";
 import { Menu, MenuItem } from "./Menu.tsx";
+import { usePersonaRun } from "./members-data.ts";
+import { splitsOf } from "./members-model.ts";
 import { type RepoSheets, settingsFailed, useActivity, usePersonaAct, useRepoList } from "./repos-data.ts";
 import { type Activity, type RepoItem, type RepoList, baseOf, draftOf, emojiOf, groupsOf, keepOrder, napAllCounts, napAllLines, repoTitle, scanItems, workingOf } from "./repos-model.ts";
 import { Seg, SegItem } from "./Seg.tsx";
 import { Head, rel, useShell } from "./Shell.tsx";
 import { Spin } from "./Spin.tsx";
 import { Switch } from "./Switch.tsx";
+import { type Draft as SplitDraft, EMPTY_DRAFT, SplitSheet } from "./TeamSheet.tsx";
 import { TextField } from "./TextField.tsx";
 import { toast } from "./Toast.tsx";
 import { useMergeSending } from "./work-data.ts";
@@ -29,8 +33,9 @@ const MERGE_LABEL = { none: "なし", issues: "イシュー", all: "すべて" }
 const label = (p: Persona) => p.role || "メイン";
 const fullName = (p: Persona) => (p.role ? `${p.display_name}/${p.role}` : p.display_name);
 
-/** リポジトリの画面。m は下書きと押した操作、personas は人格の一覧（まだ届いていなければ null）。 */
-export function ReposView({ m, personas }: { m: RepoSheets; personas: Persona[] | null }) {
+/** リポジトリの画面。m は下書きと押した操作、list は人格の一覧（まだ届いていなければ undefined）。 */
+export function ReposView({ m, list: plist }: { m: RepoSheets; list: PersonaList | undefined }) {
+  const personas = plist?.personas ?? null;
   const { layout } = useShell();
   const wide = layout.wide;
   const list = useRepoList(personas);
@@ -38,6 +43,7 @@ export function ReposView({ m, personas }: { m: RepoSheets; personas: Persona[] 
   const act = usePersonaAct(toast);
   const sending = useMergeSending();
   const online = (personas ?? []).filter((p) => p.state === "online").length;
+  const split = useSplit(plist);
 
   // カードの並び（短縮名）と、カードの中の人格の並び（短縮名 → 人格の id）。画面を開くたび（部品を置くたび）に決め直す
   const order = useRef<string[]>([]);
@@ -60,7 +66,8 @@ export function ReposView({ m, personas }: { m: RepoSheets; personas: Persona[] 
             const ids = members.length ? keepOrder(people.current.get(r.name) ?? [], rowsOf(members).map((p) => p.id)) : [];
             people.current.set(r.name, ids);
             const shown = ids.map((id) => personas.find((p) => p.id === id)).filter((p): p is Persona => !!p);
-            return <Card key={r.name} r={r} m={m} people={shown} activity={activity.data ?? null} failed={activity.isError} act={act} sending={sending} />;
+            const main = r.present ? (members.find((p) => !p.role) ?? null) : null;
+            return <Card key={r.name} r={r} m={m} people={shown} activity={activity.data ?? null} failed={activity.isError} act={act} sending={sending} onSplit={main ? () => split.open(r.name) : null} />;
           })}
         </ul>
       </div>
@@ -109,16 +116,71 @@ export function ReposView({ m, personas }: { m: RepoSheets; personas: Persona[] 
       ) : null}
       {body}
       <Sheets m={m} list={data} personas={personas ?? []} wide={wide} />
+      {split.sheet}
     </div>
   );
 }
 
+/**
+ * カードの「担当を増やす」のシート。開いたリポジトリは閉じても覚え（閉じる動きの間もシートを置く）、書きかけはメインごと（替わったら空にする）。
+ * 閉じたら、押したカードの「担当を増やす」に戻る。
+ */
+function useSplit(list: PersonaList | undefined) {
+  const [at, setAt] = useState<{ repo: string; open: boolean } | null>(null);
+  const [draft, setDraft] = useState<SplitDraft>(EMPTY_DRAFT);
+  const persona = usePersonaRun();
+  const personas = list?.personas ?? [];
+  const main = at ? (personas.find((p) => p.repo === at.repo && !p.role) ?? null) : null;
+  const isOpen = !!at?.open && !!main;
+  const mainId = main?.id ?? null;
+  useEffect(() => {
+    if (isOpen && mainId && draft.main !== mainId) setDraft({ ...EMPTY_DRAFT, main: mainId });
+  }, [isOpen, mainId, draft.main]);
+  const open = (repo: string) => setAt({ repo, open: true });
+  const close = () => {
+    const repo = at?.repo;
+    setAt((a) => (a ? { ...a, open: false } : a));
+    if (repo) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid=repo-card][data-repo="${CSS.escape(repo)}"] [data-testid=repo-split]`)?.focus({ preventScroll: true }));
+  };
+  // シートはメインごとに作り直し、別のメインの書きかけは渡さない（別のカードで開いたときに、前に打った名前を 1 コマも出さない）
+  const sheet = main ? (
+    <SplitSheet
+      key={main.id}
+      isOpen={isOpen}
+      onClose={close}
+      onReopen={() => open(main.repo)}
+      main={main}
+      personas={personas}
+      waits={splitsOf(list?.daemon?.splits, personas, main.repo)}
+      groups={list?.daemon?.groups}
+      draft={draft.main === main.id ? draft : { ...EMPTY_DRAFT, main: main.id }}
+      setDraft={setDraft}
+      run={persona.run}
+      busy={persona.busy}
+    />
+  ) : null;
+  return { open, sheet };
+}
+
 const failText = (e: unknown) => settingsFailed(e, "一覧の読み込み");
 
-type CardProps = { r: RepoItem; m: RepoSheets; people: Persona[]; activity: Record<string, Activity> | null; failed: boolean; act: ReturnType<typeof usePersonaAct>; sending: ReturnType<typeof useMergeSending> };
+type CardProps = {
+  r: RepoItem;
+  m: RepoSheets;
+  people: Persona[];
+  activity: Record<string, Activity> | null;
+  failed: boolean;
+  act: ReturnType<typeof usePersonaAct>;
+  sending: ReturnType<typeof useMergeSending>;
+  /** 担当を増やすシートを開く。メインがいない（ローカルにない、まだ一覧に届いていない）なら null で、「担当を増やす」を押せない形で出す。 */
+  onSplit: (() => void) | null;
+};
 
-/** カード 1 枚。上の段にリポジトリと、設定の歯車、イシューと担当の画面へのリンク（ローカルになければ開ける画面がないので出さない）。下の段に 1 人 1 行。 */
-function Card({ r, m, people, activity, failed, act, sending }: CardProps) {
+/**
+ * カード 1 枚。上の段にリポジトリと、イシューと担当の画面へのリンク（ローカルになければ開ける画面がないので出さない）。真ん中に 1 人 1 行。
+ * 下の段に「担当を増やす」と「設定」を同じ幅で並べる。設定はどのカードでも押せる。
+ */
+function Card({ r, m, people, activity, failed, act, sending, onSplit }: CardProps) {
   const title = repoTitle(r);
   const link = (view: "issues" | "members", icon: ReactNode, text: string) => (
     <Link className={styles.link} href={urlOf(r.name, view)} aria-label={`${title} の${text}`} data-testid={`repo-${view}`}>
@@ -133,9 +195,6 @@ function Card({ r, m, people, activity, failed, act, sending }: CardProps) {
         <div className={styles.id}>
           <div className={styles.name}>
             <h2 title={title}>{title}</h2>
-            <AriaButton className={styles.gear} aria-label={`${title} の設定`} data-testid="repo-edit" onPress={() => m.openEdit(r.name)}>
-              <GearIcon />
-            </AriaButton>
           </div>
           <p className={styles.meta} title={r.repo}>
             <TagIcon tag="github" />
@@ -156,6 +215,16 @@ function Card({ r, m, people, activity, failed, act, sending }: CardProps) {
       <ul className={styles.people}>
         {r.present && people.length ? people.map((p) => <Row key={p.id} p={p} act={act} activity={activity} failed={failed} sending={sending} />) : <Absent r={r} m={m} title={title} />}
       </ul>
+      <div className={styles.foot}>
+        <AriaButton className={styles.footBtn} aria-label={`${title} に担当を増やす`} aria-haspopup="dialog" data-testid="repo-split" isDisabled={!onSplit} onPress={onSplit ?? undefined}>
+          <PlusIcon />
+          <span aria-hidden="true">担当を増やす</span>
+        </AriaButton>
+        <AriaButton className={styles.footBtn} aria-label={`${title} の設定`} aria-haspopup="dialog" data-testid="repo-edit" onPress={() => m.openEdit(r.name)}>
+          <GearIcon />
+          <span aria-hidden="true">設定</span>
+        </AriaButton>
+      </div>
     </li>
   );
 }
@@ -284,7 +353,7 @@ const submit = (f: () => void) => (e: FormEvent) => {
   f();
 };
 
-/** リポジトリの設定。絵文字と表示名、グループ、マージを許すブランチ、対象外フォルダ。 */
+/** リポジトリの設定。絵文字と表示名、プロファイル、マージを許すブランチ、対象外フォルダ。 */
 function EditForm({ m, r, list }: { m: RepoSheets; r: RepoItem; list: RepoList | null }) {
   const d = m.draft ?? draftOf(r);
   const excluded = d.excludedDirs ?? (r.excluded_dirs ?? []).join("\n");
@@ -301,8 +370,8 @@ function EditForm({ m, r, list }: { m: RepoSheets; r: RepoItem; list: RepoList |
         <TextField label="表示名" placeholder={`${baseOf(r.path)}（空なら保存先の名前）`} value={d.display_name} onChange={(v) => m.setDraft({ display_name: v })} isDisabled={busy} autoComplete="off" />
       </div>
       <div className={styles.field}>
-        <span>グループ（Claude のプロファイル）</span>
-        <Seg label="グループ（Claude のプロファイル）" className={styles.groups} selected={d.group ?? ""} onSelect={(g) => m.setDraft({ group: g || null })} isDisabled={busy}>
+        <span>プロファイル</span>
+        <Seg label="プロファイル" className={styles.groups} selected={d.group ?? ""} onSelect={(g) => m.setDraft({ group: g || null })} isDisabled={busy}>
           {groupsOf(list, r).map((g) => (
             <SegItem key={g ?? ""} id={g ?? ""}>
               {g ?? "既定"}

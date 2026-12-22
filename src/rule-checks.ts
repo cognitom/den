@@ -389,6 +389,21 @@ export const CHECKS: Record<string, CommandCheck | OutputCheck> = {
         ? null
         : {},
   },
+  /**
+   * gh api のエンドポイントが、issue の待ち（`repos/<o>/<r>/issues/<n>/dependencies/blocked_by`）か。`remove` なら外す形（後ろに待つ相手の id）だけ、ほかは付ける形だけが合う。
+   * 待つ側の `number` と `repo` を返す。owner か repo が `{owner}`・`{repo}`・`:owner`・`:repo`（gh が今のリポジトリで埋めるプレースホルダー）や展開なら、`repo` を返さない。
+   */
+  "issue-dependency": {
+    grammars: ["gh api"],
+    run: ({ parsed, subLength, args }) => {
+      const endpoint = parsed.positionals[subLength];
+      const match = endpoint === undefined ? null : /^\/?repos\/([^/]+)\/([^/]+)\/issues\/(\d+)\/dependencies\/blocked_by(\/\d+)?\/?$/.exec(endpoint);
+      if (!match || (match[4] !== undefined) !== (args.remove === true)) return null;
+      // gh が埋めるプレースホルダー（`{owner}`、古い形の `:owner`）と展開は、リポジトリ名にしない
+      const placeholder = [match[1]!, match[2]!].some((part) => part.startsWith(":") || /[{}$`]/.test(part));
+      return { number: Number(match[3]), ...(placeholder ? {} : { repo: `${match[1]}/${match[2]}` }) };
+    },
+  },
   /** イメージより前のオプションから `--privileged`・`--pid=host`・`/` のマウントを取り、`flags` に並べる。なければ合わない。 */
   "docker-run-privileged": {
     grammars: ["docker run", "docker container run"],

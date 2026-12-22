@@ -174,7 +174,7 @@ test("メモリの置き場所があれば、新しく起動する・分ける�
   expect((await stat(shared)).isDirectory()).toBe(true);
   expect((await stat(shared)).mode & 0o777).toBe(0o700);
 
-  // 担当も、グループを替えても同じ場所
+  // 担当も、プロファイルを替えても同じ場所
   const fork = await den.split("a", "調査係", "", null);
   expect(memoryOf(h.calls.at(-1)!)).toBe(shared);
   await den.split("a", "別の係", "", null, "acme");
@@ -216,7 +216,7 @@ test("メモリの場所がないか空なら、起動するプロファイル�
   expect(seen).toEqual(["既定のプロファイルの a\n"]);
   expect(await Bun.file(join(old(null, "a"), "MEMORY.md")).text()).toBe("既定のプロファイルの a\n");
 
-  // グループのリポジトリは、そのグループのプロファイルの前の場所から
+  // 既定でないプロファイルのリポジトリは、そのプロファイルの前の場所から
   h.startHook = null;
   await den.turnOn("b");
   expect(await Bun.file(join(h.memoryRoot, "b", "MEMORY.md")).text()).toBe("acme の b\n");
@@ -580,11 +580,11 @@ test("プラグインのスキル support に、サポートの今できるこ�
   expect(skill).toContain("`<den> doctor --json`");
   expect(skill).toContain("`preview_scan`");
   expect(skill).toContain("`cloning`");
-  // 追加と設定は、置き場所とグループの選択肢を list_repos から示し、頼まれてから add_repo・edit_repo で直す
+  // 追加と設定は、置き場所とプロファイルの選択肢を list_repos から示し、頼まれてから add_repo・edit_repo で直す
   expect(skill).toContain("置き場所を示すときは、決まる短縮名も添える");
   expect(skill).toContain("置き場所を利用者に尋ねる");
   expect(skill).toContain("`groups` を選択肢で示し");
-  expect(skill).toContain("`edit_repo` ではグループを作れない");
+  expect(skill).toContain("`edit_repo` ではプロファイルを作れない");
   expect(skill).toContain("空の文字列を渡す");
   // 設定を GitHub にバックアップするのは、名前と公開範囲を選択肢で示して待ち、頼まれてから den backup でつなぐ
   expect(skill).toContain("リモートにするリポジトリの名前（owner/repo）と公開範囲を、選択肢で示して待つ");

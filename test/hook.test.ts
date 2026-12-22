@@ -231,9 +231,23 @@ test("work-refresh は gh issue・gh pr・gh api・git push の後に、session_
   expect(await refreshHook(input("git push -u origin fix/1"), { socket })).toBe(true);
   expect(await refreshHook(input("gh api -X PATCH repos/o/a/issues/1 -f state=closed"), { socket })).toBe(true);
   expect(asked).toEqual([
-    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "gh pr create --fill", cwd: "/p/a" } },
-    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "git push -u origin fix/1", cwd: "/p/a" } },
-    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "gh api -X PATCH repos/o/a/issues/1 -f state=closed", cwd: "/p/a" } },
+    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "gh pr create --fill", cwd: "/p/a", output: "" } },
+    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "git push -u origin fix/1", cwd: "/p/a", output: "" } },
+    { method: "POST", path: "/work-refresh", body: { session_id: "s1", command: "gh api -X PATCH repos/o/a/issues/1 -f state=closed", cwd: "/p/a", output: "" } },
+  ]);
+});
+
+test("work-refresh は標準出力（tool_response）のうち、GitHub の URL の行だけを output で渡し、成功したときだけ tool_use_id を渡す", async () => {
+  den(() => Response.json({ repos: ["a"] }));
+  const stdout = "Uploading…\nhttps://github.com/o/a/pull/3\n  https://github.com/o/a/issues/4  \nsee https://github.com/o/a/pull/5\n";
+  const hook = (response: object) => JSON.stringify({ session_id: "s1", cwd: "/p/a", hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "gh pr edit -b x" }, tool_response: { stdout, stderr: "secret", ...response } });
+  expect(await refreshHook(hook({ interrupted: false }), { socket })).toBe(true);
+  // 失敗した（止めた）ときは、ツールの呼び出しの id を渡さない（den は読み直さない）
+  expect(await refreshHook(hook({ interrupted: true }), { socket })).toBe(true);
+  const body = { session_id: "s1", command: "gh pr edit -b x", cwd: "/p/a", output: "https://github.com/o/a/pull/3\nhttps://github.com/o/a/issues/4" };
+  expect(asked).toEqual([
+    { method: "POST", path: "/work-refresh", body: { ...body, tool_use_id: "t1" } },
+    { method: "POST", path: "/work-refresh", body },
   ]);
 });
 

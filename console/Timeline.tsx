@@ -6,7 +6,8 @@ import { LIAISON_NAME, isLiaison, isMessageBody } from "./timeline.js";
 import { actLabel } from "./talk-kinds.js";
 import { isReturned, RETURNED_TEXT } from "./apply.js";
 import { Bubble, Dots } from "./Bubble.tsx";
-import type { RecordAt } from "./address.ts";
+import { type RecordAt, withSignin } from "./address.ts";
+import { pushOpen } from "./history.ts";
 import type { FullQuestion, Merge, Rec } from "./den.ts";
 import { QUESTION_LOCK, type QuestionSend, notLinked, questionLocks, useQuestionBusy, useQuestionSend } from "./home-data.ts";
 import { type Item, type People, type Who, knownTags, lineStamp, sendFailed, sepStamp } from "./home-model.ts";
@@ -48,7 +49,7 @@ export function useHome(): HomeCtx {
 export function useAsk(linked: boolean): HomeCtx["ask"] {
   const send = useQuestionSend((error, s) => toast(sendFailed(error as { code?: string; message?: string }, s.what)));
   const busy = useQuestionBusy();
-  const kindWord = (q: FullQuestion, dismiss: boolean) => (dismiss ? (q.kind === "notice" ? "片付け" : "取り下げ") : q.kind === "approval" ? "承認" : "答え");
+  const kindWord = (q: FullQuestion, dismiss: boolean) => (dismiss ? (q.kind === "notice" || q.kind === "account" ? "片付け" : "取り下げ") : q.kind === "approval" ? "承認" : "答え");
   const sendOne = (s: QuestionSend) => {
     if (!questionLocks.take(QUESTION_LOCK)) return;
     send.mutate(s);
@@ -194,6 +195,7 @@ export function Question({ q }: { q: FullQuestion }) {
       onAnswer={(n) => ask.answer(q, n)}
       onDismiss={() => ask.dismiss(q)}
       onChat={() => ask.chat(q)}
+      onSignin={q.kind === "account" && typeof q.profile === "string" ? () => pushOpen(withSignin(location.pathname + location.search, q.profile!)) : undefined}
     />
   );
 }
@@ -283,10 +285,13 @@ function TimelineItem({ it, stamped }: { it: Item; stamped: boolean }): ReactNod
   }
 }
 
-/** タイムラインの並び。stamped は、人格の段の右端に時刻を出し、段の上に線を引く（通知の画面）。 */
-export function Timeline({ items, stamped = false }: { items: Item[]; stamped?: boolean }) {
+/**
+ * タイムラインの並び。stamped は、人格の段の右端に時刻を出し、段の上に線を引く（通知の画面）。
+ * flush は、列のカードの一番上に置くとき（ホームと通知の画面）に、最初の段の上の余白を外す。
+ */
+export function Timeline({ items, stamped = false, flush = false }: { items: Item[]; stamped?: boolean; flush?: boolean }) {
   return (
-    <ol className={stamped ? `${styles.stream} ${styles.stamped}` : styles.stream} data-testid="timeline">
+    <ol className={[styles.stream, stamped && styles.stamped, flush && styles.flush].filter(Boolean).join(" ")} data-testid="timeline">
       {items.map((it) => (
         <TimelineItem key={it.key} it={it} stamped={stamped} />
       ))}

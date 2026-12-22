@@ -1,7 +1,6 @@
 /* イシューの画面（IssuesView.tsx）。
-   列の中身の左右の余白（--pl・--pr）は、1 列では 16px（safe-area を含む）、列を並べる幅では 24px */
+   列の中身の左右の余白（--pl・--pr）は、どの幅でも 16px（safe-area を含む） */
 .one, .list { --pl: max(16px, env(safe-area-inset-left, 0px)); --pr: max(16px, env(safe-area-inset-right, 0px)); }
-:root:not(:global(.den-one)) .list { --pl: max(24px, env(safe-area-inset-left, 0px)); --pr: max(24px, env(safe-area-inset-right, 0px)); }
 
 /* 1 列。一覧とイシュー・ログの列を画面の幅いっぱいで横に並べ、左右に払うと隣の列に止まる。払っている間に隣の列のカードが続いて見えないよう、列の間に 10px の地をあける */
 .strip { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; column-gap: 10px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
@@ -43,8 +42,6 @@
 :global(.den-one) .key { margin-right: 0; }
 .key svg { width: 20px; height: 20px; }
 .key[data-hovered] { background: var(--line); }
-.key[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* マージ権を設定している間のバーの右端の「完了」。字は 13px */
 .done { flex: none; display: inline-flex; align-items: center; height: 44px; margin: 0 -4px 0 auto; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; line-height: 1.5; }
 .done[data-hovered] { background: var(--fill); }
-.done[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }

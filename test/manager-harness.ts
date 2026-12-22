@@ -19,6 +19,7 @@ import { Manager, NAP_TEXT, type PanelVersions } from "../src/manager.ts";
 import { Meeting } from "../src/meeting.ts";
 import { Messages } from "../src/messages.ts";
 import { Reporter } from "../src/report.ts";
+import { ReportShelf } from "../src/report-shelf.ts";
 import { Peers } from "../src/peers.ts";
 import { type Repo, ReposFile } from "../src/repos.ts";
 import { Store } from "../src/store.ts";
@@ -42,6 +43,10 @@ export const repo = (name: string, group: string | null = null): Repo => ({
 type HarnessState = {
   jobs: Job[];
   calls: string[][];
+  /** `claude auth status --json` の答え。`CLAUDE_CONFIG_DIR`（既定のプロファイルは "default"）ごと。なければ期限の遠いサインイン。"throw" なら呼び出しが投げる。 */
+  authStatus: Record<string, { loggedIn: boolean; authMethod: string; loginExpiresAt: string | null; email?: string; orgName?: string; subscriptionType?: string } | "throw">;
+  /** `claude auth status` に渡した `CLAUDE_CONFIG_DIR`。 */
+  authCalls: Array<string | undefined>;
   /** `claude agents` を呼んだ回数。 */
   agentsCalls: number;
   /** `claude agents` 以外の呼び出しに渡した `CLAUDE_CONFIG_DIR`。 */
@@ -107,6 +112,8 @@ type HarnessState = {
   pushSent: Array<{ endpoint: string; payload: Record<string, unknown>; subject: string }>;
   /** 宛先ごとに、送ると返す失敗のステータスコード。 */
   pushFail: Record<string, number>;
+  /** あれば、次に作る manager は Claude にサインインし直すのに、これ（`claude auth login` の代わりなど）を使う。 */
+  signin: ConstructorParameters<typeof Manager>[0]["signin"];
   /** メッセージを受けるソケットを持っているプロセスの pid。 */
   socketPids: Set<number>;
   /** Remote Control のセッションを持たないバックグラウンドセッション。 */
@@ -145,6 +152,13 @@ const exec: Exec = async (args, { configDir }) => {
     h.versionCalls++;
     if (h.claudeVersion === null) return { code: 1, stdout: "", stderr: "claude が見つかりません" };
     return { code: 0, stdout: `${h.claudeVersion} (Claude Code)\n`, stderr: "" };
+  }
+  if (args[0] === "auth") {
+    // 既定は期限の遠いサインイン。プロファイル（`CLAUDE_CONFIG_DIR`。既定は "default"）ごとに `authStatus` で替える
+    const status = h.authStatus[configDir ?? "default"] ?? { loggedIn: true, authMethod: "claude.ai", loginExpiresAt: "2099-01-01T00:00:00.000Z" };
+    h.authCalls.push(configDir);
+    if (status === "throw") throw new Error("claude を起動できません");
+    return { code: status.loggedIn ? 0 : 1, stdout: JSON.stringify(status), stderr: "" };
   }
   if (args[0] === "agents") {
     h.agentsCalls++;
@@ -198,9 +212,9 @@ let nextPending = 0;
 
 /**
  * manager が待たずに走らせる処理。ロック（`locked`）に積むものと、ロックの外で走らせるもの（`void this.…` や `.catch` だけを付けて呼ぶもの、
- * 起動を待つ処理の `checkStarting`、速報の `reportTick`）。会話の要約（`Messages.digestPending`）とブラウザの通知（`Pushes.notify`）も、待たずに走らせる。
+ * 起動を待つ処理の `checkStarting`、速報の `reportTick`、サインインの期限の `loginTick`）。会話の要約（`Messages.digestPending`）とブラウザの通知（`Pushes.notify`）も、待たずに走らせる。
  */
-const TRACKED = ["locked", "refreshDiffs", "pollRepo", "startWaited", "syncShared", "commitCanon", "checkStarting", "reportTick"] as const;
+const TRACKED = ["locked", "refreshDiffs", "pollRepo", "startWaited", "syncShared", "commitCanon", "checkStarting", "reportTick", "loginTick"] as const;
 
 /**
  * 残った処理の名前。走らせた manager の関数（呼び出し元から 2 つ）と、テストのどの行から走らせたか。
@@ -288,7 +302,11 @@ export async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline
     logFilter: new LogFilterDesk({ configDir: join(h.dir, "config") }),
     now: () => (h.clock += 1),
     isAlive: (pid) => h.jobs.some((job) => job.pid === pid),
-    dirExists: async (path) => !path.endsWith("/missing"),
+    // 名前が -unreadable で終わる場所は、あるかどうかを確かめられない（stat が投げる）
+    dirExists: async (path) => {
+      if (path.endsWith("-unreadable")) throw new Error(`EACCES: ${path}`);
+      return !path.endsWith("/missing");
+    },
     readBridgeId: async (job) => (h.noBridge.has(job) ? null : `session_${job}`),
     messagingSocket: async (pid) => (h.socketPids.has(pid) ? `/run/user/1000/cc-socks/${pid}.sock` : null),
     delay: async () => undefined,
@@ -309,10 +327,11 @@ export async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline
         h.pushSent.push({ endpoint: sub.endpoint, payload: JSON.parse(payload), subject: vapid.subject });
       },
     },
+    ...(h.signin ? { signin: h.signin } : {}),
     ...(h.canonGit ? { canon: new Canon({ dir: join(h.dir, "config"), run: h.canonGit.run, gh: h.canonGit.gh }) } : {}),
     ...(listedFile ? { reposFile: listedFile } : {}),
     ...(h.support ? { support: { settingsFile: supportSettingsFile(), ...h.support } } : {}),
-    ...(h.meetingOn ? { meeting: new Meeting({ file: meetingFile(), now: () => h.clock }) } : {}),
+    ...(h.meetingOn ? { meeting: new Meeting({ file: meetingFile(), now: () => h.clock }), reports: new ReportShelf(reportsDir()) } : {}),
     ...(h.reportOn
       ? {
           report: new Reporter({
@@ -363,7 +382,7 @@ export function reviewed(...numbers: number[]) {
   }
 }
 
-/** グループのプロファイルのディレクトリ。null は既定。 */
+/** プロファイルのディレクトリ。null は既定。 */
 export const profileDir = (group: string | null) => join(h.dir, group === null ? ".claude" : `.claude-${group}`);
 
 /** 人格の最終活動を設定する。起動順に a0, a1, … のセッションを持つ。 */
@@ -398,9 +417,12 @@ export function useManagerHarness() {
     h.reportOn = false;
     h.pushSent = [];
     h.pushFail = {};
+    h.signin = undefined;
     h.socketPids = new Set();
     h.noBridge = new Set();
     h.jobs = [];
+    h.authStatus = {};
+    h.authCalls = [];
     h.calls = [];
     h.configDirs = [];
     h.nextJob = 0xa0;

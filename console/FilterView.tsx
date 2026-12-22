@@ -7,6 +7,7 @@
 // 「‹」は積んだ下に戻り、ログフィルターとメニューから開いたカスタムフィルターの「‹」は画面を閉じる。
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button as AriaButton } from "react-aria-components";
+import { boardStyles } from "./Board.tsx";
 import { Button } from "./Button.tsx";
 import { type FilterData, useFilterData } from "./filter-data.ts";
 import {
@@ -37,6 +38,7 @@ import {
 } from "./filter-model.ts";
 import { backFrom, cameBack, stackFilter } from "./filter-nav.ts";
 import { movesNow, settingsNow } from "./history.ts";
+import { noAutofill } from "./noAutofill.ts";
 import { ChevronIcon, ClockIcon, LeftIcon, LockIcon, RightIcon, SearchIcon } from "./icons.tsx";
 import { Head } from "./Shell.tsx";
 import { Spin } from "./Spin.tsx";
@@ -75,11 +77,11 @@ function Back({ id, onPress }: { id: string; onPress: () => void }) {
 }
 
 /** キーワードの欄。count は当たった数（キーワードがなければ出さない）。 */
-function Find({ id, countId, value, onChange, count }: { id: string; countId: string; value: string; onChange: (v: string) => void; count: number | null }) {
+export function Find({ id, countId, value, onChange, count }: { id: string; countId: string; value: string; onChange: (v: string) => void; count: number | null }) {
   return (
     <label className={styles.find} data-testid="filter-find">
       <SearchIcon />
-      <input id={id} type="text" enterKeyHint="search" value={value} placeholder="キーワードで探す" aria-label="キーワードで探す" autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+      <input id={id} type="search" enterKeyHint="search" value={value} placeholder="キーワードで探す" aria-label="キーワードで探す" {...noAutofill} autoCapitalize="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
       {count !== null ? <span className={styles.count} id={countId}>{count} 件</span> : null}
     </label>
   );
@@ -341,7 +343,7 @@ function StdPage({ f, query, setQuery, openKey, setOpenKey, onBack }: { f: Filte
           list.sections.map((s, si) => (
             <section key={si} aria-label={s.name}>
               <h2 className={styles.sec}>{s.name}</h2>
-              <div className={styles.card} data-testid="filter-card">
+              <div className={boardStyles.group} data-testid="filter-card">
                 {s.lines.map((l) => (
                   <StdRowView key={`${l.row.key}${l.near ? "~" : ""}`} l={l} off={off} re={re} opened={openKey === l.row.key} onOpen={() => setOpenKey(openKey === l.row.key ? null : l.row.key)} f={f} offError={!!d!.offError} />
                 ))}
@@ -436,7 +438,7 @@ function LogPage({ f, query, setQuery, onBack, onScroll, listRef }: { f: FilterD
           list.sections.map((s) => (
             <section key={s.name} aria-label={s.name}>
               <h2 className={styles.sec}>{s.name}</h2>
-              <div className={styles.card} data-testid="filter-card">
+              <div className={boardStyles.group} data-testid="filter-card">
                 {s.groups.map((g, gi) => (
                   <div key={gi} className={styles.group}>
                     {g.name !== null ? <h3 className={styles.sub}><Marked pieces={marked(g.name, re)} /></h3> : null}

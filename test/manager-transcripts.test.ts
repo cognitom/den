@@ -1,4 +1,4 @@
-// manager のテスト: グループのプロファイルと、トランスクリプトから取る記録（メッセージ・ブロック・GitHub・Web・ツール・サブエージェント）。下ごしらえは manager-harness.ts。
+// manager のテスト: プロファイルと、トランスクリプトから取る記録（メッセージ・ブロック・GitHub・Web・ツール・サブエージェント）。下ごしらえは manager-harness.ts。
 import { expect, test } from "bun:test";
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { active, append, appendSubagent, askedOyasumi, bash, bashResult, classif
 
 useManagerHarness();
 
-// グループ
+// プロファイル
 
 const groupConfig = (group: string) => join(profileDir(group), ".claude.json");
 
@@ -19,7 +19,7 @@ async function withGroupProfile(group: string) {
   await Bun.write(groupConfig(group), "{}");
 }
 
-test("メインはリポジトリの既定のグループのプロファイルで起動し、trust もそこに記録する", async () => {
+test("メインはリポジトリの既定のプロファイルで起動し、trust もそこに記録する", async () => {
   await withGroupProfile("work");
   const den = await manager([repo("a"), repo("w", "work")]);
   await den.turnOn("w");
@@ -31,7 +31,7 @@ test("メインはリポジトリの既定のグループのプロファイル�
   expect((await den.get("a")).group).toBe(null);
 });
 
-test("オフと再開も人格のグループのプロファイルで行う", async () => {
+test("オフと再開も人格のプロファイルで行う", async () => {
   await withGroupProfile("work");
   const den = await manager([repo("w", "work")]);
   await den.turnOn("w");
@@ -41,7 +41,7 @@ test("オフと再開も人格のグループのプロファイルで行う", as
   expect(h.configDirs).toEqual([profileDir("work"), profileDir("work"), profileDir("work")]);
 });
 
-test("トランスクリプトとセッションの一覧をグループのプロファイルから読む", async () => {
+test("トランスクリプトとセッションの一覧を人格のプロファイルから読む", async () => {
   await withGroupProfile("work");
   const den = await manager([repo("w", "work")]);
   await den.turnOn("w");
@@ -51,7 +51,7 @@ test("トランスクリプトとセッションの一覧をグループのプ�
   expect(detail.state).toBe("starting"); // 既定のプロファイルの一覧だけを見ると offline になる
 });
 
-test("セッションのある既存の記録は、グループがなければ既定のプロファイルとみなす", async () => {
+test("セッションのある既存の記録は、プロファイルがなければ既定のプロファイルとみなす", async () => {
   const path = join(h.dir, "personas.json");
   await Bun.write(path, JSON.stringify([{ id: "w", repo: "w", role: null, origin: null, offByHand: false, sessionId: "s", jobId: "000000ff", events: [] }]));
   h.jobs.push({ id: "000000ff", sessionId: "s", pid: null });
@@ -63,7 +63,7 @@ test("セッションのある既存の記録は、グループがなければ�
   expect(h.configDirs).toEqual([undefined]);
 });
 
-test("セッションのないメインは、グループをリポジトリの既定に合わせる。セッションのない担当（正本から戻した担当）は保つ", async () => {
+test("セッションのないメインは、プロファイルをリポジトリの既定に合わせる。セッションのない担当（正本から戻した担当）は保つ", async () => {
   await withGroupProfile("work");
   const path = join(h.dir, "personas.json");
   await Bun.write(path, JSON.stringify([
@@ -76,13 +76,13 @@ test("セッションのないメインは、グループをリポジトリの�
   expect(h.configDirs).toEqual([profileDir("work")]);
   expect((await den.get("w")).group).toBe("work");
 
-  // セッションができた後は、repos.json のグループが変わっても変えない
+  // セッションができた後は、repos.json のプロファイルが変わっても変えない
   const after = await manager([repo("w", "other")]);
   expect((await after.get("w")).group).toBe("work");
   expect((await after.get("w--x")).group).toBe(null);
 });
 
-test("split はリポジトリの既定のグループで増やし、指定すれば別のグループで増やす", async () => {
+test("split はリポジトリの既定のプロファイルで増やし、指定すれば別のプロファイルで増やす", async () => {
   await withGroupProfile("work");
   const den = await manager([repo("a"), repo("w", "work")]);
   const fallback = await den.split("w", "既定", "", null);
@@ -93,7 +93,7 @@ test("split はリポジトリの既定のグループで増やし、指定す�
   expect((await Bun.file(groupConfig("work")).json()).projects["/p/a"].hasTrustDialogAccepted).toBe(true);
 });
 
-test("split は repos.json に出てこないグループを拒否する。引き継ぎ元と別のグループでも、日記を頼める", async () => {
+test("split は repos.json に出てこないプロファイルを拒否する。引き継ぎ元と別のプロファイルでも、日記を頼める", async () => {
   await withGroupProfile("work");
   h.liaisonOn = true;
   const den = await manager([repo("a"), repo("w", "work")]);
@@ -104,7 +104,7 @@ test("split は repos.json に出てこないグループを拒否する。引�
   expect([wait.group, wait.from]).toEqual(["work", "a"]);
 });
 
-test("ひと眠りで、メインは repos.json のグループに移り、前のセッションは前のグループのプロファイルで止める", async () => {
+test("ひと眠りで、メインは repos.json のプロファイルに移り、前のセッションは前のプロファイルで止める", async () => {
   await withGroupProfile("work");
   const repos = [repo("w")];
   const den = await manager(repos);
@@ -117,17 +117,17 @@ test("ひと眠りで、メインは repos.json のグループに移り、前�
   h.configDirs.length = 0;
   const after = await askedOyasumi(den, "w", "引き継ぎ");
   expect(after.group).toBe("work");
-  expect(after.events[0]!.text).toBe("グループを 指定なし から work に移した");
+  expect(after.events[0]!.text).toBe("プロファイルを 指定なし から work に移した");
   expect((await Bun.file(groupConfig("work")).json()).projects["/p/w"].hasTrustDialogAccepted).toBe(true);
   expect(h.calls.map((call) => call[0])).toEqual(["--bg", "stop"]);
   expect(h.configDirs).toEqual([profileDir("work"), undefined]);
   expect(h.calls[1]).toEqual(["stop", oldJob.id]);
   expect(oldJob.pid).toBeNull();
   expect(h.jobs.find((job) => job.sessionId === after.session_id)!.configDir).toBe(profileDir("work"));
-  expect(after.state).toBe("starting"); // 新しいグループの一覧からバックグラウンドセッションを引ける
+  expect(after.state).toBe("starting"); // 新しいプロファイルの一覧からバックグラウンドセッションを引ける
 });
 
-test("ひと眠りで、担当は今のグループのまま移らない", async () => {
+test("ひと眠りで、担当は今のプロファイルのまま移らない", async () => {
   await withGroupProfile("work");
   const repos = [repo("w")];
   const den = await manager(repos);
@@ -137,19 +137,19 @@ test("ひと眠りで、担当は今のグループのまま移らない", async
   h.configDirs.length = 0;
   const after = await askedOyasumi(den, worker.id, "引き継ぎ");
   expect(after.group).toBe(null);
-  expect(after.events.map((event) => event.text)).not.toContain("グループを 指定なし から work に移した");
+  expect(after.events.map((event) => event.text)).not.toContain("プロファイルを 指定なし から work に移した");
   expect(h.configDirs).toEqual([undefined, undefined]);
 });
 
-test("ひと眠りで、グループが同じなら記録にグループを残さない", async () => {
+test("ひと眠りで、プロファイルが同じなら記録にプロファイルを残さない", async () => {
   const den = await manager([repo("a")]);
   await den.turnOn("a");
   const after = await askedOyasumi(den, "a", "引き継ぎ");
   expect(after.group).toBe(null);
-  expect(after.events.some((event) => event.text.startsWith("グループを"))).toBe(false);
+  expect(after.events.some((event) => event.text.startsWith("プロファイルを"))).toBe(false);
 });
 
-test("デーモンの状態に選べるグループを返す", async () => {
+test("デーモンの状態に選べるプロファイルを返す", async () => {
   const den = await manager([repo("a"), repo("w", "work"), repo("x", "alpha"), repo("y", "work")]);
   expect((await den.daemon()).groups).toEqual([null, "alpha", "work"]);
 });
@@ -160,7 +160,7 @@ test("デーモンの状態に今動いている den のバージョンと、埋
   expect(typeof BUILD.commit).toBe("string");
 });
 
-test("枠と自動復帰は全グループでまとめて数える", async () => {
+test("枠と自動復帰は全プロファイルでまとめて数える", async () => {
   await withGroupProfile("work");
   const den = await manager([repo("a"), repo("w", "work"), repo("c")], 2, 1);
   await den.turnOn("a");

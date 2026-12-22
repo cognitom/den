@@ -54,6 +54,14 @@ export const BellIcon = () => (
     <path d="M6.75 13.75h2.5" />
   </Line>
 );
+/** 扉に入る矢印。アカウントの通知のカードの見出しと、「サインイン」の画面。 */
+export const SigninIcon = () => (
+  <Line>
+    <path d="M9.5 2.75h2.75a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H9.5" />
+    <path d="M2.75 8h7" />
+    <path d="M7 5.25L9.75 8 7 10.75" />
+  </Line>
+);
 export const FolderIcon = () => (
   <Line>
     <path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z" />
@@ -87,6 +95,13 @@ export const MembersIcon = () => (
     <path d="M1.5 13.25v-1a3 3 0 0 1 3-3h3a3 3 0 0 1 3 3v1" />
     <path d="M10.5 2.65a2.5 2.5 0 0 1 0 4.7" />
     <path d="M12.25 9.4a3 3 0 0 1 2.25 2.85v1" />
+  </Line>
+);
+/** 人 1 人（設定のメニューの「アカウント」）。 */
+export const PersonIcon = () => (
+  <Line>
+    <circle cx="8" cy="5" r="2.75" />
+    <path d="M3 13.75v-.75a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.75" />
   </Line>
 );
 /** 書類（レポート）。 */

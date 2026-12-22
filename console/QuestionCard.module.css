@@ -4,11 +4,12 @@
 .q[data-state="done"] { background: var(--fill); }
 .q[data-kind="approval"][data-state="wait"] { background: var(--q-ok); }
 .q[data-kind="notice"][data-state="wait"] { padding-bottom: 2px; background: var(--q-note); }
+.q[data-kind="account"][data-state="wait"] { background: var(--q-note); }
 
 .head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 13px; font-weight: 600; line-height: 1.6; color: var(--accent); }
 .q[data-state="done"] .head { color: var(--muted); }
 .q[data-kind="approval"][data-state="wait"] .head { color: var(--split); }
-.q[data-kind="notice"][data-state="wait"] .head { color: var(--warn); }
+.q[data-kind="notice"][data-state="wait"] .head, .q[data-kind="account"][data-state="wait"] .head { color: var(--warn); }
 .head > svg { flex: none; width: 15px; height: 15px; }
 .st { font-weight: 400; }
 /* 見出しの右端の ✕（16px、--muted、押せる広さ 44px）と、広げた「取り下げる」（高さ 32px）。どちらも上下に食い込ませて見出しの行の高さを変えない。
@@ -34,11 +35,13 @@
 /* 承認の下の段。左に「チャットで答える ↗」、右に幅の広い「承認」（--split の塗り） */
 .okfoot { justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .ok { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 40%; min-width: 120px; min-height: 48px; margin: 0; padding: 0 16px; border: 0; border-radius: 12px; background: var(--split); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+/* アカウントの下の段。右に「承認」と同じ形の「サインインの画面を開く」（--warn の塗り）。字が「承認」より長いので、40%（最小 120px）より広げて 1 行に収める */
+.signfoot { justify-content: flex-end; }
+.signin { width: auto; min-width: max(40%, 120px); white-space: nowrap; background: var(--warn); }
 
 /* 押せないとき。送っているカードは待つ形（薄くしない）、ほかは薄くする */
 :is(.x, .withdraw, .choice, .ok)[data-pending] { cursor: progress; }
 :is(.x, .withdraw, .choice, .ok)[data-disabled] { opacity: .6; cursor: default; }
-:is(.x, .withdraw, .choice, .ok, .chat)[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 答え。選んだ選択肢だけ（番号付き）か、「チャットで答えた」と要約 */
 .ans { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; background: var(--float); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }

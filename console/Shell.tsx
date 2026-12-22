@@ -44,7 +44,6 @@ export type ShellProps = {
   updatedAt: number | null;
   retry: () => void;
   onReload: () => void;
-  onLogout: () => Promise<void>;
   /** 下のタブのバーの中身（TabBar）。なければバーを出さない。 */
   tabs?: ReactNode;
   children: ReactNode;
@@ -161,7 +160,6 @@ export function Shell(props: ShellProps) {
           onClose={closeLayer}
           onNav={onNav}
           onReload={props.onReload}
-          onLogout={props.onLogout}
         />
         <div className={styles.col}>
           <div className={styles.main}>

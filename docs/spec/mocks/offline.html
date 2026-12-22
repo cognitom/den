@@ -9,19 +9,17 @@
 		<style>
 			:root {
 				color-scheme: light dark;
-				--bg: #f9f9f9;
+				--bg: #efefef;
+				--card: #ffffff;
 				--fg: #131313;
 				--muted: #6b6b6b;
-				--line: #e1e1e1;
-				--float: #ffffff;
 			}
 			@media (prefers-color-scheme: dark) {
 				:root {
-					--bg: #151515;
+					--bg: #0b0b0b;
+					--card: #151515;
 					--fg: #f9f9f9;
 					--muted: #a3a3a3;
-					--line: #454545;
-					--float: #202020;
 				}
 			}
 			html {
@@ -53,12 +51,11 @@
 				margin: 0;
 				min-height: 100vh;
 				min-height: 100dvh;
-				display: grid;
-				place-content: center;
-				justify-items: center;
-				gap: 12px;
-				padding: calc(env(safe-area-inset-top, 0px) + var(--tbh)) max(16px, env(safe-area-inset-right, 0px))
-					env(safe-area-inset-bottom, 0px) max(16px, env(safe-area-inset-left, 0px));
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				padding: calc(56px + env(safe-area-inset-top, 0px) + var(--tbh)) max(16px, env(safe-area-inset-right, 0px))
+					calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
 				box-sizing: border-box;
 				background: var(--bg);
 				color: var(--fg);
@@ -69,22 +66,25 @@
 			}
 			h1 {
 				margin: 0;
-				font-size: 18px;
+				font-size: 20px;
+				font-weight: 600;
+				line-height: 1.4;
 			}
 			p {
-				margin: 0;
+				margin: 6px 0 0;
 				color: var(--muted);
 				font-size: 14px;
 				max-width: 36ch;
 			}
 			button {
+				margin-top: 24px;
 				font: inherit;
 				font-size: 15px;
 				min-height: 44px;
 				padding: 0 20px;
-				border: 1px solid var(--line);
+				border: 0;
 				border-radius: 22px;
-				background: var(--float);
+				background: var(--card);
 				color: var(--fg);
 				cursor: pointer;
 			}

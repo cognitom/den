@@ -3,19 +3,20 @@
 // - 種類（質問・承認・連絡）のオン・オフは購読（ブラウザ）ごとに den に残す。登録した種類はブラウザに覚えておき、開いたときにブラウザに購読がないか
 //   den が購読を知らなければ、購読し直してその種類で登録する（useNotifyStart の resubscribe）。選んだ種類はオフにしても覚えておき、オンに戻したらその種類で登録する。
 // - 答え済み・取り下げの質問のブラウザ通知は、通知の画面の並びを読んだら閉じる（useNotifySweep）。
-// - ブラウザ通知を押すと、service worker（src/site-page.ts）が開いているコンソールに { den: 'inbox' } を送るか、INBOX_URL（/?inbox）を開く。
+// - ブラウザ通知を押すと、service worker（src/site-page.ts）が開いているコンソールに { den: 'inbox', url } を送るか、通知の url（INBOX_URL の /?inbox）を開く。
 //   コンソールは、その知らせと、開いたアドレスの ?inbox を読み、どちらも通知の画面を開く（useNotifyStart）。
+//   アカウントの通知の url は「サインイン」の画面（/?signin=<プロファイル>）で、開いているコンソールに届いたら、その画面を開く。
 import { useEffect, useRef, useState } from "react";
 import { usePort } from "./data.ts";
 import type { FullQuestion } from "./den.ts";
 import type { Port } from "./port.ts";
 import { failedText } from "./work-data.ts";
 
-export type PushKind = "question" | "approval" | "notice";
+export type PushKind = "question" | "approval" | "notice" | "account";
 /** 種類の並び（カードの見出しと同じ順）。 */
-export const PUSH_KINDS: PushKind[] = ["question", "approval", "notice"];
-/** 初めてオンにしたときにオンにする種類。答えを待つ質問と承認。連絡は、要るときに利用者がオンにする。 */
-const FIRST_KINDS: PushKind[] = ["question", "approval"];
+export const PUSH_KINDS: PushKind[] = ["question", "approval", "notice", "account"];
+/** 初めてオンにしたときにオンにする種類。答えを待つ質問と承認と、Claude のサインインが切れそうか切れたときのアカウント。連絡は、要るときに利用者がオンにする。 */
+const FIRST_KINDS: PushKind[] = ["question", "approval", "account"];
 /** 通知を押して開いたページのアドレスの印（src/push.ts の INBOX_URL の ?inbox）。 */
 export const INBOX_PARAM = "inbox";
 /** 最後に den に登録した種類を覚えておく localStorage のキー。「ブラウザ通知を有効にする」をオフにしたら消す（覚えがあれば、開いたときに登録し直す）。 */
@@ -210,16 +211,16 @@ export type NotifyState = ReturnType<typeof useNotify>;
  * service worker が { den: 'inbox' } を送るので、受けたら通知の画面を開く。通知を許可していて種類を覚えているのに購読が外れていれば、
  * 開いた直後と、den につながるたび（linked が true になるたび）に登録し直す。
  */
-export function useNotifyStart(openInbox: (replace: boolean) => void, linked: boolean) {
+export function useNotifyStart(openInbox: (replace: boolean, url: string | null) => void, linked: boolean) {
   const port = usePort();
   const opener = useRef(openInbox);
   opener.current = openInbox;
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    if (q.has(INBOX_PARAM)) opener.current(true);
+    if (q.has(INBOX_PARAM)) opener.current(true, null);
     if (!("serviceWorker" in navigator)) return;
     const onMessage = (e: MessageEvent) => {
-      if (e.data && e.data.den === "inbox") opener.current(false);
+      if (e.data && e.data.den === "inbox") opener.current(false, typeof e.data.url === "string" ? e.data.url : null);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);

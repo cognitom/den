@@ -9,7 +9,7 @@ export function groupArg(value: unknown): string | null | undefined {
   throw new DenError("invalid", "group は文字列か null です");
 }
 
-/** グループごとの Claude のプロファイル。 */
+/** Claude のプロファイル（設定のディレクトリ）。 */
 export type Profile = {
   /** トランスクリプトやバックグラウンドセッションの状態を置くディレクトリ。 */
   dir: string;
@@ -20,8 +20,8 @@ export type Profile = {
 };
 
 /**
- * 既定のグループ（null）は `claudeDir` と `claudeConfig` をそのまま使う。
- * グループ `xxxx` は `<claudeDir>-xxxx` を `CLAUDE_CONFIG_DIR` にし、`.claude.json` もその中に置く。
+ * 既定のプロファイル（null）は `claudeDir` と `claudeConfig` をそのまま使う。
+ * プロファイル `xxxx` は `<claudeDir>-xxxx` を `CLAUDE_CONFIG_DIR` にし、`.claude.json` もその中に置く。
  */
 export function profileOf(claudeDir: string, claudeConfig: string, group: string | null): Profile {
   if (group === null) return { dir: claudeDir, config: claudeConfig, configDir: undefined };

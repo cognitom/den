@@ -37,7 +37,7 @@ export type TalkItem =
   | { kind: "notice"; at: number | null; text: string; meta: RowMeta }
   /** ツールの操作が権限の判断でブロックされた。`text` は記録の文。`id` はブロックされた呼び出し、`tool` はその伏せた入力（分からなければ null）。 */
   | { kind: "blocked"; at: number | null; text: string; id: string | null; tool: ToolInput | null; failed: boolean; detail: BlockedDetail; meta: RowMeta }
-  /** Bash のツールで `gh pr edit` を呼んだ。結果は `github` で届く。 */
+  /** Bash のツールで、本文かタイトルを書き換える `gh pr edit`・`gh issue edit` を呼んだ。結果は `github` で届く。 */
   | { kind: "command"; at: number | null; id: string; ops: GitOp[] }
   /** その結果。失敗した結果や、番号の決まらなかった操作は `actions` に入らない。 */
   | { kind: "github"; at: number | null; id: string; actions: GitAction[]; tool: ToolInput | null; failed: boolean; meta: RowMeta }
@@ -73,7 +73,7 @@ export type TalkItem =
 export type Pending = {
   /** 結果を待っている `SendMessage` の id。 */
   sends?: ReadonlySet<string>;
-  /** 結果を待っている Bash の呼び出しの id と、`gh pr edit`。 */
+  /** 結果を待っている Bash の呼び出しの id と、`gh pr edit`・`gh issue edit`。 */
   commands?: Readonly<Record<string, GitOp[]>>;
   /** 結果を待っている Bash の呼び出しの id と、コマンドのルールの当たり。 */
   rules?: Readonly<Record<string, Prepared[]>>;
@@ -726,8 +726,8 @@ const DEN_INPUTS: ReadonlyMap<string, (fields: Fields) => string | null> = new M
 ]);
 
 /**
- * `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<グループ> merge_branches=<ブランチ,…> excluded_dirs=<フォルダ,…>」。付けたフィールドだけ。
- * 既定のグループ（null と空文字）は `group=null`。マージを許すブランチと対象外フォルダを空にしたときは `merge_branches=`・`excluded_dirs=`）。
+ * `edit_repo` の入力（「<短縮名> emoji=<絵文字> display_name=<表示名> group=<プロファイル> merge_branches=<ブランチ,…> excluded_dirs=<フォルダ,…>」。付けたフィールドだけ。
+ * 既定のプロファイル（null と空文字）は `group=null`。マージを許すブランチと対象外フォルダを空にしたときは `merge_branches=`・`excluded_dirs=`）。
  */
 function editRepoInputOf(fields: Fields): string | null {
   const name = textOfField(fields.name);

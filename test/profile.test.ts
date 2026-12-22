@@ -3,11 +3,11 @@ import { Claude, claudeEnv, type ExecOptions } from "../src/claude.ts";
 import { DenError } from "../src/errors.ts";
 import { groupArg, profileOf } from "../src/profile.ts";
 
-test("既定のグループは既定のプロファイルを使い、CLAUDE_CONFIG_DIR を渡さない", () => {
+test("既定のプロファイル（null）は既定のディレクトリを使い、CLAUDE_CONFIG_DIR を渡さない", () => {
   expect(profileOf("/h/.claude", "/h/.claude.json", null)).toEqual({ dir: "/h/.claude", config: "/h/.claude.json", configDir: undefined });
 });
 
-test("グループ xxxx は ~/.claude-xxxx を CLAUDE_CONFIG_DIR にし、.claude.json もその中を使う", () => {
+test("プロファイル xxxx は ~/.claude-xxxx を CLAUDE_CONFIG_DIR にし、.claude.json もその中を使う", () => {
   expect(profileOf("/h/.claude", "/h/.claude.json", "acme")).toEqual({
     dir: "/h/.claude-acme",
     config: "/h/.claude-acme/.claude.json",

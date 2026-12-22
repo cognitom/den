@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { commandHead, gitActions, gitOps, readCommands, repoName, scanMerges, singleMerge, workItem, workTargets } from "../src/github.ts";
+import { commandHead, type GitAction, gitActions, gitOps, readCommands, repoName, scanMerges, singleMerge, workItem, workTargets } from "../src/github.ts";
 import { BUNDLED_RULES, loadRules, prepareRules, ruleEvents } from "../src/rules.ts";
 
 /** 読めたところまでの単純なコマンドの語。 */
@@ -320,15 +320,39 @@ test("コマンドの中の文字列を読み直しても、外のコマンド�
   expect(readCommands(command)).toBe(first);
 });
 
-test("gh pr edit を検出し、番号がなければ結果の URL から取る", () => {
-  expect(gitOps("gh pr edit 85 --body 'Closes #90'")).toEqual([{ op: "edit", repo: null, number: 85, hidden: false }]);
-  expect(gitOps("gh pr edit --add-label x -R o/b")).toEqual([{ op: "edit", repo: "o/b", number: null, hidden: false }]);
-  expect(gitActions(gitOps("gh pr edit --title t"), "https://github.com/o/a/pull/86\n")).toEqual([{ action: "edit", repo: "o/a", number: 86 }]);
-  expect(gitActions(gitOps("gh pr edit 85 -b x"), "https://github.com/o/a/pull/85\n")).toEqual([{ action: "edit", repo: "o/a", number: 85 }]);
+/** 本文かタイトルを書き換えた PR の編集。 */
+const pullEdit = (repo: string | null, number: number): GitAction => ({ action: "edit", kind: "pull", repo, number });
+
+test("本文かタイトルを書き換える gh pr edit を検出し、番号がなければ結果の URL から取る", () => {
+  expect(gitOps("gh pr edit 85 --body 'Closes #90'")).toEqual([{ op: "edit", kind: "pull", repo: null, number: 85, text: true, hidden: false }]);
+  expect(gitOps("gh pr edit --body-file b.md -R o/b")).toEqual([{ op: "edit", kind: "pull", repo: "o/b", number: null, text: true, hidden: false }]);
+  expect(gitActions(gitOps("gh pr edit --title t"), "https://github.com/o/a/pull/86\n")).toEqual([pullEdit("o/a", 86)]);
+  expect(gitActions(gitOps("gh pr edit 85 -b x"), "https://github.com/o/a/pull/85\n")).toEqual([pullEdit("o/a", 85)]);
   expect(gitActions(gitOps("gh pr edit --title t"), "")).toEqual([]);
   // 同じコマンドの PR の作成の URL は、編集に当てない
-  expect(gitActions(gitOps("gh pr create --fill && gh pr edit --title t"), "https://github.com/o/a/pull/86\nhttps://github.com/o/a/pull/87\n")).toEqual([{ action: "edit", repo: "o/a", number: 87 }]);
+  expect(gitActions(gitOps("gh pr create --fill && gh pr edit --title t"), "https://github.com/o/a/pull/86\nhttps://github.com/o/a/pull/87\n")).toEqual([pullEdit("o/a", 87)]);
   expect(gitOps("gh pr create --fill")).toEqual([]);
+  // 本文もタイトルも書き換えない編集だけなら出さない。`=` でつないだ形と、画像を貼る --attach は書き換えに数える
+  expect(gitOps("gh pr edit 5 --add-label x --base main")).toEqual([]);
+  expect(gitActions(gitOps("gh pr edit 5 --title=t"), "")).toEqual([pullEdit(null, 5)]);
+  expect(gitActions(gitOps("gh pr edit 5 --attach 'a.png#図'"), "")).toEqual([pullEdit(null, 5)]);
+  // 頭の GH_REPO= はリポジトリ。-R が後なら -R
+  expect(gitActions(gitOps("GH_REPO=o/b gh pr edit 5 -b x"), "")).toEqual([pullEdit("o/b", 5)]);
+  expect(gitActions(gitOps("GH_REPO=o/b gh pr edit 5 -R o/c -b x"), "")).toEqual([pullEdit("o/c", 5)]);
+});
+
+test("本文かタイトルを書き換える gh issue edit は、指した番号（URL ならそのリポジトリ）を取る", () => {
+  const issueEdit = (repo: string | null, number: number): GitAction => ({ action: "edit", kind: "issue", repo, number });
+  expect(gitActions(gitOps("gh issue edit 12 --body-file b.md"), "https://github.com/o/a/issues/12\n")).toEqual([issueEdit(null, 12)]);
+  expect(gitActions(gitOps("gh issue edit 3 4 -R o/b -t t"), "")).toEqual([issueEdit("o/b", 3), issueEdit("o/b", 4)]);
+  expect(gitActions(gitOps("gh issue edit https://github.com/o/c/issues/7 -b x"), "")).toEqual([issueEdit("o/c", 7)]);
+  // 本文の値（URL や番号）は対象にしない
+  expect(gitActions(gitOps("gh issue edit 8 --body 'see https://github.com/o/z/issues/9 and 10'"), "")).toEqual([issueEdit(null, 8)]);
+  // ラベルだけの編集と、番号のない編集は出さない
+  expect(gitOps("gh issue edit 8 --add-label bug")).toEqual([]);
+  expect(gitActions(gitOps("gh issue edit --title t"), "")).toEqual([]);
+  // issue の編集の URL は、同じコマンドの PR の編集に当てない
+  expect(gitActions(gitOps("gh issue edit 8 -b x && gh pr edit -b y"), "https://github.com/o/a/issues/8\nhttps://github.com/o/a/pull/9\n")).toEqual([issueEdit(null, 8), pullEdit("o/a", 9)]);
 });
 
 test("gh pr edit への URL の当て方はコマンドのルール（created-url）に合わせる", () => {
@@ -336,37 +360,30 @@ test("gh pr edit への URL の当て方はコマンドのルール（created-ur
   // 標準出力を振り向けた段の URL は結果に出ないので、並びを進めない
   expect(gitOps("gh pr create --fill >/dev/null && gh pr edit --title t")).toEqual([
     { op: "pr", hidden: true },
-    { op: "edit", repo: null, number: null, hidden: false },
+    { op: "edit", kind: "pull", repo: null, number: null, text: true, hidden: false },
   ]);
-  expect(gitActions(gitOps("gh pr create --fill >/dev/null && gh pr edit --title t"), `${pull(87)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 87 }]);
+  expect(gitActions(gitOps("gh pr create --fill >/dev/null && gh pr edit --title t"), `${pull(87)}\n`)).toEqual([pullEdit("o/a", 87)]);
   expect(gitActions(gitOps("gh pr edit --title t >/dev/null && gh pr create --fill"), `${pull(88)}\n`)).toEqual([]);
   // 番号を指した段は、その番号の URL だけを取る（順が逆でも）
-  expect(gitActions(gitOps("gh pr edit 5 --add-label x && gh pr create"), `${pull(5)}\n${pull(6)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 5 }]);
-  expect(gitActions(gitOps("gh pr edit 5 --add-label x && gh pr create"), `${pull(6)}\n${pull(5)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 5 }]);
+  expect(gitActions(gitOps("gh pr edit 5 -b x && gh pr create"), `${pull(5)}\n${pull(6)}\n`)).toEqual([pullEdit("o/a", 5)]);
+  expect(gitActions(gitOps("gh pr edit 5 -b x && gh pr create"), `${pull(6)}\n${pull(5)}\n`)).toEqual([pullEdit("o/a", 5)]);
+  // 本文を書き換えない編集も、自分の URL を取って並びを進める
+  expect(gitActions(gitOps("gh pr edit --add-label x && gh pr edit --title t"), `${pull(5)}\n${pull(6)}\n`)).toEqual([pullEdit("o/a", 6)]);
   // 合う URL がなければ並びを進めず、次の段が取る
-  expect(gitActions(gitOps("gh pr edit 5 -b x && gh pr edit --title t"), `${pull(9)}\n`)).toEqual([
-    { action: "edit", repo: null, number: 5 },
-    { action: "edit", repo: "o/a", number: 9 },
-  ]);
+  expect(gitActions(gitOps("gh pr edit 5 -b x && gh pr edit --title t"), `${pull(9)}\n`)).toEqual([pullEdit(null, 5), pullEdit("o/a", 9)]);
   // リポジトリが分かれば、そのリポジトリの URL だけを取る
-  expect(gitActions(gitOps("gh pr edit 5 -R o/b -b x && gh pr edit --title t"), `${pull(5)}\nhttps://github.com/o/b/pull/5\n`)).toEqual([
-    { action: "edit", repo: "o/b", number: 5 },
-    { action: "edit", repo: "o/a", number: 5 },
-  ]);
+  expect(gitActions(gitOps("gh pr edit 5 -R o/b -b x && gh pr edit --title t"), `${pull(5)}\nhttps://github.com/o/b/pull/5\n`)).toEqual([pullEdit("o/b", 5), pullEdit("o/a", 5)]);
   // 振り向けた番号つきの段は番号で覚え、並びは進めない
-  expect(gitActions(gitOps("gh pr edit 5 -b x >/dev/null && gh pr edit --title t"), `${pull(5)}\n`)).toEqual([
-    { action: "edit", repo: null, number: 5 },
-    { action: "edit", repo: "o/a", number: 5 },
-  ]);
+  expect(gitActions(gitOps("gh pr edit 5 -b x >/dev/null && gh pr edit --title t"), `${pull(5)}\n`)).toEqual([pullEdit(null, 5), pullEdit("o/a", 5)]);
   // `gh pr new` は `gh pr create` の別名
   expect(gitOps("gh pr new --fill >/dev/null && gh pr edit --title t")[0]).toEqual({ op: "pr", hidden: true });
-  expect(gitActions(gitOps("gh pr new --fill && gh pr edit --title t"), `${pull(86)}\n${pull(87)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 87 }]);
+  expect(gitActions(gitOps("gh pr new --fill && gh pr edit --title t"), `${pull(86)}\n${pull(87)}\n`)).toEqual([pullEdit("o/a", 87)]);
   // -R の値が変数ならリポジトリは分からない扱いにし、番号の URL に当てる
-  expect(gitOps('gh pr edit 5 -R "$R" -b x')).toEqual([{ op: "edit", repo: null, number: 5, hidden: false }]);
-  expect(gitOps('gh pr edit 5 --repo="$O/r" -b x')).toEqual([{ op: "edit", repo: null, number: 5, hidden: false }]);
-  expect(gitActions(gitOps('gh pr edit 5 -R "$R" -b x'), `${pull(5)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 5 }]);
+  expect(gitOps('gh pr edit 5 -R "$R" -b x')).toEqual([{ op: "edit", kind: "pull", repo: null, number: 5, text: true, hidden: false }]);
+  expect(gitOps('gh pr edit 5 --repo="$O/r" -b x')).toEqual([{ op: "edit", kind: "pull", repo: null, number: 5, text: true, hidden: false }]);
+  expect(gitActions(gitOps('gh pr edit 5 -R "$R" -b x'), `${pull(5)}\n`)).toEqual([pullEdit("o/a", 5)]);
   // 標準エラーだけを振り向けた段は、並びを進める
-  expect(gitActions(gitOps("gh pr create --fill 2>/dev/null && gh pr edit --title t"), `${pull(86)}\n${pull(87)}\n`)).toEqual([{ action: "edit", repo: "o/a", number: 87 }]);
+  expect(gitActions(gitOps("gh pr create --fill 2>/dev/null && gh pr edit --title t"), `${pull(86)}\n${pull(87)}\n`)).toEqual([pullEdit("o/a", 87)]);
 });
 
 test("頭の代入・time・読める前置きを共通の読み方で飛ばす。マージ権では env のオプションを読めない形にする", () => {

@@ -10,15 +10,15 @@ import { AXES, placeOf, recordOf, withRecord } from "./address.ts";
  * under は、その下の項目が back か。
  * record は、記録の詳細を開いて積んでから（pushRecord）、詳細を引き継いで積んだ項目の数（開いて積んだ項目は 1。閉じるときは、その数だけ戻る。leaveRecord）。
  * 固定して開いたときと、アドレスで開いたときは積まないので、ない。
- * settings は、本文の代わりに開いている設定の画面（保存とバックアップ・会議と共有のメモリ）。アドレスには載せず、同じアドレスの層として積む。
+ * settings は、本文の代わりに開いている設定の画面（アカウント・保存とバックアップ・会議と共有のメモリ・フィルター）。アドレスには載せず、同じアドレスの層として積む。
  * sdepth は、閉じるときに戻る数（設定の画面を開く前の項目まで。重ねたドロワーの項目では、その分も足す）。読み直した後など、積んだ数が分からなければ 0 で、閉じるときは置き換える。
  * sunder は、設定の画面の中で、その上に積んで開いた下の設定の画面（カスタムフィルターの上の標準フィルター、ログフィルターの上のカスタムフィルター）。
  * sback は、そこまで戻る数（積んだ項目は 1。重ねたドロワーの項目では、その分も足す）。「‹」はその数だけ戻って下の設定の画面に着く（backSettings）。
  */
 type Entry = { layer?: "drawer"; back?: boolean; pane?: Pane; pull?: number | null; under?: boolean; record?: number; settings?: Settings; sdepth?: number; sunder?: Settings; sback?: number } | null;
-/** 本文の代わりに開く設定の画面。store は保存とバックアップ、meeting は会議と共有のメモリ、custom・std・log はカスタム・標準・ログのフィルター（FilterView.tsx）。 */
-export type Settings = "store" | "meeting" | "custom" | "std" | "log";
-const SETTINGS: readonly Settings[] = ["store", "meeting", "custom", "std", "log"];
+/** 本文の代わりに開く設定の画面。account はアカウント、store は保存とバックアップ、meeting は会議と共有のメモリ、custom・std・log はカスタム・標準・ログのフィルター（FilterView.tsx）。 */
+export type Settings = "account" | "store" | "meeting" | "custom" | "std" | "log";
+const SETTINGS: readonly Settings[] = ["account", "store", "meeting", "custom", "std", "log"];
 const settingsOf = (v: unknown): Settings | null => (SETTINGS.includes(v as Settings) ? (v as Settings) : null);
 /** 項目の sback（なければ 0）。 */
 const sbackIn = (st: Entry): number => (Number.isSafeInteger(st?.sback) && st!.sback! > 0 ? st!.sback! : 0);

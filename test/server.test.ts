@@ -176,7 +176,7 @@ test("Unix ソケットの POST /restart に応答が届く", async () => {
   }
 });
 
-test("split にグループを渡せる", async () => {
+test("split にプロファイルを渡せる", async () => {
   expect(await (await call("POST", "/personas/a/split", { name: "担当", group: "acme" })).json()).toEqual({ repo: "a", name: "担当", brief: "", from: null, group: "acme" });
   expect((await call("POST", "/personas/a/split", { name: "担当", group: 1 })).status).toBe(400);
 });
@@ -207,7 +207,13 @@ test("POST /work-refresh はフックのリクエストを問い合わせ直し�
   const post = (body: unknown) => handle(manager, new Request("http://den/work-refresh", { method: "POST", body: JSON.stringify(body) }));
   expect(await (await post({ session_id: "s", command: "gh pr create --fill", cwd: "/p/a" })).json()).toEqual({ repos: ["a"] });
   await post({ session_id: "s", command: "git push" });
-  expect(asked).toEqual([["s", "gh pr create --fill", "/p/a"], ["s", "git push", null]]);
+  // 標準出力の URL の行（output。なければ空）と、ツールの呼び出しの id（なければ null）も渡す
+  await post({ session_id: "s", command: "gh pr edit -b x", cwd: "/p/a", output: "https://github.com/o/a/pull/3", tool_use_id: "t1" });
+  expect(asked).toEqual([
+    ["s", "gh pr create --fill", "/p/a", "", null],
+    ["s", "git push", null, "", null],
+    ["s", "gh pr edit -b x", "/p/a", "https://github.com/o/a/pull/3", "t1"],
+  ]);
   expect((await post({ command: "git push" })).status).toBe(400);
 });
 

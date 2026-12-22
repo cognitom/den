@@ -3,6 +3,7 @@
 // - 1 列では、一覧と、その右のイシューとログの列を横に並べ、横に払うか下のスイッチで替える。行を押すと、イシューの列を履歴に積んで出す（戻ると一覧）。
 //   一覧に戻った後も、最後に見ていた番号（なければ一覧の先頭の押せる行）の列を右に並べ、左へ払えばその番号を開く。
 //   一覧の最後の「外から」を一番下まで出したら、下のスイッチを下へ隠す。
+// - どの幅でも、一覧のカードを下に引くと、そのリポジトリの issue と PR を GitHub から問い合わせ直す（PullReload.tsx。#1430）。
 // - 表示はアドレスに載せる（address.ts の issuesOf）。「プラン｜完了」は履歴に積まずに置き換え、「外から」のシートは積む。マージ権の設定は載せない。
 import { type ReactNode, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -20,7 +21,8 @@ import { Seg, SegItem } from "./Seg.tsx";
 import { Head, TabBar, useShell } from "./Shell.tsx";
 import { toast } from "./Toast.tsx";
 import { useDrift, useTouching } from "./touch.ts";
-import { CLOSED_NEAR, useClosed, useClosedFind, useIssueActs, useMergeStep, useWork, useWorking } from "./work-data.ts";
+import { CLOSED_NEAR, useClosed, useClosedFind, useIssueActs, useMergeStep, useWork, useWorking, useWorkReload } from "./work-data.ts";
+import { PullReload } from "./PullReload.tsx";
 import { findClosed, membersOf, pressableRows, sortWork } from "./work.ts";
 import styles from "./IssuesView.module.css";
 
@@ -200,8 +202,10 @@ export function useIssues(repo: string | null, search: string, one: boolean) {
     setMergeEditState(on);
   };
   const [away, setAway] = useState(false);
+  const reloadWork = useWorkReload(repo);
   return {
     repo,
+    reloadWork,
     place,
     personas,
     list,
@@ -315,14 +319,17 @@ function ListBody({ m, onScroll, listRef, fits }: { m: IssuesModel; onScroll: (e
       />
     );
   }
+  // カードを下に引くと、そのリポジトリの issue と PR を GitHub から問い合わせ直す（人格がオフラインのリポジトリも）。「外から」のシートを開いている間は引けない
   return (
-    <div className={styles.body} data-testid="pane">
-      {/* 一覧を替えたら、スクロールする要素を作り直して一番上から見せる */}
-      <div key={m.place.done ? "done" : "plan"} ref={listRef} className={styles.scroll} id="repoIssues" data-testid="issue-list" data-fit={fits || undefined} inert={m.extShown || undefined} onScroll={onScroll}>
-        {body}
+    <PullReload key={m.repo} onReload={m.reloadWork} failed="一覧を読み直せませんでした" off={m.extShown}>
+      <div className={styles.body} data-testid="pane">
+        {/* 一覧を替えたら、スクロールする要素を作り直して一番上から見せる */}
+        <div key={m.place.done ? "done" : "plan"} ref={listRef} className={styles.scroll} id="repoIssues" data-testid="issue-list" data-fit={fits || undefined} inert={m.extShown || undefined} onScroll={onScroll}>
+          {body}
+        </div>
+        {m.extShown && g ? <ExtSheet groups={g} selected={m.selected} onPick={m.pick} onClose={m.closeExt} /> : null}
       </div>
-      {m.extShown && g ? <ExtSheet groups={g} selected={m.selected} onPick={m.pick} onClose={m.closeExt} /> : null}
-    </div>
+    </PullReload>
   );
 }
 

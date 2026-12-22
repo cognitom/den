@@ -1,26 +1,27 @@
 /**
  * 人格が Bash のツールで GitHub にしたことのうち、マージ権の判定と issue・PR の問い合わせ直しに使うものを読む（記録の表示は `rules.ts` のルール）。
- * `gh pr edit` は、コマンドから番号とリポジトリだけを持ち、コマンドの残りは持たない。
+ * `gh pr edit`・`gh issue edit` は、コマンドから番号とリポジトリと、本文かタイトルを書き換えるかだけを持ち、コマンドの残りは持たない。
  * コマンドを単純なコマンドに分ける読み方（`readCommands`）と、ラッパーの飛ばし方（`commandHead`）もここに置く。
  */
 
 import { type Assignment, type Command, forEachChild, type ParsedScript, parse, type Redirection, type SyntaxNode, type Word, type WordPart } from "unbash";
 
 /**
- * `gh pr edit`。番号がなければ（今のブランチ、ブランチ名）結果の URL から取る。結果が届くまで読み取り位置と一緒に残す。
- * `pr` は `gh pr create`。結果の PR の URL の並びを、同じコマンドの作成と編集の順に当てるためだけに持つ。
+ * `gh pr edit`・`gh issue edit`。`kind` は issue か pull、`text` は本文かタイトルを書き換えるか（`TEXT_EDITS`）。
+ * PR の番号がなければ（今のブランチ、ブランチ名）結果の URL から取る。issue は番号を指したものだけを持つ。結果が届くまで読み取り位置と一緒に残す。
+ * `pr` は `gh pr create`。結果の PR の URL の並びを、同じコマンドの作成と編集の順に当てるためだけに持つ。本文を書き換えない PR の編集も、URL の並びを進めるために持つ。
  * `hidden` はその段の標準出力をファイルに振り向けたか（`SimpleCommand.hidden`）。振り向けた段の URL は結果に出ないので、並びを進めない。
  */
-export type GitOp = { op: "edit"; repo: string | null; number: number | null; hidden: boolean } | { op: "pr"; hidden: boolean };
+export type GitOp = { op: "edit"; kind: "issue" | "pull"; repo: string | null; number: number | null; text: boolean; hidden: boolean } | { op: "pr"; hidden: boolean };
 
-/** 結果から決まった `gh pr edit`。`repo` が null なら人格のリポジトリ。 */
-export type GitAction = { action: "edit"; repo: string | null; number: number | null };
+/** 結果から決まった、本文かタイトルを書き換えた `gh pr edit`・`gh issue edit`。`repo` が null なら、コマンドを走らせた場所のリポジトリ。 */
+export type GitAction = { action: "edit"; kind: "issue" | "pull"; repo: string | null; number: number };
 
-/** Bash のコマンドから、`gh pr edit` を順に取り出す。なければ空。 */
+/** Bash のコマンドから、`gh pr edit`・`gh issue edit` を順に取り出す。本文かタイトルを書き換えるものがなければ空。 */
 export function gitOps(command: string): GitOp[] {
   if (!/\bgh\b/.test(plainText(command))) return [];
   const ops = readCommands(command).commands.flatMap((command) => opOf(command));
-  return ops.some((op) => op.op === "edit") ? ops : [];
+  return ops.some((op) => op.op === "edit" && op.text) ? ops : [];
 }
 
 /**
@@ -363,7 +364,7 @@ export function basename(word: string): string {
   return word.split("/").at(-1) ?? word;
 }
 
-/** 結果の文から、`gh pr edit` の番号とリポジトリを決める。番号もなく、結果に URL もなければ出さない。 */
+/** 結果の文から、本文かタイトルを書き換えた `gh pr edit`・`gh issue edit` の番号とリポジトリを決める。番号もなく、結果に URL もなければ出さない。 */
 export function gitActions(ops: readonly GitOp[], output: string): GitAction[] {
   const actions: GitAction[] = [];
   const seen = new Set<string>();
@@ -382,56 +383,78 @@ export function gitActions(ops: readonly GitOp[], output: string): GitAction[] {
       if (!hidden) pulls.shift();
       continue;
     }
+    // issue の URL は PR の並びに入らない。issue の編集は番号を指したものだけ
+    if (op.kind === "issue") {
+      if (op.text && op.number !== null) actions.push({ action: "edit", kind: "issue", repo: op.repo, number: op.number });
+      continue;
+    }
     if (op.number !== null) {
       // 番号を指していれば、その番号（とリポジトリ）の URL だけを取る。合う URL がなければ並びを進めない
       const repo = op.repo?.toLowerCase() ?? null;
       const index = hidden ? -1 : pulls.findIndex((pull) => pull.number === op.number && (repo === null || pull.repo.toLowerCase() === repo));
       const found = index < 0 ? undefined : pulls.splice(index, 1)[0];
-      actions.push({ action: "edit", repo: op.repo ?? found?.repo ?? null, number: op.number });
+      if (op.text) actions.push({ action: "edit", kind: "pull", repo: op.repo ?? found?.repo ?? null, number: op.number });
       continue;
     }
     const found = hidden ? undefined : pulls.shift();
-    if (found) actions.push({ action: "edit", ...found });
+    if (found && op.text) actions.push({ action: "edit", kind: "pull", ...found });
   }
   return actions;
 }
 
 function opOf({ words, assigned, hidden }: SimpleCommand): GitOp[] {
   // 頭の `FOO=bar`、`time`、読めるラッパーは飛ばす
-  const [name, ...args] = words.slice(commandHead(words, 0, BASIC_PREFIXES, assigned).at);
-  if (!(name === "gh" || name?.endsWith("/gh")) || args[0] !== "pr") return [];
+  const head = commandHead(words, 0, BASIC_PREFIXES, assigned);
+  const [name, ...args] = words.slice(head.at);
+  if (!(name === "gh" || name?.endsWith("/gh")) || (args[0] !== "pr" && args[0] !== "issue")) return [];
   // `new` は `create` の別名
-  if (args[1] === "create" || args[1] === "new") return [{ op: "pr", hidden }];
-  if (args[1] === "edit") return editOf(args.slice(2), hidden);
-  return [];
+  if (args[0] === "pr" && (args[1] === "create" || args[1] === "new")) return [{ op: "pr", hidden }];
+  if (args[1] !== "edit") return [];
+  const ghRepo = head.assignments.findLast((word) => word.startsWith("GH_REPO="))?.slice("GH_REPO=".length) || null;
+  return editOf(args[0] === "pr" ? "pull" : "issue", args.slice(2), hidden, ghRepo);
 }
 
 /** 値を取る `gh pr merge` のオプション。 */
 const MERGE_VALUES = new Set(["-R", "--repo", "-t", "--subject", "-b", "--body", "-F", "--body-file", "-A", "--author-email", "--match-head-commit"]);
 
-/** 値を取る `gh pr edit` のオプション。 */
+/** 値を取る `gh pr edit`・`gh issue edit` のオプション。`--attach` は本文に画像を貼るオプション。 */
 const EDIT_VALUES = new Set([
-  "-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-m", "--milestone",
+  "-R", "--repo", "-t", "--title", "-b", "--body", "-F", "--body-file", "-B", "--base", "-m", "--milestone", "--attach",
   "--add-assignee", "--remove-assignee", "--add-label", "--remove-label", "--add-project", "--remove-project", "--add-reviewer", "--remove-reviewer",
+  "--add-sub-issue", "--remove-sub-issue", "--set-parent", "--type",
 ]);
 
-function editOf(args: string[], hidden: boolean): GitOp[] {
-  let repo: string | null = null;
-  let target: string | null = null;
+/** 本文かタイトルを書き換える `gh pr edit`・`gh issue edit` のオプション。 */
+const TEXT_EDITS: ReadonlySet<string> = new Set(["-t", "--title", "-b", "--body", "-F", "--body-file", "--attach"]);
+
+/**
+ * `gh pr edit`・`gh issue edit` の引数を読む。`ghRepo` は頭の `GH_REPO=` の値。PR の編集は 1 つ目の対象だけ、issue の編集は番号を指した対象をすべて返す。
+ * 対象の URL（`/pull/<n>`・`/issues/<n>`）は、そのリポジトリと番号にする。
+ */
+function editOf(kind: "issue" | "pull", args: string[], hidden: boolean, ghRepo: string | null): GitOp[] {
+  let repo: string | null = ghRepo;
+  let text = false;
+  const targets: string[] = [];
   for (let at = 0; at < args.length; at += 1) {
     const arg = args[at]!;
     if (arg === "-R" || arg === "--repo") repo = args[at + 1] ?? null;
     else if (arg.startsWith("--repo=")) repo = arg.slice("--repo=".length);
     else if (/^-R\S/.test(arg)) repo = arg.slice(2);
+    if (arg.startsWith("-") && TEXT_EDITS.has(optionParts(arg)[0])) text = true;
     if (EDIT_VALUES.has(arg)) at += 1;
-    else if (!arg.startsWith("-") && target === null) target = arg;
+    else if (!arg.startsWith("-")) targets.push(arg);
   }
-  const url = target === null ? null : /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/.exec(target);
-  if (url) return [{ op: "edit", repo: url[1]!, number: Number(url[2]), hidden }];
-  const number = target !== null && /^#?\d+$/.test(target) ? Number(target.replace("#", "")) : null;
   // 値が変数（`-R "$R"`）だと、置き換えは語に入らず空や欠けた名前になる（`--repo=…` の形では `$` が残る）。`owner/repo` に決まらなければ分からない扱い
   const name = repo === null || repo.includes("$") ? null : repoName(repo);
-  return [{ op: "edit", repo: name !== null && name.includes("/") ? name : null, number, hidden }];
+  const chosen = name !== null && name.includes("/") ? name : null;
+  const opOfTarget = (target: string | undefined): GitOp | null => {
+    const url = target === undefined ? null : WORK_URL.exec(target);
+    if (url) return { op: "edit", kind, repo: url[1]!, number: Number(url[2]), text, hidden };
+    const number = target !== undefined && /^#?\d+$/.test(target) ? Number(target.replace("#", "")) : null;
+    return kind === "issue" && number === null ? null : { op: "edit", kind, repo: chosen, number, text, hidden };
+  };
+  const ops = (kind === "pull" ? [targets[0]] : targets).map(opOfTarget);
+  return ops.filter((op): op is GitOp => op !== null);
 }
 
 /** `-R` の値（`owner/repo`、`host/owner/repo`、URL、SSH の形の `git@host:owner/repo`・`host:owner/repo`）を `owner/repo` にする。 */

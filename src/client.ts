@@ -292,7 +292,7 @@ function formatList({ daemon, personas }: { daemon: DaemonState; personas: Perso
     `${p.emoji} ${p.id}`,
     stateLabel(p),
     time(p.last_active),
-    [p.caffeinate ? "自動復帰" : "", p.group ? `グループ ${p.group}` : ""].filter(Boolean).join(" "),
+    [p.caffeinate ? "自動復帰" : "", p.group ? `プロファイル ${p.group}` : ""].filter(Boolean).join(" "),
   ]);
   // 全角文字と絵文字を 2 桁と数え、端末の表示幅で列をそろえる。
   const widths = [0, 1, 2].map((i) => Math.max(0, ...rows.map((r) => Bun.stringWidth(r[i]!))));
@@ -393,7 +393,7 @@ function formatDetail(p: PersonaStatus & Partial<Pick<PersonaDetail, "events">>)
     `状態: ${stateLabel(p)}`,
     `最終活動: ${time(p.last_active)}`,
     `自動復帰: ${p.caffeinate ? "対象" : "対象外"}`,
-    `グループ: ${p.group ?? "指定なし"}`,
+    `プロファイル: ${p.group ?? "指定なし"}`,
   ];
   if (p.merge && hasMergeRight(p.merge)) lines.push(`マージ権: ${p.merge.mode === "all" ? "すべて" : p.merge.issues.map((n) => `#${n}`).join("、")}`);
   if (p.context_usage) lines.push(`コンテキスト使用量: ${Math.round(p.context_usage.ratio * 100)}% (${p.context_usage.tokens} tokens)`);

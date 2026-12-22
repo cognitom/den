@@ -15,7 +15,7 @@ export type RepoItem = {
   excluded_dirs?: string[];
 };
 
-/** `list_repos` の結果。groups はグループの選択肢（既定の null と、使われている・プロファイルのあるグループ）。 */
+/** `list_repos` の結果。groups はプロファイルの選択肢（既定の null と、使われている・ディレクトリのあるプロファイル）。 */
 export type RepoList = { repos: RepoItem[]; groups: (string | null)[] };
 
 /** `list_activity` の 1 人。working は対応中の issue、last は直近の記録。 */
@@ -84,7 +84,7 @@ export const editInput = (r: RepoItem, d: Draft) => ({
   ...(dirsChanged(r, d) ? { excluded_dirs: lineList(d.excludedDirs ?? "") } : {}),
 });
 
-/** グループの選択肢。今のグループが den の選択肢になければ足す。 */
+/** プロファイルの選択肢。今のプロファイルが den の選択肢になければ足す。 */
 export const groupsOf = (list: RepoList | null, r: RepoItem): (string | null)[] => {
   const groups = list ? list.groups : [null];
   return groups.includes(r.group ?? null) ? groups : [...groups, r.group];

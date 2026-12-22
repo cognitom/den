@@ -7,12 +7,14 @@
 // - 取り下げ: 「・取り下げ」と理由。利用者が片付けた連絡は「・片付け済み」で、理由は出さない
 // 質問と承認は、✕ を押すと「取り下げる」に広げ、それを押すと取り下げる（onDismiss）。広げている間にその外を押したら ✕ に戻す（送っている間は戻さない）。
 // 連絡は、✕ を押すとすぐ片付ける（onDismiss）。onDismiss を渡さなければ ✕ を出さない。
+// - アカウント（den の通知。Claude のサインインが切れそうか切れた）: 見出し「アカウント」（右端に ✕）、文、「サインインの画面を開く」（onSignin。押すと「サインイン」の画面へ移るだけ）。
+//   地と ✕ は連絡と同じ。onSignin を渡さなければ「サインインの画面を開く」を出さない
 import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
-import { ApproveIcon, BellIcon, CheckIcon, CloseIcon, ExtIcon, QuestionIcon } from "./icons.tsx";
+import { ApproveIcon, BellIcon, CheckIcon, CloseIcon, ExtIcon, QuestionIcon, SigninIcon } from "./icons.tsx";
 import styles from "./QuestionCard.module.css";
 
-export type QuestionKind = "question" | "approval" | "notice";
+export type QuestionKind = "question" | "approval" | "notice" | "account";
 
 /** カードに出す質問（list_questions の 1 件）。kind がなければ質問として出す。 */
 export type QuestionCardData = {
@@ -29,8 +31,10 @@ export type QuestionCardData = {
   reason?: string;
 };
 
-const KIND_LABEL: Record<QuestionKind, string> = { question: "質問", approval: "承認", notice: "連絡" };
-const KIND_ICON = { question: QuestionIcon, approval: ApproveIcon, notice: BellIcon };
+const KIND_LABEL: Record<QuestionKind, string> = { question: "質問", approval: "承認", notice: "連絡", account: "アカウント" };
+const KIND_ICON = { question: QuestionIcon, approval: ApproveIcon, notice: BellIcon, account: SigninIcon };
+/** 答えるものがない種類（連絡とアカウント）。✕ ですぐ片付け、見出しに番号を出さない。 */
+const isNotice = (kind: QuestionKind) => kind === "notice" || kind === "account";
 /** コンソールから取り下げたときの理由（den の USER_WITHDRAWN_REASON）。 */
 export const USER_WITHDRAWN = "利用者が取り下げた";
 
@@ -48,23 +52,33 @@ export type QuestionCardProps = {
   onDismiss?: () => void;
   /** 「チャットで答える」を押した（リンクはそのまま開く。#q12 をコピーするなど）。 */
   onChat?: () => void;
+  /** アカウントの「サインインの画面を開く」を押した。 */
+  onSignin?: () => void;
   /** 広げた「取り下げる」の初めの形（部品の一覧で見せる）。 */
   defaultDismissing?: boolean;
 };
 
-export function QuestionCard({ q, chatUrl = null, isDisabled = false, isBusy = false, onAnswer, onDismiss, onChat, defaultDismissing = false }: QuestionCardProps) {
+export function QuestionCard({ q, chatUrl = null, isDisabled = false, isBusy = false, onAnswer, onDismiss, onChat, onSignin, defaultDismissing = false }: QuestionCardProps) {
   const kind: QuestionKind = q.kind && q.kind in KIND_LABEL ? q.kind : "question";
   const waiting = q.state === "waiting";
-  const cleared = kind === "notice" && q.reason === USER_WITHDRAWN;
+  const cleared = isNotice(kind) && q.reason === USER_WITHDRAWN;
   const st = q.state === "answered" ? (kind === "approval" ? "・承認済み" : "・答え済み") : q.state === "withdrawn" ? (cleared ? "・片付け済み" : "・取り下げ") : "";
-  // 連絡は答えないので、チャットで指す番号を見出しに出さない
-  const title = kind === "notice" ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} ${q.id}`;
+  // 連絡とアカウントは答えないので、チャットで指す番号を見出しに出さない
+  const title = isNotice(kind) ? KIND_LABEL[kind] : `${KIND_LABEL[kind]} ${q.id}`;
   const Icon = KIND_ICON[kind];
   // 送っているカードは押せる形のまま待ち（isPending）、ほかの押せないときは薄くする（isDisabled）
   const press = { isPending: isBusy, isDisabled: isDisabled && !isBusy };
 
   let body = null;
-  if (waiting) body = kind === "notice" ? null : kind === "approval" ? <Approve q={q} chatUrl={chatUrl} press={press} onAnswer={onAnswer} onChat={onChat} /> : (
+  if (waiting && kind === "account") {
+    body = onSignin ? (
+      <div className={`${styles.foot} ${styles.okfoot} ${styles.signfoot}`}>
+        <Button className={`${styles.ok} ${styles.signin}`} isDisabled={press.isDisabled || press.isPending} onPress={onSignin}>
+          サインインの画面を開く
+        </Button>
+      </div>
+    ) : null;
+  } else if (waiting) body = kind === "notice" ? null : kind === "approval" ? <Approve q={q} chatUrl={chatUrl} press={press} onAnswer={onAnswer} onChat={onChat} /> : (
     <>
       <Choices q={q} press={press} onAnswer={onAnswer} />
       <div className={styles.foot}>
@@ -83,9 +97,9 @@ export function QuestionCard({ q, chatUrl = null, isDisabled = false, isBusy = f
           {title}
           {st ? <span className={styles.st}>{st}</span> : null}
         </span>
-        {!waiting ? null : kind === "notice" ? (
+        {!waiting ? null : isNotice(kind) ? (
           // 片付ける先（onDismiss）がなければ、押しても何も起きない ✕ は出さない
-          onDismiss ? <Close name="連絡を片付ける" word="片付ける" press={press} onPress={onDismiss} /> : null
+          onDismiss ? <Close name={`${KIND_LABEL[kind]}を片付ける`} word="片付ける" press={press} onPress={onDismiss} /> : null
         ) : (
           <Dismiss name={`${KIND_LABEL[kind]} ${q.id} を取り下げる`} press={press} onDismiss={onDismiss} defaultOpen={defaultDismissing} />
         )}

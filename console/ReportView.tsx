@@ -1,8 +1,9 @@
-// レポートの画面（/?view=report。リポジトリの画面からは /r/<短縮名>?view=report）。設定の reports/ の速報と日次のまとめを出す。
-// - 一覧は日ごとに 1 枚のカード。日次のまとめ（日付、「日次」のバッジ、気にすべき点の数、要約の 1 行目）の下に速報を範囲だけ小さく並べる。今日の分は「日次のまとめは深夜にできます」と速報だけ。
-//   速報を開いて並べるのは今日を含む直近 3 日で、前の日は「速報 n 本 ⌄」とだけ出し、押すと開く。月が替わるところに月の見出し。下へ読み進めたら古い日を読み足す。
+// レポートの画面（/?view=report。リポジトリの画面からは /r/<短縮名>?view=report）。設定の reports/ の速報と日次のまとめと会議の記録を出す。
+// - 一覧は日ごとに 1 枚のカード。日次のまとめ（日付、「日次」のバッジ、気にすべき点の数、要約の 1 行目）の下に、会議の記録（「会議」「小さな会議」のバッジと
+//   終えた時刻、要約の 1 行目）、速報を範囲だけ小さく並べる。今日の分は「日次のまとめは深夜にできます」と会議の記録と速報だけ。
+//   速報を開いて並べるのは今日を含む直近 3 日で、前の日は「速報 n 本 ⌄」とだけ出し、押すと開く（会議の記録は畳まない）。月が替わるところに月の見出し。下へ読み進めたら古い日を読み足す。
 //   バーの右の「すべての月 ⌄」で、月を選んで絞り込む。
-// - 中身は md を描く。日付と種類はバーに出す（md の一番上の見出しは出さない）。本文は 760px までで左寄せ。
+// - 中身は md を描く。日付と種類はバーに出す（md の一番上の見出しは出さない。会議の記録の種類は、get_report の定期の会議か小さな会議かで決める）。本文は 760px までで左寄せ。
 // - 列を並べる幅では、一覧（360px）の右に中身を並べる（何も選んでいなければ一番新しい日次のまとめを出す）。1 列では一覧から中身に移り、バーの「‹」で一覧に戻る。
 // 選んだレポートはアドレスに載せる（address.ts の reportOf）。1 列で開いたら履歴に積み（戻ると一覧）、列を並べる幅では積まずに置き換える。
 import { type ReactNode, type UIEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,7 +14,23 @@ import { Button as TextButton } from "./Button.tsx";
 import { goBack, pushOpen, replace, useEntry } from "./history.ts";
 import { CalendarIcon, ChevronIcon, DocIcon, LeftIcon, WarnIcon } from "./icons.tsx";
 import { Menu, MenuItem } from "./Menu.tsx";
-import { type Block, type FlashRow, type ReportDay, type ReportPage, dayLabel, dayRows, infoOf, inline, listItems, monthLabel, parseMd, recentDay, shownPick } from "./report-model.ts";
+import {
+  type Block,
+  type FlashRow,
+  type MeetingRecord,
+  type ReportDay,
+  type ReportPage,
+  dayLabel,
+  dayRows,
+  infoOf,
+  inline,
+  listItems,
+  meetingKind,
+  monthLabel,
+  parseMd,
+  recentDay,
+  shownPick,
+} from "./report-model.ts";
 import { NEAR_END, type Reports, useReportDoc, useReports } from "./report-data.ts";
 import { Head, useShell } from "./Shell.tsx";
 import styles from "./ReportView.module.css";
@@ -42,7 +59,22 @@ function FlashLine({ f, cur, onPick }: { f: FlashRow; cur: string | null; onPick
   );
 }
 
-/** 1 日のカード。日次のまとめの行（なければ日付と添え書き）と、速報。 */
+/** 会議の記録の 1 行。「会議」か「小さな会議」のバッジと終えた時刻、要約の 1 行目。 */
+function MeetingLine({ m, cur, onPick }: { m: MeetingRecord; cur: string | null; onPick: (name: string) => void }) {
+  return (
+    <li>
+      <Button className={styles.meeting} data-rp-pick={m.name} aria-current={cur === m.name} onPress={() => onPick(m.name)}>
+        <span className={styles.dl}>
+          <Badge tone="kind">{meetingKind(m)}</Badge>
+          <span className={styles.fr}>{m.at ?? ""}</span>
+        </span>
+        {m.summary ? <span className={styles.sum}>{m.summary}</span> : null}
+      </Button>
+    </li>
+  );
+}
+
+/** 1 日のカード。日次のまとめの行（なければ日付と添え書き）と、会議の記録と、速報。会議の記録は、前の日でも畳まずに並べる。 */
 function DayCard({ d, list, cur, opened, onOpen, onPick }: { d: ReportDay; list: ReportPage; cur: string | null; opened: boolean; onOpen: () => void; onPick: (name: string) => void }) {
   const today = d.day === list.today;
   const label = dayLabel(d.day, list.today);
@@ -76,9 +108,17 @@ function DayCard({ d, list, cur, opened, onOpen, onPick }: { d: ReportDay; list:
       <ChevronIcon />
     </Button>
   );
+  const meetings = d.meetings.length ? (
+    <ul className={styles.meetings}>
+      {d.meetings.map((m) => (
+        <MeetingLine key={m.name} m={m} cur={cur} onPick={onPick} />
+      ))}
+    </ul>
+  ) : null;
   return (
     <section className={styles.day} aria-label={label} data-testid="report-day">
       {head}
+      {meetings}
       {flashes}
     </section>
   );
@@ -157,16 +197,16 @@ function MonthPick({ r }: { r: Reports }) {
   );
 }
 
-/** 中身の見出し。書類のアイコンと日付、種類のバッジ（速報は範囲も）。 */
-function docTitle(list: ReportPage | null, name: string | null): ReactNode {
-  const info = name ? infoOf(list, name) : null;
+/** 中身の見出し。書類のアイコンと日付、種類のバッジ（速報は範囲も）。small は読んだ会議の記録が小さな会議か（会議の記録でないか、まだ読んでいなければ null）。 */
+function docTitle(list: ReportPage | null, name: string | null, small: boolean | null): ReactNode {
+  const info = name ? infoOf(list, name, small) : null;
   return (
     <span className={styles.dt}>
       <span className={styles.ic} aria-hidden="true">
         <DocIcon />
       </span>
       <span>{info ? dayLabel(info.day, list?.today ?? null) : ""}</span>
-      {info ? <Badge tone="kind">{info.daily ? "日次" : "速報"}</Badge> : null}
+      {info ? <Badge tone="kind">{info.kind}</Badge> : null}
       {info?.when ? <span className={styles.range}>{info.when}</span> : null}
     </span>
   );
@@ -210,8 +250,7 @@ function MdBlock({ b }: { b: Block }) {
 }
 
 /** 中身の本文。 */
-function DocBody({ open, name, waiting }: { open: number; name: string | null; waiting: boolean }) {
-  const doc = useReportDoc(open, name);
+function DocBody({ doc, name, waiting }: { doc: ReturnType<typeof useReportDoc>; name: string | null; waiting: boolean }) {
   // 名前がなくても、一覧を読んでいる間（列を並べる幅で、最初に出す日次のまとめがまだ決まらない）は「読み込んでいます…」
   const body = !name && waiting ? (
     <p className={styles.none} role="status">読み込んでいます…</p>
@@ -242,6 +281,8 @@ export function ReportView({ repo }: { repo: string | null }) {
   const pick = reportOf(new URL(entry.href, location.origin).search);
   const r = useReports();
   const cur = shownPick(r.list, pick, one);
+  // 中身は、見出しのバッジ（小さな会議か）にも使うので、ここで読む（1 列で一覧を見せている間は cur が null で、読まない）
+  const doc = useReportDoc(r.open, cur);
   const listEl = useRef<HTMLDivElement | null>(null);
   // 1 列で中身に移る前の、一覧のスクロールの位置と開いていた行。一覧に戻ったら戻す
   const kept = useRef<{ top: number; name: string } | null>(null);
@@ -319,8 +360,8 @@ export function ReportView({ repo }: { repo: string | null }) {
       </section>
       {one && showList ? null : (
         <section className={styles.docCol} aria-label="レポートの中身">
-          <Head title={docTitle(r.list, cur)} lead={lead} noMenu={!one} plain={!one} testId="report-doc-head" />
-          <DocBody open={r.open} name={cur} waiting={!one && r.list === null && r.listError === null} />
+          <Head title={docTitle(r.list, cur, doc.small)} lead={lead} noMenu={!one} plain={!one} testId="report-doc-head" />
+          <DocBody doc={doc} name={cur} waiting={!one && r.list === null && r.listError === null} />
         </section>
       )}
     </div>

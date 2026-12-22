@@ -5,6 +5,11 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 // バージョンの時刻。撮るたびに変わらないよう固定する
 const BUILT_AT = new Date("2026-11-07T14:20:00+09:00").getTime();
+// 書き出し（shots-mock.mjs）の「今」（ページの時計）とタイムゾーン。MOCK_TODAY はそのタイムゾーンでの今日の 0 時
+const MOCK_DAY = "2026-11-30";
+export const MOCK_NOW = new Date(`${MOCK_DAY}T15:00:00+09:00`).getTime();
+const MOCK_TODAY = new Date(`${MOCK_DAY}T00:00:00+09:00`).getTime();
+export const MOCK_CLOCK = { timezoneId: "Asia/Tokyo", locale: "ja-JP" };
 
 function persona(id, overrides = {}) {
   const [repo] = id.split("--");
@@ -159,6 +164,44 @@ export const inboxScenes = [undefined, "dark"].map((colorScheme) => ({
     ],
   },
 }));
+
+// Claude にサインインし直す（#1409。shots-panel2-signin.mjs と test/console-signin.test.tsx）。表示中のリポジトリは den。
+// サポートの名前のアカウントの通知 #q51（3 分前。~/.claude-librize のサインインが切れた）が答えを待つ。signin は stub.mjs のサインインの代用品の始めの様子で、
+// 済んだら期限は 2/20（撮るたびに替わらないよう、日を決めておく）。fail なら、コードを送ると失敗にする
+export const SIGNIN_PROFILE = "~/.claude-librize";
+export const SIGNIN_EXPIRES_AT = new Date(2027, 1, 20, 12).getTime();
+export const signinScene = {
+  name: "signin",
+  scope: "den",
+  payloads: {
+    daemon: { ...daemon, questions_rev: { _support: 1 } },
+    personas: [...team, support, ...others],
+    questions: [question(51, "_support", 3, `Claude のサインイン（${SIGNIN_PROFILE}）が切れました。`, [], { kind: "account", profile: SIGNIN_PROFILE })],
+    signin: { profile: SIGNIN_PROFILE, stage: "expired", expires_at: SIGNIN_EXPIRES_AT },
+  },
+};
+
+// 設定の「アカウント」の画面（#1425。shots-panel2-account.mjs と test/console-account.test.tsx）。den が見張るプロファイル 3 つを、2 つのアカウントの段にまとめる。
+// 個人のアカウント（メールアドレスの段）に ~/.claude（2/14 まで）と ~/.claude-dotfiles（もうすぐ切れる）、Team の librize の段に ~/.claude-librize（切れた）。
+// 期限は撮るたびに替わらないよう、日を決めておく（段階は den が決めたものとして持つ）
+const ACCOUNT_EMAIL = "tsutomu@example.com";
+export const accountSignins = [
+  { profile: "~/.claude", repos: 14, logged_in: true, expires_at: new Date(2027, 1, 14, 12).getTime(), stage: null, account: { email: ACCOUNT_EMAIL, org: `${ACCOUNT_EMAIL}'s Organization`, team: false } },
+  { profile: "~/.claude-dotfiles", repos: 1, logged_in: true, expires_at: new Date(2027, 0, 20, 9).getTime(), stage: "soon", account: { email: ACCOUNT_EMAIL, org: `${ACCOUNT_EMAIL}'s Organization`, team: false } },
+  { profile: SIGNIN_PROFILE, repos: 3, logged_in: true, expires_at: new Date(2026, 11, 1, 9).getTime(), stage: "expired", account: { email: ACCOUNT_EMAIL, org: "librize", team: true } },
+];
+/** 書き出し（mockScenes の account）のプロファイル。実在の名前を避け、形は accountSignins と同じ。 */
+const MOCK_EMAIL = "you@example.com";
+const mockSignins = [
+  { ...accountSignins[0], account: { email: MOCK_EMAIL, org: `${MOCK_EMAIL}'s Organization`, team: false } },
+  { ...accountSignins[1], profile: "~/.claude-side", account: { email: MOCK_EMAIL, org: `${MOCK_EMAIL}'s Organization`, team: false } },
+  { ...accountSignins[2], profile: "~/.claude-acme", account: { email: MOCK_EMAIL, org: "Acme", team: true } },
+];
+export const accountScene = {
+  name: "account",
+  scope: "den",
+  payloads: { ...signinScene.payloads, signins: accountSignins },
+};
 
 // リポジトリの画面のレールと一覧（#1152。shots-panel2.mjs と shots-panel2-keys.mjs）。19 のリポジトリのうち、オンラインのいるのは 7 つ、残りは全員オフライン。
 // den・polar・web は返事待ちのいるリポジトリ（den は 1 人がエラー）、monorepo は 14 人（状態の丸が折り返す）。並ぶ順は order
@@ -408,8 +451,10 @@ const workingIssue = (n, title, id, events) => ({
   repo: GUIDE, repo_full: `example/${GUIDE}`, issue: n, title, url: `${GUIDE_GH}/issues/${n}`, kind: "issue", owner: { id, name: id.replace("--", "/") },
   working: declared(id), closed_at: null, pulls: [], events, events_more: false, questions: [], findings: [],
 });
-// 「完了」の一覧（#1154。payloads.closed）。今日と昨日に分かれるよう、時刻は今日の 0 時から決める。3 日前より前のものはオーナーが分からない
+// 「完了」の一覧（#1154。payloads.closed）。今日と昨日に分かれるよう、時刻は今日の 0 時（today）から決める。3 日前より前のものはオーナーが分からない
+// ふだんの撮影では、プロセスのタイムゾーンでの今日の 0 時。書き出しでは、書き出しの「今」での今日の 0 時（場面の時刻は後で MOCK_NOW にずらすので、その分を戻す）
 const TODAY = new Date(NOW).setHours(0, 0, 0, 0);
+const MOCK_SCENE_TODAY = NOW - (MOCK_NOW - MOCK_TODAY);
 const closedItem = (number, title, closed_at, role, pulls = [], extra = {}) => ({
   number, kind: "issue", title, closed_at, state_reason: "completed", pull_state: null,
   owner: role === null ? null : { id: role ? `${GUIDE}--${role}` : GUIDE, name: role === "おいとました担当" ? null : role ? `${GUIDE}/${role}` : GUIDE },
@@ -420,16 +465,17 @@ const splitSize = (added, removed, kinds, exAdded, exRemoved) => ({
   many_files: false, added, removed, kinds: kinds.map(([name, a, r]) => ({ name, added: a, removed: r })), excluded: { added: exAdded, removed: exRemoved },
 });
 const OLD_TITLES = ["商品の画像を遅れて読み込む", "注文の番号を検索できるようにする", "会員の住所を 2 件まで登録できるようにする", "カートの数が更新されないのを直す", "お知らせの一覧にページの切り替えを足す"];
-const guideClosed = [
+const closedOf = (today) => [
   // diff はマージした PR の変化量（#1375。サーバーの DiffSize の形）。#49 は 2 つの PR を足した分、#47 はファイルが 100 を超える PR、#48 は PR なしで閉じたのでない
-  closedItem(51, "注文の一覧を日付で絞り込む", TODAY + (NOW - TODAY) * 0.8, "", [95], { diff: splitSize(128, 34, [[".ts", 110, 30], [".css", 18, 4]], 42, 3) }),
-  closedItem(49, "ログインの失敗をまとめて記録する", TODAY + (NOW - TODAY) * 0.5, "調査担当", [94, 93], { diff: splitSize(2310, 1045, [[".ts", 2200, 1000], [".md", 110, 45]], 380, 12) }),
-  closedItem(48, "送料の表を CSV から読む（試作）", TODAY + (NOW - TODAY) * 0.2, "デザイン", [], { state_reason: "not_planned" }),
-  closedItem(47, "送料の表を 2027 年分に替える", TODAY - 5 * 60 * MIN, "", [92], { diff: { many_files: true, added: 4820, removed: 4796 } }),
-  closedItem(85, "README の手順を今の形に直す", TODAY - 7 * 60 * MIN, "デザイン", [], { kind: "pull", state_reason: null, pull_state: "merged", diff: splitSize(12, 9, [[".md", 12, 9]], 0, 0) }),
-  closedItem(46, "商品の説明の改行が消えるのを直す", TODAY - 9 * 60 * MIN, "おいとました担当", [89], { diff: splitSize(6, 2, [[".ts", 6, 2]], 14, 0) }),
-  ...Array.from({ length: 64 }, (_, k) => closedItem(45 - k > 0 ? 45 - k : 1000 - k, OLD_TITLES[k % OLD_TITLES.length], TODAY - (2 + Math.floor(k / 3)) * DAY - (3 + (k % 3)) * 60 * MIN, null, k % 4 === 3 ? [] : [88 - k > 0 ? 88 - k : 900 - k], k % 4 === 3 ? {} : { diff: splitSize(20 + k * 7, 3 + k * 2, [[".ts", 20 + k * 7, 3 + k * 2]], 10, 0) })),
+  closedItem(51, "注文の一覧を日付で絞り込む", today + (NOW - today) * 0.8, "", [95], { diff: splitSize(128, 34, [[".ts", 110, 30], [".css", 18, 4]], 42, 3) }),
+  closedItem(49, "ログインの失敗をまとめて記録する", today + (NOW - today) * 0.5, "調査担当", [94, 93], { diff: splitSize(2310, 1045, [[".ts", 2200, 1000], [".md", 110, 45]], 380, 12) }),
+  closedItem(48, "送料の表を CSV から読む（試作）", today + (NOW - today) * 0.2, "デザイン", [], { state_reason: "not_planned" }),
+  closedItem(47, "送料の表を 2027 年分に替える", today - 5 * 60 * MIN, "", [92], { diff: { many_files: true, added: 4820, removed: 4796 } }),
+  closedItem(85, "README の手順を今の形に直す", today - 7 * 60 * MIN, "デザイン", [], { kind: "pull", state_reason: null, pull_state: "merged", diff: splitSize(12, 9, [[".md", 12, 9]], 0, 0) }),
+  closedItem(46, "商品の説明の改行が消えるのを直す", today - 9 * 60 * MIN, "おいとました担当", [89], { diff: splitSize(6, 2, [[".ts", 6, 2]], 14, 0) }),
+  ...Array.from({ length: 64 }, (_, k) => closedItem(45 - k > 0 ? 45 - k : 1000 - k, OLD_TITLES[k % OLD_TITLES.length], today - (2 + Math.floor(k / 3)) * DAY - (3 + (k % 3)) * 60 * MIN, null, k % 4 === 3 ? [] : [88 - k > 0 ? 88 - k : 900 - k], k % 4 === 3 ? {} : { diff: splitSize(20 + k * 7, 3 + k * 2, [[".ts", 20 + k * 7, 3 + k * 2]], 10, 0) })),
 ];
+const guideClosed = closedOf(TODAY);
 export const repoIssuesScene = {
   name: "repo-issues",
   scope: GUIDE,
@@ -481,6 +527,11 @@ export const repoIssuesScene = {
 // #55 は行数が番号の右に収まる PR、#53 は収まらない PR、#54 はマージ先がデフォルトブランチ以外の PR、#56 は PR が 2 つ（1 つはマージ済み）
 const repoPull = (n, title, ago, branch, closes, diff, extra = {}) => ({ ...pull(n, title, ago, branch, [[`example/${GUIDE}`, closes]], { diff, ...extra }), url: `${GUIDE_GH}/pull/${n}` });
 const REVIEW55 = NOW - 5 * MIN;
+/** 「完了」の #49 のレビュー（today は「完了」の一覧と同じ今日の 0 時）。 */
+const findings49 = (today) => [
+  { round: 1, pr: 93, at: today - 60 * MIN, findings: [finding(93, "a", 1, today - 60 * MIN, "fixed", "同じ相手の失敗が、日をまたぐとまとまらない")] },
+  { round: 2, pr: 94, at: today - 30 * MIN, findings: [finding(94, "a", 2, today - 30 * MIN, "declined", "記録の文に相手の名前を入れる", { reason: "名前は別の列に出している" })] },
+];
 // ログの列（#1157。payloads.logs は get_issue_log の答え）。#55 は、メッセージ、GitHub、コマンドの記録と答えを待つ質問が混ざり、1 回（30 件）では読み終わらない。
 // レビューの指摘（findings）も返るが、列には出さない。#12 はどの一覧にもない、古い閉じた issue
 const LOG_ID = `${GUIDE}--調査担当`;
@@ -534,10 +585,7 @@ export const repoIssueScene = {
         finding(55, "c", 1, REVIEW55, "fixed", "クーポンを外しても、割引の行が残る"),
       ] }],
       // 「完了」の #49。一覧の PR は閉じる issue を持たないので、issue の番号で引かないと出ない
-      49: [
-        { round: 1, pr: 93, at: TODAY - 60 * MIN, findings: [finding(93, "a", 1, TODAY - 60 * MIN, "fixed", "同じ相手の失敗が、日をまたぐとまとまらない")] },
-        { round: 2, pr: 94, at: TODAY - 30 * MIN, findings: [finding(94, "a", 2, TODAY - 30 * MIN, "declined", "記録の文に相手の名前を入れる", { reason: "名前は別の列に出している" })] },
-      ],
+      49: findings49(TODAY),
     },
     logs: {
       12: oldIssue,
@@ -640,7 +688,7 @@ export const recordLongScene = {
 // wide は、幅で形が変わる（狭い幅 360px と広い幅 1440px の 2 つの DOM をコピーする）場面。コンソールの画面はどれも変わる（レールと一覧を並べ、列を増やす）ので既定は true。
 // 書き出しのときに、2 つの DOM が本当に違うかを確かめる（違えば NG）。
 const MOCK_BUILD = { commit: "a1b2c3d", built_at: BUILT_AT };
-// グループは 2 つ（既定のプロファイルと work）。🔌 api は work で動く（担当を増やすシートの分割ボタン）
+// プロファイルは 2 つ（既定と work）。🔌 api は work で動く（担当を増やすシートの分割ボタン）
 const MOCK_GROUP = "work";
 const mockDaemon = { ...guideDaemon, liaison: "running", build: { commit: "e4f5a6b", built_at: BUILT_AT - 50 * MIN }, groups: [null, MOCK_GROUP] };
 // issue と PR のリンク先は shop のリポジトリにする（issue と pull の既定は example/den）
@@ -780,7 +828,7 @@ const mockLog = teamLog({ [GUIDE]: recordsOf(mockRecordRows), [DESIGN]: designEv
 /** 記録を条件か文で引いた seq（詳細を開いておく記録）。 */
 const seqOf = (want) => mockLog.find(typeof want === "string" ? (e) => e.text === want : want).seq;
 const mockSupport = { ...support, session_id: "support-session" };
-// メインは #53 と、レビューの作業中の #56 のマージ権を持つ。🔌 api は work のグループで動く
+// メインは #53 と、レビューの作業中の #56 のマージ権を持つ。🔌 api は work のプロファイルで動く
 // メインは人格のメニューでモデルに Fable を選んでいる
 const mockTeam = [
   ...[
@@ -822,8 +870,9 @@ const mockFindings53 = [
 ];
 const mockRich = {
   daemon: mockDaemon, personas: mockTeam, work: mockWork, questions: mockQuestions.slice(0, 1), team: { [GUIDE]: mockLog },
-  issues: repoIssueScene.payloads.issues, closed: repoIssueScene.payloads.closed, logs: repoIssueScene.payloads.logs, bodies: { ...repoIssueScene.payloads.bodies, ...mockPullBodies },
-  findings: { ...repoIssueScene.payloads.findings, 53: mockFindings53 },
+  // 「完了」の一覧と #49 のレビューは、書き出しの「今」での今日の 0 時から決める（書き出した時刻とタイムゾーンによらず同じ HTML にする）
+  issues: repoIssueScene.payloads.issues, closed: closedOf(MOCK_SCENE_TODAY), logs: repoIssueScene.payloads.logs, bodies: { ...repoIssueScene.payloads.bodies, ...mockPullBodies },
+  findings: { ...repoIssueScene.payloads.findings, 49: findings49(MOCK_SCENE_TODAY), 53: mockFindings53 },
 };
 // サブエージェントの記録（code-review のスキルを別のエージェントで動かした分と、general-purpose のサブエージェントが push した分）
 const shopEv = (seq, ago, kind, text, tags, extra = {}) => ({ seq, at: NOW - ago * MIN, kind, text, tags, session_id: "shop-7f3a2c", cwd: "~/projects/shop", ...extra });
@@ -893,7 +942,8 @@ export const mockScenes = [
   { name: "persona-menu", title: "人格のメニュー", note: "列の見出しの「⌄」で開くメニュー。ひと眠り・オフにするの並び。狭い幅では記録の絞り込みも入る", page: "persona-menu", at: "?view=members", scope: GUIDE, payloads: mockRich },
   { name: "session", title: "近日の記録", note: "人格のメニューの「近日の記録」で、日ごとに並べた前のセッションへのリンクのメニューを開いたところ", page: "session", at: "?view=members", scope: GUIDE, payloads: withMain(mockRich, { sessions: mockSessions }) },
   { name: "repos", title: "リポジトリ", note: "全リポジトリのカードと、1 人ずつのスイッチ。shop は 4 人で、対応中のイシュー・マージ権・返事待ち・直近の記録が見える。api はエラー、ローカルにない inventory には「クローン」", page: "repos", at: "?view=repos", scope: GUIDE, payloads: mockCrowd },
-  { name: "repos-edit", title: "リポジトリの設定", note: "カードの歯車から shop の設定を開いたところ。マージを許すブランチと対象外フォルダは 1 行に 1 つ。広い幅では中央のダイアログ、狭い幅では下からのシート", page: "repos-edit", at: "?view=repos", scope: GUIDE, payloads: mockRich },
+  { name: "repos-edit", title: "リポジトリの設定", note: "カードの「設定」から shop の設定を開いたところ。マージを許すブランチと対象外フォルダは 1 行に 1 つ。広い幅では中央のダイアログ、狭い幅では下からのシート", page: "repos-edit", at: "?view=repos", scope: GUIDE, payloads: mockRich },
+  { name: "account", title: "アカウントの画面", note: "den が見張る Claude のプロファイルを、使っているアカウントごとの段に並べたところ。個人のアカウントに 2 つ（1 つはもうすぐ切れる）、Team の段に切れた 1 つ。下に den のログアウト", page: "account", scope: GUIDE, payloads: { ...mockRich, signins: mockSignins } },
   { name: "store", title: "保存とバックアップの画面", note: "バックアップが ON の状態", page: "store", scope: GUIDE, payloads: mockRich },
   { name: "filter", title: "コマンドフィルターの画面", note: "カスタムフィルターを開いて、書き換える前。filter.md がまだ作り直されていない（stale）", page: "filter", lfBuild: "stale", scope: GUIDE, payloads: mockRich },
   { name: "filter-std", title: "標準フィルターの画面", note: "「issue」で探し、件数と当たった字の印が出たところ。1 行を開いて、言い換えとマッチしない例が見える", page: "filter-std", query: "issue", scope: GUIDE, payloads: mockRich },
@@ -904,6 +954,10 @@ export const mockScenes = [
     scope: GUIDE, payloads: mockRich,
   },
   { name: "support", title: "サポート", note: "レールの「サポート」から開いた紹介。頼めることの並び", page: "support", scope: GUIDE, payloads: mockRich },
+  {
+    name: "signin", title: "サインイン", note: "アカウントの通知の「サインインの画面を開く」で開いた、Claude のプロファイル 1 つにサインインし直す画面の始め。承認の画面を開いて戻ってきたら、コードを貼り付ける段が出る",
+    page: "signin", at: `?view=inbox&signin=${encodeURIComponent(SIGNIN_PROFILE)}`, scope: GUIDE, payloads: { ...mockRich, signin: { profile: SIGNIN_PROFILE, stage: "expired" } },
+  },
   { name: "offline", title: "つながらないときのページ", note: "den に届かないときに service worker が出すページ", page: "offline" },
   // 補足（大きく変わる画面だけ）
   { name: "members-question", title: "担当（質問）", note: "答えを待つ質問のカード。選択肢 3 つと、おすすめのバッジ。上に取り下げのカードと、チャットで答えた答え済みのカード", page: "members", at: "?view=members", scope: GUIDE, payloads: { ...mockRich, questions: [...mockQuestions, ...mockQuestionsMore] } },

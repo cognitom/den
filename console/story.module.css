@@ -21,7 +21,6 @@
 /* 長押しの見本の吹き出し（届いた吹き出しと同じ --fill の地） */
 .bubble { max-width: 260px; padding: 8px 12px; border-radius: 16px; background: var(--fill); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .bubble[data-open] { box-shadow: 0 0 0 2px var(--line); }
-.bubble:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* カードの見本の中身。PR の枠、レビューの見出し、空のときの字 */
 .inner { display: grid; gap: 12px; padding: 16px; }
 .p { margin: 0; overflow-wrap: anywhere; }

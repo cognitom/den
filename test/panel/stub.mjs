@@ -11,6 +11,8 @@ export function stub({ scope, payloads, storage, client }) {
   // den の側の受け入れた issue と、list_work のリビジョン。accept_issue で変わる
   const accepted = new Set();
   let workRev = payloads.work?.work_rev ?? 1;
+  // GitHub の側で立ち、den がまだ問い合わせていない issue（__addIssue）
+  const pendingIssues = [];
   const withMerge = (p) => p && { ...structuredClone(p), merge: { mode: "none", issues: [], rev: 100, ...p.merge } };
   // 場面の会話（scenes.mjs の message の形）を、人格 id の並びに混ぜるメッセージの記録（全体の talk）にする（web-page.mjs の withTalks と同じ）。
   // seq は、行が指す talk の記録か空いた seq ならそれ（その talk を置き換える）、ほかの記録が使っていれば 100000 に会話の番号を足したもの
@@ -119,6 +121,22 @@ export function stub({ scope, payloads, storage, client }) {
     }
     return { ...payloads, daemon: { ...payloads.daemon, started_at: STARTED_AT }, personas: payloads.personas.map(withMerge) };
   };
+  // サインインし直し（形は src/manager.ts の getSignin と同じ）。場面の signin（profile・stage・stage_expires_at・state・expires_at・fail）から始め、
+  // start_signin で承認を待ち（url は SIGNIN_URL、local_url は SIGNIN_LOCAL_URL。noLocal なら null）、send_signin_code で、fail なら失敗、でなければ済む（期限は expires_at）。コードの形は den と同じに確かめる
+  const SIGNIN_URL = "https://claude.ai/oauth/authorize?code=true&state=fake";
+  const SIGNIN_LOCAL_URL = "https://claude.ai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&state=fake";
+  const sg = payloads.signin ?? null;
+  let signin = sg && { profile: sg.profile, state: sg.state ?? "idle", url: sg.state === "waiting" ? SIGNIN_URL : null, local_url: sg.state === "waiting" && !sg.noLocal ? SIGNIN_LOCAL_URL : null, expires_at: sg.state === "done" ? sg.expires_at : null, error: sg.state === "failed" ? sg.error : null, stage: sg.stage ?? null, stage_expires_at: sg.stage_expires_at ?? null };
+  const signinCall = (tool, input) => {
+    if (!signin || input.profile !== signin.profile) throw { code: "not_found", message: `プロファイルが見つかりません: ${input.profile}` };
+    if (tool === "start_signin" && !["starting", "waiting", "checking"].includes(signin.state)) signin = { ...signin, state: "waiting", url: SIGNIN_URL, local_url: sg.noLocal ? null : SIGNIN_LOCAL_URL, expires_at: null, error: null };
+    if (tool === "send_signin_code") {
+      if (!/^[A-Za-z0-9_-]{8,512}#[A-Za-z0-9_-]{8,512}$/.test(String(input.code ?? "").trim())) throw { code: "invalid", message: "code はサインインのコード（<code>#<state>）です" };
+      if (signin.state !== "waiting") throw { code: "conflict", message: "承認を待っているサインインがありません" };
+      signin = sg.fail ? { ...signin, state: "failed", error: "コードが合いませんでした。" } : { ...signin, state: "done", expires_at: sg.expires_at };
+    }
+    return structuredClone(signin);
+  };
   // コンソールが呼んだツール（{ tool, input }）と、den が送った通知（{ tool: "push:<通知>" }）、つないだ SSE（{ tool: "events" }）
   window.__calls = [];
   const notify = () => setTimeout(() => window.__push({ force: true }), 0);
@@ -131,6 +149,14 @@ export function stub({ scope, payloads, storage, client }) {
     payloads.work = { ...payloads.work, work_rev: workRev };
     notify();
   };
+  // GitHub の側で本文が書き換えられた（次の get_issue から返す）。番号 → 描いた HTML
+  window.__setBody = (n, html) => {
+    payloads.bodies = { ...payloads.bodies, [n]: html };
+  };
+  // GitHub の側で issue が立った（den は問い合わせ直すまで知らない。次の refresh_work から返す）
+  window.__addIssue = (issue) => {
+    pendingIssues.push(issue);
+  };
   // 色の変数を、計算済みの色に直す
   window.__color = (v) => {
     const probe = document.createElement("span");
@@ -139,6 +165,14 @@ export function stub({ scope, payloads, storage, client }) {
     const c = getComputedStyle(probe).color;
     probe.remove();
     return c;
+  };
+  // 人格が set_finding で指摘を替えた形にする（ref の指摘に patch を当て、指摘のリビジョンと一覧のリビジョンを上げて知らせる）
+  window.__setFinding = (ref, patch) => {
+    for (const rounds of Object.values(payloads.findings ?? {})) for (const r of rounds) for (const f of r.findings) if (f.ref === ref) Object.assign(f, patch);
+    const revs = payloads.daemon.findings_rev ?? {};
+    payloads.daemon.findings_rev = { ...revs, [repo]: (revs[repo] ?? 0) + 1 };
+    rev += 1;
+    notify();
   };
   // コンソールは本物のインターフェース（console/web-port.js）で、ページの中の代用品の den を呼ぶ（fake-den.mjs）。den は操作の後に変わった内容を送る
   const newest = () => Math.max(0, ...(payloads.team?.[repo] ?? []).map((e) => e.seq));
@@ -149,6 +183,17 @@ export function stub({ scope, payloads, storage, client }) {
     versions: () => ({ started: STARTED_AT, personas: rev, events: newest(), event_edits: 0, work: workRev }),
     async call(tool, input) {
       window.__calls.push({ tool, input });
+      // 答えを遅らせるツール（__slow。ツール → ms）と、失敗させるツール（__fail。ツール → true）。引いて読み直す確かめ（#1430）で、読んでいる形を撮り、読めなかったときを見る
+      const slow = window.__slow?.[tool];
+      if (slow) await new Promise((r) => setTimeout(r, slow));
+      if (window.__fail?.[tool]) throw { code: "github_failed", message: "GitHub から取得できませんでした" };
+      // 一覧を GitHub から問い合わせ直す（refresh_work）。GitHub の側で立った issue（__addIssue）を足し、list_work のリビジョンを上げて、同じ形で返す
+      if (tool === "refresh_work") {
+        workRev += 1;
+        const was = payloads.work ?? noWork;
+        payloads.work = { ...was, issues: [...was.issues, ...pendingIssues.splice(0)], work_rev: workRev };
+        return payloadOf("list_work", input);
+      }
       // コンソールのひと眠り（全員）（ask_nap_all）。セッションのあるオンラインと接続中の人格には今すぐ頼み、セッションのあるオフラインの人格には取っておく（nap_held）。形は src/manager.ts の askNapAll と同じ
       if (tool === "ask_nap_all") {
         const has = payloads.personas.filter((p) => p.session_id);
@@ -166,6 +211,26 @@ export function stub({ scope, payloads, storage, client }) {
         notify();
         return { repo: payloads.work?.repo ?? "den", repo_full: payloads.work?.repo_full ?? "example/den", issue: input.issue, later: false, work_rev: workRev };
       }
+      // 見送りの指摘を採用か別イシューに替える（#1416・#1443。形は src/manager.ts の acceptFinding・splitFinding と同じ）。知らせる人格は、この場面ではメイン（回を記録した人格を持たない）。
+      // PR の状態は見ない（den は open でない PR の指摘を採用に替えない）。替えたら指摘のリビジョンと一覧のリビジョンを上げて知らせる（イシューの詳細が指摘を読み直す）
+      if (tool === "accept_finding" || tool === "split_finding") {
+        const entry = Object.entries(payloads.findings ?? {}).find(([, rounds]) => rounds.some((r) => r.findings.some((f) => f.ref === input.finding)));
+        const f = entry?.[1].flatMap((r) => r.findings).find((x) => x.ref === input.finding);
+        if (!entry || !f) throw { code: "not_found", message: `${input.finding} の指摘はありません` };
+        if (f.state !== "declined") throw { code: "conflict", message: `${input.finding} は見送りの指摘ではありません` };
+        const main = payloads.personas.find((p) => p.repo === input.repo && !p.role);
+        const persona = { id: main.id, name: `${main.emoji} ${main.display_name}` };
+        const [state, word] = tool === "split_finding" ? ["split", "別イシュー"] : ["accepted", "採用"];
+        Object.assign(f, { state, reason: `見送りから${word}に替えました。${persona.name} に知らせました`, split_to: null, updated_at: Date.now() });
+        const revs = payloads.daemon.findings_rev ?? {};
+        payloads.daemon.findings_rev = { ...revs, [input.repo]: (revs[input.repo] ?? 0) + 1 };
+        rev += 1;
+        notify();
+        return { repo: input.repo, repo_full: `example/${input.repo}`, issue: Number(entry[0]), finding: structuredClone(f), findings_rev: payloads.daemon.findings_rev[input.repo], persona };
+      }
+      if (tool === "get_signin" || tool === "start_signin" || tool === "send_signin_code") return signinCall(tool, input);
+      // 設定の「アカウント」の画面のプロファイル（形は src/manager.ts の listSignins と同じ）。場面の signins（なければ空）
+      if (tool === "list_signins") return { profiles: structuredClone(payloads.signins ?? []) };
       const payload = payloadOf(tool, input);
       if (["turn_on", "turn_off", "retire", "split"].includes(tool)) notify();
       return payload;

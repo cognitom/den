@@ -150,7 +150,7 @@ test("den の MCP のツールは、ツールごとに決めた形の入力を�
   expect(den("add_repo", { repo: "o/den", dir: "~/projects/den" })).toBe("o/den ~/projects/den");
   expect(den("clone_repo", { name: "den" })).toBe("den");
   expect(den("edit_repo", { name: "den", emoji: "🦊", display_name: "", group: "work" })).toBe("den emoji=🦊 display_name= group=work");
-  // 既定のグループは null も空文字も同じ形
+  // 既定のプロファイルは null も空文字も同じ形
   expect(den("edit_repo", { name: "den", group: null })).toBe("den group=null");
   expect(den("edit_repo", { name: "den", group: "" })).toBe("den group=null");
   // マージを許すブランチは , でつなぐ。空にしたときは値なし（#1089）

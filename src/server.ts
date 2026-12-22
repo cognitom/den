@@ -113,7 +113,7 @@ async function route(manager: Manager, request: Request, webOrigin: string | nul
   if (method === "POST" && parts[0] === "work-refresh" && parts.length === 1) {
     const body = await readBody(request);
     if (typeof body.session_id !== "string" || typeof body.command !== "string") throw new DenError("invalid", "session_id と command は文字列です");
-    return manager.workRefresh(body.session_id, body.command, typeof body.cwd === "string" ? body.cwd : null);
+    return manager.workRefresh(body.session_id, body.command, typeof body.cwd === "string" ? body.cwd : null, typeof body.output === "string" ? body.output : "", typeof body.tool_use_id === "string" && body.tool_use_id ? body.tool_use_id : null);
   }
   // 設定のバックアップ先（den backup）
   if (parts[0] === "backup") {

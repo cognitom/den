@@ -229,7 +229,7 @@ export function IssueList(props: IssueListProps) {
   return (
     <>
       {rows.length ? (
-        <RowList tight label="イシュー">
+        <RowList tight top label="イシュー">
           {rows}
         </RowList>
       ) : (

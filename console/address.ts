@@ -101,6 +101,24 @@ export function reportUrl(repo: string | null, name: string | null): string {
   return `${urlOf(repo, "report")}${name ? `&report=${encodeURIComponent(name)}` : ""}`;
 }
 
+/**
+ * アドレスのクエリから、「サインイン」の画面で扱う Claude のプロファイル（signin=<~/.claude-xxx>）を読む。なければ null。
+ * どの表示の上にも重ねて開く（アカウントの通知のカードと、ブラウザ通知の /?signin=… から）。
+ */
+export function signinOf(search: string): string | null {
+  const profile = new URLSearchParams(search).get("signin");
+  return profile && profile.length <= 1024 && /^[~/]/.test(profile) ? profile : null;
+}
+
+/** アドレス href に、プロファイル profile の「サインイン」の画面を重ねたアドレス。profile が null なら外す。ほかのクエリはそのまま。 */
+export function withSignin(href: string, profile: string | null): string {
+  const u = new URL(href, "http://den.invalid");
+  u.searchParams.delete("signin");
+  if (profile !== null) u.searchParams.set("signin", profile);
+  const q = u.searchParams.toString();
+  return `${u.pathname}${q ? `?${q}` : ""}`;
+}
+
 /** リポジトリ repo の表示 view のアドレス。repo が null なら /。ホームの / には view を付けない。 */
 export function urlOf(repo: string | null, view: View): string {
   const q = repo !== null || view !== "home" ? `?view=${view}` : "";

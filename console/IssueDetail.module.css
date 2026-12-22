@@ -1,10 +1,10 @@
-/* リポジトリのイシューの画面の、イシュー・PR・ログの列（IssueDetail.tsx）。列の中の左右の余白（--ip）は 20px で、記録の行とレビューのカードの左右（--feed-p）もそろえる */
+/* リポジトリのイシューの画面の、イシュー・PR・ログの列（IssueDetail.tsx）。列の中の左右の余白（--ip）は 16px で、記録の行とレビューのカードの左右（--feed-p）もそろえる */
 
 /* 列のカード。1 列では画面の横いっぱいで上の角だけ 28px、列を並べる幅では --card-r 丸める */
-.card { --ip: max(20px, env(safe-area-inset-left, 0px)); --feed-p: 20px; position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
+.card { --ip: max(16px, env(safe-area-inset-left, 0px)); --feed-p: 16px; position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; --match-enclosing-surface: var(--card); background: var(--match-enclosing-surface); border-radius: 28px 28px 0 0; }
 :root:not(:global(.den-one)) .card { border-radius: var(--card-r); }
-/* 1 列では、左右を 14px に詰める（safe-area を含む） */
-:global(.den-one) .card { --ip: max(14px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); --feed-p: var(--ip); }
+/* 1 列では、左右の safe-area の大きいほうを両側に取る */
+:global(.den-one) .card { --ip: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); --feed-p: var(--ip); }
 .scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 calc(24px + env(safe-area-inset-bottom, 0px)); }
 :global(.den-one) .scroll { overscroll-behavior-x: auto; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px) + 12px); }
 .logScroll { padding-top: 8px; }
@@ -24,8 +24,8 @@
 .ipill svg { width: 15px; height: 15px; }
 .ipill[aria-disabled] { cursor: progress; opacity: .6; }
 
-/* タイトル・オーナー・PR のリスト・変化量 */
-.hd { padding: 14px var(--ip) 0; }
+/* タイトル・オーナー・PR のリスト・変化量。タイトルの行は列の縁から 16px 内 */
+.hd { padding: 16px var(--ip) 0; }
 .title { display: flex; align-items: flex-start; gap: 8px; }
 .htitle { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 .ext { flex: none; display: inline-flex; margin: -9px -11px -9px auto; padding: 11px; border-radius: 50%; color: var(--muted); }
@@ -37,7 +37,6 @@
 .pick + .pick { border-top: 1px solid var(--line); }
 .pick:is([aria-current], [data-hovered]) { background: var(--fill); }
 .pick[aria-current] { font-weight: 600; }
-.pick[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pick > svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
 .pick > :first-child { flex: none; }
 .nopr { color: var(--muted); cursor: default; }

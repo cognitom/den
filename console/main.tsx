@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-aria-components";
 import { dropStaleLayer, go } from "./history.ts";
 import { App, PortContext } from "./App.tsx";
+import { inApp } from "./app.ts";
 import { markLargeScreen } from "./screen.ts";
 import { webPort } from "./port.ts";
 
@@ -14,6 +15,8 @@ import { webPort } from "./port.ts";
 markLargeScreen();
 // 読み直す前に重ねていたドロワーの層は、描く前に外す（開いた形で始めない）
 dropStaleLayer();
+// den のアプリの中かは、アプリが開いた最初のページの referrer でしか分からないので、読み直す前に覚えておく
+inApp();
 const port = webPort();
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 

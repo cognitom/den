@@ -116,7 +116,7 @@ test("list --text は人が読む形にする", async () => {
   expect(out.split("\n")).toEqual([
     "オンライン 1/10",
     "🦊 den         オンライン  2026-11-04 09:05  自動復帰",
-    "🦊 den--abcde  オフライン  -                 グループ acme",
+    "🦊 den--abcde  オフライン  -                 プロファイル acme",
   ]);
 });
 
@@ -270,14 +270,14 @@ test("retire は結果を返す", async () => {
   expect((await run("retire", "den--abcde", "--text")).out).toBe("おいとましました: den--abcde");
 });
 
-test("split は既定で引き継ぎ元なしで増やし、グループを送らない", async () => {
+test("split は既定で引き継ぎ元なしで増やし、プロファイルを送らない", async () => {
   const { code, out } = await run("split", "den", "調査");
   expect(code).toBe(0);
   expect(JSON.parse(out).role).toBe("調査");
   expect(calls).toEqual([["split", "den", "調査", "", null, undefined]]);
 });
 
-test("split --from --group で引き継ぎ元とグループを指定する。日記を待つ形は --text で一言にする", async () => {
+test("split --from --group で引き継ぎ元とプロファイルを指定する。日記を待つ形は --text で一言にする", async () => {
   await run("split", "den", "調査", "--from", "den--x1", "--group", "acme");
   await run("split", "den", "調査", "--from=den", "--group=");
   expect(calls).toEqual([
@@ -317,7 +317,7 @@ test("list --text の列は端末の表示幅でそろう", async () => {
   const column = (line: string, cell: string) => Bun.stringWidth(line.slice(0, line.indexOf(cell)));
   expect(column(a!, "オンライン")).toBe(column(b!, "オフライン"));
   expect(column(a!, "2026-")).toBe(column(b!, "- "));
-  expect(column(a!, "自動復帰")).toBe(column(b!, "グループ"));
+  expect(column(a!, "自動復帰")).toBe(column(b!, "プロファイル"));
 });
 
 async function runAt(socketPath: string, timeoutMs?: number) {

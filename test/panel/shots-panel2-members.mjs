@@ -8,6 +8,7 @@
 //   - 指で触れる幅では、カードの上から横に払うと列の並びが動く
 //   - 要約のフラグのメニューが、下のタブのバーに隠れない
 //   - マージ権のメニューの項目を素早く 2 度押しても、set_merge を 1 回だけ送る
+//   - 人格のメニューの外を押すと閉じる。担当を増やすシートの中の引き継ぎ元のメニューの外（シートの見出し）を押すと、メニューだけが閉じる
 //   - den が記録の変化を知らせて読み直すとき、新しい端だけを読む（before を付けない）
 //   - 古い記録を読み足して前に進まなかった所からは、読み直さない
 //   - 1 列で、指を置いた要素が外れてから指を離しても、下のタブで列が動く
@@ -112,6 +113,43 @@ export async function panel2MembersShots({ browser, scene, origin, addStub, shot
     await shoot("merge");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
+
+    // メニューの外を押すと閉じる（指で触れる大きさは指で、ほかはマウスで）。ダイアログの外の人格のメニューと、担当を増やすシートの中の引き継ぎ元のメニュー
+    const press = (x, y) => (options.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+    const menuOpen = () => page.evaluate(() => [...document.querySelectorAll("[role=menu]")].some((el) => el.checkVisibility()));
+    await page.click('[id="personaPick-den"]');
+    await page.waitForSelector("[role=menu] >> visible=true");
+    await page.waitForTimeout(300);
+    const box = await page.evaluate(() => [...document.querySelectorAll("[role=menu]")].find((el) => el.checkVisibility()).parentElement.getBoundingClientRect().toJSON());
+    // 画面の四隅のうち、面（上下左右とも 10px 広げた枠）にかからない所を押す
+    const corner = [[10, 10], [width - 10, 10], [10, height - 10], [width - 10, height - 10]].find(([x, y]) => x < box.left - 10 || x > box.right + 10 || y < box.top - 10 || y > box.bottom + 10);
+    if (!corner) wrong.push(`人格のメニューの外に押す所がない: ${JSON.stringify(box)}`);
+    else await press(...corner);
+    await page.waitForTimeout(400);
+    if (await menuOpen()) {
+      wrong.push("人格のメニューの外を押しても閉じない");
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+    }
+    await page.locator("#memberAdd").filter({ visible: true }).first().click();
+    const sheet = page.getByRole("dialog", { name: /に担当を増やす$/ });
+    await sheet.waitFor();
+    await page.waitForTimeout(500);
+    await page.click("#splitFrom");
+    await page.waitForSelector("[role=menu] >> visible=true");
+    await page.waitForTimeout(300);
+    const head = await sheet.getByRole("heading", { name: /に担当を増やす$/ }).boundingBox();
+    await press(head.x + 10, head.y + head.height / 2);
+    await page.waitForTimeout(400);
+    const after = { menu: await menuOpen(), sheet: await sheet.isVisible() };
+    if (after.menu || !after.sheet) wrong.push(`シートの中の引き継ぎ元のメニューの外（シートの見出し）を押すと、メニューだけが閉じない: ${JSON.stringify(after)}`);
+    if (after.menu) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden", timeout: 3000 }).catch(() => wrong.push("Esc でシートが閉じない"));
+    await page.waitForTimeout(300);
 
     // 素早く 2 度押しても、set_merge は 1 回
     await page.evaluate(() => { window.__calls.length = 0; });

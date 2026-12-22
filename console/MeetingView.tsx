@@ -43,7 +43,7 @@ function MeetingSection({ m }: { m: MeetingState }) {
     <>
       {err}
       <Group>
-        <Row id="meetingFreqRow" className={styles.freqHead} icon={<TagIcon tag="talk" />} name="頻度" nameId="meetingFreqLabel" />
+        <Row id="meetingFreqRow" icon={<TagIcon tag="talk" />} name="頻度" nameId="meetingFreqLabel" />
         <div className={styles.freq} id="meetingFreq" data-off={d.running ? "" : undefined} aria-busy={busy && "frequency" in busy ? true : undefined}>
           <Seg label="頻度" selected={freq} onSelect={(k: Frequency) => m.setFrequency(k)} isDisabled={locked} className={styles.seg}>
             {FREQUENCIES.map(([k, label]) => (

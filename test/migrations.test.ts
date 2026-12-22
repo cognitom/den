@@ -10,6 +10,7 @@ import { BUNDLED } from "../src/migrations-bundled.ts";
 import { BUNDLED_FILE, bundledSource, MIGRATIONS_DIR, migrationIds } from "../src/migrations-pick.ts";
 import { Questions, USER_WITHDRAWN_REASON } from "../src/questions.ts";
 import { currentLogFilter } from "../src/log-filter.ts";
+import { Pushes } from "../src/push.ts";
 import { readOffList } from "../src/rules-cli.ts";
 import { BUNDLE_SIZE, haltRequest, haltUrl, type Migration, type MigrationRecord, migrate, MIGRATION_ID, pickBundle, recordFile } from "../src/migrations.ts";
 
@@ -408,6 +409,48 @@ test("0009-finding-source-url: source_url のない review_findings の den.db�
   const item = { url: "https://github.com/o/a/pull/10#discussion_r1", account: "alice", summary: "取り込む", scene: null };
   expect(findings.importGithub("o/a", 9, 10, [item], [], 2)?.findings.map((finding) => finding.ref)).toEqual(["#10-b"]);
   expect(findings.importGithub("o/a", 9, 10, [item], [], 3)).toBeNull();
+  db.close();
+});
+
+test("0010-push-account: 連絡をオンにしている購読にアカウントを足し、今の den でサインインの期限を送る。連絡をオフにしている購読と、アカウントのある購読は替えない。走らせ直しても同じ。den.db がなければ何もしない", async () => {
+  const run0010 = BUNDLED.find((m) => m.id === "0010-push-account")!.run;
+  await run0010(context());
+  expect(await Bun.file(join(stateDir, "den.db")).exists()).toBe(false);
+  const file = join(stateDir, "den.db");
+  // 前の main の den の形: 種類にアカウントがない
+  const old = new Database(file, { strict: true });
+  new Pushes(old);
+  const insert = old.query("INSERT INTO push_subscriptions (endpoint, p256dh, auth, kinds, created_at, updated_at) VALUES ($endpoint, 'p', 'a', $kinds, 1, 1)");
+  const before: Array<[string, string]> = [
+    ["https://push.example/all", '["question","approval","notice"]'],
+    ["https://push.example/notice", '["notice"]'],
+    ["https://push.example/off", '["question","approval"]'],
+    ["https://push.example/new", '["question","account"]'],
+  ];
+  for (const [endpoint, kinds] of before) insert.run({ endpoint, kinds });
+  old.close();
+  expect(await migrate({ migrations: BUNDLED, context: context(), now: () => clock++ })).toBeNull();
+  expect((await record()).runs.map(({ id, result }) => ({ id, result }))).toContainEqual({ id: "0010-push-account", result: "ok" });
+  const rows = () => {
+    const db = new Database(file, { strict: true });
+    try {
+      return (db.query("SELECT endpoint, kinds FROM push_subscriptions ORDER BY endpoint").all() as Array<{ endpoint: string; kinds: string }>).map((row) => [row.endpoint, row.kinds]);
+    } finally {
+      db.close();
+    }
+  };
+  const want = [
+    ["https://push.example/all", '["question","approval","notice","account"]'],
+    ["https://push.example/new", '["question","account"]'],
+    ["https://push.example/notice", '["notice","account"]'],
+    ["https://push.example/off", '["question","approval"]'],
+  ];
+  expect(rows()).toEqual(want);
+  await run0010(context());
+  expect(rows()).toEqual(want);
+  // 移した den.db で、アカウントの通知を送る宛先に、連絡をオンにしていた購読が入る
+  const db = new Database(file, { strict: true });
+  expect(new Pushes(db).kindsOf("https://push.example/notice")).toEqual(["notice", "account"]);
   db.close();
 });
 

@@ -1,4 +1,5 @@
-// レポートの画面が den から読むもの。速報と日次のまとめの日ごとの一覧（list_reports。古い日を読み足す）と、1 本の中身（get_report）。
+// レポートの画面が den から読むもの。速報と日次のまとめと会議の記録の日ごとの一覧（list_reports。古い日を読み足す）と、
+// 1 本の中身（get_report。会議の記録なら、定期の会議か小さな会議かも）。
 // レポートは den の変化の通知（SSE）に載らないので、知らせでは読み直さない。画面を開くたびと、月を選び直すたびに一覧を上から読み、
 // 中身は開いている間だけ預かる（開き直したら読み直す）。
 import { type InfiniteData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -99,14 +100,16 @@ export function useReports() {
 }
 export type Reports = ReturnType<typeof useReports>;
 
-/** レポート name の中身（`get_report` の text）。画面を開いている間だけ預かる。name が null なら読まない。 */
+/**
+ * レポート name の中身（`get_report` の text）と、会議の記録なら小さな会議か（small。会議の記録でなければ null）。画面を開いている間だけ預かる。name が null なら読まない。
+ */
 export function useReportDoc(open: number, name: string | null) {
   const port = usePort();
   const query = useQuery({
     queryKey: ["reports", open, "doc", name ?? ""],
     queryFn: async ({ signal }) => {
-      const p = (await port.call<{ text?: unknown }>("get_report", { name }, { signal })).payload;
-      return typeof p?.text === "string" ? p.text : "";
+      const p = (await port.call<{ text?: unknown; kind?: unknown; small?: unknown }>("get_report", { name }, { signal })).payload;
+      return { text: typeof p?.text === "string" ? p.text : "", small: p?.kind === "meeting" ? p.small === true : null };
     },
     enabled: name !== null,
     staleTime: Infinity,
@@ -117,7 +120,8 @@ export function useReportDoc(open: number, name: string | null) {
   return {
     // 「読み直す」で読んでいる間は、失敗の文でなく「読み込んでいます…」を出す
     error: query.isError && !query.isFetching ? readFailed(query.error) : null,
-    text: query.data ?? null,
+    text: query.data?.text ?? null,
+    small: query.data?.small ?? null,
     retry: () => {
       if (!locks.current!.take("doc")) return;
       void query.refetch().finally(() => locks.current!.free("doc"));

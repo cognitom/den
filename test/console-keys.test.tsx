@@ -1,4 +1,4 @@
-// コンソールのキーボードショートカット（#1379。console/keys.ts）を、仮の DOM で押して確かめる。見た目は撮影（test/panel/shots-panel2-keys.mjs）が撮る。
+// コンソールのキーボードショートカット（#1379。console/keys.ts）を、ヘッドレス DOM（happy-dom）で押して確かめる。見た目は撮影（test/panel/shots-panel2-keys.mjs）が撮る。
 // 場面は撮影と同じ railScene（リポジトリが 19 個）と repoIssuesScene（「外から」のシート）。444px（1 列）と 1440px（並べる幅）で、
 // Alt+↑↓（一覧の隣のリポジトリ）・Alt+H・N・R・I・M（その画面）を押すたびに、着いたアドレスを確かめる。
 // 入力欄・設定の画面・メニュー・「外から」のシート（444 でイシューの列を上に重ねた間も）では移らないことと、Esc で「外から」のシートを閉じ、
@@ -136,7 +136,7 @@ for (const size of SIZES) describe(`${size.width}px`, () => {
       expect(document.getElementById("extSheet")).not.toBeNull();
     });
   } else {
-    // 仮の DOM では閉じ終えた後のキーを受けるかだけを見る。閉じた直後のキーは、本物のブラウザの撮影で確かめる（shots-panel2-keys.mjs の 1440 の明るい画面）
+    // ヘッドレス DOM では閉じ終えた後のキーを受けるかだけを見る。閉じた直後のキーは、本物のブラウザの撮影で確かめる（shots-panel2-keys.mjs の 1440 の明るい画面）
     test("ダイアログを閉じてすぐ、キーを受ける", async () => {
       await rail(`/r/${railScene.scope}?view=members`, size);
       await press(await until(() => document.getElementById("navSupport"), "サポートがない"));

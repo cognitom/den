@@ -1,7 +1,6 @@
 /* 会議と共有のメモリの画面（MeetingView.tsx）。カードの中の行の字は 16px 内に置く */
 
-/* 頻度。名前の行は上 14px・下 10px で低くし、選ぶ部品は名前の頭（アイコンの右）にそろえる。会議の間は薄くして押せない */
-.freqHead { min-height: 0; padding-block: 14px 10px; }
+/* 頻度。名前の行はほかの行と同じ高さにし、その下の選ぶ部品は名前の頭（アイコンの右）にそろえる。会議の間は薄くして押せない */
 .seg { display: flex; margin: 0 var(--rpr) 0 calc(var(--rpl) + 28px); max-width: calc(100% - var(--rpl) - var(--rpr) - 28px); }
 /* 幅が足りなければ、頻度のボタンを縮めて地の中に収める。替えている間は薄くせずに押せなくする */
 .seg > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -28,9 +27,8 @@
 .capValue { display: flex; align-items: center; justify-content: center; min-width: 50px; padding: 0 6px; border-inline: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
 
 /* 共有のメモリと den のルールの行。左に開くアイコン、タイトルと要点（1 行で切る）、右端に星か鍵 */
-.item { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--rpr) 0 0; background: transparent; }
+.item { display: flex; align-items: center; gap: 10px; min-height: var(--row-h); padding: 0 var(--rpr) 0 0; background: transparent; }
 .hit { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.hit[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .chev { flex: none; display: flex; width: 18px; height: 18px; color: var(--muted); }
 .chev svg { width: 18px; height: 18px; }
 .text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
@@ -40,7 +38,6 @@
 .star { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
 .star[data-hovered] { background: var(--fill); }
 .star[data-selected] { color: var(--accent); }
-.star[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .star[data-disabled] { cursor: default; }
 .star[data-busy] { cursor: progress; }
 .star svg { width: 22px; height: 22px; }

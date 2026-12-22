@@ -7,7 +7,7 @@ import { openSettings } from "./history.ts";
 import { type RepoRow, rowsOf } from "./data.ts";
 import { openFilter } from "./filter-nav.ts";
 import {
-  BellIcon, BuoyIcon, CloudIcon, DocIcon, DoorIcon, FolderIcon, FunnelIcon, GearIcon, HomeIcon, IssueIcon, ListIcon, MembersIcon, PcIcon, PinIcon, PromptIcon, ReloadIcon, SyncIcon, TalkIcon,
+  BellIcon, BuoyIcon, CloudIcon, DocIcon, FolderIcon, FunnelIcon, GearIcon, HomeIcon, IssueIcon, ListIcon, MembersIcon, PcIcon, PersonIcon, PinIcon, PromptIcon, ReloadIcon, SyncIcon, TalkIcon,
 } from "./icons.tsx";
 import { StateDot } from "./StateDot.tsx";
 import { useSupportCtl } from "./support-data.ts";
@@ -52,7 +52,6 @@ export type RailProps = {
   /** レールの項目か一覧の行を押した。toggle はレールの項目（今の表示をもう一度押したら一覧を開閉する）。 */
   onNav: (e: MouseEvent<HTMLAnchorElement>, to: Place, toggle: boolean) => void;
   onReload: () => void;
-  onLogout: () => Promise<void>;
 };
 
 /** 左のドロワーと、後ろの暗い幕。 */
@@ -107,7 +106,7 @@ function RailNav(props: RailProps & { live: boolean; dock?: boolean }) {
           <span className={styles.lb}>サポート</span>
         </button>
       ) : null}
-      {live ? <Settings onLogout={props.onLogout} /> : (
+      {live ? <Settings /> : (
         <div className={styles.acct}>
           <span className={styles.setbtn}><GearIcon /><span>設定</span></span>
         </div>
@@ -211,14 +210,12 @@ function BuildTable({ server, client, onReload }: { server: Build | null; client
 }
 
 /**
- * レールの一番下の「⚙ 設定」とメニュー。押すと、メニューを真上に開く。項目は上から「ログアウト」、区切りの線、「保存とバックアップ」「ログフィルター」「コマンドフィルター」「会議と共有のメモリ」。
- * どの項目も、本文の代わりに設定の画面を開く（history.ts の openSettings。フィルターの画面は filter-nav.ts の openFilter）。
- * ログアウトを送っている間は、ログアウトを押せない。
+ * レールの一番下の「⚙ 設定」とメニュー。押すと、メニューを真上に開く。項目は上から「アカウント」「保存とバックアップ」「ログフィルター」「コマンドフィルター」「会議と共有のメモリ」。
+ * どの項目も、本文の代わりに設定の画面を開く（history.ts の openSettings。フィルターの画面は filter-nav.ts の openFilter）。ログアウトは「アカウント」の画面に置く。
  * 外を押すか Esc で閉じる。
  */
-function Settings({ onLogout }: { onLogout: () => Promise<void> }) {
+function Settings() {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -238,15 +235,6 @@ function Settings({ onLogout }: { onLogout: () => Promise<void> }) {
       document.removeEventListener("keydown", key, true);
     };
   }, [open]);
-  const logout = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await onLogout();
-    } finally {
-      setBusy(false);
-    }
-  };
   /** 設定の画面を開く項目。押したらメニューを閉じて開く。 */
   const page = (id: string, icon: ReactNode, text: string, run: () => void) => (
     <button type="button" role="menuitem" id={id} onClick={() => { setOpen(false); run(); }}>{icon}<span>{text}</span></button>
@@ -258,11 +246,7 @@ function Settings({ onLogout }: { onLogout: () => Promise<void> }) {
         <span>設定</span>
       </button>
       <div className={styles.acctMenu} id="acctmenu" role="menu" aria-label="設定" hidden={!open}>
-        <button type="button" role="menuitem" id="logout" aria-disabled={busy ? "true" : undefined} onClick={logout}>
-          <DoorIcon />
-          <span>ログアウト</span>
-        </button>
-        <div className={styles.sep} role="separator" />
+        {page("openAccount", <PersonIcon />, "アカウント", () => openSettings("account"))}
         {page("openStore", <SyncIcon />, "保存とバックアップ", () => openSettings("store"))}
         {page("openLogFilter", <FunnelIcon />, "ログフィルター", () => openFilter("log"))}
         {page("openFilter", <PromptIcon />, "コマンドフィルター", () => openFilter("custom"))}

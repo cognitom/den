@@ -10,7 +10,12 @@ body { margin: 0; background: var(--ground); color: var(--fg); font-family: var(
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--accent); }
-button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* コンソールはタッチで使うのが基本なので、押す所（ボタン・リンク・行・チェックボックスなど）にはフォーカスの枠を描かない（ブラウザが既定で描く枠も消す）。
+   文字を打つ欄だけは、どこに打っているかの目印に枠を残す。押す所の規則は重み 0、入力欄の規則は型のセレクタ（input）の分だけにし、部品ごとの規則を上に置けるようにする */
+:where(:focus:not(textarea):not(input):not([contenteditable])) { outline: none; }
+:where(input[type="checkbox"]:focus) { outline: none; }
+:where(input[type="radio"]:focus) { outline: none; }
+input:where(:focus-visible:not([type="checkbox"]):not([type="radio"])) { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* スクロールバーは、どのスクロールする所にも出さない */
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }

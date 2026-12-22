@@ -9,6 +9,7 @@ import m5 from "../migrations/0006-question-kind.ts";
 import m6 from "../migrations/0007-finding-pre-existing.ts";
 import m7 from "../migrations/0008-round-recorder.ts";
 import m8 from "../migrations/0009-finding-source-url.ts";
+import m9 from "../migrations/0010-push-account.ts";
 
 export const BUNDLED: readonly Migration[] = [
   { id: "0001-subagent-columns", run: m0 },
@@ -20,4 +21,5 @@ export const BUNDLED: readonly Migration[] = [
   { id: "0007-finding-pre-existing", run: m6 },
   { id: "0008-round-recorder", run: m7 },
   { id: "0009-finding-source-url", run: m8 },
+  { id: "0010-push-account", run: m9 },
 ];

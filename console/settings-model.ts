@@ -1,7 +1,69 @@
-// 設定の画面（保存とバックアップ・会議と共有のメモリ）の、DOM に触れない決めごと。den の答えを知っている形にそろえ、出す字を決める。
+// 設定の画面（アカウント・保存とバックアップ・会議と共有のメモリ）の、DOM に触れない決めごと。den の答えを知っている形にそろえ、出す字を決める。
 import { clockOf, daysAgo } from "./zoom.js";
 
 const MIN = 60_000, H = 60 * MIN, D = 24 * H;
+
+/* ---------- アカウント ---------- */
+
+/** プロファイルが使っている Claude のアカウント（list_signins の account）。 */
+export type Account = { email: string | null; org: string | null; team: boolean };
+/** プロファイル 1 つ分（list_signins の profiles の 1 件）。logged_in・expires_at・account は、den が読めなければ null。 */
+export type SigninProfile = { profile: string; repos: number; logged_in: boolean | null; expires_at: number | null; stage: "soon" | "expired" | null; account: Account | null };
+/** アカウントごとの段。title は段の見出し（Team なら組織の名前、ほかはメールアドレス）、team は見出しの右端に「Team」を出すか。 */
+export type AccountGroup = { key: string; title: string; team: boolean; profiles: SigninProfile[] };
+
+/** list_signins の結果を、知っている形にそろえる。プロファイルのない行は捨てる。 */
+export function signinsOf(p: { profiles?: unknown } | null | undefined): SigninProfile[] {
+  const list = Array.isArray(p?.profiles) ? (p.profiles as Record<string, unknown>[]) : [];
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return list.filter((r) => !!r && typeof r.profile === "string").map((r) => {
+    const a = r.account as Record<string, unknown> | null | undefined;
+    const account = a && (str(a.email) || str(a.org)) ? { email: str(a.email), org: str(a.org), team: a.team === true } : null;
+    return {
+      profile: r.profile as string,
+      repos: num(r.repos) ?? 0,
+      logged_in: typeof r.logged_in === "boolean" ? r.logged_in : null,
+      expires_at: num(r.expires_at),
+      stage: r.stage === "soon" || r.stage === "expired" ? r.stage : null,
+      account,
+    };
+  });
+}
+
+/** プロファイルを、使っているアカウントごとの段にまとめる。段とその中のプロファイルは、den の返した順（既定のプロファイルが先）。アカウントの分からないプロファイルは 1 つの段にまとめる。 */
+export function accountGroups(profiles: SigninProfile[]): AccountGroup[] {
+  const groups = new Map<string, AccountGroup>();
+  for (const p of profiles) {
+    const a = p.account;
+    const title = !a ? "アカウントが分かりません" : a.team ? (a.org ?? a.email!) : (a.email ?? a.org!);
+    const key = !a ? "?" : `${a.team ? "team" : "user"}:${title}`;
+    const g = groups.get(key) ?? { key, title, team: !!a?.team, profiles: [] };
+    g.profiles.push(p);
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
+
+/** 期限の日付と、日付と時刻の字。「1/20」「1/20 09:00」。期限は 1 年より先にならないので、年は出さない（「サインイン」の画面と同じ）。 */
+function limitDay(t: number): string {
+  const d = new Date(t);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+function limitClock(t: number): string {
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${limitDay(t)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** プロファイルの行の右の、サインインの期限の字。tone は色（muted はふだん、warn はもうすぐ切れる、crit は切れた）で、warn と crit には注意のアイコンを添える。 */
+export function limitText(p: SigninProfile): { text: string; tone: "muted" | "warn" | "crit" } {
+  if (p.logged_in === null) return { text: "分かりません", tone: "muted" };
+  if (!p.logged_in) return { text: "サインインしていません", tone: "crit" };
+  if (p.stage === "expired") return { text: "切れました", tone: "crit" };
+  if (p.stage === "soon") return { text: p.expires_at !== null ? `${limitClock(p.expires_at)} に切れます` : "もうすぐ切れます", tone: "warn" };
+  return { text: p.expires_at !== null ? `${limitDay(p.expires_at)} まで` : "サインインしています", tone: "muted" };
+}
 
 /* ---------- 保存とバックアップ ---------- */
 

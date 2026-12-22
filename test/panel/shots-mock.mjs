@@ -9,7 +9,7 @@
 // コピーするときは、スクリプトを外し、サイトの中を指すリンクの href を外し、form は送れない形（method="dialog"）にする。
 // アイコンの SVG は、内容を body の頭の <symbol> に 1 回ずつ置き、本文の svg は <use> で参照する。
 // 書き出す HTML と CSS は、読めるよう Prettier で整形する（要素ごとに改行とタブの字下げ。見た目を変えない htmlWhitespaceSensitivity: "css"）。
-// 同じ場面から同じ HTML ができるよう、ページの時計とタイムゾーンを固定し、場面の時刻をその「今」にずらす（MOCK_NOW）。
+// 同じ場面から同じ HTML ができるよう、ページの時計とタイムゾーンを固定し、場面の時刻をその「今」にずらす（MOCK_NOW）。React Aria が開くたびに変える id の数は、出てきた順の番号に替える。
 // 書き出した後は、その HTML を file:// で狭い幅と広い幅のウィンドウで開き（外への読み込みは止めて数える）、明暗ごとに撮った画像と画素で比べる。
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -22,7 +22,7 @@ import { fakeFilters } from "./shots-filter.mjs";
 import { MEETINGS, RULES, fakeMeeting } from "./shots-meeting.mjs";
 import { homeStub } from "./shots-home.mjs";
 import { guideHomeData } from "./shots-guide.mjs";
-import { LARGE_SCREEN, SCENES_NOW, STANDALONE_PAGES, diffLines, mockDiffs, mockScenes } from "./scenes.mjs";
+import { LARGE_SCREEN, MOCK_CLOCK, MOCK_NOW, SCENES_NOW, STANDALONE_PAGES, diffLines, mockDiffs, mockScenes } from "./scenes.mjs";
 import { OFFLINE_PAGE, haltPage } from "../../src/site-page.ts";
 import { MIGRATIONS_URL, haltRequest, haltUrl } from "../../src/migrations.ts";
 
@@ -39,9 +39,8 @@ const THEMES = ["light", "dark"];
 const NARROW_W = 360, WIDE_W = 1440;
 /** この幅（px）以上の画面では、広い幅の DOM を見せる。コンソールがペインを並べ始める幅（CSS の --two-w、800px）より少し広くする */
 const MOCK_BREAK = 900;
-/** 書き出しの「今」（ページの時計）とタイムゾーン。 */
-const MOCK_NOW = new Date("2026-11-30T15:00:00+09:00").getTime();
-export const MOCK_CLOCK = { timezoneId: "Asia/Tokyo", locale: "ja-JP" };
+/** 書き出しの「今」（ページの時計）とタイムゾーン。場面のデータ（「完了」の一覧の今日）も同じものから作るので、scenes.mjs に置く。 */
+export { MOCK_CLOCK };
 /** まとめたコンソールの CSS（docs/spec/mocks/ の中の名前）。 */
 const CSS_FILE = "console.css";
 /** 各場面のページの、一覧へ戻る小さなリンク（.mock-index）の書き方。 */
@@ -294,6 +293,11 @@ const MOCK_STEPS = {
     await page.waitForSelector("[data-testid=inbox-list] ol > li[data-kind=q]");
     await page.waitForTimeout(300);
   },
+  signin: async (page) => {
+    await page.waitForSelector("#signin[data-state=idle]");
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(300);
+  },
   issues: issuesReady,
   "issues-merge": async (page) => {
     await issuesReady(page);
@@ -361,13 +365,14 @@ const MOCK_STEPS = {
   },
   // リポジトリ。直近の記録が届くまで待つ
   repos: reposReady,
-  // shop のカードの歯車から設定を開く。狭い幅ではシート、広い幅では真ん中のダイアログ
+  // shop のカードの「設定」から設定を開く。狭い幅ではシート、広い幅では真ん中のダイアログ
   "repos-edit": async (page) => {
     await reposReady(page);
     await page.click("[data-testid=repo-card][data-repo=shop] [data-testid=repo-edit]");
     await page.getByLabel("マージを許すブランチ").waitFor();
     await dialogShown(page);
   },
+  account: (page) => openSetting(page, "openAccount", "#account [data-profile]"),
   store: (page) => openSetting(page, "openStore", "#storeSync"),
   filter: (page) => openSetting(page, "openFilter", "#lfText"),
   "filter-std": async (page, scene) => {
@@ -584,8 +589,18 @@ function captureDom({ mark }) {
   // 整形のマークのコメント（見た目にかかわらない）。prettier-ignore は次の要素をそのまま書き、display: … は次の要素の形を伝える
   for (const copy of keep) if (!keep.some((k) => k !== copy && k.contains(copy))) copy.before(document.createComment(" prettier-ignore "));
   for (const [copy, display] of hints) if (!keep.some((k) => k.contains(copy))) copy.before(document.createComment(` display: ${display} `));
+  // React Aria の id（react-aria<開くたびに変わる数>-…）は、その数を出てきた順の番号（頭は mark）に替え、書き出すたびに同じにする。
+  // 同じ数は同じ番号にするので、id を参照する属性（aria-labelledby など）とのつながりは保たれる。2 つの DOM で重ならないよう、mark を頭に付ける
+  const ariaIds = new Map();
+  const ariaId = (value) => value.replace(/react-aria(\d+)-/g, (_, n) => {
+    if (!ariaIds.has(n)) ariaIds.set(n, `${mark}${ariaIds.size}`);
+    return `react-aria-${ariaIds.get(n)}-`;
+  });
   for (const el of clone.querySelectorAll("*")) {
-    for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+    for (const a of [...el.attributes]) {
+      if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+      else if (a.value.includes("react-aria")) a.value = ariaId(a.value);
+    }
   }
   const attrs = (el) => [...el.attributes].map((a) => [a.name, a.value]);
   return {
@@ -699,7 +714,8 @@ async function diffRatio(page, a, b) {
 
 /** 狭い幅と広い幅で形が変わるか（html のフラグ、DOM、スクロールの位置のどれかが違う）。 */
 function mockTwo(narrow, wide) {
-  const plain = (cap) => cap.body.replace(/data-mock-scroll="[nw](\d+)"/g, 'data-mock-scroll="$1"');
+  // スクロールの位置と React Aria の id に付けた、2 つの DOM を分ける頭（n・w）は外して比べる
+  const plain = (cap) => cap.body.replace(/data-mock-scroll="[nw](\d+)"/g, 'data-mock-scroll="$1"').replace(/react-aria-[nw](\d+)-/g, "react-aria-$1-");
   const at = (cap) => JSON.stringify(cap.scrolls.map((s) => [s.top, s.left]));
   return narrow.classes.join() !== wide.classes.join() || plain(narrow) !== plain(wide) || at(narrow) !== at(wide);
 }

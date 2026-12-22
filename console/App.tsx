@@ -1,10 +1,13 @@
 // コンソールの画面。外枠（Shell）の中に、アドレスで選んだ画面を置く。ホームは Home.tsx、イシューの画面は一覧（IssuesView）、リポジトリの画面は ReposView、通知の画面は InboxView、
-// レポートの画面は ReportView を置き、設定の画面（history.ts の settings）を開いていれば、どの画面でも本文の代わりに StoreView・MeetingView・FilterView を置く。ほかの画面の中身はまだ空で、見出しと中身を置くカードだけを出す（各画面の issue で中身を置く）。
+// レポートの画面は ReportView を置き、設定の画面（history.ts の settings）を開いていれば、どの画面でも本文の代わりに AccountView・StoreView・MeetingView・FilterView を置く。ほかの画面の中身はまだ空で、見出しと中身を置くカードだけを出す（各画面の issue で中身を置く）。
+// 「サインイン」の画面（?signin=<プロファイル>）を開いていれば、設定の画面より先に、本文の代わりに SigninView を置く。
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type View, isAxis, placeOf, urlOf } from "./address.ts";
+import { type View, isAxis, placeOf, signinOf, urlOf, withSignin } from "./address.ts";
+import { AccountView } from "./AccountView.tsx";
 import { FilterView } from "./FilterView.tsx";
-import { go, movesNow, replace, useEntry } from "./history.ts";
+import { go, movesNow, pushOpen, replace, useEntry } from "./history.ts";
+import { SigninView } from "./SigninView.tsx";
 import { SUPPORT_REPO } from "./den.ts";
 import { repoRows, supportOf, useInbox, usePersonas, usePort } from "./data.ts";
 import { InboxView } from "./InboxView.tsx";
@@ -59,7 +62,13 @@ export function App() {
   const placeNow = useRef(place);
   placeNow.current = place;
   // ブラウザ通知を押して開いた（?inbox の印）か、開いているコンソールに service worker が知らせたら、通知の画面を開く。印は外す（履歴に積まない）
-  useNotifyStart((plain) => {
+  // アカウントの通知は、通知の画面の代わりに、今の画面の上に「サインイン」の画面を重ねる
+  useNotifyStart((plain, url) => {
+    const profile = url ? signinOf(new URL(url, location.origin).search) : null;
+    if (profile !== null) {
+      if (signinOf(location.search) !== profile) pushOpen(withSignin(location.pathname + location.search, profile));
+      return;
+    }
     const at = placeNow.current;
     const to = urlOf(at.repo, "inbox");
     if (plain) replace(to);
@@ -116,6 +125,8 @@ export function App() {
   const repoSheets = useRepoSheets(place.view === "repos", toast);
   // 設定の画面（本文の代わりに開く）。様子は画面を閉じても残し、ON/OFF と容量は閉じた後も送り続ける
   const settings = entry.settings;
+  // 「サインイン」の画面（?signin=<プロファイル>）。開いていれば、設定の画面と同じく本文の代わりに置く
+  const signin = signinOf(new URL(entry.href, location.origin).search);
   const backup = useBackup(settings === "store", toast);
   const meeting = useMeeting(settings === "meeting", toast);
   // サポートの開き方（レールの「サポート」のダイアログと、保存とバックアップの画面の右上のボタン）。様子は SupportProvider が持つ（App を描き直さない）
@@ -142,9 +153,8 @@ export function App() {
         updatedAt={personas.dataUpdatedAt || null}
         retry={stream.retry}
         onReload={reload.reloadNow}
-        onLogout={() => port.logout().catch(() => {})}
         tabs={
-          record.shape === "full" || settings ? undefined : place.view === "home" ? (
+          record.shape === "full" || settings || signin !== null ? undefined : place.view === "home" ? (
             <HomeTabs list={list} tab={tab} setTab={setTab} />
           ) : place.view === "issues" ? (
             <IssueTabs m={issues} />
@@ -153,7 +163,11 @@ export function App() {
           ) : undefined
         }
       >
-        {settings === "store" ? (
+        {signin !== null ? (
+          <SigninView key={signin} profile={signin} onToast={toast} />
+        ) : settings === "account" ? (
+          <AccountView onLogout={() => port.logout().catch(() => {})} />
+        ) : settings === "store" ? (
           <StoreView m={backup} />
         ) : settings === "meeting" ? (
           <MeetingView m={meeting} personas={list?.personas ?? null} />
@@ -166,7 +180,7 @@ export function App() {
         ) : place.view === "members" && main ? (
           <MembersView list={list} linked={stream.link === "open"} repo={main.repo} memberOn={memberOn} setMemberOn={setMemberOn} want={want} wantAt={wantAt} sheet={sheet} setSheet={setSheet} />
         ) : place.view === "repos" ? (
-          <ReposView m={repoSheets} personas={list?.personas ?? null} />
+          <ReposView m={repoSheets} list={list} />
         ) : place.view === "inbox" ? (
           <InboxView list={list} inbox={inbox} linked={stream.link === "open"} notify={notify} />
         ) : place.view === "report" ? (
@@ -177,7 +191,7 @@ export function App() {
             <Pane label={TITLES[place.view]} shape={place.view === "issues" ? "split" : "full"} />
           </>
         )}
-        {settings ? null : <RecordPane {...record} list={list} />}
+        {settings || signin !== null ? null : <RecordPane {...record} list={list} />}
       </Shell>
       <SupportDialog />
       <Toasts />

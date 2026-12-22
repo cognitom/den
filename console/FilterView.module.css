@@ -7,7 +7,6 @@
 .back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--fg); }
 .back svg { width: 20px; height: 20px; }
 .back:is([data-hovered], [data-pressed]) { background: var(--fill); }
-.back[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 :root:not(:global(.den-one)) .back { border-radius: 50%; }
 
 /* 読み込み中と空の知らせ、読めなかった知らせ */
@@ -52,6 +51,9 @@
 .find svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
 .find input { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
 .find input::placeholder { color: var(--muted); }
+/* type="search" の欄は、ブラウザの探す欄の飾りと消すボタンを出さず、ただの文字の欄と同じに見せる */
+.find input { appearance: none; }
+.find input::-webkit-search-decoration, .find input::-webkit-search-cancel-button { appearance: none; }
 .count { flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 24px; }
 .list > :is(.none, .offErr, .err) { box-sizing: border-box; max-width: 720px; }
@@ -61,7 +63,7 @@
 .offErr { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 10px 16px; font-size: 13px; line-height: 1.5; color: var(--crit); overflow-wrap: anywhere; }
 /* 段の見出しはカードと同じ左右に置き、字はカードの中の行と同じく 16px 内に、行の字と同じ 15px にする */
 .sec { box-sizing: border-box; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); padding: 20px 16px 8px; font-size: 15px; font-weight: 400; line-height: 1.4; color: var(--muted); }
-.card { --rpl: 16px; --rpr: 16px; --match-enclosing-surface: var(--card); box-sizing: border-box; display: block; max-width: 720px; margin: 0 var(--sgr) 0 var(--sgl); overflow: hidden; border-radius: var(--card-r); background: var(--card); }
+/* 段のカードは設定の盤の段（Board.module.css の .group）と同じ形 */
 .group { display: contents; }
 /* 下の添え書き。地の上に線なしで、カードと同じ左右に置く */
 .note { flex: none; box-sizing: border-box; max-width: 720px; display: flex; align-items: center; gap: 8px; margin: 0 var(--sgr) 0 var(--sgl); padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); font-size: 12.5px; color: var(--muted); }
@@ -69,9 +71,8 @@
 .mark { border-radius: 2px; background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; }
 
 /* 標準フィルターの行。左に開くアイコン、見出しの文と :id、右にスイッチ。オーバーライド（data-ext）は字下げし、開くアイコンの代わりに「↳ 」。OFF の行と、添えた親の行（data-near）は薄く出す */
-.row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--rpr) 0 0; }
+.row { display: flex; align-items: center; gap: 10px; min-height: var(--row-h); padding: 0 var(--rpr) 0 0; }
 .hit { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.hit[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cv { flex: none; display: flex; width: 18px; height: 18px; color: var(--muted); }
 .cv svg { width: 18px; height: 18px; }
 .tx { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
@@ -109,6 +110,5 @@
 .reset[data-disabled] { cursor: progress; }
 /* Bash の行は、行ごと押すボタン（右端の「›」でカスタムフィルターの画面へ） */
 .cmdRow { box-sizing: border-box; width: 100%; margin: 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.cmdRow[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .lgo { flex: none; display: flex; justify-content: center; width: 44px; color: var(--muted); }
 .lgo svg { width: 18px; height: 18px; }

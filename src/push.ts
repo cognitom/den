@@ -1,6 +1,6 @@
 /**
  * ブラウザの通知（Web Push）。コンソールの「通知の設定」のシートで登録した購読を `den.db` の表 `push_subscriptions` に持ち、
- * 人格が質問・承認・連絡を登録したら（`ask_question`）、その種類をオンにしている購読に送る。
+ * 人格が質問・承認・連絡を登録したら（`ask_question`）と、den がアカウントの通知（Claude のサインインの期限）を登録したら、その種類をオンにしている購読に送る。
  * 種類のオン・オフは購読（ブラウザ）ごと。送るのは npm の `web-push` で、VAPID の鍵は初めに作って表 `push_keys` に残す（作り直すと、今の購読はすべて送れなくなる）。
  * 押し先のサービスが「もうない」（404・410）と答えた購読は外し、外したことを記録に残す。
  * ブラウザが購読を替えたら、service worker が新しい購読を前と同じ種類で登録し直し、前の購読を外す（src/site-page.ts）。
@@ -37,6 +37,8 @@ export const SUBSCRIPTIONS_MAX = 50;
 export const PUSH_BODY_MAX = 200;
 /** 通知を押したときに開くページ。コンソールのホームを開いて「通知」の画面を重ねる（console/notify.ts）。 */
 export const INBOX_URL = "/?inbox";
+/** アカウントの通知を押したときに開くページ。コンソールのホームに、プロファイル（`~/.claude-xxx`）の「サインイン」の画面を重ねる（console/SigninView.tsx）。 */
+export const signinUrl = (profile: string): string => `/?signin=${encodeURIComponent(profile)}`;
 /** 押し先のサービスが届けられないときに持っておく時間（秒）。 */
 const TTL_SECONDS = 24 * 3600;
 

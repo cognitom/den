@@ -44,13 +44,13 @@ test("ひと眠りの起動に失敗したら、接続中に残さない", async
   expect((await den.get("a")).state).toBe("online");
 });
 
-test("ひと眠りで新しいセッションが見えないまま時間切れになったら、記録のバックグラウンドセッションとグループを前のままにして保存し、起動したバックグラウンドセッションを止める", async () => {
+test("ひと眠りで新しいセッションが見えないまま時間切れになったら、記録のバックグラウンドセッションとプロファイルを前のままにして保存し、起動したバックグラウンドセッションを止める", async () => {
   let group: string | null = null;
   const den = await manager(async () => [repo("a", group)]);
   await den.turnOn("a");
   const store = (den as unknown as { store: Store }).store;
   const before = { ...store.get("a")! };
-  // リポジトリの既定のグループを替える（ひと眠りで g に移ろうとする）
+  // リポジトリの既定のプロファイルを替える（ひと眠りで g に移ろうとする）
   group = "g";
   await Bun.write(join(profileDir("g"), ".claude.json"), "{}");
   // 次に起動するバックグラウンドセッションを `claude agents` に出さない
@@ -75,7 +75,7 @@ test("ひと眠りで新しいセッションが見えないまま時間切れ�
 const napFailures = async (den: Manager) =>
   (await den.get("a")).events.filter((event) => event.text.startsWith("ひと眠りの新しいセッション")).map((event) => [event.text, event.tags]);
 
-test("ひと眠りで時間切れのとき、起動したバックグラウンドセッションを止められなければ、止める手順（グループのプロファイルの claude stop）を記録に添える", async () => {
+test("ひと眠りで時間切れのとき、起動したバックグラウンドセッションを止められなければ、止める手順（人格のプロファイルの claude stop）を記録に添える", async () => {
   const den = await manager([repo("a", "g")]);
   await Bun.write(join(profileDir("g"), ".claude.json"), "{}");
   await den.turnOn("a");

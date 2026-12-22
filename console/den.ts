@@ -20,7 +20,7 @@ export type Persona = {
   merge?: Merge;
   /** 今のセッション。一度も起動していなければ null（担当を増やすときの引き継ぎ元に選べず、「ひと眠り（全員）」も頼まない）。 */
   session_id?: string | null;
-  /** リポジトリのグループ（Claude のプロファイル）。 */
+  /** リポジトリの既定の Claude のプロファイル。 */
   repo_group?: string | null;
   /** 指定したモデル（den のモデルの別名）。指定なしは null。 */
   model?: string | null;
@@ -88,6 +88,8 @@ export type Work = {
   issues: WorkIssue[];
   pulls: WorkPull[];
   closed_pulls?: WorkPull[];
+  /** 人格が本文かタイトルを書き換えた issue と PR の番号ごとの、最後の書き換えの連番。変わったら開いている本文を読み直す。 */
+  rereads?: Record<string, number>;
 };
 
 /** `list_closed_issues` の 1 件。 */
@@ -168,9 +170,10 @@ export type Rec = {
   [key: string]: unknown;
 };
 
-/** 人格の質問・承認・連絡（`list_questions` の 1 件）。 */
+/** 人格の質問・承認・連絡と、den のアカウントの通知（`list_questions` の 1 件）。profile はアカウントの通知の、サインインし直すプロファイル（~/.claude-xxx）。 */
 export type FullQuestion = Question & {
-  kind?: "question" | "approval" | "notice";
+  kind?: "question" | "approval" | "notice" | "account";
+  profile?: string;
   text: string;
   choices?: string[];
   recommend?: number | null;
@@ -180,7 +183,7 @@ export type FullQuestion = Question & {
 };
 
 /** レビューの指摘の 1 件（`list_working_issues` の findings の回の findings）。 */
-export type Finding = { ref: string; state: string; summary: string; source?: string; source_name?: string | null; reason?: string | null; split_to?: string | null };
+export type Finding = { ref: string; state: string; summary: string; source?: string; source_name?: string | null; reason?: string | null; split_to?: string | null; updated_at?: number };
 
 /** 開いた PR（`list_working_issues` の pulls の 1 件）。 */
 export type Pull = { number: number; state: string; url?: string; non_default_base?: string | null; diff?: DiffSize; all_green?: boolean };

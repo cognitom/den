@@ -10,7 +10,7 @@ export type Repo = {
   emoji: string;
   fullName: string;
   path: string;
-  /** 既定のグループ。null は既定のプロファイル（`~/.claude`）。 */
+  /** 人格が既定で使うプロファイル。null は既定のプロファイル（`~/.claude`）。 */
   group: string | null;
   /** 登録した時刻（ミリ秒）。`repos.json` に書かれていない（読めない形の）ものは持たない。 */
   addedAt?: number;
@@ -84,7 +84,7 @@ const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SCAN_DEPTH = 3;
 const SCAN_SKIP: ReadonlySet<string> = new Set(["node_modules"]);
 
-/** グループの名前の規則。`~/.claude-<グループ>` のパスに使う。 */
+/** プロファイルの名前の規則。`~/.claude-<名前>` のパスに使う。 */
 export function isGroupName(value: string): boolean {
   return SHORT_NAME.test(value);
 }
@@ -96,7 +96,7 @@ export function expandHome(path: string, home: string): string {
 }
 
 /**
- * `repos.json` を読む。形が合わない項目（短縮名・owner/repo・グループが規則に合わない、場所が絶対パスでない）と、
+ * `repos.json` を読む。形が合わない項目（短縮名・owner/repo・プロファイルが規則に合わない、場所が絶対パスでない）と、
  * 前の項目と短縮名・場所・owner/repo（大文字と小文字は区別しない）のどれかが重なる項目は飛ばす。全体が読めない形なら投げる。
  */
 export function parseRepos(text: string, home: string): Repo[] {
@@ -228,7 +228,7 @@ export type ReposFileOptions = {
   cloneTimeoutMs?: number;
   /** 読めなかったことを知らせる。既定は console.error。 */
   log?: (message: string) => void;
-  /** 既定のプロファイル（`DEN_CLAUDE_DIR`）。グループ `xxxx` のプロファイルは `<claudeDir>-xxxx`。既定は `~/.claude`。 */
+  /** 既定のプロファイル（`DEN_CLAUDE_DIR`）。プロファイル `xxxx` は `<claudeDir>-xxxx`。既定は `~/.claude`。 */
   claudeDir?: string;
   /** `repos.json` を書いたあとに呼ぶ（den は人格の一覧のリビジョンを増やす）。 */
   onWrite?: () => void;
@@ -543,7 +543,7 @@ export class ReposFile {
   }
 
   /**
-   * コンソールの一覧（`list`）と、編集で選べるグループ（`groups`）と、clone しているところ（`cloning`）。`repos.json` は 1 回だけ読む。
+   * コンソールの一覧（`list`）と、編集で選べるプロファイル（`groups`）と、clone しているところ（`cloning`）。`repos.json` は 1 回だけ読む。
    * `cloning` は、追加（`add`）か載っている項目の clone（`cloneMissing`）で `gh repo clone` しているもの。追加なら、終わるまで `repos` には載らない。
    */
   async listing(): Promise<{ repos: RepoRow[]; groups: Array<string | null>; cloning: CloningRepo[] }> {
@@ -574,11 +574,11 @@ export class ReposFile {
   }
 
   /**
-   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・グループ（`group`）・マージを許すブランチ（`merge_branches`）・対象外フォルダ（`excluded_dirs`）を書き換える。省いた項目は変えない。
+   * 短縮名 `name` の項目の絵文字（`emoji`）・表示名（`display_name`）・プロファイル（`group`）・マージを許すブランチ（`merge_branches`）・対象外フォルダ（`excluded_dirs`）を書き換える。省いた項目は変えない。
    * マージを許すブランチと対象外フォルダは、文字列の配列か改行で区切った文字列。空にすると `repos.json` から鍵を消す（どのブランチも許す、デフォルトを除く）。
    * 項目を書くときは、前の名前の `test_dirs` を `excluded_dirs` に移す。
-   * 保存先と短縮名とほかの鍵は変えない。グループは null（既定）か、`repos.json` で使われているグループか、
-   * プロファイルのディレクトリ（`<claudeDir>-<グループ>`）があるグループだけ。
+   * 保存先と短縮名とほかの鍵は変えない。プロファイルは null（既定）か、`repos.json` で使われているものか、
+   * ディレクトリ（`<claudeDir>-<名前>`）があるものだけ。
    * ない短縮名は `not_found`、形の合わない値は `invalid`。書き換えた後の行を返す。
    */
   edit(name: string, changes: RepoEdit): Promise<RepoRow> {
@@ -612,7 +612,7 @@ export class ReposFile {
       const index = indices[at]!;
       const current = entries[index] as Record<string, unknown>;
       if (group !== undefined) {
-        if (group !== null && group !== repos[at]!.group && !(await this.selectable(group, repos))) throw new DenError("invalid", `選べないグループです: ${group}`);
+        if (group !== null && group !== repos[at]!.group && !(await this.selectable(group, repos))) throw new DenError("invalid", `選べないプロファイルです: ${group}`);
         update.group = group;
       }
       const written = writtenNames(current);
@@ -641,7 +641,7 @@ export class ReposFile {
     });
   }
 
-  /** 編集で選べるグループか。`repos.json` で使われているか、そのグループのプロファイル（`profileOf`）のディレクトリがある。 */
+  /** 編集で選べるプロファイルか。`repos.json` で使われているか、そのディレクトリ（`profileOf`）がある。 */
   private async selectable(group: string, repos: readonly Repo[]): Promise<boolean> {
     if (!isGroupName(group)) return false;
     if (repos.some((repo) => repo.group === group)) return true;
@@ -653,8 +653,8 @@ export class ReposFile {
   }
 
   /**
-   * 編集で選べるグループ（`edit` が受けるもの）。既定（null）を先頭に、`repos.json` で使われているグループと、
-   * プロファイルのディレクトリ（`<claudeDir>-<グループ>`）があるグループを名前の順で。一覧は `read` と同じ読み方。
+   * 編集で選べるプロファイル（`edit` が受けるもの）。既定（null）を先頭に、`repos.json` で使われているものと、
+   * ディレクトリ（`<claudeDir>-<名前>`）があるものを名前の順で。一覧は `read` と同じ読み方。
    */
   async groups(): Promise<Array<string | null>> {
     return this.groupsOf(await this.read());
@@ -668,7 +668,7 @@ export class ReposFile {
     try {
       names = (await readdir(dirname(claudeDir))).filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length));
     } catch {
-      // プロファイルを置く場所が読めなければ、使われているグループだけ
+      // プロファイルを置く場所が読めなければ、使われているプロファイルだけ
     }
     const profiles: string[] = [];
     for (const name of names) if (isGroupName(name) && (await isDir(profileOf(claudeDir, "", name).dir))) profiles.push(name);

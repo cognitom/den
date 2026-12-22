@@ -1,0 +1,17 @@
+/* 列のカードを下に引いて読み直す（PullReload.tsx）。包む要素は、列の中でカードの代わりに広がり、カード（最後の子）を引いた量（--pull）だけ下へずらす。
+   ずらすのは top にする（transform は、カードの中の position: fixed の基準を替えてしまう） */
+/* 引いた分は列の中で切り、カードの重なりも列の中に閉じる（下のスイッチ（TabBar）を覆わない） */
+.pull { position: relative; isolation: isolate; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.pull > :last-child { position: relative; z-index: 1; top: var(--pull, 0px); transition: top .25s ease; }
+.pull[data-drag] > :last-child { transition: none; }
+
+/* 空いたところの中央の丸。40px、地は --float、薄い影。矢（ReloadIcon 20px）は --accent で、引いた量に合わせて回る。読んでいる間は Spin */
+.ring { position: absolute; z-index: 0; left: 50%; top: calc(var(--pull, 0px) / 2 - 20px); box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: var(--float); box-shadow: var(--shadow); color: var(--accent); opacity: var(--pull-o, 0); pointer-events: none; transition: top .25s ease, opacity .25s ease; }
+.pull[data-drag] > .ring { transition: none; }
+.arrow { display: flex; transform: rotate(var(--pull-turn, 0deg)); }
+.arrow svg { width: 20px; height: 20px; display: block; }
+.spin { width: 20px; height: 20px; border-width: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pull > :last-child, .ring { transition: none; }
+}

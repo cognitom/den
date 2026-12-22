@@ -7,7 +7,7 @@ import { AuthStore } from "../src/auth-store.ts";
 import { DenError } from "../src/errors.ts";
 import type { Manager } from "../src/manager.ts";
 import { consoleAssets } from "../src/panel.ts";
-import { BG, consoleDocument, HALT_SCRIPT, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/site-page.ts";
+import { CARD, consoleDocument, GROUND, HALT_SCRIPT, haltPage, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/site-page.ts";
 import { Site, siteOrigin, webPort } from "../src/site.ts";
 import { codeAt, encodeBase32 } from "../src/totp.ts";
 
@@ -40,6 +40,10 @@ const manager = {
   subscribe: () => () => {},
   addRepo: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
   cloneRepo: async (name: string) => ({ name, present: true }),
+  signinCallback: async (code: unknown, state: unknown) => {
+    if (state !== "St4te") throw new DenError("not_found", "承認を待っているサインインがありません");
+    return `~/.claude-${String(code)}`;
+  },
 } as unknown as Manager;
 
 let dir: string;
@@ -90,6 +94,17 @@ test("リクエストごとに受けた時刻・web・メソッド・パス・�
   } finally {
     spy.mockRestore();
   }
+});
+
+test("サインインの受け口（GET /signin/callback）は cookie で確かめ、code と state を den に渡して、そのプロファイルの「サインイン」の画面へ移す。合うサインインがなければ 404", async () => {
+  expect((await call("/signin/callback?code=acme&state=St4te")).headers.get("location")).toBe("/login");
+  const cookie = await session();
+  const back = await call("/signin/callback?code=acme&state=St4te", { headers: { Cookie: cookie } });
+  expect({ status: back.status, location: back.headers.get("location") }).toEqual({ status: 303, location: `/?signin=${encodeURIComponent("~/.claude-acme")}` });
+  const miss = await call("/signin/callback?code=acme&state=other", { headers: { Cookie: cookie } });
+  expect(miss.status).toBe(404);
+  expect(await miss.text()).toContain("承認を待っているサインインがありません");
+  expect((await call("/signin/callback?code=acme&state=St4te", { method: "POST", headers: { Cookie: cookie, Origin: ORIGIN } })).status).toBe(405);
 });
 
 test("/api/add_repo と /api/clone_repo だけ、ログインしていればアイドル切断を外す（clone を待つため）", async () => {
@@ -374,7 +389,7 @@ test("service worker は、新しい通知を受けたら、答え済み・取�
   expect((await workerPush(["#q2"], plain)).sort()).toEqual(["#q12", "#q2"]);
 });
 
-test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地は manifest と同じ色", async () => {
+test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地はコンソールの地と同じ色", async () => {
   const manifest = (await (await call("/manifest.webmanifest")).json()) as Record<string, unknown>;
   expect(manifest.theme_color).toBe("#f9f9f9");
   expect(manifest.background_color).toBe("#f9f9f9");
@@ -386,8 +401,16 @@ test("manifest は地の色を持ち、向きを決めず、タイトルバー�
   expect(sw.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
   expect(await sw.text()).toBe(SERVICE_WORKER);
   expect(SERVICE_WORKER).not.toContain("caches.");
-  expect(OFFLINE_PAGE).toContain(`--bg:${BG.light}`);
-  expect(OFFLINE_PAGE).toContain(`--bg:${BG.dark}`);
+  // 「つながりません」と「den の更新が止まっています」のページの地と囲みの地は、コンソールの --ground と --card と同じ
+  const tokens = await Bun.file("console/tokens.css").text();
+  expect(tokens).toContain(`--ground: ${GROUND.light}; --card: ${CARD.light};`);
+  expect(tokens).toContain(`--ground: ${GROUND.dark}; --card: ${CARD.dark};`);
+  const halt = haltPage({ request: "r", url: "u", mark: "m" });
+  for (const page of [OFFLINE_PAGE, halt]) {
+    for (const scheme of ["light", "dark"] as const) {
+      expect(page).toContain(`--bg:${GROUND[scheme]};--card:${CARD[scheme]};`);
+    }
+  }
 });
 
 test("ログインの画面と「つながりません」の画面は、タイトルバーをなくしたウィンドウで上端につかめるバーを置き、内容をその下から始める", async () => {

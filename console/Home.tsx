@@ -218,7 +218,7 @@ function timelineBody(timeline: ReturnType<typeof useTimeline>, items: Item[], c
   if (!items.length) return <p className={styles.none}>{count ? "選んだタグの記録はありません" : "人格の動きはまだありません。"}</p>;
   return (
     <>
-      <Timeline items={items} />
+      <Timeline items={items} flush />
       {more ? <p className={`${styles.none} ${styles.more}`} data-testid="home-more">{timeline.olderBusy ? "読み込み中…" : ""}</p> : null}
     </>
   );

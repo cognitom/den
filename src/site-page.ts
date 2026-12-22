@@ -1,8 +1,15 @@
 // HTTP サーバーのコンソールのページの形と、service worker の内容。
 // Bun に固有の読み込みを持たないので、撮影（node の test/panel/web-page.mjs）からも読む。
 
-/** ログインや「つながりません」などの単独のページの地と、PWA のテーマの色。明るいモードと暗いモード。 */
+/** ログインの画面の地と、theme-color・manifest の色（PWA のテーマの色と地）。明るいモードと暗いモード。 */
 export const BG = { light: "#f9f9f9", dark: "#151515" };
+
+/**
+ * コンソールの CSS を読まない「つながりません」と「den の更新が止まっています」のページの、地（console/tokens.css の --ground）と、
+ * その上の囲みとボタンの地（--card）。明るいモードと暗いモード。tokens.css と同じ値にする（bun test で確かめる）。
+ */
+export const GROUND = { light: "#efefef", dark: "#0b0b0b" };
+export const CARD = { light: "#ffffff", dark: "#151515" };
 
 /**
  * コンソールのページの head の、文字コード・画面・色・アイコン・manifest。
@@ -68,17 +75,20 @@ export function consoleDocument(version?: string): string {
 <div id="root"></div><script src="${CONSOLE_JS}${q}"></script>${SW_SCRIPT}</body></html>`;
 }
 
-/** den に届かないときに service worker が出すページ。「つながりません」と読み直すボタン。地の色はコンソールと同じ。 */
+/**
+ * den に届かないときに service worker が出すページ。「つながりません」と読み直すボタン。地と、ボタンの地はコンソールと同じ（GROUND・CARD）。
+ * 「den の更新が止まっています」のページと同じ高さから、真ん中にそろえて並べる。
+ */
 export const OFFLINE_PAGE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)"><title>den</title>
 <style>
-:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--float:#ffffff}
-@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--float:#202020}}
+:root{color-scheme:light dark;--bg:${GROUND.light};--card:${CARD.light};--fg:#131313;--muted:#6b6b6b}
+@media (prefers-color-scheme:dark){:root{--bg:${GROUND.dark};--card:${CARD.dark};--fg:#f9f9f9;--muted:#a3a3a3}}
 html{touch-action:manipulation}
-${TITLEBAR_STYLE}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif;text-align:center}
-h1{margin:0;font-size:18px}
-p{margin:0;color:var(--muted);font-size:14px;max-width:36ch}
-button{font:inherit;font-size:15px;min-height:44px;padding:0 20px;border:1px solid var(--line);border-radius:22px;background:var(--float);color:var(--fg);cursor:pointer}
+${TITLEBAR_STYLE}body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(56px + env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif;text-align:center}
+h1{margin:0;font-size:20px;font-weight:600;line-height:1.4}
+p{margin:6px 0 0;color:var(--muted);font-size:14px;max-width:36ch}
+button{margin-top:24px;font:inherit;font-size:15px;min-height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--card);color:var(--fg);cursor:pointer}
 </style></head><body>
 ${TITLEBAR}
 <h1>つながりません</h1>
@@ -106,7 +116,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 
 /**
  * den のマイグレーションが止まったときに、コンソールのページの代わりに出すページ。コンソールの CSS を読まず（「つながりません」と同じ作り）、den.db も読まない。
- * 出すのはアイコン、見出し、一言、プロンプトのフィールド（下にコピーのボタン）だけ。halt.request はプロンプト、halt.url はその中の手順書の URL（リンクにするのはこれだけ）、
+ * 出すのはアイコン、見出し、一言（ここまでは真ん中にそろえる）、プロンプトの囲み（地は CARD、下の段にコピーのボタン）だけ。地は GROUND。halt.request はプロンプト、halt.url はその中の手順書の URL（リンクにするのはこれだけ）、
  * halt.mark は止まり方のマーク（HTTP サーバーの /health の `halted` と同じ。ページの script が比べる）。
  */
 export function haltPage(halt: { request: string; url: string; mark: string }): string {
@@ -120,16 +130,16 @@ export function haltPage(halt: { request: string; url: string; mark: string }): 
 <meta name="theme-color" content="${BG.light}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${BG.dark}" media="(prefers-color-scheme: dark)"><title>den</title>
 <link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="manifest" href="/manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:${BG.light};--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--float:#ffffff;--accent:#b85434;--crit:#b1352e;--crit-soft:#f5e1dc}
-@media (prefers-color-scheme:dark){:root{--bg:${BG.dark};--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--float:#202020;--accent:#d97757;--crit:#ee7a70;--crit-soft:#3a211e}}
+:root{color-scheme:light dark;--bg:${GROUND.light};--card:${CARD.light};--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--accent:#b85434;--crit:#b1352e;--crit-soft:#f5e1dc}
+@media (prefers-color-scheme:dark){:root{--bg:${GROUND.dark};--card:${CARD.dark};--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--accent:#d97757;--crit:#ee7a70;--crit-soft:#3a211e}}
 html{touch-action:manipulation}
 ${TITLEBAR_STYLE}body{margin:0;min-height:100vh;min-height:100dvh;padding:calc(56px + env(safe-area-inset-top,0px) + var(--tbh)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
-main{max-width:560px;margin:0 auto}
-.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--crit-soft);color:var(--crit)}
-.mark svg{width:20px;height:20px}
-h1{margin:20px 0 4px;font-size:20px;line-height:1.4}
-.lead{margin:0;color:var(--muted);font-size:14px}
-.box{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--float);overflow:hidden}
+main{display:flex;flex-direction:column;align-items:center;max-width:560px;margin:0 auto;text-align:center}
+.mark{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--crit-soft);color:var(--crit)}
+.mark svg{width:28px;height:28px}
+h1{margin:16px 0 0;font-size:20px;font-weight:600;line-height:1.4}
+.lead{margin:6px 0 0;color:var(--muted);font-size:14px}
+.box{align-self:stretch;margin-top:24px;border-radius:28px;background:var(--card);overflow:hidden;text-align:left}
 #ask{margin:0;padding:16px;font-size:15px;overflow-wrap:anywhere}
 #ask a{color:var(--accent);text-decoration:none}
 #copy{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:15px;cursor:pointer}
@@ -166,7 +176,7 @@ export const NAVIGATION_LIMIT_MS = 8000;
  * service worker（/sw.js）。受けるのは GET のページの移動だけ。den のレスポンスが NAVIGATION_LIMIT_MS までに届けばそのまま返し、
  * 届かないか UNREACHABLE のレスポンスなら「つながりません」のページを返す。上限に達した取得は abort して接続を残さない。何もキャッシュしない。
  * ブラウザの通知（Web Push。src/push.ts）も受けて、人格の名前と文を出す。出したら、通知に載った答えを待つ番号にない質問の通知（答え済み・取り下げ）を閉じる。押したら、開いているコンソール（ログインのページのほか）があれば前に出して「通知」の画面を開かせ
- * （ページに { den: "inbox" } を送る。console/notify.ts）、なければ通知の url（「通知」の画面）を新しく開く。
+ * （ページに { den: "inbox", url } を送る。console/notify.ts。url がアカウントの通知の「サインイン」の画面なら、そちらを開かせる）、なければ通知の url（「通知」か「サインイン」の画面）を新しく開く。
  * ブラウザが購読を替えたら（pushsubscriptionchange）、新しい購読を前の購読と同じ種類で den に登録し直し、前の購読を den から外す。
  */
 export const SERVICE_WORKER = `// den の HTTP サーバーの service worker。src/site-page.ts が作る。
@@ -261,7 +271,8 @@ self.addEventListener("notificationclick", (event) => {
     });
     if (page) {
       await page.focus();
-      page.postMessage({ den: "inbox" });
+      const to = new URL(url);
+      page.postMessage({ den: "inbox", url: to.pathname + to.search });
       return;
     }
     await self.clients.openWindow(url);

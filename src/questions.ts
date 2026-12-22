@@ -1,6 +1,6 @@
 /**
  * 人格から利用者への質問・承認・連絡を `den.db` の表 `persona_questions` に持つ。番号は den 全体の通し番号で、`#q<番号>`（`#q12`）で指す。
- * 宛先は利用者だけ。種類（`kind`）は `question`（質問）・`approval`（承認。答えは「承認」の 1 つだけ）・`notice`（連絡。答えるものがない）。
+ * 宛先は利用者だけ。種類（`kind`）は `question`（質問）・`approval`（承認。答えは「承認」の 1 つだけ）・`notice`（連絡。答えるものがない）・`account`（アカウント。den が Claude のサインインの期限を知らせる連絡）。
  * 状態は `waiting`（答えを待つ。連絡では利用者が片付けるまで残っている）・`answered`（答え済み）・`withdrawn`（取り下げ）。
  * コンソールから答えた答えとコンソールから取り下げたことは、連絡係で人格に届けるまで `delivered_at` を null にしておく（den を起動し直しても届け直す）。
  * 連絡の取り下げは人格に届けない（取り下げたときに `delivered_at` を埋める）。
@@ -28,15 +28,20 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS persona_questions (
   kind TEXT NOT NULL DEFAULT 'question'
 )`;
 
-/** 種類。質問・承認・連絡。 */
-export const QUESTION_KINDS = ["question", "approval", "notice"] as const;
+/** 種類。質問・承認・連絡・アカウント。アカウントは、den が Claude のサインインの期限を知らせる連絡（#1409）で、人格は登録しない（`ASK_KINDS`）。 */
+export const QUESTION_KINDS = ["question", "approval", "notice", "account"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
+/** 人格が `ask_question` で登録できる種類。 */
+export const ASK_KINDS = ["question", "approval", "notice"] as const satisfies readonly QuestionKind[];
+
+/** 答えるもののない種類（連絡とアカウント）。利用者が片付けるか、登録したものが取り下げるまで残る。 */
+export const isNoticeKind = (kind: QuestionKind): boolean => kind === "notice" || kind === "account";
 
 /** 承認の、ただ 1 つの選択肢。 */
 export const APPROVE_CHOICE = "承認";
 
-/** 返事を待つ種類（返事待ち・`needs` を決める）。連絡は含めない。 */
-const AWAITS_REPLY = "kind != 'notice'";
+/** 返事を待つ種類（返事待ち・`needs` を決める）。連絡とアカウントは含めない。 */
+const AWAITS_REPLY = "kind IN ('question', 'approval')";
 
 /** コンソールから取り下げた質問の理由。 */
 export const USER_WITHDRAWN_REASON = "利用者が取り下げた";
@@ -148,7 +153,7 @@ export class Questions {
   answer(num: number, persona: string | null, choice: string | number | null, text: string | null, delivered: boolean, at: number): Question {
     if (choice === null && text === null) throw new DenError("invalid", "choice か text のどちらかが要ります");
     return this.change(num, persona, (row) => {
-      if (row.kind === "notice") throw new DenError("invalid", `#q${num} は連絡なので、答えるものがありません`);
+      if (isNoticeKind(row.kind)) throw new DenError("invalid", `#q${num} は${row.kind === "account" ? "アカウントの通知" : "連絡"}なので、答えるものがありません`);
       // 承認は「承認」を選んだときだけ答え済みにする（断られた承認と見分けられるように。断られたら取り下げる）
       if (row.kind === "approval" && choice === null) throw new DenError("invalid", `#q${num} は承認なので、choice（1 か「承認」）が要ります。断られたら取り下げてください`);
       const choices = JSON.parse(row.choices) as string[];
@@ -183,7 +188,7 @@ export class Questions {
     return this.change(num, null, (row) => {
       this.db
         .query("UPDATE persona_questions SET state = 'withdrawn', reason = $reason, updated_at = $at, delivered_at = $delivered WHERE num = $num")
-        .run({ num, reason: USER_WITHDRAWN_REASON, at, delivered: row.kind === "notice" ? at : null });
+        .run({ num, reason: USER_WITHDRAWN_REASON, at, delivered: isNoticeKind(row.kind) ? at : null });
     });
   }
 
@@ -198,7 +203,7 @@ export class Questions {
       const moved =
         heir === null
           ? 0
-          : this.db.query("UPDATE persona_questions SET persona = $heir, updated_at = $at WHERE persona = $persona AND state = 'waiting' AND kind = 'notice'").run({ persona, heir, at }).changes;
+          : this.db.query("UPDATE persona_questions SET persona = $heir, updated_at = $at WHERE persona = $persona AND state = 'waiting' AND kind IN ('notice', 'account')").run({ persona, heir, at }).changes;
       const withdrawn = this.db
         .query("UPDATE persona_questions SET state = 'withdrawn', reason = $reason, updated_at = $at, delivered_at = $at WHERE persona = $persona AND state = 'waiting'")
         .run({ persona, reason, at }).changes;
@@ -304,11 +309,11 @@ export function questionRecommend(value: unknown, choices: readonly string[]): n
   return value;
 }
 
-/** 種類（`kind`）の引数。省けば（null も）質問。 */
+/** 人格が登録する種類（`kind`）の引数。省けば（null も）質問。アカウントは den だけが登録するので受けない。 */
 export function questionKind(value: unknown): QuestionKind {
   if (value === undefined || value === null) return "question";
-  if (typeof value === "string" && (QUESTION_KINDS as readonly string[]).includes(value)) return value as QuestionKind;
-  throw new DenError("invalid", `kind は ${QUESTION_KINDS.join("・")} のどれかです`);
+  if (typeof value === "string" && (ASK_KINDS as readonly string[]).includes(value)) return value as QuestionKind;
+  throw new DenError("invalid", `kind は ${ASK_KINDS.join("・")} のどれかです`);
 }
 
 /**

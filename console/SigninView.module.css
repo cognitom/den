@@ -1,0 +1,41 @@
+/* 「サインイン」の画面（SigninView.tsx）。
+   本文は真ん中に最大 560px。上から丸いアイコン（--card の丸。済んだら --ok-soft、失敗は --warn-soft）、見出し、プロファイルを添えた一文、手順のカード（--card）、操作のボタン。
+   1 列では操作のボタンを下に寄せ、横いっぱいにする。広い幅ではカードのすぐ下に置く */
+.body { display: flex; flex-direction: column; }
+.top { box-sizing: border-box; flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: calc(560px + var(--sgl) + var(--sgr)); margin: 0 auto; padding: 28px var(--sgr) 0 var(--sgl); text-align: center; }
+.badge { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--card); color: var(--accent); }
+.badge[data-tone="ok"] { background: var(--ok-soft); color: var(--ok); }
+.badge[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }
+.badge svg { width: 28px; height: 28px; }
+.title { margin: 16px 0 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.lead { margin: 6px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.profile { font-family: var(--font-mono); font-size: 13px; color: var(--fg); }
+.loading { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 48px 0 0; color: var(--muted); font-size: 14px; }
+
+.form { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; margin-top: 24px; text-align: left; }
+/* 手順のカード。行どうしに線を引く */
+.steps { margin: 0; padding: 0 16px; list-style: none; border-radius: var(--card-r); background: var(--card); }
+.step { display: flex; gap: 12px; padding: 16px 0; }
+.step + .step { border-top: 1px solid var(--line); }
+.mark { flex: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mark svg { width: 14px; height: 14px; }
+.step[data-at="now"] .mark { background: var(--accent); color: var(--on-accent); }
+.step[data-at="next"] .mark { border: 1.5px solid var(--line); color: var(--muted); }
+.step[data-at="done"] .mark { background: var(--ok-soft); color: var(--ok); }
+.stepBody { flex: 1 1 auto; min-width: 0; display: grid; gap: 10px; align-content: start; }
+.stepText { font-size: 15px; line-height: 24px; color: var(--muted); }
+.step[data-at="now"] .stepText { font-weight: 600; color: var(--fg); }
+.wait { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+/* 貼り付け欄。--fill の地に等幅の字 */
+.code input { border-color: transparent; background: var(--fill); font-family: var(--font-mono); font-size: 15px; }
+
+/* 操作のボタン。1 列では下に寄せて横いっぱい、広い幅ではカードのすぐ下 */
+.actions { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: auto; padding-top: 24px; text-align: center; }
+:root:not(:global(.den-one)) .actions { margin-top: 0; }
+/* 手順のカードのない形（済んだ・失敗・読み込めない）。Top の中で横いっぱいにし、1 列では下に寄せる */
+.bottom { align-self: stretch; }
+.wide { width: 100%; }
+/* 済んだ形の「閉じる」。地は --card */
+.actions .close { background: var(--card); }
+.actions .close:is([data-hovered], [data-pressed]) { background: var(--fill); }
+.reopen { align-self: center; min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }

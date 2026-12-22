@@ -6,7 +6,6 @@
 :root:not(:global(.den-one)) .gear { border-radius: 50%; }
 .gear svg { width: 20px; height: 20px; }
 .gear[data-hovered] { background: var(--line); }
-.gear[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 並びのカード。1 列では画面の横いっぱいで上の角だけ 28px 丸め、ペインを並べる幅では左右と下に 12px（レールを並べていれば左は 6px）をあける。
    カードの中の要素がスクロールし、最初の段が角の丸みに入らないよう、先頭に 16px をあける */

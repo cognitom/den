@@ -134,6 +134,9 @@ export const locateClaude = async (path?: string): Promise<string | null> => {
 /** `claude --version` を待つ長さ。過ぎたら止めて、バージョンを読めなかったことにする。 */
 const VERSION_TIMEOUT = 5_000;
 
+/** `claude auth status` を待つ長さ。過ぎたら止めて、読めなかったことにする。 */
+const AUTH_STATUS_TIMEOUT = 15_000;
+
 export const bunPrint: PrintExec = spawnPrint();
 
 /** Claude Code のバックグラウンド機能を包む。 */
@@ -163,6 +166,11 @@ export class Claude {
     const match = /\d+\.\d+\.\d+\S*/.exec(result.stdout);
     if (!match) throw failed("--version", result);
     return match[0];
+  }
+
+  /** プロファイルのサインインの様子（`claude auth status --json`）。サインインしていなければ終了コードは 1 なので、出力をそのまま返す（`login-expiry.ts` が読む）。 */
+  authStatus(configDir?: string): Promise<ExecResult> {
+    return this.exec(["auth", "status", "--json"], { configDir, timeout: AUTH_STATUS_TIMEOUT });
   }
 
   /** 新しいセッションを起動して、バックグラウンドセッションの ID を返す。 */

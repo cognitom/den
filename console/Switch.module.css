@@ -8,7 +8,6 @@
 .switch.ok[data-selected] .track { background: var(--ok); }
 .switch[data-selected] .knob { transform: translateX(24px); color: var(--accent); }
 .switch.ok[data-selected] .knob { color: var(--ok); }
-.switch[data-focus-visible] .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch[data-disabled] { opacity: .55; cursor: progress; }
 /* 送っている間（isReadOnly）。薄くせずに押せなくする */
 .switch[data-readonly] { cursor: progress; }

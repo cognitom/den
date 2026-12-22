@@ -30,7 +30,7 @@ import {
 import { redact } from "./redact.ts";
 import { fileStamp, subagentFiles, subagentMeta, subagentMetaStamp } from "./subagents.ts";
 import { type Analyzer, defaultAnalyzer, type ParserHealth, type TalkOutcome, type TalkSkip } from "./analyze.ts";
-import { type GitOp, type MergeCall, messageTargets, scanMerges, singleMerge, workItem, type WorkTarget, workTargets } from "./github.ts";
+import { gitActions, type GitOp, gitOps, type MergeCall, messageTargets, scanMerges, singleMerge, workItem, type WorkTarget, workTargets } from "./github.ts";
 import { hasIssueRight, hasMergeRight, type MergeRight, type MergeSetting, sameMerge } from "./merge.ts";
 import type { FlaggedDigest, Messages } from "./messages.ts";
 import { memoryDirOf, prepareMemory, profileMemoryDir, pruneMemory } from "./memory.ts";
@@ -38,6 +38,8 @@ import { type BackgroundCache, findLastUserInput, type Heartbeat, readAppendedBy
 import { Peers } from "./peers.ts";
 import { PANEL_BUILD } from "./panel.ts";
 import { type Profile, profileModel, profileOf } from "./profile.ts";
+import { LOGIN_CHECK_MS, type LoginAccount, LoginNotices, type LoginStage, loginStage, parseLoginAccount, parseLoginStatus } from "./login-expiry.ts";
+import { type SigninOptions, Signins, type SigninView } from "./signin.ts";
 import { type AddedRepo, type CloningRepo, mergeBranchAllowed, type Repo, type RepoEdit, type RepoRow, repoAt, type ReposFile, type ScanPreview, tilde, trimSlashes } from "./repos.ts";
 import { partSpan, renderMatch, type RuleContext, type RulePart } from "./rules.ts";
 import { isSupport, MEETING_SKILL, SUPPORT_HELLO, SUPPORT_ID, SUPPORT_MORNING, SUPPORT_NO_ISSUES, SUPPORT_SETTING_SOURCES, SUPPORT_SKILL, supportDenCommand, supportPrompt, supportRepo, supportWakePrompt, writeSupportSettings } from "./support.ts";
@@ -64,13 +66,14 @@ import { ClosedPulls } from "./closed-pulls.ts";
 import { CLOSED_SHOWN } from "./closed-sync.ts";
 import { createdPull, IssueCreators, type LinkIssue, PULL_CREATE_RULE, PullCreators } from "./creators.ts";
 import { IssueStates, type IssueStatus, type StatusContext, type StatusIssue } from "./issue-state.ts";
-import { answerChoice, kindChoices, parseQuestionRef, QUESTION_TEXT_MAX, type Question, type QuestionKind, questionChoices, questionKind, questionRecommend, Questions, questionText } from "./questions.ts";
-import { INBOX_URL, type PushOptions, Pushes } from "./push.ts";
+import { answerChoice, isNoticeKind, kindChoices, parseQuestionRef, QUESTION_TEXT_MAX, type Question, type QuestionKind, questionChoices, questionKind, questionRecommend, Questions, questionText } from "./questions.ts";
+import { INBOX_URL, type PushOptions, Pushes, signinUrl } from "./push.ts";
 import { type Finding, type FindingRound, findingState, Findings, type GithubApproval, githubFinding, newFindings, optionalText, parseFindingRef, type SkillWindow, splitTarget } from "./findings.ts";
 import { type ClosedPull, type ClosedRow, type PullEnd, type QueueKind, type QueueRow, Queues } from "./queues.ts";
 import { MergeGrants } from "./merge-grants.ts";
 import { type AllGreenMark, AllGreens, showsAllGreen } from "./all-green.ts";
 import { IssueWaits } from "./issue-waits.ts";
+import { type FindingNotice, FindingNotices } from "./finding-notices.ts";
 import type { FilterDesk } from "./filter-desk.ts";
 import type { LogChoice, LogFilterDesk, LogFilterRow } from "./log-filter.ts";
 import type { Meeting, MeetingEnded, MeetingState } from "./meeting.ts";
@@ -80,7 +83,7 @@ import meetingChairTemplate from "../prompts/meeting-chair.md" with { type: "tex
 import meetingSmallAskTemplate from "../prompts/meeting-small-ask.md" with { type: "text" };
 import splitAskTemplate from "../prompts/split-ask.md" with { type: "text" };
 import splitTemplate from "../prompts/split.md" with { type: "text" };
-import type { ReportList, ReportShelf, ReportText } from "./report-shelf.ts";
+import { MEETING_REPORT_MAX, type ReportList, type ReportShelf, type ReportText } from "./report-shelf.ts";
 import type { CustomReporters } from "./reporters.ts";
 import type { BundledRule } from "./bundled-rules.ts";
 import { BUNDLED_DIR, type BundledItem, type SharedDetail, type SharedInput, type SharedItem, SharedMemory, sharedDirOf } from "./shared-memory.ts";
@@ -100,7 +103,7 @@ export type PersonaSummary = {
   role: string | null;
   /** null は既定のプロファイル（`~/.claude`）。 */
   group: string | null;
-  /** リポジトリの既定のグループ（`repos.json`）。`group` と違えば、既定と別のアカウントで動いている。 */
+  /** リポジトリの既定のプロファイル（`repos.json`）。`group` と違えば、既定と別のプロファイルで動いている。 */
   repo_group: string | null;
   /** 作業ディレクトリ。ホームの下は `~/…` で書く。 */
   workdir: string;
@@ -316,7 +319,7 @@ const NAP_EVENT = "おやすみなさいの声をかけた";
 const STALL_EVENT = "手が止まっていると声をかけた";
 const TRUSTED = "ディレクトリを trust した";
 /**
- * オン・オフ、ひと眠り、日記と、den がセッションを始める用意（trust、グループの移動）の記録の文（`addEvent` の `den`）。人格が何をしていたかを見せる直近の記録（`list_activity`）では飛ばす。
+ * オン・オフ、ひと眠り、日記と、den がセッションを始める用意（trust、プロファイルの移動）の記録の文（`addEvent` の `den`）。人格が何をしていたかを見せる直近の記録（`list_activity`）では飛ばす。
  * これらの記録の文を足したり変えたりしたら、ここもそろえる。
  */
 const ROUTINE_DEN_EVENT = new RegExp(
@@ -333,7 +336,8 @@ const ROUTINE_DEN_EVENT = new RegExp(
     "の日記から始めた$",
     "^まっさらな状態で始めた$",
     `^${TRUSTED}$`,
-    "^グループを .+ から .+ に移した$",
+    // DB に残る古い文も含めて飛ばす
+    "^(?:プロファイル|グループ)を .+ から .+ に移した$",
   ].join("|"),
 );
 /** オフとひと眠りに伴って den がマージ権を外した記録の文（`resetAllMerge`）。 */
@@ -430,7 +434,7 @@ export type ManagerOptions = {
   repos: () => Promise<Repo[]>;
   /** den の設定ファイル `repos.json`。コンソールとサポートが使うリポジトリのツール（`list_repos`・`add_repo`・`preview_scan`・`edit_repo`・`clone_repo`）が使う。なければそのツールは `unavailable`。 */
   reposFile?: ReposFile;
-  /** 既定のプロファイル。グループ `xxxx` は `<claudeDir>-xxxx` を使う。 */
+  /** 既定のプロファイル。プロファイル `xxxx` は `<claudeDir>-xxxx` を使う。 */
   claudeDir: string;
   /** 作業ディレクトリを返すとき、ここを `~` に縮める。 */
   home?: string;
@@ -498,6 +502,8 @@ export type ManagerOptions = {
   support?: { dir: string; settingsFile: string; denCommands?: string[] };
   /** ブラウザの通知（Web Push）の送り方と VAPID の送り手（`push.ts`）。省くと web-push で送る。 */
   push?: PushOptions;
+  /** Claude にサインインし直す `claude auth login` の走らせ方と、`claude` の受け口への回し方（`signin.ts`）。省くと Bun で走らせ、fetch で回す。 */
+  signin?: Pick<SigninOptions, "spawn" | "fetch" | "tmp" | "timeout" | "checkTimeout" | "keep" | "env">;
 };
 
 export { MODELS };
@@ -544,6 +550,11 @@ export type RepoWorkSummary = {
   pulls: Array<WorkPull & { diff?: DiffSize; owner: PersonaRef | null; position: number | null; working: WorkingPersona[]; trusted: boolean; created_by: CreatorPersona | null; all_green: boolean }>;
   /** 閉じた PR を、閉じた時刻の新しい順に、直近の `CLOSED_SHOWN` 件まで。`diff` は `pulls` と同じ。 */
   closed_pulls: Array<WorkPull & { diff?: DiffSize }>;
+  /**
+   * 人格が本文かタイトルを書き換えた issue と PR の番号ごとの、最後の書き換えの連番（書き換えるたびに増える。時刻ではない）。直近の `REREAD_SHOWN_MS` の分だけ。
+   * コンソールは、開いている本文の番号の値が読んだときから変わったら、本文を GitHub から引き直す（`get_issue`）。
+   */
+  rereads: Record<string, number>;
 };
 
 /** `set_later`・`accept_issue` の結果。`later` は付け外し・受け入れの後のフラグ、`work_rev` はその後の `list_work` のリビジョン。 */
@@ -554,6 +565,15 @@ export type AllGreenResult = { repo: string; repo_full: string; pr: number; all_
 
 /** 質問を登録・聞き直し・答え・取り下げた結果。`repo` は質問した人格のリポジトリの短縮名。 */
 export type QuestionResult = { repo: string; question: Question; questions_rev: number };
+
+/** 「サインイン」の画面の様子（`get_signin`）。`state` の `idle` はまだ始めていない。`stage` と `stage_expires_at` は、知らせている期限の段階とその期限。 */
+export type SigninResult = Omit<SigninView, "state"> & { profile: string; state: SigninView["state"] | "idle"; stage: LoginStage | null; stage_expires_at: number | null };
+
+/**
+ * 設定の「アカウント」の画面の、プロファイル 1 つ分（`list_signins`）。`repos` はそのプロファイルを使うリポジトリの数。
+ * `logged_in`・`expires_at`・`account` は `claude auth status` から読んだもので、読めなければ null。`stage` は期限の段階（もうすぐ切れる・切れた。どちらでもなければ null）。
+ */
+export type SigninProfile = { profile: string; repos: number; logged_in: boolean | null; expires_at: number | null; stage: LoginStage | null; account: LoginAccount | null };
 
 /** `request_review` の結果。`persona` は検討を頼んだ人格（`name` は絵文字のない名前）。 */
 export type ReviewResult = { repo: string; repo_full: string; issue: number; persona: { id: string; name: string } };
@@ -619,7 +639,7 @@ export type DaemonState = {
   caffeinate: number;
   /** 同時にオンラインにできる人数（`DEN_MAX_ONLINE`）。 */
   max_online: number;
-  /** `split` で選べるグループ。null は既定のプロファイル。 */
+  /** `split` で選べるプロファイル。null は既定のプロファイル。 */
   groups: Array<string | null>;
   /** den を起動した時刻（ミリ秒）。コンソールは、これが変わったら den が起動し直したとみなす。 */
   started_at: number;
@@ -703,6 +723,11 @@ const TALK_BUDGET = 5_000;
 const MOVED_MERGE ="リポジトリかブランチが作業ディレクトリと変わりうるのでブロックしました。gh pr merge <番号> -R <owner/repo> の形で実行してください";
 /** 見回りで問い合わせ直すとき、コマンドの結果の時刻よりこれだけ前から後に問い合わせ始めていれば重ねない。結果の行はフックの後に書かれることがある。 */
 const REFRESH_MARGIN = 60_000;
+/**
+ * 人格の書き換えを `list_work` の `rereads` に載せる間。過ぎたら外す（開いている本文は、その前に引き直している）。
+ * 記録した書き換え（ツールの呼び出しの id）もこの間だけ覚え、トランスクリプトのこれより古い書き換えは記録しない。
+ */
+export const REREAD_SHOWN_MS = 10 * 60_000;
 /** GitHub の issue と PR を問い合わせる間隔（`pollWork`）。 */
 export const WORK_INTERVAL = 5 * 60_000;
 /** 持っている issue と PR の結果を古いとみなすまでの間。定期の取得 2 回分。 */
@@ -785,10 +810,18 @@ export class Manager {
   private readonly greens: AllGreens;
   /** 止めている issue を待っている issue の印（#1397。`den.db`）。 */
   private readonly waits: IssueWaits;
+  /** まだ届けていない、見送りの指摘を採用か別イシューに替えたお知らせ（#1416・#1443。`den.db`）。 */
+  private readonly findingNotices: FindingNotices;
   /** issue ごとのレビューの指摘（`den.db`）。 */
   private readonly findings: Findings;
   /** リポジトリ（`owner/repo` の小文字）ごとの指摘のリビジョン（`daemon.findings_rev`）。den の中だけで持つ。 */
   private readonly findingsRevs = new Map<string, number>();
+  /** 人格が本文かタイトルを書き換えた issue と PR（`owner/repo` の小文字と番号の `rereadKey` ごと）の、最後の書き換えの連番（`rereadSeq`）と、記録した時刻。den の中だけで持つ。 */
+  private readonly rereads = new Map<string, { repo: string; number: number; seq: number; at: number }>();
+  /** 記録した書き換え（ツールの呼び出しの id と `rereadKey`）と、記録した時刻。同じ書き換えは 1 度だけ記録する（フックで記録したものを見回りで重ねない）。 */
+  private readonly rereadCalls = new Map<string, number>();
+  /** 書き換えの連番。den を起動した時刻から 1 ずつ増やす（起動し直しても、前の起動の値と重ならない）。 */
+  private rereadSeq: number;
   private readonly questions: Questions;
   /** ブラウザの通知（Web Push）の購読と VAPID の鍵。 */
   private readonly pushes: Pushes;
@@ -825,6 +858,14 @@ export class Manager {
   private reportRun: Promise<void> | null = null;
   /** 走っているカスタムのレポーターの見回り（`CustomReporters.tick`。終わりは見回りで待たない）。重ねて走らせない。 */
   private reportersRun: Promise<void> | null = null;
+  /** 走っている Claude のサインインの期限の見回り（`loginTick`。終わりは見回りで待たない）。重ねて走らせない。 */
+  private loginRun: Promise<void> | null = null;
+  /** 最後に Claude のサインインの期限を読みにいった時刻。 */
+  private loginCheckedAt = Number.NEGATIVE_INFINITY;
+  /** Claude のサインインの期限を知らせたプロファイル（#1407）。 */
+  private readonly loginNotices: LoginNotices;
+  /** コンソールから Claude にサインインし直す（#1409）。 */
+  private readonly signins: Signins;
   /** 最後に速報の材料を数えにいった時刻。 */
   private reportMeasuredAt = Number.NEGATIVE_INFINITY;
   /** 速報の失敗が続いているか。続く間は、最初の 1 回だけ `alert` の記録を残す。速報ができたら戻す。 */
@@ -950,8 +991,18 @@ export class Manager {
     this.states = new IssueStates(options.events.database);
     this.findings = new Findings(options.events.database);
     this.questions = new Questions(options.events.database);
+    this.loginNotices = new LoginNotices(options.events.database);
+    this.signins = new Signins({
+      ...options.signin,
+      authStatus: (configDir) => this.claude.authStatus(configDir),
+      // 済んだら、そのプロファイルの期限を読み直して、サインインの期限の連絡を片付ける
+      onDone: (dir) => void this.recheckLogin(dir).catch((error: unknown) => console.error("login:", error)),
+    });
     // コンソールから答えたか取り下げて、前の den が人格に届ける前に止まったものは、届け直す
     for (const question of this.questions.undelivered()) this.reviews.push(answerRequest(question));
+    // 見送りの指摘を採用か別イシューに替えたお知らせも、前の den が届ける前に止まったものは届け直す
+    this.findingNotices = new FindingNotices(options.events.database);
+    for (const { key, persona, text } of this.findingNotices.all()) this.reviews.push({ kind: "finding", persona, key, text });
     this.pushes = new Pushes(options.events.database, options.push);
     this.grants = new MergeGrants(options.events.database);
     this.shared = options.memoryRoot ? new SharedMemory(resolve(options.memoryRoot), options.bundledRules) : null;
@@ -959,6 +1010,7 @@ export class Manager {
     this.analyzer = options.analyzer ?? defaultAnalyzer();
     this.talkBudget = options.talkBudget ?? TALK_BUDGET;
     this.startedAt = this.mergeBase = this.mergeRev = this.now();
+    this.rereadSeq = this.startedAt;
     this.noticeBase = options.events.latest();
     options.messages?.onChange(() => this.changes.notify());
     // 見回りの後から残した閉じた PR と、読んだ変化量でリビジョンが上がったときも知らせる。分かったタイトルを、タイトルのない記録に書き足す
@@ -977,7 +1029,7 @@ export class Manager {
     const support = this.supportRepo();
     if (support && repoName === support.name) {
       // サポートはリポジトリを持たないので、issue も PR もない
-      return { repo: support.name, repo_full: support.fullName, work_rev: this.workState.rev(support.fullName), issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [] };
+      return { repo: support.name, repo_full: support.fullName, work_rev: this.workState.rev(support.fullName), issues_at: null, pulls_at: null, issues: [], queues: {}, queue_pulls: [], pulls: [], closed_pulls: [], rereads: {} };
     }
     const repos = await this.options.repos();
     const repo = repos.find((row) => row.name === repoName);
@@ -1022,7 +1074,61 @@ export class Manager {
       queue_pulls: queuedPulls,
       pulls: (held?.pulls ?? []).filter((pull) => pull.state === "open").map((pull) => ({ ...pull, ...diffOf(pull.number), ...(owners.get(pull.number) ?? NO_OWNER), trusted: trusted?.(pull.author ?? null) ?? false, created_by: pullCreators.get(pull.number) ?? null, all_green: showsAllGreen(greens, pull) })),
       closed_pulls: closed.map((pull) => ({ ...pull, ...diffOf(pull.number) })),
+      rereads: this.rereadsOf(repo.fullName),
     };
+  }
+
+  /** リポジトリ `repoFull` の、直近の `REREAD_SHOWN_MS` に人格が書き換えた issue と PR の番号ごとの、最後の書き換えの連番（`RepoWorkSummary.rereads`）。 */
+  private rereadsOf(repoFull: string): Record<string, number> {
+    const id = repoFull.toLowerCase();
+    const since = this.now() - REREAD_SHOWN_MS;
+    const shown: Record<string, number> = {};
+    for (const row of this.rereads.values()) if (row.repo === id && row.at >= since) shown[String(row.number)] = row.seq;
+    return shown;
+  }
+
+  /**
+   * 人格が本文かタイトルを書き換えた issue か PR に、新しい連番を記録し、`list_work` のリビジョンを上げる。コンソールは連番が変わったら本文を GitHub から引き直す（`rereads`）。
+   * `call` は書き換えたツールの呼び出しの id。同じ呼び出しの同じ番号は 1 度だけ記録する。
+   */
+  private noteRewrite(repo: Repo, number: number, call: string): void {
+    if (isSupport(repo)) return;
+    const id = rereadKey(repo.fullName, number);
+    const callKey = `${call}\t${id}`;
+    if (this.rereadCalls.has(callKey)) return;
+    const now = this.now();
+    // コンソールに載せる間を過ぎた書き換えは捨てる
+    for (const [key, at] of this.rereadCalls) if (at < now - REREAD_SHOWN_MS) this.rereadCalls.delete(key);
+    for (const [key, row] of this.rereads) if (row.at < now - REREAD_SHOWN_MS) this.rereads.delete(key);
+    this.rereadCalls.set(callKey, now);
+    this.rereads.set(id, { repo: repo.fullName.toLowerCase(), number, seq: ++this.rereadSeq, at: now });
+    this.workState.touch(repo.fullName);
+  }
+
+  /**
+   * コンソールで一覧の列を引いたとき（`refresh_work`。#1430）。リポジトリの issue と PR を、見回りを待たずに GitHub から問い合わせ直し、`work` と同じものを返す。
+   * オフラインのリポジトリも問い合わせる（見回りは、オンラインの人格のいるリポジトリしか問い合わせ直さない）。
+   * issue か PR のどちらかを問い合わせ直せないか、`REFRESH_TIMEOUT` を過ぎたら `github_failed`（問い合わせは走らせたまま）。`repos.json` にないリポジトリは `not_found`。
+   */
+  async refreshWork(repoName: string): Promise<RepoWorkSummary> {
+    const support = this.supportRepo();
+    if (support && repoName === support.name) return this.work(repoName);
+    const repo = (await this.options.repos()).find((row) => row.name === repoName);
+    if (!repo) throw new DenError("not_found", `リポジトリが見つかりません: ${repoName}`);
+    const since = this.now();
+    const poll = this.pollRepo(repo).then(
+      () => true,
+      (error) => {
+        console.error("work:", error);
+        return null;
+      },
+    );
+    const done = await withTimeout(REFRESH_TIMEOUT, () => poll);
+    // 問い合わせに失敗した側は前の結果を持ち続けるので、取得した時刻で見分ける
+    const held = this.workState.get(repo.fullName);
+    const fresh = (at: number | null | undefined) => at != null && at >= since;
+    if (!done || !fresh(held?.issues_at) || !fresh(held?.pulls_at)) throw new DenError("github_failed", `GitHub から ${repo.fullName} の issue と PR を取得できませんでした`);
+    return this.work(repoName);
   }
 
   /**
@@ -1349,14 +1455,20 @@ export class Manager {
 
   /**
    * フックからの依頼。人格の Bash のコマンドが issue と PR を変えうる（`gh pr …`・`git push` など）なら、そのリポジトリを問い合わせ直す。
+   * 本文かタイトルを書き換えて成功したコマンド（`call` はそのツールの呼び出しの id。フックは成功したときだけ渡す）なら、その issue か PR の書き換えを記録する（`noteRewrite`）。
+   * PR の番号を指していなければ、`output`（コマンドの標準出力の URL の行）から決める。
    * 問い合わせの終わりは待たずに、問い合わせ直すリポジトリの短縮名を返す。den の人格でなければ何もしない。
    */
-  async workRefresh(sessionId: string, command: string, cwd: string | null): Promise<{ repos: string[] }> {
+  async workRefresh(sessionId: string, command: string, cwd: string | null, output = "", call: string | null = null): Promise<{ repos: string[] }> {
     const record = this.store.all().find((row) => row.sessionId !== null && row.sessionId === sessionId);
     if (!record) return { repos: [] };
     const targets = workTargets(command);
     if (targets.length === 0) return { repos: [] };
     const repos = await this.options.repos();
+    for (const action of call ? gitActions(gitOps(command), output) : []) {
+      const repo = workRepo({ repo: action.repo, path: null }, cwd, record, repos);
+      if (repo) this.noteRewrite(repo, action.number, call!);
+    }
     const chosen = new Map<string, Repo>();
     for (const target of targets) {
       const repo = workRepo(target, cwd, record, repos);
@@ -2213,6 +2325,67 @@ export class Manager {
   }
 
   /**
+   * コンソールから、見送り（`declined`）の指摘を採用（`accepted`）に替える（`accept_finding`）。替えたことを、連絡係でその指摘の回を記録した人格に知らせ、
+   * 人格は直しを担当に送る。記録した人格が分からない（PR のない回など）か一覧にいなければ、指摘のある issue のオーナー、それもいなければリポジトリのメインに知らせる。だれもいなければ `conflict`。
+   * 理由は「見送りから採用に替えました。<知らせた人格> に知らせました」に置き換える。見送りでない指摘は `conflict`、ない指摘は `not_found`。
+   * PR のある回の指摘は、その PR が open だと den が分かるときだけ替え、マージしたか閉じた PR（直しを入れる先がない）と、状態の分からない PR では `conflict`（#1443）。
+   * 知らせる人格がオフラインならオンにしに行く（待たない。オンにできなくてもお知らせは取っておき、オンラインになったら届ける）。
+   * お知らせは `den.db`（`finding_notices`）にも残し、届ける前に den が止まったら起動した den が届ける。届ける前に宛先の担当がおいとましたら、メインに付け替える。
+   * 連絡係を持たない den（`DEN_LIAISON=false`）では `unavailable`。
+   */
+  acceptFinding(repoName: string, finding: unknown): Promise<DeclinedChange> {
+    return this.changeDeclined(repoName, finding, "accepted");
+  }
+
+  /**
+   * コンソールから、見送り（`declined`）の指摘を別 issue に（`split`）替える（`split_finding`。#1443）。分けた先はまだないので空のまま替え、
+   * 知らせる相手と届け方は `acceptFinding` と同じ。人格は issue を立て、`set_finding` で分けた先を入れる。PR の状態は問わない。
+   * 理由は、分けた先が入るまで「見送りから別イシューに替えました。<知らせた人格> に知らせました」。
+   */
+  splitFinding(repoName: string, finding: unknown): Promise<DeclinedChange> {
+    return this.changeDeclined(repoName, finding, "split");
+  }
+
+  /** 見送りの指摘を `to` に替え、連絡係で人格に知らせる（`acceptFinding`・`splitFinding`）。 */
+  private async changeDeclined(repoName: string, finding: unknown, to: "accepted" | "split"): Promise<DeclinedChange> {
+    const ref = parseFindingRef(finding);
+    const word = to === "accepted" ? "採用" : "別イシュー";
+    if (!this.options.liaison) throw new DenError("unavailable", `連絡係を起動しない設定（DEN_LIAISON=false）なので、${word}に替えたことを知らせられません`);
+    const repo = await this.repoNamed(repoName);
+    const text = `#${ref.number}-${ref.label}`;
+    const found = this.findings.get(repo.fullName, ref.number, ref.label);
+    if (found === null) throw new DenError("not_found", `${text} の指摘はありません`);
+    if (to === "accepted" && found.pr !== null) {
+      const pull = this.workState.get(repo.fullName)?.pulls.find((row) => row.number === found.pr);
+      if (pull?.state !== "open") throw new DenError("conflict", `${text} の PR #${found.pr} が open だと確かめられないので、採用に替えられません（マージしたか閉じた PR には、直しを入れる先がありません）`);
+    }
+    // マージして issue が閉じるとキューから外れてオーナーも引けないので、最後はリポジトリのメインに知らせる
+    const receiver = [found.recorded_by, this.liveOwner(repo, found.issue)?.persona, repo.name].find((id) => id != null && this.store.get(id));
+    if (receiver == null) throw new DenError("conflict", `${text} の回を記録した人格も、#${found.issue} のオーナーも、${repo.name} のメインもいないので、知らせる相手がいません`);
+    const [record, home] = await this.require(receiver);
+    const name = sessionName(home, record.role);
+    // 人格を引く間（await）に替わっていないかを、替える直前に見直す
+    const now = this.findings.get(repo.fullName, ref.number, ref.label);
+    if (now?.finding.state !== "declined") throw new DenError("conflict", `${text} は見送りの指摘ではありません`);
+    const changed = this.findings.set(repo.fullName, ref.number, ref.label, to, `見送りから${word}に替えました。${name} に知らせました`, null, this.now(), undefined, true);
+    // お知らせは den.db にも残し、届ける前に den が止まったら起動した den が届ける
+    const key = `${repo.fullName.toLowerCase()}${text}`;
+    const url = itemUrl(repo, found.issue, "issue");
+    const notice = { key, persona: record.id, text: to === "accepted" ? acceptedText(text, found.issue, url) : splitText(text, found.issue, url) };
+    this.findingNotices.add(notice, this.now());
+    // 同じ指摘のまだ届けていないお知らせがあれば、宛先と文を置き換える（den.db と同じ）
+    const queued = this.reviews.findIndex((row) => row.kind === "finding" && row.key === key);
+    if (queued >= 0) this.reviews[queued] = { kind: "finding", ...notice };
+    else if (!this.delivering.some((row) => row.kind === "finding" && row.persona === record.id && row.key === key && row.text === notice.text)) this.reviews.push({ kind: "finding", ...notice });
+    this.reviewRev++;
+    const result = { repo: repo.name, repo_full: repo.fullName, issue: changed.issue, finding: changed.finding, findings_rev: this.bumpFindings(repo), persona: { id: record.id, name } };
+    this.changes.notify();
+    // オンにするのは待たない（オンにできなくてもお知らせは取っておき、オンラインになったら届ける）
+    this.switchOn(record.id, false).catch((error: unknown) => console.error(`findings: ${text} を${word}に替えたことを届ける ${record.id} をオンにできません:`, error));
+    return result;
+  }
+
+  /**
    * 人格から利用者への質問を登録する（`ask_question`）。`question` を付ければ、答えを待つ自分のその質問の文と選択肢を置き換えて聞き直す
    * （答え済み・取り下げとほかの人格の質問は `conflict`、ない番号は `not_found`）。`recommend` は勧める選択肢の 1 始まりの番号で、
    * 聞き直しでは付けた値に置き換え、省けば外す。選択肢のない質問に付けたら `invalid`。`kind` は聞き直しで省けば元の種類のまま、新しく登録するときに省けば質問。`id` は人格の id か `owner/repo`（そのメイン）。登録・聞き直したら `questions_rev` を上げる。
@@ -2229,6 +2402,8 @@ export class Manager {
   /** 質問を登録する・聞き直す（`askQuestion` の中身。コアルールの直しの案の承認の聞き直しは `proposeCoreRule` からだけ、ここを直に呼ぶ）。 */
   private async putQuestion(id: string, text: unknown, choices: unknown, num: number | null, recommend: unknown, kind?: unknown): Promise<QuestionResult> {
     const body = questionText(text);
+    // アカウントの通知は den が登録して片付ける（人格が文を替えたり、ほかの種類にしたりしない）
+    if (num !== null && this.questions.get(num).kind === "account") throw new DenError("conflict", `#q${num} は den のアカウントの通知なので、聞き直しません`);
     // 聞き直しで kind を省いたら、元の種類のまま（承認・連絡が質問に戻らないように）
     const sort = num !== null && (kind === undefined || kind === null) ? this.questions.get(num).kind : questionKind(kind);
     const list = kindChoices(sort, questionChoices(choices), recommend);
@@ -2245,9 +2420,9 @@ export class Manager {
    * 質問・承認・連絡を、その種類をオンにしているブラウザに Web Push で知らせる（`push.ts`）。題は人格の名前、文は `body`。送り終えるのは待たず、失敗はログにだけ出す。
    * 人格の `ask_question` の新しい登録と、急ぎの速報の連絡の登録・追記（`addReportNotice`）から呼ぶ。
    */
-  private pushQuestion(repo: Repo, role: string | null, row: Question, body: string): void {
+  private pushQuestion(repo: Repo, role: string | null, row: Question, body: string, url = INBOX_URL): void {
     // 答えを待つ番号を載せ、受けたブラウザが答え済み・取り下げの質問の通知を閉じられるようにする
-    const message = { title: sessionName(repo, role), body, url: INBOX_URL, tag: row.id, waiting: this.questions.waitingNums() };
+    const message = { title: sessionName(repo, role), body, url, tag: row.id, waiting: this.questions.waitingNums() };
     this.pushes.notify(row.kind, message).catch((error: unknown) => console.error(`push: ${row.id} を知らせられません:`, error));
   }
 
@@ -2282,7 +2457,7 @@ export class Manager {
   async listQuestions(
     repoName: unknown,
     waiting?: unknown,
-  ): Promise<{ personas: Array<{ id: string; repo: string; questions: Question[] }>; questions_rev: Record<string, number> }> {
+  ): Promise<{ personas: Array<{ id: string; repo: string; questions: Array<Question & { profile?: string }> }>; questions_rev: Record<string, number> }> {
     if (repoName !== undefined && repoName !== null && typeof repoName !== "string") throw new DenError("invalid", "repo は文字列です");
     if (waiting !== undefined && waiting !== null && typeof waiting !== "boolean") throw new DenError("invalid", "waiting は真偽値です");
     const repos = await this.availableRepos();
@@ -2292,7 +2467,13 @@ export class Manager {
     const names = new Set(shown.map((repo) => repo.name));
     const questions_rev = Object.fromEntries(shown.map((repo) => [repo.name, this.questionsRevs.get(repo.fullName.toLowerCase()) ?? 0] as const));
     const entries = this.records(repos).filter(([record]) => names.has(record.repo));
-    const byPersona = Map.groupBy(this.questions.list(entries.map(([record]) => record.id), waiting === true), (row) => row.persona);
+    // アカウントの通知には、サインインし直すプロファイル（~/.claude-xxx）を添える（コンソールの「サインインの画面を開く」の行き先）
+    const profiles = this.loginNotices.byQuestion();
+    const rows = this.questions.list(entries.map(([record]) => record.id), waiting === true).map((row) => {
+      const dir = row.kind === "account" ? profiles.get(parseQuestionRef(row.id)) : undefined;
+      return dir === undefined ? row : { ...row, profile: tilde(dir, this.options.home) };
+    });
+    const byPersona = Map.groupBy(rows, (row) => row.persona);
     const personas = entries.flatMap(([record, repo]) => {
       const questions = byPersona.get(record.id);
       return questions ? [{ id: record.id, repo: repo.name, questions }] : [];
@@ -2338,7 +2519,7 @@ export class Manager {
    */
   async dismissQuestion(question: unknown): Promise<QuestionResult> {
     const num = parseQuestionRef(question);
-    const notice = this.questions.get(num).kind === "notice";
+    const notice = isNoticeKind(this.questions.get(num).kind);
     if (!notice && !this.options.liaison) throw new DenError("unavailable", "連絡係を起動しない設定（DEN_LIAISON=false）なので、取り下げを知らせられません");
     const [, repo] = await this.require(this.questions.personaOf(num));
     const row = this.questions.withdrawByUser(num, this.now());
@@ -2402,6 +2583,8 @@ export class Manager {
     const num = parseQuestionRef(question);
     const why = questionText(reason, "reason");
     const [record, repo] = await this.resolve(id, true);
+    // アカウントの通知は、利用者が片付けるか、den がサインインし直したと見て取り下げる
+    if (this.questions.get(num).kind === "account") throw new DenError("conflict", `#q${num} は den のアカウントの通知なので、利用者か den が片付けます`);
     const row = this.questions.withdraw(num, record.id, why, this.now());
     if (row.persona === SUPPORT_ID) await this.dropCoreProposal(num);
     return this.questionResult(repo, row);
@@ -3916,8 +4099,8 @@ export class Manager {
    * ひと眠り。保存した日記を新しいセッションに読ませ、記録の `session_id` を替えて、前のセッションを止める。
    * 新しいセッションは、日記の `## 人柄` に沿って振る舞う。
    * `id`、担当の名前、コンソールは保つ。前のセッションは止めて残し、den の記録からは外す。
-   * メインは `repos.json` の既定のグループに移る。担当は今のグループのまま。
-   * 前のセッション自身が頼むので、前のセッションは新しいセッションを記録した後で、前のグループのプロファイルで止める。止めると頼んだ側の応答は届かない。
+   * メインは `repos.json` の既定のプロファイルに移る。担当は今のプロファイルのまま。
+   * 前のセッション自身が頼むので、前のセッションは新しいセッションを記録した後で、前のプロファイルで止める。止めると頼んだ側の応答は届かない。
    * `text` を省くと、保存した日記で起こす。使うのは、今のセッションで保存し、保存したときにきっかけ（`diary` の `napTrigger`）があった最新の日記で、
    * そのときは直近の入力を確かめ直さない。なければ、受け付ける場合のルールを今確かめ、サポートは設定の `handoffs/_support.md` に、そのきっかけより後に
    * 自分で書いた日記を使う。どれもなければ断る。ひと眠りに失敗して日記を外した時刻（`diaryAfter`）より前の日記は使わない。
@@ -3989,7 +4172,7 @@ export class Manager {
         // 人格のメニューで選んだモデルは、新しいセッションにだけ渡す
         ...(record.model ? { model: record.model } : {}),
       });
-      // セッションが見えるまでは、記録のバックグラウンドセッションとグループを前のままにする（失敗したら、前のセッションを記録に残す）
+      // セッションが見えるまでは、記録のバックグラウンドセッションとプロファイルを前のままにする（失敗したら、前のセッションを記録に残す）
       let sessionId: string;
       try {
         sessionId = await this.waitForSession(job, profile);
@@ -4012,7 +4195,7 @@ export class Manager {
       delete record.diary;
       delete record.diaryAfter;
       this.addEvent(record, "den", `ひと眠りした（前のセッション ${previous.sessionId.slice(0, 8)}）`, IMPORTANT, this.now(), previousUrl);
-      if (group !== previous.group) this.addEvent(record, "den", `グループを ${groupLabel(previous.group)} から ${groupLabel(group)} に移した`);
+      if (group !== previous.group) this.addEvent(record, "den", `プロファイルを ${groupLabel(previous.group)} から ${groupLabel(group)} に移した`);
       this.resetAllMerge(record, "ひと眠りのため");
       await this.persist(record);
 
@@ -4059,10 +4242,10 @@ export class Manager {
   }
 
   /**
-   * 担当を増やす。`group` を省略したら、リポジトリの既定のグループで増やす。null は既定のプロファイル。
+   * 担当を増やす。`group` を省略したら、リポジトリの既定のプロファイルで増やす。null は既定のプロファイル。
    * `from`（引き継ぎ元。同じリポジトリのメインか担当の id。メインは `owner/repo` も）が null なら、まっさらな状態ですぐ起こし、人格の状態を返す。
    * `from` があれば、連絡係で引き継ぎ元に日記を頼み（オフラインならオンにする）、日記を待つ形（`SplitWait`）をすぐ返す。担当は、日記が届いてから起こす（`splitDiary`）。
-   * 引き継ぎ元のグループは問わない。日記を待っている名前も、もういる名前として断る。
+   * 引き継ぎ元のプロファイルは問わない。日記を待っている名前も、もういる名前として断る。
    */
   split(repoName: string, name: string, brief: string, from: null, group?: string | null): Promise<PersonaStatus>;
   split(repoName: string, name: string, brief: string, from: string, group?: string | null): Promise<SplitWait>;
@@ -4077,7 +4260,7 @@ export class Manager {
       if (isSupport(repo)) throw new DenError("invalid", "サポートは分けられません");
       if (main.role !== null) throw new DenError("invalid", `メインの id を指定してください: ${repoName}`);
       const chosen = group === undefined ? repo.group : group;
-      if (!(await this.groups()).includes(chosen)) throw new DenError("invalid", `選べないグループです: ${chosen}`);
+      if (!(await this.groups()).includes(chosen)) throw new DenError("invalid", `選べないプロファイルです: ${chosen}`);
       if (this.store.all().some((record) => record.repo === repo.name && record.role === role) || [...this.splits.values()].some((wait) => wait.repo === repo.name && wait.name === role)) {
         throw new DenError("conflict", `「${role}」はもういます`);
       }
@@ -4202,6 +4385,13 @@ export class Manager {
       if (this.merges.has(record.id)) this.putMerge(record.id, { mode: "none", issues: [] });
       // 答えを待つ質問と承認は取り下げ、連絡はメインに付け替えて残し、まだ届けていない答えは捨てる（同じ id で増やし直した担当には届けない）。den.db に書けなくても、おいとまは済ませる
       this.reviews = this.reviews.filter((row) => !(row.kind === "answer" && row.persona === record.id));
+      // まだ届けていない、指摘を替えたお知らせは、メインに付け替える（直しを担当に送るのは残った人格に任せる）。メインがいなければ捨てる
+      this.reviews = this.reviews.flatMap((row) => (row.kind === "finding" && row.persona === record.id ? (main ? [{ ...row, persona: main.id }] : []) : [row]));
+      try {
+        this.findingNotices.movePersona(record.id, main ? main.id : null);
+      } catch (error) {
+        console.error(`findings: ${record.id}: 指摘のお知らせを付け替えられません:`, error);
+      }
       try {
         if (this.questions.retirePersona(record.id, RETIRED_REASON, this.now(), main ? main.id : null) > 0) this.bumpQuestions(repo);
       } catch (error) {
@@ -4272,6 +4462,15 @@ export class Manager {
         .catch((error: unknown) => console.error("reporters:", error))
         .finally(() => {
           this.reportersRun = null;
+        });
+    }
+    // Claude のサインインの期限（#1407）。`claude auth status` を待つので、終わりは待たない
+    if (this.now() - this.loginCheckedAt >= LOGIN_CHECK_MS) {
+      this.loginCheckedAt = this.now();
+      this.loginRun ??= this.loginTick()
+        .catch((error: unknown) => console.error("login:", error))
+        .finally(() => {
+          this.loginRun = null;
         });
     }
     this.finishToolsLearning();
@@ -4888,12 +5087,12 @@ export class Manager {
     return result;
   }
 
-  /** 速報と日次のまとめの日ごとの一覧（`list_reports`。#1054）。 */
+  /** 速報と日次のまとめと会議の記録の日ごとの一覧（`list_reports`。#1054・#1046）。 */
   listReports(input: { month?: unknown; before?: unknown; limit?: unknown }): Promise<ReportList> {
     return this.requireReports().list(input, this.now());
   }
 
-  /** 速報か日次のまとめの 1 本（`get_report`）。 */
+  /** 速報か日次のまとめか会議の記録の 1 本（`get_report`）。 */
   getReport(name: unknown): Promise<ReportText> {
     return this.requireReports().get(name);
   }
@@ -4978,15 +5177,38 @@ export class Manager {
   /**
    * 会議を終える（`finish_meeting`）。議長のサポートが、足した数・戻した数・消した数を付けて呼ぶ。前の会議の結果に書き（小さな会議では書かない）、ホームのリビジョンを上げ、
    * 共有のメモリの行を各 `MEMORY.md` にそろえ、会議のためにオンにした人格をオフに戻す。`get_meeting` と同じ形で返す。
-   * サポートでない `id` と、0 以上の整数でない数は `invalid`、会議中でなければ `conflict`。
+   * `report` は議長が書いた会議の記録の本文（md。#1046）。あれば、レポートの置き場所（設定の `reports/`）に、フロントマターを付けて置く（置けなくても会議は終え、記録に残す）。
+   * サポートでない `id`、0 以上の整数でない数、文字列でないか空白だけか長すぎる `report` は `invalid`（会議は終えない）、会議中でなければ `conflict`。
    */
-  async finishMeeting(id: string, added: unknown, restored: unknown, removed: unknown): Promise<MeetingState> {
+  async finishMeeting(id: string, added: unknown, restored: unknown, removed: unknown, report?: unknown): Promise<MeetingState & { report?: string }> {
     const meeting = this.requireMeeting();
     if (id !== SUPPORT_ID) throw new DenError("invalid", "会議を終えるのは議長の 🛟 サポートです");
     const result = { added: countArg(added, "added"), restored: countArg(restored, "restored"), removed: countArg(removed, "removed") };
+    if (report !== undefined && report !== null && typeof report !== "string") throw new DenError("invalid", "report は会議の記録の本文（md）です");
+    if (typeof report === "string" && report.trim() === "") throw new DenError("invalid", "report（会議の記録の本文）が空です");
+    if (typeof report === "string" && report.length > MEETING_REPORT_MAX) throw new DenError("invalid", `report は ${MEETING_REPORT_MAX} 文字までです`);
+    const startedAt = (await meeting.get()).running?.started_at ?? null;
     const ended = await meeting.finish(result);
     await this.closeMeeting(ended, `${meetingLabel(ended)}を終えた（足した ${result.added}・戻した ${result.restored}・消した ${result.removed}）`, ["den"]);
-    return ended.state;
+    const name = typeof report === "string" ? await this.writeMeetingReport(ended, startedAt, report) : null;
+    return name ? { ...ended.state, report: name } : ended.state;
+  }
+
+  /** 会議の記録をレポートの置き場所に置き、ファイル名を返す。置き場所がないか置けなければ、記録に残して null。 */
+  private async writeMeetingReport(ended: MeetingEnded, startedAt: number | null, text: string): Promise<string | null> {
+    const label = meetingLabel(ended);
+    if (!this.options.reports) {
+      this.addSharedEvent(null, "den", `${label}の記録を置けなかった: レポートの置き場所がありません`, ["den", "alert"]);
+      return null;
+    }
+    try {
+      const name = await this.options.reports.writeMeeting({ small: ended.small, startedAt, finishedAt: this.now(), text });
+      this.addSharedEvent(null, "den", `${label}の記録を置いた（${name}）`, ["den"]);
+      return name;
+    } catch (error) {
+      this.addSharedEvent(null, "den", `${label}の記録を置けなかった: ${messageOf(error)}`, ["den", "alert"]);
+      return null;
+    }
   }
 
   /**
@@ -5382,6 +5604,167 @@ export class Manager {
   }
 
   /**
+   * Claude のサインインの期限（#1407）。既定のプロファイルと、`repos.json` に出てくるプロファイル（ディレクトリがあるもの）ごとに `claude auth status` を読む。
+   * 期限が 3 日を切ったか切れていたら、どのプロファイルがいつ切れるかを、サポートの名前のアカウントの通知（`account`）で知らせる（Web Push でも届き、押すと「サインイン」の画面を開く）。
+   * 同じプロファイルは、同じ期限のうちは段階（もうすぐ切れる・切れた）ごとに 1 回だけ（利用者が片付けても重ねない）。
+   * もうすぐ切れると知らせた後に切れたら、答えを待つ前の通知を取り下げて、もう 1 回知らせる。
+   * 期限が知らせたときと変わるか、知らせなくてよくなれば入り直したとみなし、答えを待つ通知を取り下げて記録を消してから、新しい期限で決め直す。
+   * 読めなかったプロファイルは何もしない。通知を登録できなければ（サポートを持たない den ではログにだけ出す）記録せず、次の見回りでやり直す。
+   * 1 つのプロファイルで投げても、残りのプロファイルは読む。
+   */
+  private async loginTick(): Promise<void> {
+    for (const group of await this.groups()) await this.checkLogin(group);
+  }
+
+  /** プロファイル `group` のサインインの期限を読み、知らせるか片付ける（`loginTick` の 1 つ分）。投げない。 */
+  private async checkLogin(group: string | null): Promise<void> {
+    const profile = this.profileOfGroup(group);
+    try {
+      if (group !== null && !(await this.dirExists(profile.dir))) return;
+      const status = parseLoginStatus(await this.claude.authStatus(profile.configDir));
+      if (status === null) return;
+      let known = this.loginNotices.get(profile.dir);
+      const now = this.now();
+      const stage = loginStage(status, now);
+      // 期限が知らせたときと違うか、知らせなくてよくなったら入り直したとみなし、古い通知を片付けてから段階を決め直す
+      // （入り直しても新しい期限が近いことがあるので、段階だけでは見分けない。期限を返さないサインインもあるので、期限だけでも見分けない）
+      if (known !== null && (known.expiresAt !== status.expiresAt || stage === null)) {
+        this.loginNotices.drop(profile.dir);
+        this.withdrawLoginNotice(known.question, "入り直した");
+        known = null;
+      }
+      if (stage === null) return;
+      // 同じ期限では、もうすぐ切れるから切れたに変わったときだけ知らせ直す
+      if (known?.stage === stage || known?.stage === "expired") return;
+      const question = this.addLoginNotice(profile, stage, status.expiresAt, now);
+      if (question === null) return;
+      if (known !== null) this.withdrawLoginNotice(known.question, "サインインが切れたので知らせ直した");
+      this.loginNotices.set(profile.dir, stage, status.expiresAt, question, now);
+    } catch (error) {
+      console.error(`login: ${profile.dir} のサインインの期限を見られません:`, error);
+    }
+  }
+
+  /** コンソールからサインインし直したプロファイル（ディレクトリ `dir`）の期限を、見回りを待たずに読み直す。 */
+  private async recheckLogin(dir: string): Promise<void> {
+    for (const group of await this.groups()) if (this.profileOfGroup(group).dir === dir) return this.checkLogin(group);
+  }
+
+  /** Claude のサインインの期限を、アカウントの通知で知らせる。登録した通知の番号を返す（サポートのいない den と、登録できなかったときは null）。 */
+  private addLoginNotice(profile: Profile, stage: LoginStage, expiresAt: number | null, now: number): number | null {
+    const where = tilde(profile.dir, this.options.home);
+    const when = stage === "expired" || expiresAt === null ? "切れました" : ` ${localTime(expiresAt)} に切れます`;
+    const text = `Claude のサインイン（${where}）が${when}。`;
+    const support = this.supportRepo();
+    if (!support) {
+      console.error(`login: サポートのいない den なので、通知に出せません: ${text}`);
+      return null;
+    }
+    try {
+      const row = this.questions.ask(SUPPORT_ID, text, [], null, now, "account");
+      this.pushQuestion(support, null, row, text, signinUrl(where));
+      this.questionResult(support, row);
+      this.changes.notify();
+      return parseQuestionRef(row.id);
+    } catch (error) {
+      console.error(`login: ${where} のサインインの期限を通知に出せません:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * コンソールの「サインイン」の画面の様子（`get_signin`）。`profile` はプロファイルのディレクトリ（`~/.claude-xxx`）。
+   * サインインの様子（始めていなければ `idle`）と、知らせている期限の段階（`stage`。もうすぐ切れる・切れた。知らせていなければ null）とその期限を返す。
+   */
+  async getSignin(profile: unknown): Promise<SigninResult> {
+    const found = await this.profileNamed(profile);
+    return this.signinResult(found, this.signins.view(found.dir));
+  }
+
+  /**
+   * 設定の「アカウント」の画面に出す、den が見張るプロファイル（既定と、`repos.json` で使うプロファイルのうちディレクトリのあるもの）の一覧（`list_signins`）。
+   * プロファイルごとに `claude auth status` を読み、使うリポジトリの数、サインインの期限とその段階、使っている Claude のアカウントを返す。読めなかったプロファイルは null を返す。
+   */
+  async listSignins(): Promise<{ profiles: SigninProfile[] }> {
+    const repos = await this.options.repos();
+    const now = this.now();
+    const rows = await Promise.all(
+      groupsOf(repos).map(async (group): Promise<SigninProfile | null> => {
+        const profile = this.profileOfGroup(group);
+        const unreadable = (error: unknown) => {
+          console.error(`login: ${profile.dir} のサインインの様子を読めません:`, error);
+          return null;
+        };
+        // ディレクトリがあるか分からないときは、そのプロファイルだけ読めないことにする
+        const exists = group === null ? true : await this.dirExists(profile.dir).catch(unreadable);
+        if (exists === false) return null;
+        const result = exists === null ? null : await this.claude.authStatus(profile.configDir).catch(unreadable);
+        const status = result && parseLoginStatus(result);
+        return {
+          profile: tilde(profile.dir, this.options.home),
+          repos: repos.filter((repo) => repo.group === group).length,
+          logged_in: status?.loggedIn ?? null,
+          expires_at: status?.expiresAt ?? null,
+          stage: status ? loginStage(status, now) : null,
+          account: result ? parseLoginAccount(result) : null,
+        };
+      }),
+    );
+    return { profiles: rows.filter((row): row is SigninProfile => row !== null) };
+  }
+
+  /** サインインし直すのを始める（`start_signin`）。`claude auth login` を走らせ、承認の画面のアドレスは待たずに返す（`get_signin` で読む）。 */
+  async startSignin(profile: unknown): Promise<SigninResult> {
+    const found = await this.profileNamed(profile);
+    return this.signinResult(found, await this.signins.start(found.dir, found.configDir));
+  }
+
+  /** 画面に貼り付けた、承認の後のコードを `claude` に渡す（`send_signin_code`）。コードの形のものだけを受ける。 */
+  async sendSigninCode(profile: unknown, code: unknown): Promise<SigninResult> {
+    const found = await this.profileNamed(profile);
+    return this.signinResult(found, this.signins.sendCode(found.dir, code));
+  }
+
+  /** den の受け口（`GET /signin/callback`）に届いた `code` と `state` を、`claude` の localhost の受け口へ回す。回したプロファイル（`~/.claude-xxx`）を返す。 */
+  async signinCallback(code: unknown, state: unknown): Promise<string> {
+    return tilde(await this.signins.callback(code, state), this.options.home);
+  }
+
+  private signinResult(profile: Profile, view: SigninView | null): SigninResult {
+    const notice = this.loginNotices.get(profile.dir);
+    return {
+      profile: tilde(profile.dir, this.options.home),
+      ...(view ?? { state: "idle", url: null, local_url: null, expires_at: null, error: null }),
+      stage: notice?.stage ?? null,
+      stage_expires_at: notice?.expiresAt ?? null,
+    };
+  }
+
+  /** プロファイルのディレクトリ（`~/.claude-xxx` か絶対パス）から、den の知っているプロファイル（既定と、repos.json に出てくるものでディレクトリのあるもの）。知らなければ `not_found`。 */
+  private async profileNamed(value: unknown): Promise<Profile> {
+    if (typeof value !== "string" || value === "") throw new DenError("invalid", "profile はプロファイルのディレクトリ（~/.claude-xxx）です");
+    for (const group of await this.groups()) {
+      const profile = this.profileOfGroup(group);
+      if (value !== profile.dir && value !== tilde(profile.dir, this.options.home)) continue;
+      if (group !== null && !(await this.dirExists(profile.dir))) break;
+      return profile;
+    }
+    throw new DenError("not_found", `知らないプロファイルです: ${value}`);
+  }
+
+  /** サインインの期限の通知を、理由 `why` を付けて取り下げる。答えを待っていなければ（利用者が片付けた）何もしない。 */
+  private withdrawLoginNotice(num: number, why: string): void {
+    const support = this.supportRepo();
+    if (!support || !this.questions.waitingNums().includes(num)) return;
+    try {
+      this.questionResult(support, this.questions.withdraw(num, SUPPORT_ID, why, this.now()));
+      this.changes.notify();
+    } catch (error) {
+      console.error(`login: #q${num} を取り下げられません:`, error);
+    }
+  }
+
+  /**
    * 速報か日次のまとめの失敗を記録に残す。失敗が続く間は、最初の 1 回だけ `alert` の記録にし、ほかはログにだけ出す。`tail` は文の終わり（範囲をどうするか）。
    * 日次のまとめの失敗は速報と別に持ち（`dailyFailed`）、速報の計測の間と `alert` の抑えに混ぜない。日次のまとめは `REPORT_RETRY_MS` おいてから頼み直す。
    */
@@ -5761,7 +6144,7 @@ export class Manager {
     }
   }
 
-  /** グループのプロファイルのバックグラウンドセッションを止め、プロセスが消えるまで待つ。動いていなければ何もしない。 */
+  /** プロファイルのバックグラウンドセッションを止め、プロセスが消えるまで待つ。動いていなければ何もしない。 */
   private async stopJob(group: string | null, jobId: string): Promise<void> {
     const agents = await this.claude.agents(this.profileOfGroup(group).configDir);
     const found = agents.find((agent) => agent.id === jobId)?.pid ?? null;
@@ -5775,7 +6158,7 @@ export class Manager {
     }
   }
 
-  /** 枠に空きがなければ拒否する。全グループでまとめて数える。`exceptId` と `others`（日記のためにオンにした引き継ぎ元など）は数えない。他の人格は止めない。 */
+  /** 枠に空きがなければ拒否する。全プロファイルでまとめて数える。`exceptId` と `others`（日記のためにオンにした引き継ぎ元など）は数えない。他の人格は止めない。 */
   private async requireRoom(exceptId: string | null, known?: KnownAgents, others: Iterable<string> = []): Promise<void> {
     const entries = known?.entries ?? this.records(await this.availableRepos());
     const byJob = known?.byJob ?? (await this.agentsOf(entries.map(([record]) => record)));
@@ -5936,7 +6319,7 @@ export class Manager {
     return pid !== null && this.isAlive(pid) ? pid : null;
   }
 
-  /** 人格のグループごとに `claude agents` を呼ぶ。バックグラウンドセッションの ID はプロファイルごとに別なので、グループと組にして引く。 */
+  /** 人格のプロファイルごとに `claude agents` を呼ぶ。バックグラウンドセッションの ID はプロファイルごとに別なので、プロファイルと組にして引く。 */
   private async agentsOf(records: PersonaRecord[]): Promise<Map<string, Agent>> {
     const groups = [...new Set(records.map((record) => record.group))];
     const lists = await Promise.all(groups.map((group) => this.claude.agents(this.profileOfGroup(group).configDir)));
@@ -5944,7 +6327,7 @@ export class Manager {
   }
 
   /**
-   * `repos.json` の全項目を、手元に保存先があるかを添えて返す（`list_repos`）。`groups` は編集で選べるグループ（null は既定）、
+   * `repos.json` の全項目を、手元に保存先があるかを添えて返す（`list_repos`）。`groups` は編集で選べるプロファイル（null は既定）、
    * `cloning` は追加か clone で `gh repo clone` しているもの。コンソールとサポートから呼ぶ。
    */
   async listRepos(): Promise<{ repos: RepoRow[]; groups: Array<string | null>; cloning: CloningRepo[] }> {
@@ -5969,7 +6352,7 @@ export class Manager {
   }
 
   /**
-   * `repos.json` の項目の絵文字・表示名・グループ・マージを許すブランチ・対象外フォルダを書き換える（`edit_repo`）。一覧のリビジョンは、書いたときに `reposWritten` で増える。
+   * `repos.json` の項目の絵文字・表示名・プロファイル・マージを許すブランチ・対象外フォルダを書き換える（`edit_repo`）。一覧のリビジョンは、書いたときに `reposWritten` で増える。
    * マージを許すブランチが変わったら、マージ権の変化と同じく、リポジトリの記録に残す。対象外フォルダが変わったら、コンソールに変化量を読み直させる（変化量は読むたびに数える）。
    */
   async editRepo(name: string, changes: RepoEdit): Promise<RepoRow> {
@@ -5983,7 +6366,7 @@ export class Manager {
     return row;
   }
 
-  /** `repos.json` を書いた（リポジトリのツール、`den repos add`・`scan`）。人格の顔ぶれ・名前・グループが変わりうるので、一覧のリビジョンを増やしてコンソールに知らせる。 */
+  /** `repos.json` を書いた（リポジトリのツール、`den repos add`・`scan`）。人格の顔ぶれ・名前・プロファイルが変わりうるので、一覧のリビジョンを増やしてコンソールに知らせる。 */
   reposWritten(): void {
     this.bumpPersonas();
   }
@@ -5993,7 +6376,7 @@ export class Manager {
     return this.options.reposFile;
   }
 
-  /** `split` で選べるグループ。既定のプロファイルと、`repos.json` に出てくるグループ。 */
+  /** `split` で選べるプロファイル。既定のプロファイルと、`repos.json` に出てくるもの。 */
   private async groups(): Promise<Array<string | null>> {
     return groupsOf(await this.options.repos());
   }
@@ -6186,8 +6569,8 @@ export class Manager {
   }
 
   /**
-   * 展開先があるリポジトリの、メインと担当の記録。メインは初回に、リポジトリの既定のグループで作る。
-   * セッションのないメインのグループは、リポジトリの既定に合わせる。セッションのある人格と、セッションのない担当（設定から戻した担当）は変えない。
+   * 展開先があるリポジトリの、メインと担当の記録。メインは初回に、リポジトリの既定のプロファイルで作る。
+   * セッションのないメインのプロファイルは、リポジトリの既定に合わせる。セッションのある人格と、セッションのない担当（設定から戻した担当）は変えない。
    */
   private records(repos: Repo[]): Array<[PersonaRecord, Repo]> {
     const byName = new Map(repos.map((repo) => [repo.name, repo]));
@@ -6210,7 +6593,7 @@ export class Manager {
       const repo = byName.get(record.repo);
       if (!repo) return [];
       // セッションがまだないメインは、アカウントに縛られていないので、リポジトリの既定に合わせる。
-      // セッションのない担当（設定から戻した担当）は、前の開発機で動いていたグループを保つ
+      // セッションのない担当（設定から戻した担当）は、前の開発機で動いていたプロファイルを保つ
       if (record.sessionId === null && record.role === null) record.group = repo.group;
       return [[record, repo] as [PersonaRecord, Repo]];
     });
@@ -6264,7 +6647,7 @@ export class Manager {
     if (!support || !isSupport(repo)) return {};
     // 書く許可を出す日記は、den がサポートの保存した日記として読むものと同じパス
     const handoffFile = this.options.canon?.handoffFile(SUPPORT_ID);
-    // トランスクリプトを読ませるプロファイル。既定のプロファイルと、選べるグループ（プロファイルのディレクトリがあるものも）のもの
+    // トランスクリプトを読ませるプロファイル。既定のプロファイルと、選べるプロファイル（ディレクトリがあるものも）
     const groups = this.options.reposFile ? await this.options.reposFile.groups() : await this.groups();
     await writeSupportSettings({
       file: support.settingsFile,
@@ -6545,6 +6928,14 @@ export class Manager {
         commands[item.id] = item.ops;
       } else if (item.kind === "github") {
         delete commands[item.id];
+        // 本文かタイトルを書き換えた issue と PR は、書き換えを記録する（フックで記録した呼び出しは重ねない）。
+        // den の起動より前と、書き換えを覚える間より古い書き換えは記録しない（トランスクリプトを頭から読み直したときに、古い書き換えをまとめて記録しない）
+        // 時刻のない記録は、いつの書き換えか分からないので記録しない
+        const recent = item.at !== null && item.at >= this.startedAt && item.at >= this.now() - REREAD_SHOWN_MS;
+        for (const action of recent ? item.actions : []) {
+          const found = workRepo({ repo: action.repo, path: null }, item.meta.cwd, record, repos);
+          if (found) this.noteRewrite(found, action.number, item.id);
+        }
       } else if (item.kind === "rules") {
         const context = ruleContext(repo, repos);
         for (const match of item.matches) {
@@ -7191,6 +7582,8 @@ export class Manager {
     const answered: number[] = [];
     /** 届けた、止めていた issue が閉じたお知らせの issue の URL。待っている印を消す（#1397）。 */
     const unwaited: string[] = [];
+    /** 届けた、見送りの指摘を替えたお知らせの鍵と文。den.db から消す（#1416）。届ける間に同じ指摘を替え直したお知らせ（文が違う）は消さない。 */
+    const noticed: FindingNotice[] = [];
     try {
       for (const review of taken) {
         // 終えた会議の依頼は届けない（届ける途中で会議が終わったものも）
@@ -7250,8 +7643,9 @@ export class Manager {
           continue;
         }
         const pid = entry ? await reachable(entry[0]) : null;
-        // 質問の答えは、一覧にいない人格（リポジトリのディレクトリが一時ないなど）の分も捨てずに取っておく（おいとましたら retire で捨てる）
-        if ((entry && pid === null) || (!entry && review.kind === "answer")) {
+        // 質問の答えと、指摘を替えたお知らせは、一覧にいない人格（リポジトリのディレクトリが一時ないなど）の分も捨てずに取っておく
+        // （おいとましたら retire で、答えは捨て、指摘を替えたお知らせはメインに付け替える）
+        if ((entry && pid === null) || (!entry && (review.kind === "answer" || review.kind === "finding"))) {
           kept.push(review);
           held = true;
         } else if (entry && pid !== null) {
@@ -7264,6 +7658,7 @@ export class Manager {
           // 届けた答えは、den を起動し直しても届け直さない
           if (review.kind === "answer" && review.key !== null) answered.push(parseQuestionRef(review.key));
           if (review.kind === "unblocked" && review.key !== null) unwaited.push(review.key);
+          if (review.kind === "finding" && review.key !== null) noticed.push({ key: review.key, persona: review.persona, text: review.text });
         }
       }
     } catch (error) {
@@ -7290,6 +7685,14 @@ export class Manager {
         this.waits.drop(unwaited);
       } catch (error) {
         console.error("issue: 待っている issue の印を消せません:", error);
+      }
+    }
+    // 指摘を替えたお知らせは、届けたら den.db から消す（den を起動し直しても届け直さない）
+    if (noticed.length > 0) {
+      try {
+        this.findingNotices.drop(noticed);
+      } catch (error) {
+        console.error("findings: 届けた指摘のお知らせを消せません:", error);
       }
     }
     // 届けた声かけは、すぐにひと眠りを受け付け（保存は後で）、記録を残す。捨てた声かけは、受け付けず、記録も残さない
@@ -7507,6 +7910,10 @@ export function pullEvent(change: PullChange & { state: "merged" | "closed" }): 
   return { text: `PR #${change.pull.number} が閉じられた`, tags: ["github"], at: change.pull.closed_at };
 }
 
+/** 読み直しの鍵（`owner/repo` の小文字と番号）。 */
+function rereadKey(repoFull: string, number: number): string {
+  return `${repoFull.toLowerCase()}#${number}`;
+}
 
 /**
  * 問い合わせ直す先の、`repos.json` のリポジトリ。コマンドで指したリポジトリ、`git -C` のパスのリポジトリ、コマンドを走らせた場所（`cwd`）のリポジトリ、
@@ -7618,8 +8025,8 @@ type WorkingCache = Map<string, Set<string> | null>;
  * 連絡係で人格に送る依頼。`kind` は検討の依頼（`request_review`）か作業の依頼（`advance_issue`）かひと眠りの依頼（自動と、コンソールの `ask_nap`）か質問の答え（`answer_question`）か取り下げ（`dismiss_question`。種類は答えと同じ `answer`）か、
  * サポートへのコマンドの解説の依頼（`explain_command`）か会議の依頼か、担当を増やすときの引き継ぎの日記の依頼（`split`）か、
  * デフォルトブランチ以外へのマージで issue が閉じないことのお知らせ（`unclosed`）か、受け持ちの PR がマージされた・出た・push されたお知らせ（`merged`・`opened`・`pushed`）か、
- * 手が止まったお知らせ（`stall`）か、受け持ちの issue を止めていた issue がすべて閉じたお知らせ（`unblocked`）。
- * `key` は同じ依頼を見分ける鍵（検討と作業の依頼は issue の URL、質問の答えと取り下げは `#q<番号>`、自動のひと眠りは null、コンソールから頼んだひと眠りは頼んだときのセッション、
+ * 手が止まったお知らせ（`stall`）か、受け持ちの issue を止めていた issue がすべて閉じたお知らせ（`unblocked`）か、見送りの指摘を利用者が採用か別イシューに替えたお知らせ（`finding`。`accept_finding`・`split_finding`）。
+ * `key` は同じ依頼を見分ける鍵（指摘を替えたお知らせは小文字の `owner/repo` と指摘の指し方をつないだもの、検討と作業の依頼は issue の URL、質問の答えと取り下げは `#q<番号>`、自動のひと眠りは null、コンソールから頼んだひと眠りは頼んだときのセッション、
  * 手が止まったお知らせは知らせると決めたときのセッション、
  * 解説の依頼は打った人格の id とコマンドを改行でつないだもの、会議の依頼は会議を始めた時刻、引き継ぎの日記の依頼（`split` の `from`）は増やす担当の id、
  * 閉じないお知らせはマージした PR の URL、PR のお知らせはその PR の URL（小文字）、止めていた issue が閉じたお知らせは止められていた issue の URL（小文字））。
@@ -7628,7 +8035,7 @@ type WorkingCache = Map<string, Set<string> | null>;
  * 本人の push かを見るのに使う（`pullDoneBy`）。
  */
 type Request = {
-  kind: "review" | "advance" | "nap" | "answer" | "explain" | "meeting" | "split" | "unclosed" | "stall" | "unblocked" | PullNotice;
+  kind: "review" | "advance" | "nap" | "answer" | "explain" | "meeting" | "split" | "unclosed" | "stall" | "unblocked" | "finding" | PullNotice;
   persona: string;
   key: string | null;
   text: string;
@@ -7655,6 +8062,22 @@ export function unblockedText(issue: Pick<WorkIssue, "number" | "url" | "blocked
   const refs = (issue.blocked_by ?? []).map((blocker) => (blocker.repo.toLowerCase() === repo ? `#${blocker.number}` : `${blocker.repo}#${blocker.number}`));
   return `den から、issue のお知らせです。\n#${issue.number}（${issue.url}）を止めていた ${refs.join("、")} がすべて閉じました。取りかかれるか確かめてください。`;
 }
+
+/**
+ * 見送りの指摘を利用者がコンソールで採用に替えたお知らせの文（#1416）。指摘の要約とタイトルは入れない（人格が `list_findings` で読む）。
+ * `ref` は指摘の指し方（`#622-b`）、`issue` と `url` は指摘のある issue。
+ */
+export function acceptedText(ref: string, issue: number, url: string): string {
+  return `den から、レビューの指摘のお知らせです。\n利用者がコンソールで、見送りにした指摘 ${ref}（#${issue}、${url}）を採用に替えました。list_findings で指摘を読み、直しを担当に送ってください。`;
+}
+
+/** 見送りの指摘を利用者がコンソールで別イシューに替えたお知らせの文（#1443）。引数は `acceptedText` と同じ。 */
+export function splitText(ref: string, issue: number, url: string): string {
+  return `den から、レビューの指摘のお知らせです。\n利用者がコンソールで、見送りにした指摘 ${ref}（#${issue}、${url}）を別イシューに替えました。list_findings で指摘を読んで issue を立て、set_finding で ${ref} の分けた先（split_to）にその issue を入れてください。`;
+}
+
+/** 見送りの指摘を替えた答え（`accept_finding`・`split_finding`）。`issue` は指摘のある issue、`persona` は知らせた人格。 */
+type DeclinedChange = { repo: string; repo_full: string; issue: number; finding: Finding; findings_rev: number; persona: { id: string; name: string } };
 
 /** PR のブランチの URL（push の記録の URL と同じ形。`owner/repo` の `branch`）。 */
 function branchUrl(repo: string, branch: string): string {
@@ -7832,6 +8255,8 @@ function mergeReviews(first: readonly Request[], added: readonly Request[]): Req
   for (const review of added) {
     const same = merged.find((row) => row.kind === review.kind && row.persona === review.persona && row.key === review.key);
     if (!same) merged.push(review);
+    // 指摘を替えたお知らせは、後から替え直した文にする（採用に替えた後に人格が見送りに戻し、利用者が別イシューに替えたなど）
+    else if (review.kind === "finding") same.text = review.text;
     else if (review.kind === "pushed") {
       same.rounds = [...(same.rounds ?? []), ...(review.rounds ?? [])];
       same.tick = Math.max(same.tick ?? -1, review.tick ?? -1);
@@ -7886,13 +8311,13 @@ function denSinceOf(repos: readonly Repo[]): number | null {
   return Math.min(...repos.map((repo) => repo.addedAt!));
 }
 
-/** 選べるグループ。既定のプロファイル（null）と、`repos.json` に出てくるグループ。 */
+/** 選べるプロファイル。既定のプロファイル（null）と、`repos.json` に出てくるもの。 */
 function groupsOf(repos: readonly Repo[]): Array<string | null> {
   const named = repos.flatMap((repo) => (repo.group === null ? [] : [repo.group]));
   return [null, ...[...new Set(named)].sort()];
 }
 
-/** 記録に書くグループの名前。既定のグループは「指定なし」。 */
+/** 記録に書くプロファイルの名前。既定のプロファイルは「指定なし」。 */
 function groupLabel(group: string | null): string {
   return group === null ? "指定なし" : group;
 }

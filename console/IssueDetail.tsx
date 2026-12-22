@@ -4,6 +4,7 @@
 // - PR の列: リストで選んだ PR（選んでいなければ最後に更新した PR）。タイトル、作成した担当とブランチ、変化量、本文（画面の高さの 1/3 で切り、「続きを表示」で開閉）、その PR のレビューの指摘。
 //   一覧で PR を選んだときは、イシューの列を出さずに PR の列だけを出し、ヘッダーにマージ権のスイッチとオーナーを置く。
 // - ログの列: ヘッダーに記録を集めた条件（引いた番号、閉じる PR の番号、ブランチ名）のピル。中身はホームの issue の列と同じ並び（IssueColumn.tsx の IssueLogFeed）。
+// イシューの列と PR の列は、カードを下に引くと本文を読み直す（PullReload.tsx。イシューの列はログも）。ログの列は引かない。
 // 中身の決め方は issue-model.ts、読むものは issue-data.ts。指摘の行と記録の行は、ホームの issue の列の部品（IssueColumn.tsx）を使う。
 import { type ReactNode, type UIEvent, useEffect, useMemo, useRef } from "react";
 import { Button } from "react-aria-components";
@@ -22,6 +23,7 @@ import { HomeContext, type HomeCtx, useHome } from "./Timeline.tsx";
 import { mergeOn } from "./home-model.ts";
 import type { IssueActs } from "./work-data.ts";
 import { closedPulls, ownerOf } from "./work.ts";
+import { PullReload } from "./PullReload.tsx";
 import { Spin } from "./Spin.tsx";
 import { useRecord } from "./Record.tsx";
 import colStyles from "./IssueColumn.module.css";
@@ -38,7 +40,8 @@ export function useDetail(repo: string | null, work: Work | null, n: number | nu
   const log = useIssueLog(repo, work && at !== null ? logNumber(work, at) : null);
   const listed = work && at !== null ? itemOf(work, at) : null;
   const listedPull = !!work && !!listed && !listed.outside && (work.pulls.includes(listed) || closedPulls(work).includes(listed));
-  const body = useIssueBody(repo, listed ? { number: listed.number, url: listed.url, seen: listed.updated_at ?? null, pull: listedPull } : null);
+  const rereadOf = (number: number) => work?.rereads?.[String(number)] ?? null;
+  const body = useIssueBody(repo, listed ? { number: listed.number, url: listed.url, seen: listed.updated_at ?? null, pull: listedPull, reread: rereadOf(listed.number) } : null);
   const c = useMemo(
     () => (work && at !== null ? contentsOf(work, at, pick, { closed, log: log.data?.item ?? null, body: body.data?.issue ?? null }) : null),
     [work, at, pick, closed, log.data?.item, body.data?.issue],
@@ -48,7 +51,7 @@ export function useDetail(repo: string | null, work: Work | null, n: number | nu
   const item = c && pr && work ? (c.pull ? c.listed : itemOf(work, pr.number)) : null;
   // 一覧にない PR（閉じた issue の pulls だけで見つかるもの）は、itemOf の URL が /issues/n なので、PR の URL を先に使う（本文の相対リンクの基になる）
   const pullUrl = item?.outside ? (pr?.url ?? item.url) : (item?.url ?? pr?.url);
-  const pullBody = useIssueBody(repo, pr && item ? { number: pr.number, url: pullUrl ?? null, seen: item.updated_at ?? null, pull: true } : null);
+  const pullBody = useIssueBody(repo, pr && item ? { number: pr.number, url: pullUrl ?? null, seen: item.updated_at ?? null, pull: true, reread: rereadOf(pr.number) } : null);
   const full: Shown | null = c && pr ? (c.pull ? c.it : item && !item.outside ? item : pr) : null;
   const findings = useFindings(repo, c && work ? findingsIssues(c, work.repo_full) : [], list?.daemon);
   return { c, log, body, pullBody, full, findings, repoFull: work?.repo_full ?? null };
@@ -238,18 +241,34 @@ function Acts({ c, work, raw, acts, canAdvance }: { c: Contents; work: Work; raw
   );
 }
 
-/** 列の枠。ヘッダー（1 列では左端に ☰）と、中をスクロールする箱。key は作り直しの鍵（選んだものが替わったら一番上から見せる）。 */
-function Column({ shape, label, pane, head, end, scrollKey, id, children, onScroll, testId }: { shape: ColumnShape; label: string; pane: string; head: ReactNode; end?: ReactNode; scrollKey: string; id: string; children: ReactNode; onScroll?: (e: UIEvent<HTMLDivElement>) => void; testId: string }) {
+/** 列を下に引いたときの読み直し（PullReload.tsx）。run は読み直し（読めなければ投げる）、failed は読めなかったときのトーストの文。 */
+type Reload = { run: () => Promise<unknown>; failed: string };
+
+/**
+ * 列の枠。ヘッダー（1 列では左端に ☰）と、中をスクロールする箱。key は作り直しの鍵（選んだものが替わったら一番上から見せる）。
+ * reload があれば、カードを下に引いて読み直せる。
+ */
+function Column({ shape, label, pane, head, end, scrollKey, id, children, onScroll, testId, reload }: { shape: ColumnShape; label: string; pane: string; head: ReactNode; end?: ReactNode; scrollKey: string; id: string; children: ReactNode; onScroll?: (e: UIEvent<HTMLDivElement>) => void; testId: string; reload?: Reload }) {
+  const card = (
+    <div className={styles.card}>
+      <div key={scrollKey} className={styles.scroll} id={id} data-scroll="" onScroll={onScroll}>
+        {children}
+      </div>
+    </div>
+  );
   return (
     <section className={shape.cls} data-pane={pane} aria-label={label} data-testid={testId}>
       <Head title={head} live={shape.live} plain noMenu={!shape.menu} column={shape.one ? undefined : "detail"} testId={`${pane}-head`}>
         {end ? <span className={styles.end}>{end}</span> : null}
       </Head>
-      <div className={styles.card}>
-        <div key={scrollKey} className={styles.scroll} id={id} data-scroll="" onScroll={onScroll}>
-          {children}
-        </div>
-      </div>
+      {reload ? (
+        // 選んだものが替わったら作り直し、前の番号のずれと輪を残さない
+        <PullReload key={scrollKey} onReload={reload.run} failed={reload.failed}>
+          {card}
+        </PullReload>
+      ) : (
+        card
+      )}
     </section>
   );
 }
@@ -266,6 +285,12 @@ function Bar({ icon, n, green = false }: { icon: ReactNode; n: number; green?: b
 }
 
 export type ColumnProps = { d: Detail; work: Work; raw: Work; shape: ColumnShape; personas: Persona[]; acts: IssueActs; canAdvance: boolean; onPickPull: (n: number) => void; pullOpen: boolean; setPullOpen: (open: boolean) => void };
+
+/** イシューの列を引いたときの読み直し。本文とログを読み、本文を読めなかったときだけ投げる（ログだけ読めなくても知らせない。前のログのまま）。 */
+async function reloadIssue(d: Detail): Promise<void> {
+  const [body] = await Promise.allSettled([d.body.reload(), d.log.reload()]);
+  if (body.status === "rejected") throw body.reason;
+}
 
 /**
  * イシューの列。どの一覧にもない番号は、ログか本文を読めるまで状態が分からないので、状態のアイコンと PR のリストを出さない。閉じていて PR が分からないときも、PR のリストを出さない。
@@ -287,7 +312,7 @@ export function IssueCol({ d, work, raw, shape, personas, acts, canAdvance, onPi
     </>
   );
   return (
-    <Column shape={shape} label="イシュー" pane="issue" head={head} end={end} scrollKey={`${work.repo}#${n}`} id="issueScroll" testId="issue-col">
+    <Column shape={shape} label="イシュー" pane="issue" head={head} end={end} scrollKey={`${work.repo}#${n}`} id="issueScroll" testId="issue-col" reload={{ run: () => reloadIssue(d), failed: `#${n} を読み直せませんでした` }}>
       <div className={styles.hd}>
         <TitleRow title={title} url={httpUrl(it.url)} n={n} />
         {part.owner ? <OwnerRow i={part} className={styles.owner} /> : null}
@@ -316,7 +341,7 @@ export function PullCol({ d, work, shape, personas, pullOpen, setPullOpen }: Col
   const sw = c.pull && c.it.trusted === true ? <HeadSwitch part={c.part} /> : null;
   const head = <Bar icon={<IssueMark i={part} />} n={pr.number} green={full.all_green === true} />;
   return (
-    <Column shape={shape} label="PR" pane="pull" head={head} end={sw} scrollKey={`${work.repo}#${c.n}:${pr.number}`} id="pullScroll" testId="pull-col">
+    <Column shape={shape} label="PR" pane="pull" head={head} end={sw} scrollKey={`${work.repo}#${c.n}:${pr.number}`} id="pullScroll" testId="pull-col" reload={{ run: () => d.pullBody.reload(), failed: `PR #${pr.number} を読み直せませんでした` }}>
       <div className={styles.hd}>
         <TitleRow title={title} url={httpUrl(full.url) ?? httpUrl(b?.url)} n={pr.number} />
         <PullMeta pr={full} personas={personas} />

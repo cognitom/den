@@ -8,7 +8,6 @@
 .msg[data-side="received"] .bub { background: var(--fill); border-bottom-left-radius: 6px; }
 .msg[data-side="sent"] .bub { background: var(--bub-out); border-bottom-right-radius: 6px; }
 :is(button, [role="button"]).bub { cursor: pointer; }
-.bub[data-focus-visible], .bub[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .picked { box-shadow: 0 0 0 2px var(--accent); }
 /* タイムライン。どちらも左に置き、印は吹き出しの右に並べる（送った側でも並びを返さない）。--fill の地で上の左の角を詰める。字は選べる */
 .msg[data-place="timeline"] { flex-direction: row; max-width: 96%; margin-left: 0; justify-self: start; }

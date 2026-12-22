@@ -201,7 +201,7 @@ export function checksJson(checks: Check[]): string {
   return JSON.stringify({ problems: checks.filter((check) => !check.ok).length, checks }, null, 2);
 }
 
-/** 確かめるプロファイル。既定の `~/.claude` と、repos.json のグループの `~/.claude-<グループ>`。 */
+/** 確かめるプロファイル。既定の `~/.claude` と、repos.json のプロファイルの `~/.claude-<名前>`。 */
 export function profileDirs(home: string, repos: Repo[]): string[] {
   const groups = [...new Set(repos.map((repo) => repo.group).filter((group): group is string => group !== null))].sort();
   return [join(home, ".claude"), ...groups.map((group) => join(home, `.claude-${group}`))];
@@ -705,7 +705,7 @@ async function webCheck(options: DoctorOptions, daemon: Daemon): Promise<Check> 
   return { kind: "web", label, ok: true, detail: `${site} の ${SERVE_PORT} → ${proxy}（/health に接続できる）` };
 }
 
-/** 5. repos.json で飛ばした項目がないか。リポジトリが clone されているか。グループのプロファイルのディレクトリがあるか。 */
+/** 5. repos.json で飛ばした項目がないか。リポジトリが clone されているか。repos.json のプロファイルのディレクトリがあるか。 */
 async function repoChecks(options: DoctorOptions, repos: Repo[], skipped: SkippedEntry[], reposError: { detail: string; fix: string } | null): Promise<Check[]> {
   if (reposError) return [{ kind: "repos", label: "リポジトリ", ok: false, ...reposError }];
   const file = tilde(options.reposFile, options.home);
@@ -735,12 +735,12 @@ async function repoChecks(options: DoctorOptions, repos: Repo[], skipped: Skippe
   const profileCheck: Check = absent.length
     ? {
         kind: "profiles",
-        label: "グループのプロファイル",
+        label: "プロファイル",
         ok: false,
         detail: `ありません: ${absent.map((dir) => tilde(dir, options.home)).join(", ")}`,
         fix: absent.map((dir) => `CLAUDE_CONFIG_DIR=${tilde(dir, options.home)} claude でサインインする`).join("、"),
       }
-    : { kind: "profiles", label: "グループのプロファイル", ok: true, detail: groups.length ? `${groups.length} 件すべてある` : "グループはない" };
+    : { kind: "profiles", label: "プロファイル", ok: true, detail: groups.length ? `${groups.length} 件すべてある` : "既定のほかにはない" };
   return [repoCheck, profileCheck];
 }
 

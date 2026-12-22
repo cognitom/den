@@ -706,9 +706,21 @@ test("会議: 頻度を毎日にすると、期日の後に自動のひと眠り
   await Bun.write(join(h.memoryRoot, "_shared", "reply-style.md"), "---\nname: reply-style\ntitle: 返事の形\ndescription: 結論から書く\nmetadata:\n  type: feedback\n---\n\n結論から書く。\n");
   await expect(den.finishMeeting("a", 1, 0, 0)).rejects.toMatchObject({ code: "invalid" });
   await expect(den.finishMeeting(SUPPORT_ID, -1, 0, 0)).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.finishMeeting(SUPPORT_ID, 1, 0, 0, 3)).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.finishMeeting(SUPPORT_ID, 1, 0, 0, "x".repeat(50_001))).rejects.toMatchObject({ code: "invalid" });
+  // 空白だけの記録も invalid で、会議は終えない
+  await expect(den.finishMeeting(SUPPORT_ID, 1, 0, 0, " \n ")).rejects.toMatchObject({ code: "invalid" });
+  expect((await den.getMeeting()).running).not.toBeNull();
   const rev = (den as unknown as { personasRev: number }).personasRev;
-  const finished = await den.finishMeeting(SUPPORT_ID, 1, 0, 2);
+  // 記録の本文を渡すと、フロントマター（定期の会議と日時）と見出しを付けて reports/ に置き、レポートとして読める
+  const finished = await den.finishMeeting(SUPPORT_ID, 1, 0, 2, "返事の形を共有に足した。\n\n## 足した項目\n\n- 返事の形（reply-style.md）\n");
   expect(finished.running).toBeNull();
+  expect(finished.report).toMatch(/^\d{4}-\d{2}-\d{2}-\d{4}-meeting\.md$/);
+  const record = await Bun.file(join(reportsDir(), finished.report!)).text();
+  expect(record).toMatch(/^---\nkind: meeting\nmeeting: regular\nstarted: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\nfinished: \d{4}-\d{2}-\d{2} \d{2}:\d{2}\n---\n\n# 会議 /);
+  expect(record).toContain("\n\n返事の形を共有に足した。\n\n## 足した項目\n\n- 返事の形（reply-style.md）\n");
+  expect(await den.getReport(finished.report)).toMatchObject({ kind: "meeting", small: false });
+  expect((await den.listReports({})).days[0]!.meetings).toEqual([{ name: finished.report!, small: false, at: expect.any(String), summary: "返事の形を共有に足した。" }]);
   expect(finished.last_result).toEqual({ finished_at: expect.any(Number), added: 1, restored: 0, removed: 2 });
   expect((den as unknown as { personasRev: number }).personasRev).toBeGreaterThan(rev);
   await meetingSettled(den);
@@ -939,8 +951,13 @@ test("小さな会議: サポートが参加者と議題を指定して開くと
 
   // 議長が項目を書き、終えると閉じる。前の会議の結果と次の目安はそのまま
   await den.writeSharedMemory(SUPPORT_ID, { name: "x", title: "返事の形", description: "結論から書く", type: "feedback", text: "結論から書く。長い報告も同じ。" });
-  const finished = await den.finishMeeting(SUPPORT_ID, 0, 0, 0);
+  const finished = await den.finishMeeting(SUPPORT_ID, 0, 0, 0, "返事の形を、長い報告にも当てはまるように直した。\n\n## 議題\n\n長い報告の書き出しにも当てはまるか\n");
   expect(finished).toMatchObject({ running: null, last_at: before.last_at, next_at: before.next_at, last_result: lastResult });
+  // 小さな会議の記録も、種類を small にして置く
+  const record = await Bun.file(join(reportsDir(), finished.report!)).text();
+  expect(record).toMatch(/^---\nkind: meeting\nmeeting: small\n/);
+  expect(record).toContain("# 小さな会議 ");
+  expect(await den.getReport(finished.report)).toMatchObject({ kind: "meeting", small: true });
   await meetingSettled(den);
   expect((await den.get("b")).state).toBe("offline");
   expect((await den.get("a")).state).not.toBe("offline");

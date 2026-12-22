@@ -34,7 +34,6 @@
 /* 一覧の最後の「外から」の行。一覧が短ければ列の一番下に置き、長ければ一覧と一緒にスクロールする */
 .extOpen { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: calc(48px + env(safe-area-inset-bottom, 0px)); margin: auto 0 0; padding: 0 var(--pr) env(safe-area-inset-bottom, 0px) var(--pl); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--match-enclosing-surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .extOpen[data-hovered] { background: var(--fill); }
-.extOpen[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .extOpen[data-disabled] { opacity: .45; cursor: default; }
 .chev { display: flex; margin-left: auto; }
 .chev svg { width: 16px; height: 16px; display: block; transform: rotate(180deg); }
@@ -47,6 +46,5 @@
 .sheetName { margin: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
 .sheetClose { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; margin-left: auto; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
 .sheetClose[data-hovered] { background: var(--fill); }
-.sheetClose[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheetClose svg { width: 20px; height: 20px; }
 .sheetScroll { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }

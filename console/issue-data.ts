@@ -1,9 +1,10 @@
 // イシューの画面が den から読むもの。issue と PR の本文（get_issue）、イシューのログ（get_issue_log。古い記録を読み足す）、レビューの指摘（list_findings）。
-// - 本文は、一覧の updated_at が読んだときから変わったら読み直す（PR は push のたびに変わるので見ない）。期限のある添付のある本文と PR の本文は、BODY_FRESH を過ぎてから出し直すときに読み直す。
+// - 本文は、一覧の updated_at が読んだときから変わったら読み直す（PR は push のたびに変わるので見ない）。人格が本文かタイトルを書き換えたら（一覧の rereads の連番が変わったら）、PR の本文も読み直す。期限のある添付のある本文と PR の本文は、BODY_FRESH を過ぎてから出し直すときに読み直す。
 // - ログは SSE の home で読み直す（鍵を keys.home の下に置く）。読み直しは、ホームのタイムライン（home-data.ts の useTimeline）と同じく新しい端だけを読んで重ね（home-model.ts の mergeTop）、
 //   下の端に近づいたら、古い記録を手で読み足す。
+// - 列を下に引いたら（PullReload.tsx）、本文とログを待たずに 1 回だけ読み直す（reload。#1430）。読めなければ前のまま出す。
 // - 指摘は、表示中のリポジトリの指摘のリビジョン（daemon.findings_rev）が変わったら読み直す。リビジョンを返さない den（指摘を持たない den）では読まない。
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { bodyHtml, expiringMedia } from "./issue-body.js";
 import { homeEvent } from "./timeline.js";
@@ -29,18 +30,44 @@ export const issueKeys = {
   findings: (repo: string, issue: number, rev: string) => ["findings", repo, issue, rev] as const,
 };
 
+/* ---------- 列を引いたときの読み直し ---------- */
+
+/**
+ * 鍵 key の結果を、列を引いたときに 1 回だけ読み直す（PullReload.tsx。#1430）。走っている読み（読み直しの待ちも）を止めてから、待たずに失敗する読みで読む。
+ * 読めなければ投げる。前に読めた中身があれば出したまま、失敗の数を戻す（読み直している印を出さない）。
+ * 前に読めた中身がなければ、止めた読み直しを resume（フックの useQuery が返す refetch）で走らせ直す。フックの読み方（読めるまで読み直す）で読むため、
+ * fetchQuery に渡した読み方（失敗しても読み直さない）を引き継がせない。
+ */
+async function reloadOnce<T>(client: QueryClient, key: QueryKey, read: (signal: AbortSignal) => Promise<T>, resume: () => unknown): Promise<void> {
+  await client.cancelQueries({ queryKey: key, exact: true });
+  try {
+    await client.fetchQuery({ queryKey: key, queryFn: ({ signal }) => read(signal), retry: false, staleTime: 0 });
+  } catch (error) {
+    const q = client.getQueryCache().find({ queryKey: key, exact: true });
+    if (q?.state.data !== undefined) q.setState({ status: "success", error: null, fetchFailureCount: 0, fetchFailureReason: null });
+    else void resume();
+    throw error;
+  }
+}
+
 /* ---------- 本文 ---------- */
 
 /** `get_issue` の結果のうち、イシューの画面が使うところ。state は open か closed で、マージした PR は merged。 */
 export type IssueDetail = { number: number; kind: "issue" | "pull"; title: string; body_html?: string; state: "open" | "closed" | "merged"; url?: string };
-/** 読んだ本文。html は整えた本文（issue-body.js の bodyHtml）、media は期限のある添付があるか、seen は読んだときの一覧の updated_at、readAt は読み始めた時刻。 */
-export type BodyRead = { issue: IssueDetail; html: string; media: boolean; seen: number | null; readAt: number };
+/**
+ * 読んだ本文。html は整えた本文（issue-body.js の bodyHtml）、media は期限のある添付があるか、seen は読んだときの一覧の updated_at、
+ * reread は読んだときの書き換えの連番（一覧の rereads）、readAt は読み始めた時刻。
+ */
+export type BodyRead = { issue: IssueDetail; html: string; media: boolean; seen: number | null; reread: number | null; readAt: number };
 
 /** 読めなかった後、読み直すまで待つ時間。読みをあきらめる時間（den は GitHub を 10 秒であきらめる）。期限のある添付のある本文と PR の本文を、出し直すときに読み直すまでの時間（添付の URL は 5 分で切れる）。 */
 export const BODY_RETRY = 30_000, BODY_TIMEOUT = 15_000, BODY_FRESH = 4 * 60_000;
 
-/** 本文を読む項目。number は番号、url は相対のリンクを解く起点（get_issue が返さないとき）、seen は一覧の updated_at（一覧にない項目は null）、pull は PR か。 */
-export type BodyOf = { number: number; url?: string | null; seen: number | null; pull: boolean };
+/**
+ * 本文を読む項目。number は番号、url は相対のリンクを解く起点（get_issue が返さないとき）、seen は一覧の updated_at（一覧にない項目は null）、pull は PR か、
+ * reread は一覧の rereads のその番号の連番（人格が本文かタイトルを書き換えるたびに増える。なければ null）。
+ */
+export type BodyOf = { number: number; url?: string | null; seen: number | null; pull: boolean; reread?: number | null };
 
 /**
  * issue か PR の本文。status は loading（初めて読んでいる）・failed（読めず、BODY_RETRY ごとに読み直している）・ok。
@@ -48,27 +75,32 @@ export type BodyOf = { number: number; url?: string | null; seen: number | null;
  */
 export function useIssueBody(repo: string | null, it: BodyOf | null) {
   const port = usePort();
+  const client = useQueryClient();
   const n = it?.number ?? 0;
+  const key = issueKeys.body(repo ?? "", n);
+  const read = async (signal?: AbortSignal): Promise<BodyRead> => {
+    const readAt = Date.now();
+    const timeout = AbortSignal.timeout(BODY_TIMEOUT);
+    const { payload } = await port.call<IssueDetail>("get_issue", { repo, issue: n }, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    if (!payload || typeof payload !== "object") throw new Error("get_issue の答えがありません");
+    // 相対のリンクは issue か PR の URL（get_issue になければ一覧のもの）を起点に解く
+    const base = (typeof payload.url === "string" && payload.url) || it?.url || null;
+    const html = bodyHtml(payload.body_html ?? "", base) as string;
+    return { issue: payload, html, media: expiringMedia(html) as boolean, seen: it?.seen ?? null, reread: it?.reread ?? null, readAt };
+  };
   const query = useQuery({
-    queryKey: issueKeys.body(repo ?? "", n),
-    queryFn: async ({ signal }): Promise<BodyRead> => {
-      const readAt = Date.now();
-      const { payload } = await port.call<IssueDetail>("get_issue", { repo, issue: n }, { signal: AbortSignal.any([signal, AbortSignal.timeout(BODY_TIMEOUT)]) });
-      if (!payload || typeof payload !== "object") throw new Error("get_issue の答えがありません");
-      // 相対のリンクは issue か PR の URL（get_issue になければ一覧のもの）を起点に解く
-      const base = (typeof payload.url === "string" && payload.url) || it?.url || null;
-      const html = bodyHtml(payload.body_html ?? "", base) as string;
-      return { issue: payload, html, media: expiringMedia(html) as boolean, seen: it?.seen ?? null, readAt };
-    },
+    queryKey: key,
+    queryFn: ({ signal }) => read(signal),
     enabled: repo !== null && it !== null,
     // 期限のある添付のない issue の本文は、期限で読み直さない
     staleTime: (q) => (q.state.data && (q.state.data.media || it?.pull) ? BODY_FRESH : Infinity),
     retry: Infinity,
     retryDelay: BODY_RETRY,
   });
-  // 一覧の updated_at が読んだときから変わったら読み直す（PR は見ない）
+  // 一覧の updated_at が読んだときから変わったら読み直す（PR は見ない）。人格が書き換えたら（rereads の連番が変わったら）、PR も読み直す
   const { data, refetch, isFetching } = query;
-  const moved = !!data && !!it && !it.pull && data.seen !== it.seen;
+  const reread = it?.reread ?? null;
+  const moved = !!data && !!it && ((!it.pull && data.seen !== it.seen) || (reread !== null && data.reread !== reread));
   useEffect(() => {
     if (moved && !isFetching) void refetch();
   }, [moved, isFetching, refetch]);
@@ -76,6 +108,8 @@ export function useIssueBody(repo: string | null, it: BodyOf | null) {
   return {
     status,
     data: data ?? null,
+    /** 列を引いて読み直す（PullReload.tsx）。1 回だけ読み、読めたら本文を差し替える。読めなければ投げ、前の本文のまま。 */
+    reload: (): Promise<void> => (repo === null || it === null ? Promise.resolve() : reloadOnce(client, key, read, refetch)),
     /** 読めた本文を読み直そうとして、読めなかった（BODY_RETRY ごとに読み直している）。 */
     retrying: !!data && query.failureCount > 0,
     /**
@@ -127,37 +161,39 @@ export function useIssueLog(repo: string | null, n: number | null) {
     const { events: _, ...item } = payload;
     return { item: item as IssueLogItem, events, more: payload.events_more === true };
   };
+  /** 新しい端を読み、持っている記録に重ねたもの（読み直しと、列を引いたときの reload）。 */
+  const fresh = async (signal?: AbortSignal): Promise<IssueLog> => {
+    const held = client.getQueryData<IssueLog>(key);
+    const top = held?.events[0]?.seq ?? null;
+    const pages: Rec[][] = [];
+    let more = false;
+    let item: IssueLogItem | null = null;
+    for (let i = 0; i < (top === null ? 1 : CATCH_UP); i++) {
+      const last = pages[pages.length - 1];
+      let got;
+      try {
+        got = await read(last?.length ? last[last.length - 1]!.seq : null, signal);
+      } catch (error) {
+        if (i === 0 && denCode(error) === "not_found") return { item: null, events: [], more: false };
+        throw error;
+      }
+      if (i === 0) item = got.item;
+      // さかのぼった先で den が古い分を返さなければ（空か、読んだ seq だけ）、続きはないものとする
+      const edge = last?.length ? last[last.length - 1]!.seq : null;
+      const grew = edge === null ? got.events.length > 0 : got.events.some((e) => e.seq < edge);
+      pages.push(got.events);
+      more = got.more && grew;
+      if (!grew) break;
+      if (top === null || !more || !got.events.length || got.events[got.events.length - 1]!.seq <= top) break;
+    }
+    // 読んでいる間に古い側を読み足していたら、その分も残す
+    const now = client.getQueryData<IssueLog>(key);
+    const merged = mergeTop(now && now.item ? now : undefined, pages.flat(), more);
+    return { item, ...merged };
+  };
   const query = useQuery({
     queryKey: key,
-    queryFn: async ({ signal }): Promise<IssueLog> => {
-      const held = client.getQueryData<IssueLog>(key);
-      const top = held?.events[0]?.seq ?? null;
-      const pages: Rec[][] = [];
-      let more = false;
-      let item: IssueLogItem | null = null;
-      for (let i = 0; i < (top === null ? 1 : CATCH_UP); i++) {
-        const last = pages[pages.length - 1];
-        let got;
-        try {
-          got = await read(last?.length ? last[last.length - 1]!.seq : null, signal);
-        } catch (error) {
-          if (i === 0 && denCode(error) === "not_found") return { item: null, events: [], more: false };
-          throw error;
-        }
-        if (i === 0) item = got.item;
-        // さかのぼった先で den が古い分を返さなければ（空か、読んだ seq だけ）、続きはないものとする
-        const edge = last?.length ? last[last.length - 1]!.seq : null;
-        const grew = edge === null ? got.events.length > 0 : got.events.some((e) => e.seq < edge);
-        pages.push(got.events);
-        more = got.more && grew;
-        if (!grew) break;
-        if (top === null || !more || !got.events.length || got.events[got.events.length - 1]!.seq <= top) break;
-      }
-      // 読んでいる間に古い側を読み足していたら、その分も残す
-      const now = client.getQueryData<IssueLog>(key);
-      const merged = mergeTop(now && now.item ? now : undefined, pages.flat(), more);
-      return { item, ...merged };
-    },
+    queryFn: ({ signal }) => fresh(signal),
     enabled: repo !== null && n !== null,
     staleTime: Infinity,
     retry: Infinity,
@@ -199,6 +235,8 @@ export function useIssueLog(repo: string | null, n: number | null) {
     data: query.data ?? null,
     failed: !query.data && (query.failureCount > 0 || query.isError),
     older,
+    /** 列を引いて読み直す（PullReload.tsx）。1 回だけ新しい端を読んで重ねる。読めなければ投げ、前のログのまま。 */
+    reload: (): Promise<void> => (repo === null || n === null ? Promise.resolve() : reloadOnce(client, key, fresh, query.refetch)),
   };
 }
 

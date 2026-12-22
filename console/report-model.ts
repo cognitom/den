@@ -6,8 +6,10 @@ export type Daily = { name: string; summary?: string; concerns?: number };
 export type Flash = { name: string; start?: string; end?: string; concerns?: number };
 /** カスタムのレポーターの速報（#1062）。at は書いた時刻「H:MM」。 */
 export type Reported = { name: string; reporter?: string; at?: string; concerns?: number };
+/** 会議の記録（#1046）。small は小さな会議か、at は終えた時刻「H:MM」、summary は要約の 1 行目。 */
+export type MeetingRecord = { name: string; small?: boolean; at?: string; summary?: string };
 /** 1 日分。 */
-export type ReportDay = { day: string; daily: Daily | null; flashes: Flash[]; reporters: Reported[] };
+export type ReportDay = { day: string; daily: Daily | null; flashes: Flash[]; reporters: Reported[]; meetings: MeetingRecord[] };
 /** `list_reports` の 1 回の返事。today は den の今日（YYYY-MM-DD）、months は md のある月（YYYY-MM）、more は前の日がまだあるか。 */
 export type ReportPage = { today: string | null; months: string[]; days: ReportDay[]; more: boolean };
 
@@ -19,7 +21,7 @@ export function readPage(p: unknown): ReportPage {
   const days = Array.isArray(o.days)
     ? o.days
         .filter((d) => d && typeof d.day === "string")
-        .map((d) => ({ day: d.day as string, daily: d.daily && typeof d.daily.name === "string" ? (d.daily as Daily) : null, flashes: named<Flash>(d.flashes), reporters: named<Reported>(d.reporters) }))
+        .map((d) => ({ day: d.day as string, daily: d.daily && typeof d.daily.name === "string" ? (d.daily as Daily) : null, flashes: named<Flash>(d.flashes), reporters: named<Reported>(d.reporters), meetings: named<MeetingRecord>(d.meetings) }))
     : [];
   return { today: typeof o.today === "string" ? o.today : null, months: Array.isArray(o.months) ? o.months.filter((m) => typeof m === "string") : [], days, more: !!o.more };
 }
@@ -69,6 +71,9 @@ export function dayRows(d: ReportDay): FlashRow[] {
   return rows.sort((a, b) => a.t - b.t || a.k - b.k).map((r) => r.row);
 }
 
+/** 会議の記録の呼び名（「会議」か「小さな会議」）。 */
+export const meetingKind = (m: { small?: boolean }) => (m.small ? "小さな会議" : "会議");
+
 /** 一覧に並べるもの。月が替わるところに月の見出し（すべての月を出しているときだけ）と、日。 */
 export type ListItem = { key: string; month: string } | { key: string; day: ReportDay };
 export function listItems(list: ReportPage, filtered: boolean): ListItem[] {
@@ -87,25 +92,33 @@ export function listItems(list: ReportPage, filtered: boolean): ListItem[] {
 export function shownPick(list: ReportPage | null, pick: string | null, one: boolean): string | null {
   if (pick) return pick;
   if (one || !list) return null;
-  return list.days.find((d) => d.daily)?.daily!.name ?? list.days.flatMap((d) => dayRows(d).map((r) => r.name))[0] ?? null;
+  return list.days.find((d) => d.daily)?.daily!.name ?? list.days.flatMap((d) => [...d.meetings.map((m) => m.name), ...dayRows(d).map((r) => r.name)])[0] ?? null;
 }
 
-/** レポートの日と種類。daily でなければ速報で、when は範囲か「レポーター 時刻」。 */
-export type ReportInfo = { day: string; daily: boolean; when: string | null };
-/** 名前のレポートの日と種類。一覧になければファイルの名前から読む。読めなければ null。 */
-export function infoOf(list: ReportPage | null, name: string): ReportInfo | null {
+/** レポートの日と種類。kind はバッジの字（「日次」「速報」「会議」「小さな会議」）、when は範囲か「レポーター 時刻」か終えた時刻。 */
+export type ReportInfo = { day: string; kind: string; when: string | null };
+/**
+ * 名前のレポートの日と種類。一覧になければファイルの名前から読む。読めなければ null。
+ * small は読んだ中身（`get_report`）の小さな会議か。会議の記録は、一覧になくても（履歴やアドレスで直に開いても）これでバッジを決める（null なら一覧のもの、一覧にもなければ「会議」）。
+ */
+export function infoOf(list: ReportPage | null, name: string, small: boolean | null = null): ReportInfo | null {
   for (const d of list?.days ?? []) {
-    if (d.daily?.name === name) return { day: d.day, daily: true, when: null };
+    if (d.daily?.name === name) return { day: d.day, kind: "日次", when: null };
     const f = d.flashes.find((x) => x.name === name);
-    if (f) return { day: d.day, daily: false, when: range(f) };
+    if (f) return { day: d.day, kind: "速報", when: range(f) };
     const r = d.reporters.find((x) => x.name === name);
-    if (r) return { day: d.day, daily: false, when: `${r.reporter ?? ""} ${r.at ?? ""}` };
+    if (r) return { day: d.day, kind: "速報", when: `${r.reporter ?? ""} ${r.at ?? ""}` };
+    const g = d.meetings.find((x) => x.name === name);
+    if (g) return { day: d.day, kind: meetingKind({ small: small ?? g.small }), when: g.at ?? null };
   }
   const m = /^(\d{4}-\d{2}-\d{2})-(daily|\d+)\.md$/.exec(name);
-  if (m) return { day: m[1]!, daily: m[2] === "daily", when: null };
+  if (m) return { day: m[1]!, kind: m[2] === "daily" ? "日次" : "速報", when: null };
+  // 会議の記録（<日>-<時分>-meeting.md）。定期の会議か小さな会議かは名前から分からないので、読んだ中身の small で決める
+  const g = /^(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})-meeting(?:-\d+)?\.md$/.exec(name);
+  if (g) return { day: g[1]!, kind: meetingKind({ small: small ?? false }), when: `${Number(g[2])}:${g[3]}` };
   // カスタムのレポーターの速報（<日>-<名前>-<時分>.md）
   const c = /^(\d{4}-\d{2}-\d{2})-([a-z][a-z0-9-]*)-(\d{2})(\d{2})\.md$/.exec(name);
-  return c ? { day: c[1]!, daily: false, when: `${c[2]} ${Number(c[3])}:${c[4]}` } : null;
+  return c ? { day: c[1]!, kind: "速報", when: `${c[2]} ${Number(c[3])}:${c[4]}` } : null;
 }
 
 /* ---------- md ---------- */

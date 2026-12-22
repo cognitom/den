@@ -1,7 +1,6 @@
 /* 記録のタグの絞り込み（FeedFilter.tsx） */
 .pick { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 11px 0 13px; border: 0; border-radius: 20px; background: var(--line); color: var(--fg); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .pick > svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
-.pick[data-focus-visible] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chev { display: flex; color: var(--muted); }
 .chev svg { width: 16px; height: 16px; }
 .pick:is([data-hovered], [data-pressed], [aria-expanded=true]) .chev { color: var(--fg); }
@@ -12,9 +11,6 @@
 .preset + .preset { margin-top: 4px; }
 .tag { height: 36px; font-family: var(--font-mono); font-size: 15.5px; }
 :is(.preset, .tag):is([data-hovered], [data-pressed], [data-focus-visible]) { background: var(--fill); }
-.check { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--accent); }
-.check svg { width: 16px; height: 16px; }
-.tag:not([data-selected]) .check svg { visibility: hidden; }
 .ic { display: inline-flex; color: var(--muted); }
 .ic svg { width: 16px; height: 16px; display: block; }
 .ic[data-tag=important] { color: var(--mark); }

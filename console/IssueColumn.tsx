@@ -1,8 +1,12 @@
 // ホームの issue の列。対応中の issue と直近に閉じた issue を 1 本ずつ。
 // 見出し（アイコン・リポジトリ・番号）、カード（タイトル、オーナー、PR の枠）、結んだ記録と質問とレビューの指摘の回を新しい順に。
 // PR の行には、オールグリーンの印と変化量を添え、PR の枠の右にオーナーのマージ権のスイッチを置く。
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { actLabel } from "./talk-kinds.js";
+import { usePort } from "./data.ts";
+import { LongPressMenu, MenuItem } from "./Menu.tsx";
+import { toast } from "./Toast.tsx";
+import { failedText } from "./work-data.ts";
 import { LIAISON_NAME, isLiaison, withLines } from "./timeline.js";
 import { Badge } from "./Badge.tsx";
 import { Box } from "./Card.tsx";
@@ -171,7 +175,7 @@ const FINDING_LOOK: Record<string, { label: string; svg: ReactNode }> = {
   accepted: { label: "採用", svg: mark(<path d="M10 4v12M4 10h12" />) },
   fixed: { label: "直した", svg: mark(<path d="M4 10.5l4 4 8-9" />) },
   declined: { label: "見送り", svg: mark(<path d="M5 10h10" />) },
-  split: { label: "別 issue に", svg: mark(<><path d="M6 14l8-8" /><path d="M7.5 6H14v6.5" /></>) },
+  split: { label: "別イシューに", svg: mark(<><path d="M6 14l8-8" /><path d="M7.5 6H14v6.5" /></>) },
 };
 
 /** 指摘の出どころ。レビュースキル、人格は絵文字と名前（issue のリポジトリの人格から名前で引く）、利用者は名前。 */
@@ -199,9 +203,38 @@ function SplitLink({ text, repoFull }: { text: string; repoFull: string }) {
   );
 }
 
-/** 指摘の 1 件。マーク、指し方（#622-a）と要約、見送りの理由・分けた先、状態のバッジと出どころ。 */
-function FindingRow({ f, i }: { f: Finding; i: WorkingIssue }) {
+/**
+ * 回の PR が open か。PR のない回は open とみなし、PR の状態が分からない回は open でないとみなす（den の accept_finding も断る）。
+ * 着手した PR（kind が pull）はその状態、ほかは issue を閉じる PR の中から引く。
+ */
+function pullOpen(pr: number | null | undefined, i: WorkingIssue): boolean {
+  if (typeof pr !== "number") return true;
+  if (i.kind === "pull" && i.issue === pr) return i.pull_state === "open";
+  return (i.pulls ?? []).some((p) => p.number === pr && p.state === "open");
+}
+
+/** 見送りの指摘を替える先（長押しのメニューの項目）。採用は accept_finding、別イシューは split_finding。 */
+const DECLINED_TO = {
+  accepted: { tool: "accept_finding", label: "採用に替える", failed: "採用への切り替え" },
+  split: { tool: "split_finding", label: "別イシューに", failed: "別イシューへの切り替え" },
+} as const;
+
+/**
+ * 指摘の 1 件。マーク、指し方（#622-a）と要約、見送りの理由・分けた先、状態のバッジと出どころ。
+ * 見送りの指摘は、行を長押しするとメニューを開く。回の PR が open なら「＋ 採用に替える」（#1416）と「↗ 別イシューに」（#1443）、
+ * マージしたか閉じた PR（採用しても直しを入れる先がない）と状態の分からない PR なら「↗ 別イシューに」だけ。PR のない回は両方。
+ * 選ぶと den が替え、その指摘の回を記録した人格に連絡係で知らせる（accept_finding・split_finding）。別イシューは分けた先のないまま替え、人格が issue を立てて入れる。
+ * 替えた後は den が返した指摘（理由は「見送りから採用に替えました。<人格> に知らせました」など）を、指摘を読み直すまで出す。
+ * 読み直した指摘が替えた時より後に変わっていれば（人格が set_finding で見送りに戻したなど）、読み直した指摘を出す。
+ */
+function FindingRow({ f: given, i, pr }: { f: Finding; i: WorkingIssue; pr?: number | null }) {
   const { who } = useHome();
+  const port = usePort();
+  const [sending, setSending] = useState(false);
+  const [changed, setChanged] = useState<Finding | null>(null);
+  // 替えた時刻が分からない指摘（updated_at のない答え）は、読み直した指摘に任せる
+  const newer = changed && typeof changed.updated_at === "number" && !((given.updated_at ?? 0) > changed.updated_at);
+  const f = changed && newer && given.state === "declined" ? changed : given;
   const st = FINDING_LOOK[f.state] ? f.state : "open";
   const look = FINDING_LOOK[st]!;
   const ref = String(f.ref || "");
@@ -217,8 +250,8 @@ function FindingRow({ f, i }: { f: Finding; i: WorkingIssue }) {
     ) : (
       f.reason || null
     );
-  return (
-    <li className={styles.hfr} data-ref={ref}>
+  const body = (
+    <>
       <span className={styles.fmk} data-state={st} role="img" aria-label={look.label}>
         {look.svg}
       </span>
@@ -240,6 +273,47 @@ function FindingRow({ f, i }: { f: Finding; i: WorkingIssue }) {
           <span>{sourceOf(f, i, who, who.all)}</span>
         </p>
       </div>
+    </>
+  );
+  if (st !== "declined") {
+    return (
+      <li className={styles.hfr} data-ref={ref}>
+        {body}
+      </li>
+    );
+  }
+  const change = (to: keyof typeof DECLINED_TO) => {
+    if (sending) return;
+    setSending(true);
+    port
+      .call<{ finding?: Finding }>(DECLINED_TO[to].tool, { repo: i.repo, finding: ref })
+      .then(({ payload }) => {
+        if (payload?.finding && payload.finding.state === to) setChanged(payload.finding);
+      })
+      .catch((error: unknown) => toast(failedText(error, DECLINED_TO[to].failed)))
+      .finally(() => setSending(false));
+  };
+  const items = pullOpen(pr, i) ? (["accepted", "split"] as const) : (["split"] as const);
+  return (
+    <li data-ref={ref}>
+      <LongPressMenu
+        label="見送りの指摘"
+        target={body}
+        targetLabel={`${ref} ${f.summary}`}
+        className={`${styles.hfr} ${styles.hold}`}
+        isDisabled={sending}
+        onAction={(key) => change(key === "split" ? "split" : "accepted")}
+        surface="flag"
+      >
+        {items.map((to) => (
+          <MenuItem key={to} id={to} textValue={DECLINED_TO[to].label}>
+            <span className={styles.declto} data-state={to} aria-hidden="true">
+              {FINDING_LOOK[to]!.svg}
+            </span>
+            {DECLINED_TO[to].label}
+          </MenuItem>
+        ))}
+      </LongPressMenu>
     </li>
   );
 }
@@ -260,7 +334,7 @@ export function RoundCard({ r, i, timed = false }: { r: NonNullable<WorkingIssue
         {list.length ? (
           <ul className={styles.hrvl}>
             {list.map((f) => (
-              <FindingRow key={f.ref} f={f} i={i} />
+              <FindingRow key={f.ref} f={f} i={i} pr={r.pr} />
             ))}
           </ul>
         ) : null}

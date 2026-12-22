@@ -23,11 +23,11 @@
 | `den turn_on <id>` | `POST /personas/<id>/turn_on` | 人格をオンにする |
 | `den turn_off <id>` | `POST /personas/<id>/turn_off` | 人格をオフにする |
 | `den retire <id>` | `POST /personas/<id>/retire` | 担当をおいとまさせる |
-| `den split <repo> <name> [--from <id>] [--group <group>]` | `POST /personas/<repo>/split` | 担当を増やす。`--from` は引き継ぎ元の人格、`--group` はグループ |
+| `den split <repo> <name> [--from <id>] [--group <group>]` | `POST /personas/<repo>/split` | 担当を増やす。`--from` は引き継ぎ元の人格、`--group` はプロファイル |
 | `den diary <id> < 日記.md` | `POST /personas/<id>/diary`（リクエストボディ `{text}`） | 標準入力の日記を保存する |
 | `den oyasumi <id>` | `POST /personas/<id>/oyasumi`（リクエストボディなし） | ひと眠りさせる。保存した日記で再起動する |
-| `den repos add <owner/repo> <ディレクトリ>` | `POST /repos` | リポジトリを 1 つ足す（仕様の「リポジトリとグループ」） |
-| `den repos scan <ディレクトリ>` | `POST /repos/scan` | ディレクトリの下のリポジトリをまとめて足す（仕様の「リポジトリとグループ」） |
+| `den repos add <owner/repo> <ディレクトリ>` | `POST /repos` | リポジトリを 1 つ足す（仕様の「リポジトリとプロファイル」） |
+| `den repos scan <ディレクトリ>` | `POST /repos/scan` | ディレクトリの下のリポジトリをまとめて足す（仕様の「リポジトリとプロファイル」） |
 | `den backup` | `GET /backup` | 設定のバックアップの状態を表示する |
 | `den backup connect <owner/repo> [--public]` | `POST /backup/connect`（リクエストボディ `{repo, visibility}`） | バックアップ先の GitHub のリポジトリを設定する。`visibility` は既定で `private`、`--public` で `public` |
 | `den backup disconnect` | `POST /backup/disconnect` | バックアップ先を解除する。GitHub のリポジトリは消さない |

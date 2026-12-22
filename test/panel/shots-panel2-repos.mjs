@@ -3,8 +3,9 @@
 // 要素は、クラスの名前でなく id・data-testid・role で探す。画像は repos-<幅>-<明暗>-<形>.png・nap-all-<幅>-<明暗>-<形>.png。
 //   repos（360・444・883・1440）: list（開いた形）・end（列を並べる幅で横に送り切った形）・edit（momy の設定）・add（追加）・cloning（追加でクローンしている間）・scan（探した結果）
 //   nap-all（444・1440）: menu（「⋯」のメニュー）・confirm（確かめ）
-// 確かめること: スイッチ・保存・追加・ひと眠りを素早く 2 度押しても 1 回だけ送る、送ったもの、閉じた後の失敗は知らせに出す、開いたときのフォーカス
+// 確かめること: スイッチ・保存・追加・ひと眠りを素早く 2 度押しても 1 回だけ送る、送ったもの、閉じた後の失敗は知らせに出す、開いたときのフォーカス、閉じて戻ったフォーカスに枠を出さない
 import { toastsGone } from "./clock.mjs";
+import { ringOn } from "./focus.mjs";
 import { NAP_ALL_SIZES, REPO_SIZES, SEED, fakeRepos } from "./shots-repos.mjs";
 
 /** 撮る大きさ（明暗とも）。 */
@@ -100,9 +101,9 @@ export function panel2ReposShots(arg) {
       await toastsGone(page);
 
       // 設定
-      const gear = "[data-testid=repo-card][data-repo=momy] [data-testid=repo-edit]";
-      await page.locator(gear).scrollIntoViewIfNeeded();
-      await page.click(gear);
+      const edit = "[data-testid=repo-card][data-repo=momy] [data-testid=repo-edit]";
+      await page.locator(edit).scrollIntoViewIfNeeded();
+      await page.click(edit);
       await opened(page);
       const focused = await page.evaluate(() => document.activeElement?.closest("[role=dialog]") === document.activeElement);
       if (!focused) wrong.push("設定を開いたときのフォーカスがシートにない");
@@ -196,6 +197,16 @@ export function panel2NapAllShots(arg) {
       await closed(page);
       const r = await page.evaluate(() => ({ focused: document.activeElement?.id, called: window.__calls.some((c) => c.tool === "ask_nap_all") }));
       if (r.focused !== "reposMore" || r.called) wrong.push(`確かめを閉じた後の形が違う: ${JSON.stringify(r)}`);
+      // フォーカスが戻っても、押す所に枠を出さない（#1435）。キーで開いたメニューを Esc で閉じて戻ったときも
+      const ring1 = await ringOn(page);
+      if (ring1) wrong.push(`確かめを閉じて戻った「⋯」に枠が出ている: ${ring1}`);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(MENU);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(MENU, { state: "detached" });
+      const ring2 = await ringOn(page);
+      if (ring2) wrong.push(`メニューを閉じて戻った「⋯」に枠が出ている: ${ring2}`);
       // 素早く 2 度押しても 1 回だけ頼む
       await page.click("#reposMore");
       await page.getByRole("menuitem", { name: "ひと眠り（全員）" }).click();

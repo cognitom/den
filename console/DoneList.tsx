@@ -9,6 +9,7 @@ import { CloseIcon, IssueDoneIcon, IssueSkipIcon, MergedIcon, PrClosedIcon, Sear
 import { Diff, ExtLink, RowTitle } from "./IssueList.tsx";
 import { ListHead, ListRow, type RowTone, RowList } from "./ListRow.tsx";
 import { isComposing } from "./keys.ts";
+import { noAutofill } from "./noAutofill.ts";
 import { Spin } from "./Spin.tsx";
 import { ago, closedKind, closedOwner, dayLabel } from "./work.ts";
 import styles from "./DoneList.module.css";
@@ -43,12 +44,12 @@ export function DoneFind({ value, onChange, onClose }: { value: string; onChange
       <SearchIcon />
       <input
         id="doneFind"
-        type="text"
+        type="search"
         enterKeyHint="search"
         value={value}
         placeholder="件名や番号で探す"
         aria-label="件名や番号で探す"
-        autoComplete="off"
+        {...noAutofill}
         autoCapitalize="off"
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
@@ -104,7 +105,7 @@ export function DoneList({ repo, repoFull, items, more, failed, personas, select
   }
   return (
     <>
-      <RowList tight label="完了">
+      <RowList tight top label="完了">
         {rows}
       </RowList>
       {/* 読み足せなかった後も、間をおいて読み直すので、この行のまま見せる */}

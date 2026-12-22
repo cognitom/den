@@ -872,6 +872,64 @@ gh api repos/cognitom/den/issues -F title=@title.txt
 gh api --method PATCH repos/cognitom/den/issues/263 -f state=closed
 ```
 
+#### issue #12 に待ちを付けた [github] :blocked-by
+```
+gh api -X POST repos/cognitom/den/issues/12/dependencies/blocked_by -F issue_id=123
+```
+```
+gh api repos/cognitom/den/issues/12/dependencies/blocked_by -F issue_id=123
+```
+```
+gh api -X POST repos/{owner}/{repo}/issues/12/dependencies/blocked_by -F issue_id=123
+```
+```
+gh api -X POST repos/:owner/:repo/issues/12/dependencies/blocked_by -F issue_id=123
+```
+
+#### issue polar#12 に待ちを付けた [github] :blocked-by
+```
+gh api --method POST repos/cognitom/polar/issues/12/dependencies/blocked_by -F issue_id=123
+```
+```
+GH_REPO=cognitom/polar gh api -X POST repos/{owner}/{repo}/issues/12/dependencies/blocked_by -F issue_id=123
+```
+
+#### issue someone/lib#3 に待ちを付けた [github] :blocked-by
+```
+gh api -X POST repos/someone/lib/issues/3/dependencies/blocked_by -F issue_id=123
+```
+
+#### ~ 読むだけ（GET）
+```
+gh api repos/cognitom/den/issues/12/dependencies/blocked_by
+```
+```
+gh api repos/cognitom/den/issues/12/dependencies/blocked_by --jq '.[].number'
+```
+```
+gh api -X GET repos/cognitom/den/issues/12/dependencies/blocked_by -f per_page=100
+```
+
+#### issue #12 の待ちを外した [github] :blocked-by-remove
+```
+gh api -X DELETE repos/cognitom/den/issues/12/dependencies/blocked_by/123
+```
+
+#### issue polar#12 の待ちを外した [github] :blocked-by-remove
+```
+gh api --method DELETE repos/cognitom/polar/issues/12/dependencies/blocked_by/123
+```
+
+#### issue someone/lib#3 の待ちを外した [github] :blocked-by-remove
+```
+gh api -X DELETE repos/someone/lib/issues/3/dependencies/blocked_by/123
+```
+
+#### ~ 読むだけ（GET）
+```
+gh api repos/cognitom/den/issues/12/dependencies/blocked_by/123
+```
+
 ### gh api で書き込み（repos/cognitom/den/subscription） [github] :api-write
 ```
 gh api -X PUT repos/cognitom/den/subscription -F subscribed=true

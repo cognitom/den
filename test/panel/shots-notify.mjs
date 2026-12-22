@@ -59,6 +59,7 @@ export function fakePush(preset = {}) {
     getRegistration: async () => registration,
     ready: Promise.resolve(registration),
     addEventListener: (type, fn) => { if (type === "message") listeners.push(fn); },
+    removeEventListener: (type, fn) => { if (type === "message" && listeners.includes(fn)) listeners.splice(listeners.indexOf(fn), 1); },
   };
   Object.defineProperty(navigator, "serviceWorker", { value: container, configurable: true });
   /** service worker がページに送る知らせ（通知を押した）。 */
@@ -66,7 +67,7 @@ export function fakePush(preset = {}) {
   async function answer(tool, input) {
     if (tool === "get_push") return { public_key: KEY, kinds: input.endpoint && saved.has(input.endpoint) ? saved.get(input.endpoint) : null };
     if (tool === "set_push") {
-      const kinds = ["question", "approval", "notice"].filter((k) => input.kinds.includes(k));
+      const kinds = ["question", "approval", "notice", "account"].filter((k) => input.kinds.includes(k));
       saved.set(input.subscription.endpoint, kinds);
       return { kinds };
     }

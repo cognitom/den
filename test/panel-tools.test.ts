@@ -27,6 +27,8 @@ const manager = {
   },
   closedIssues: async (repo: string, query: unknown) => ({ repo, query, issues: [], more: false }),
   flagDigest: (message: unknown, flagged: unknown) => ({ message, flagged, flagged_at: flagged ? 1000 : null, rev: 3 }),
+  acceptFinding: async (repo: string, finding: unknown) => ({ repo, finding, persona: { id: "a", name: "💻 表示A" } }),
+  splitFinding: async (repo: string, finding: unknown) => ({ repo, finding, split: true, persona: { id: "a", name: "💻 表示A" } }),
   flaggedDigests: async () => ({ digests: [] }),
   timeline: async (before: unknown, limit: unknown) => ({ before: before ?? null, limit: limit ?? null, events: [], more: false, latest: 0 }),
   repoTimeline: async (repo: string, before: unknown, limit: unknown) => ({ repo, before: before ?? null, limit: limit ?? null, events: [], more: false }),
@@ -64,11 +66,16 @@ const manager = {
   getPush: () => ({ public_key: "B", kinds: null }),
   setPush: (_subscription: unknown, kinds: unknown) => ({ kinds }),
   removePush: () => ({ removed: true }),
+  listSignins: async () => ({ profiles: [] }),
+  getSignin: (profile: string) => ({ profile, state: "idle" }),
+  startSignin: (profile: string) => ({ profile, state: "starting" }),
+  sendSigninCode: (profile: string) => ({ profile, state: "checking" }),
   getReport: async (name: unknown) => ({ name, kind: "flash", day: "2026-12-04", text: "# 速報" }),
   work: async (repo: string) => {
     if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
     return { repo, issues: [], pulls: [] };
   },
+  refreshWork: async (repo: string) => ({ repo, issues: [], pulls: [], refreshed: true }),
 } as unknown as Manager;
 
 /** `/api/<name>` を呼び、ステータスコードとボディの JSON を返す。 */
@@ -96,6 +103,7 @@ const PANEL_ONLY_NAMES = [
   "set_model",
   "get_issue",
   "list_work",
+  "refresh_work",
   "list_closed_issues",
   "list_timeline",
   "list_repo_timeline",
@@ -103,12 +111,18 @@ const PANEL_ONLY_NAMES = [
   "list_activity",
   "get_issue_log",
   "flag_digest",
+  "accept_finding",
+  "split_finding",
   "list_questions",
   "answer_question",
   "dismiss_question",
   "get_push",
   "set_push",
   "remove_push",
+  "list_signins",
+  "get_signin",
+  "start_signin",
+  "send_signin_code",
   "explain_command",
   "get_backup",
   "connect_backup",
@@ -183,6 +197,7 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["set_model", { id: "a", model: "opus" }],
     ["get_issue", { repo: "a", issue: 7 }],
     ["list_work", { repo: "a" }],
+    ["refresh_work", { repo: "a" }],
     ["list_closed_issues", { repo: "a" }],
     ["list_timeline", {}],
     ["list_repo_timeline", { repo: "a" }],
@@ -190,12 +205,18 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["list_activity", {}],
     ["get_issue_log", { repo: "a", issue: 7 }],
     ["flag_digest", { message: 1, flagged: true }],
+    ["accept_finding", { repo: "a", finding: "#7-a" }],
+    ["split_finding", { repo: "a", finding: "#7-a" }],
     ["list_questions", {}],
     ["answer_question", { id: "#q1", choice: 1 }],
     ["dismiss_question", { id: "#q1" }],
     ["get_push", {}],
     ["set_push", { subscription: { endpoint: "https://push.example.test/1", keys: { p256dh: "B", auth: "A" } }, kinds: ["question"] }],
     ["remove_push", { endpoint: "https://push.example.test/1" }],
+    ["list_signins", {}],
+    ["get_signin", { profile: "~/.claude" }],
+    ["start_signin", { profile: "~/.claude" }],
+    ["send_signin_code", { profile: "~/.claude", code: "a1b2C3d4e5F6g7h8#9i0J1k2L3m4" }],
     ["explain_command", { persona: "a", seq: 1 }],
     ["get_backup", {}],
     ["connect_backup", { repo: "me/den-config", visibility: "private" }],
@@ -316,6 +337,22 @@ test("flag_digest は書き込みのツール。会話の行の id とフラグ�
   expect(names(MCP_TOOLS)).toContain("list_flagged_digests");
   expect(await call("list_flagged_digests", {})).toEqual({ digests: [] });
   expect((await rpc("tools/call", { name: "list_flagged_digests", arguments: {} })).result.isError).toBeFalsy();
+});
+
+test("accept_finding は書き込みのツール。repo と指摘の指し方を渡し、知らせた人格を返す", async () => {
+  const row = tool("accept_finding");
+  expect(row.annotations).toBeUndefined();
+  expect(row.inputSchema.required).toEqual(["repo", "finding"]);
+  expect(await call("accept_finding", { repo: "den", finding: "#622-b" })).toEqual({ repo: "den", finding: "#622-b", persona: { id: "a", name: "💻 表示A" } });
+  expect((await call("accept_finding", { finding: "#622-b" })).error).toBe("invalid");
+});
+
+test("split_finding は書き込みのツール。repo と指摘の指し方を渡し、知らせた人格を返す", async () => {
+  const row = tool("split_finding");
+  expect(row.annotations).toBeUndefined();
+  expect(row.inputSchema.required).toEqual(["repo", "finding"]);
+  expect(await call("split_finding", { repo: "den", finding: "#622-b" })).toEqual({ repo: "den", finding: "#622-b", split: true, persona: { id: "a", name: "💻 表示A" } });
+  expect((await call("split_finding", { finding: "#622-b" })).error).toBe("invalid");
 });
 
 test("set_merge は id、mode、issues を渡し、変更後のマージ権を返す", async () => {

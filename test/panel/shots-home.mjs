@@ -367,6 +367,20 @@ export function homeStub(data) {
         daemon.versions.personas += 1;
         return structuredClone(p.merge);
       }
+      // 見送りの指摘を採用か別イシューに替える（#1416・#1443。den の accept_finding・split_finding と同じルール）。知らせる人格は、この場面では issue のオーナー（回を記録した人格を持たない）。
+      // 替えたら指摘のリビジョンと人格の一覧のリビジョンを上げて知らせる
+      if (tool === "accept_finding" || tool === "split_finding") {
+        const i = data.issues.find((x) => (x.findings ?? []).some((r) => r.findings.some((f) => f.ref === input.finding)));
+        const f = i?.findings.flatMap((r) => r.findings).find((x) => x.ref === input.finding);
+        if (!i || !f) throw { code: "not_found", message: `${input.finding} の指摘はありません` };
+        if (f.state !== "declined") throw { code: "conflict", message: `${input.finding} は見送りの指摘ではありません` };
+        const p = data.personas.find((x) => x.id === i.owner.id);
+        const persona = { id: p.id, name: `${p.emoji} ${p.role ? `${p.display_name}/${p.role}` : p.display_name}` };
+        const [state, word] = tool === "split_finding" ? ["split", "別イシュー"] : ["accepted", "採用"];
+        Object.assign(f, { state, reason: `見送りから${word}に替えました。${persona.name} に知らせました`, split_to: null, updated_at: Date.now() });
+        setTimeout(() => window.__homeBump(() => {}, "personas"), 0);
+        return structuredClone({ repo: i.repo, repo_full: i.repo_full, issue: i.issue, finding: f, findings_rev: daemon.findings_rev?.den ?? 1, persona });
+      }
       throw { code: "tool_error", message: `${tool} はホームの場面にない` };
     },
   });

@@ -1,4 +1,4 @@
-// 選ぶ部品。並べた中から 1 つを選ぶ（「プラン | 完了」、会議の頻度、リポジトリのグループ）。React Aria の ToggleButtonGroup に見た目を付ける。
+// 選ぶ部品。並べた中から 1 つを選ぶ（「プラン | 完了」、会議の頻度、リポジトリのプロファイル）。React Aria の ToggleButtonGroup に見た目を付ける。
 // 選んだものは外せない（いつも 1 つを選んでいる）。矢印のキーで選ぶものを移すのは React Aria に任せる。
 import type { ReactNode } from "react";
 import { ToggleButton, ToggleButtonGroup, type ToggleButtonProps } from "react-aria-components";

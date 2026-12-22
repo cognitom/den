@@ -122,12 +122,12 @@ export async function panel2InboxShots({ browser, scene, origin, addStub, out, s
       await page.waitForTimeout(400);
       await shoot("on");
       const set1 = await calls(page, "set_push");
-      if (set1.length !== 1 || JSON.stringify(set1[0].kinds) !== JSON.stringify(["question", "approval"])) wrong.push(`登録の呼び方が違う: ${JSON.stringify(set1)}`);
+      if (set1.length !== 1 || JSON.stringify(set1[0].kinds) !== JSON.stringify(["question", "approval", "account"])) wrong.push(`登録の呼び方が違う: ${JSON.stringify(set1)}`);
       // 連絡を素早く 2 度押しても、登録は 1 回だけ
       await page.evaluate(() => { const l = document.querySelectorAll("[data-testid=notify-row] input")[3]; l.click(); l.click(); });
       await page.waitForFunction(() => { const i = document.querySelectorAll("[data-testid=notify-row] input")[3]; return i.checked && !i.disabled && !document.querySelector("[data-testid=notify-row] [data-readonly]"); }, null, { timeout: 3000 }).catch(() => wrong.push("連絡がオンにならない"));
       const set2 = await calls(page, "set_push");
-      if (set2.length !== 2 || JSON.stringify(set2[1].kinds) !== JSON.stringify(["question", "approval", "notice"])) wrong.push(`連絡のスイッチの送り方が違う: ${JSON.stringify(set2.slice(1))}`);
+      if (set2.length !== 2 || JSON.stringify(set2[1].kinds) !== JSON.stringify(["question", "approval", "notice", "account"])) wrong.push(`連絡のスイッチの送り方が違う: ${JSON.stringify(set2.slice(1))}`);
       // Esc で閉じ、歯車にフォーカスを戻す。開き直すと den に残した種類で出す
       await page.keyboard.press("Escape");
       await page.waitForSelector(SHEET, { state: "detached", timeout: 3000 });
@@ -180,13 +180,13 @@ export async function panel2InboxShots({ browser, scene, origin, addStub, out, s
 /**
  * 種類を選んでからオフにしてオンに戻すと、選んでいた種類で登録し、その種類のスイッチがオンになるか（撮らない。console/notify.ts の chosenKinds。#1392）。
  * 選んだ: 承認を外して連絡を足してからオフ・オンする。オフのまま読み直してからオンにしても同じ。オフの間に読み直しても（許可済みのまま）、登録し直さない。
- * 空: 種類をすべて外してからオフ・オンすると、初めての種類（質問・承認）に戻る。
+ * 空: 種類をすべて外してからオフ・オンすると、初めての種類（質問・承認・アカウント）に戻る。
  * 前の覚え: 選んだ種類を覚える前にオンにしたブラウザ（den-push-kinds だけがあり、den もその購読を知っている）でシートを開いてオフ・オンすると、覚えていた種類に戻る。
  */
 async function offOnCheck({ browser, scene, at, addStub }) {
   const CASES = [
-    { label: "選んだ", preset: { granted: true }, clicks: [2, 3], want: ["question", "notice"], reload: true },
-    { label: "空", preset: { granted: true }, clicks: [1, 2], picked: [], want: ["question", "approval"] },
+    { label: "選んだ", preset: { granted: true }, clicks: [2, 3], want: ["question", "notice", "account"], reload: true },
+    { label: "空", preset: { granted: true }, clicks: [1, 2, 4], picked: [], want: ["question", "approval", "account"] },
     { label: "前の覚え", preset: { granted: true, known: true, remembered: ["approval", "notice"] }, want: ["approval", "notice"] },
   ];
   let pass = true;
@@ -204,8 +204,8 @@ async function offOnCase({ browser, scene, at, addStub, label, preset, clicks, p
   const ROW = "[data-testid=notify-row] input";
   const CHOSEN = want;
   // スイッチが落ち着くまで待ち、種類のスイッチのオン・オフを返す
-  const settled = () => page.waitForFunction((sel) => { const i = document.querySelectorAll(sel); return i.length === 4 && !i[0].disabled && !document.querySelector("[data-testid=notify-row] [data-readonly]"); }, ROW, { timeout: 3000 });
-  const checked = () => page.$$eval(ROW, (els) => ["question", "approval", "notice"].filter((_, n) => els[n + 1].checked));
+  const settled = () => page.waitForFunction((sel) => { const i = document.querySelectorAll(sel); return i.length === 5 && !i[0].disabled && !document.querySelector("[data-testid=notify-row] [data-readonly]"); }, ROW, { timeout: 3000 });
+  const checked = () => page.$$eval(ROW, (els) => ["question", "approval", "notice", "account"].filter((_, n) => els[n + 1].checked));
   const lastSet = async () => (await calls(page, "set_push")).at(-1)?.kinds;
   const openSheet = async () => {
     await page.evaluate(() => window.__swMessage({ den: "inbox" }));

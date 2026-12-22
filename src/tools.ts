@@ -15,6 +15,7 @@ import {
   MODELS,
   REPO_TIMELINE_MAX,
   REPO_TIMELINE_SHOWN,
+  REREAD_SHOWN_MS,
   SESSIONS_MAX,
   SESSIONS_SHOWN,
   SLIP_TEXT_MAX,
@@ -25,8 +26,9 @@ import {
 } from "./manager.ts";
 import { FINDING_STATES, RECORD_SOURCES, FINDINGS_MAX, SUMMARY_MAX, TEXT_MAX } from "./findings.ts";
 import { FLAG_DELAY, FLAGGED_SHOWN } from "./messages.ts";
-import { CHOICE_MAX, CHOICES_MAX, QUESTION_KINDS, QUESTION_TEXT_MAX } from "./questions.ts";
+import { ASK_KINDS, CHOICE_MAX, CHOICES_MAX, QUESTION_TEXT_MAX } from "./questions.ts";
 import { groupArg } from "./profile.ts";
+import { MEETING_REPORT_MAX } from "./report-shelf.ts";
 
 const ID = { id: { type: "string", description: "人格の id" } };
 /** `list_closed_issues` の `limit` の既定。 */
@@ -50,7 +52,7 @@ const ALL_GREEN_NOTE =
 export const FINDINGS_REPLY_NOTE = "利用者への返事には、修正する件数と見送る件数、仕様の向きに関わる指摘、特筆することだけを書く。指摘を 1 件ずつ並べない。レビューの実況（指摘を仕分けた、担当に送ったなど）は書かない。";
 /** 指摘の状態。指摘のツールの説明に入れる。 */
 const FINDING_STATES_NOTE =
-  "状態は open（未定）・accepted（採用）・declined（見送り。理由の reason が要る）・fixed（修正した）・split（別 issue に。分けた先の split_to が要る）。";
+  "状態は open（未定）・accepted（採用）・declined（見送り。理由の reason が要る）・fixed（修正した）・split（別 issue に。分けた先の split_to が要る）。split で split_to が null なら、利用者がコンソールで替えた直後で、issue を立てて set_finding で split_to を入れる作業が残っている。";
 /** 指摘の 1 件の形。指摘のツールの説明に入れる。 */
 const FINDING_SHAPE =
   "指摘は {label, ref, round, source, source_name, source_url, summary, scene, pre_existing, state, reason, split_to, at, updated_at}。pre_existing は前からある不具合（その PR の変更より前からあるもの）の指摘か。label はレビューした PR ごとに a, b, c … と続けて振る記号（回をまたいでも続け、z の次は aa。PR のない回は issue ごと）、ref は #<PR>-<label>（#570-a。PR のない回は #<issue>-<label>）のパターンの指し方で、set_finding の finding に渡す。round は何回目のレビューか。source は出どころ（skill はレビュースキル、persona は人格、user は利用者、agent はほかのエージェント、github は import_github_reviews で取り込んだ GitHub のレビュー）、source_name はその名前（agent はエージェントの名前か URL、github は書いたアカウント）、source_url は github の指摘の元の URL（ほかは null）。";
@@ -62,7 +64,7 @@ const QUESTIONS_NOTE =
   "kind で種類（question・approval・notice）を選ぶ（宛先は利用者だけ）。質問（question）は、コンソールかチャットで答えてもらう。承認（approval）は、答えが「承認」の 1 つだけ。連絡（notice）は、答えるものがなく、利用者が片付けるまで残り、片付けたことは届かない。返事待ちは答えを待つ質問と承認で決まる（連絡は含めない）。コンソールで答えると、連絡係がお知らせで答えを伝え、答え済みになる。";
 /** 質問の 1 件の形。質問のツールの説明に入れる。 */
 const QUESTION_SHAPE =
-  "質問は {id, persona, kind, text, choices, recommend, state, answer, reason, created_at, asked_at, updated_at, answered_at}。id は #q<番号>（#q12）のパターンで、den 全体の連番。kind は question（質問）・approval（承認。choices は [\"承認\"]）・notice（連絡。choices は空で、答えられない）。recommend は勧める選択肢の 1 始まりの番号（なければ null）。state は waiting（答えを待つ）・answered（答え済み）・withdrawn（取り下げ）。answer は答え済みのとき {choice（選んだ選択肢の文。なければ null）, text（自由な文。なければ null）}、ほかは null。reason は取り下げの理由。asked_at は登録か、最後に文・選択肢を聞き直した時刻（答え・取り下げでは変わらない）、updated_at は最後に変わった時刻（聞き直し・答え・取り下げ）。時刻はミリ秒。";
+  "質問は {id, persona, kind, text, choices, recommend, state, answer, reason, created_at, asked_at, updated_at, answered_at}。id は #q<番号>（#q12）のパターンで、den 全体の連番。kind は question（質問）・approval（承認。choices は [\"承認\"]）・notice（連絡。choices は空で、答えられない）・account（アカウント。den が Claude のサインインの期限を知らせる連絡で、人格は登録も聞き直しも取り下げもしない。list_questions では、サインインし直すプロファイルのディレクトリ profile も付く）。recommend は勧める選択肢の 1 始まりの番号（なければ null）。state は waiting（答えを待つ）・answered（答え済み）・withdrawn（取り下げ）。answer は答え済みのとき {choice（選んだ選択肢の文。なければ null）, text（自由な文。なければ null）}、ほかは null。reason は取り下げの理由。asked_at は登録か、最後に文・選択肢を聞き直した時刻（答え・取り下げでは変わらない）、updated_at は最後に変わった時刻（聞き直し・答え・取り下げ）。時刻はミリ秒。";
 /** 記録を issue に関連付ける参照。コンソールのホームのツールの説明に入れる。 */
 const LINK_NOTE =
   "記録を issue に関連付ける参照は、記録の URL（issue ならその issue、PR ならその PR のクローズ対象の issue）、ブランチ名の最後の / の後の番号（polar/618、fix/143。renovate/node-22 は関連付けない）、メッセージの本文・要約と質問の文に出る #<番号>・owner/repo#<番号> と URL で、見つかった issue すべてに関連付ける。リポジトリのない番号は人格のリポジトリのもの。den がキャッシュしている PR の番号はその PR のクローズ対象の issue に関連付ける。";
@@ -142,7 +144,7 @@ const BOTH = [
       `オフラインの引き継ぎ元は den がオンにし（スロットは超えてよい）、書き終えたらオフに戻す。このときは日記を待つ状態 {id, repo, name, group, from, from_name, asked_at} をすぐ返し（id は増やす担当の id）、` +
       `担当は日記が届いてから、その日記を最初の指示に添えて起動する（日記の人柄と文脈で話し始める）。待っている間は list_personas の daemon.splits に並ぶ。` +
       `${SPLIT_DIARY_WAIT / 60_000} 分で日記が届かなければやめ、引き継ぎ元の記録に残す。何を任せるかは、増やした後に利用者がチャットで担当に伝える。` +
-      `グループを選ぶと、そのプロファイル（Claude のアカウント）で動かす（引き継ぎ元のグループは問わない）。` +
+      `group で Claude のプロファイルを選ぶと、そのプロファイルで動かす（引き継ぎ元のプロファイルは問わない）。` +
       `名前が空・長すぎる・使えない文字は invalid、もういる名前（日記を待っている名前も）は conflict、スロットが一杯なら slots_full。` +
       `引き継ぎ元が別のリポジトリ・まだ起動していないなら invalid、ない id は not_found、エラーなら conflict、連絡係を起動しない den（DEN_LIAISON=false）では unavailable。`,
     inputSchema: {
@@ -156,7 +158,7 @@ const BOTH = [
         },
         group: {
           type: "string",
-          description: "グループ。省略時はリポジトリの既定。空文字は既定のプロファイル（daemon.groups の null）。選べるのは list_personas の daemon.groups",
+          description: "プロファイルの名前（~/.claude-<名前> の <名前>。ディレクトリではない）。省略時はリポジトリの既定。空文字は既定のプロファイル（daemon.groups の null）。選べるのは list_personas の daemon.groups",
         },
       },
       required: ["repo", "name"],
@@ -337,7 +339,7 @@ const CONVERSATION_ONLY = [
       properties: {
         ...ID_OR_REPO,
         text: { type: "string", maxLength: QUESTION_TEXT_MAX, description: "質問の文" },
-        kind: { type: "string", enum: [...QUESTION_KINDS], description: "種類。question（質問）・approval（承認）・notice（連絡）。省けば question" },
+        kind: { type: "string", enum: [...ASK_KINDS], description: "種類。question（質問）・approval（承認）・notice（連絡）。省けば question" },
         choices: { type: "array", maxItems: CHOICES_MAX, items: { type: "string", maxLength: CHOICE_MAX }, description: "選択肢の文の配列。省略可" },
         recommend: { type: "integer", minimum: 1, maximum: CHOICES_MAX, description: "勧める選択肢の 1 始まりの番号（1 つだけ）。省略可" },
         question: { ...QUESTION_REF, description: "聞き直す質問の番号（#q12）。省けば新しく登録する" },
@@ -430,7 +432,7 @@ const CONVERSATION_ONLY = [
   {
     name: "finish_meeting",
     description:
-      "会議の議長の 🛟 サポートだけが呼ぶ（ほかの人格は呼ばない）。会議を終え、足した共有のメモリの数（added）・リポジトリのメモリに戻した数（restored）・削除した元のメモリの数（removed）を前の会議の結果に書いて（小さな会議では書かない）、get_meeting と同じスキーマ {frequency, last_at, next_at, running, last_result, memory_capacity} で返す。den が各リポジトリの MEMORY.md の共有のメモリの行をそろえ、会議のためにオンにした人格をオフに戻す。id はサポートの id（_support。ほかは invalid）。数は 0 以上の整数。会議中でなければ conflict。",
+      `会議の議長の 🛟 サポートだけが呼ぶ（ほかの人格は呼ばない）。会議を終え、足した共有のメモリの数（added）・リポジトリのメモリに戻した数（restored）・削除した元のメモリの数（removed）を前の会議の結果に書いて（小さな会議では書かない）、get_meeting と同じスキーマ {frequency, last_at, next_at, running, last_result, memory_capacity} で返す。den が各リポジトリの MEMORY.md の共有のメモリの行をそろえ、会議のためにオンにした人格をオフに戻す。report は会議の記録の本文（Markdown。書き方はスキル den:meeting の「記録」）で、den がフロントマター（種類 meeting・定期の会議か小さな会議か・日時）と見出しを付けて設定の reports/ に置き、コンソールの「レポート」に並べる。置いたファイル名を report に返す（置けなければ返さず、記録に残す）。id はサポートの id（_support。ほかは invalid）。数は 0 以上の整数。文字列でないか空白だけか ${MEETING_REPORT_MAX} 文字を超える report は invalid（会議は終えない）。会議中でなければ conflict。`,
     inputSchema: {
       type: "object",
       properties: {
@@ -438,8 +440,9 @@ const CONVERSATION_ONLY = [
         added: { type: "integer", minimum: 0, description: "共有のメモリに足した項目の数" },
         restored: { type: "integer", minimum: 0, description: "共有から削除してリポジトリのメモリに戻した項目の数" },
         removed: { type: "integer", minimum: 0, description: "共有に残すと決めて削除した、元のメモリのファイルの数" },
+        report: { type: "string", description: "会議の記録の本文（Markdown）" },
       },
-      required: ["id", "added", "restored", "removed"],
+      required: ["id", "added", "restored", "removed", "report"],
     },
   },
   {
@@ -600,7 +603,7 @@ const PANEL_ONLY = [
   {
     name: "list_work",
     description:
-      `コンソールの内部用。会話では呼ばない。den が 5 分ごとに GitHub から取得したキャッシュから、リポジトリの open な issue と PR と、閉じた PR（マージ済みと、マージせずに閉じたもの）を返す。issue の external は「外から」（人格以外が作成して、まだ受け入れていない issue と、受け入れた後に外からタイトルか本文を編集された issue）か、later は「要検討」（set_later）か、owner はオーナーの人格（id、name。なければ null）、position はそのキューの中の 1 始まりの位置（なければ null）、working は対応中にした人格（set_active。id、name、at）の配列（0 か 1 件）、author は作成した人の GitHub のアカウント（取得できなければ null）、created_by は作成した人格（id、name。人格が作成したと分からなければ null）、colleague はコラボレーター（den を動かしている GitHub のアカウント以外の人）が作成した issue の作者（login、avatar_url。プロフィール画像の URL で、取得できなければ null。人格・den を動かしているアカウントが作成した issue と、作者が分からない issue は null）。queues は人格の id ごとのキュー（オーナーである issue と PR の番号の配列）、queue_pulls はそのうち PR の番号（issue を作成せずに PR だけで作るもの。小さい順）。open な PR（pulls）にも owner・position・working が issue と同じスキーマである（キューに入れていなければ null・null・空）。open な PR の created_by は作成した人格（issue と同じスキーマ。人格が作成したと分からなければ null）。PR（pulls と closed_pulls）は、ドラフトの PR なら draft: true がある（ドラフトでなければない）。ベースブランチがデフォルトブランチ以外の PR には non_default_base（ベースブランチ）がある（ほかの PR にはない）。PR の base はベースブランチ（取得できなければない）。対応中の open な PR（対応中の issue をクローズ対象の issue に含む PR と、対応中の PR）と、最近マージされた PR には、diff（変更の行数）がある（ほかの PR にはない）。diff は {many_files: false, added, removed, kinds, excluded}（added・removed は対象外フォルダ（list_repos の excluded_dirs）とロックファイルを除いた行数、kinds はその拡張子ごとの内訳 {name, added, removed}、excluded は対象外フォルダの下の行数 {added, removed}）。ファイルが 100 を超える PR は {many_files: true, added, removed} だけで、分けない全体の行数（取得できなければ diff がない）。閉じた PR（closed_pulls）は、閉じた時刻（closed_at）の新しい順に直近の ${CLOSED_SHOWN} 件まで。閉じた PR は den.db に保存した分から返し、呼ばれたときに GitHub からは取得しない（過去の分を保存し終えるまでは、保存した分だけ）。`,
+      `コンソールの内部用。会話では呼ばない。den が 5 分ごとに GitHub から取得したキャッシュから、リポジトリの open な issue と PR と、閉じた PR（マージ済みと、マージせずに閉じたもの）を返す。issue の external は「外から」（人格以外が作成して、まだ受け入れていない issue と、受け入れた後に外からタイトルか本文を編集された issue）か、later は「要検討」（set_later）か、owner はオーナーの人格（id、name。なければ null）、position はそのキューの中の 1 始まりの位置（なければ null）、working は対応中にした人格（set_active。id、name、at）の配列（0 か 1 件）、author は作成した人の GitHub のアカウント（取得できなければ null）、created_by は作成した人格（id、name。人格が作成したと分からなければ null）、colleague はコラボレーター（den を動かしている GitHub のアカウント以外の人）が作成した issue の作者（login、avatar_url。プロフィール画像の URL で、取得できなければ null。人格・den を動かしているアカウントが作成した issue と、作者が分からない issue は null）。queues は人格の id ごとのキュー（オーナーである issue と PR の番号の配列）、queue_pulls はそのうち PR の番号（issue を作成せずに PR だけで作るもの。小さい順）。open な PR（pulls）にも owner・position・working が issue と同じスキーマである（キューに入れていなければ null・null・空）。open な PR の created_by は作成した人格（issue と同じスキーマ。人格が作成したと分からなければ null）。PR（pulls と closed_pulls）は、ドラフトの PR なら draft: true がある（ドラフトでなければない）。ベースブランチがデフォルトブランチ以外の PR には non_default_base（ベースブランチ）がある（ほかの PR にはない）。PR の base はベースブランチ（取得できなければない）。対応中の open な PR（対応中の issue をクローズ対象の issue に含む PR と、対応中の PR）と、最近マージされた PR には、diff（変更の行数）がある（ほかの PR にはない）。diff は {many_files: false, added, removed, kinds, excluded}（added・removed は対象外フォルダ（list_repos の excluded_dirs）とロックファイルを除いた行数、kinds はその拡張子ごとの内訳 {name, added, removed}、excluded は対象外フォルダの下の行数 {added, removed}）。ファイルが 100 を超える PR は {many_files: true, added, removed} だけで、分けない全体の行数（取得できなければ diff がない）。閉じた PR（closed_pulls）は、閉じた時刻（closed_at）の新しい順に直近の ${CLOSED_SHOWN} 件まで。閉じた PR は den.db に保存した分から返し、呼ばれたときに GitHub からは取得しない（過去の分を保存し終えるまでは、保存した分だけ）。rereads は、人格が本文かタイトルを書き換えた issue と PR の番号ごとの、最後の書き換えの連番（書き換えるたびに増える。直近の ${REREAD_SHOWN_MS / 60_000} 分の分だけ）。`,
     inputSchema: {
       type: "object",
       properties: {
@@ -609,6 +612,18 @@ const PANEL_ONLY = [
       required: ["repo"],
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: "refresh_work",
+    description:
+      "コンソールの内部用。会話では呼ばない。リポジトリの issue と PR を、5 分ごとの取得を待たずに GitHub から取得し直し、list_work と同じものを返す。人格がオフラインのリポジトリも取得する。issue か PR のどちらかを取得できないか、10 秒でタイムアウトしたら github_failed（取得は続け、終われば list_work に反映する）。ない短縮名は not_found。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        repo: { type: "string", description: "リポジトリの短縮名" },
+      },
+      required: ["repo"],
+    },
   },
   {
     name: "list_closed_issues",
@@ -692,6 +707,30 @@ const PANEL_ONLY = [
     },
   },
   {
+    name: "accept_finding",
+    description: `コンソールの内部用。会話では呼ばない。見送り（declined）のレビューの指摘を採用（accepted）に替え、{repo, repo_full, issue, finding, findings_rev, persona} を返す（issue は指摘のある issue、persona は知らせた人格の {id, name}）。den が連絡係になり、替えたことをその指摘の回を記録した人格（分からないか一覧にいなければ指摘のある issue のオーナー、それもいなければリポジトリのメイン）に配信する。人格は直しを担当に送る。理由は「見送りから採用に替えました。<人格> に知らせました」に置き換える。人格がオフラインならオンにしに行き（待たずに返す）、オンラインになったら配信する。見送りでない指摘と、知らせる人格がいない指摘と、回の PR が open でない（マージしたか閉じた）か、open か分からない指摘は conflict、ない指摘は not_found。連絡係を起動しない den（DEN_LIAISON=false）では unavailable。`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        repo: REPO_ISSUE.repo,
+        finding: { type: "string", description: "指摘の指し方。#<PR>-<記号>（#570-b）、PR のない回の指摘は #<issue>-<記号>" },
+      },
+      required: ["repo", "finding"],
+    },
+  },
+  {
+    name: "split_finding",
+    description: `コンソールの内部用。会話では呼ばない。見送り（declined）のレビューの指摘を、分けた先（split_to）のないまま別 issue に（split）替え、accept_finding と同じ形で返す。知らせる人格と配信は accept_finding と同じ。人格は issue を立て、set_finding で分けた先を入れる。理由は分けた先が入るまで「見送りから別イシューに替えました。<人格> に知らせました」。PR の状態は問わない。見送りでない指摘と、知らせる人格がいない指摘は conflict、ない指摘は not_found。連絡係を起動しない den（DEN_LIAISON=false）では unavailable。`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        repo: REPO_ISSUE.repo,
+        finding: { type: "string", description: "指摘の指し方。#<PR>-<記号>（#570-b）、PR のない回の指摘は #<issue>-<記号>" },
+      },
+      required: ["repo", "finding"],
+    },
+  },
+  {
     name: "list_questions",
     description: `コンソールの内部用。会話では呼ばない。人格から利用者への質問を、人格ごとに番号の順で返す（{personas: [{id, repo, questions}], questions_rev}）。質問のない人格は返さない。repo を付ければそのリポジトリの人格だけ。答え済み・取り下げも返す（記録の保持期間で消える）。waiting を true にすれば答えを待つものだけ（「通知」の画面）。ログに置く位置は asked_at（聞き直したときだけ動き、答え・取り下げでは状態だけ変わる）。questions_rev は取得する前の、返したリポジトリごとの質問のリビジョン（list_personas の daemon.questions_rev と同じ）。${QUESTION_SHAPE}`,
     inputSchema: {
@@ -725,14 +764,14 @@ const PANEL_ONLY = [
   {
     name: "get_push",
     description:
-      "コンソールの内部用。会話では呼ばない。ブラウザの通知（Web Push）の {public_key, kinds} を返す。public_key は VAPID の公開鍵（base64url。ブラウザが購読するときに使う）。kinds は購読の宛先 endpoint がオンにしている種類（question・approval・notice）の配列で、登録していないか endpoint を省けば null。endpoint が https の URL でなければ invalid。",
+      "コンソールの内部用。会話では呼ばない。ブラウザの通知（Web Push）の {public_key, kinds} を返す。public_key は VAPID の公開鍵（base64url。ブラウザが購読するときに使う）。kinds は購読の宛先 endpoint がオンにしている種類（question・approval・notice・account）の配列で、登録していないか endpoint を省けば null。endpoint が https の URL でなければ invalid。",
     inputSchema: { type: "object", properties: { endpoint: { type: "string", description: "購読の宛先の URL（PushSubscription の endpoint）" } } },
     annotations: { readOnlyHint: true },
   },
   {
     name: "set_push",
     description:
-      "コンソールの内部用。会話では呼ばない。ブラウザの通知の購読 subscription を登録するか、オンにする種類を kinds に置き換え、{kinds} を返す。人格が ask_question で質問・承認・連絡を新しく登録したら、その種類をオンにしている購読に、人格の名前と文の通知を送る（押すと「通知」の画面を開く）。subscription は PushSubscription.toJSON() の形（endpoint は https の URL）。形が違うか、kinds に知らない種類があれば invalid。",
+      "コンソールの内部用。会話では呼ばない。ブラウザの通知の購読 subscription を登録するか、オンにする種類を kinds に置き換え、{kinds} を返す。人格が ask_question で質問・承認・連絡を新しく登録したら、その種類をオンにしている購読に、人格の名前と文の通知を送る（押すと「通知」の画面を開く）。den が Claude のサインインの期限をアカウント（account）の通知で知らせたときも送る（押すと「サインイン」の画面を開く）。subscription は PushSubscription.toJSON() の形（endpoint は https の URL）。形が違うか、kinds に知らない種類があれば invalid。",
     inputSchema: {
       type: "object",
       properties: {
@@ -742,7 +781,7 @@ const PANEL_ONLY = [
           properties: { endpoint: { type: "string" }, keys: { type: "object", properties: { p256dh: { type: "string" }, auth: { type: "string" } }, required: ["p256dh", "auth"] } },
           required: ["endpoint", "keys"],
         },
-        kinds: { type: "array", items: { type: "string", enum: ["question", "approval", "notice"] }, description: "通知する種類" },
+        kinds: { type: "array", items: { type: "string", enum: ["question", "approval", "notice", "account"] }, description: "通知する種類" },
       },
       required: ["subscription", "kinds"],
     },
@@ -751,6 +790,36 @@ const PANEL_ONLY = [
     name: "remove_push",
     description: "コンソールの内部用。会話では呼ばない。ブラウザの通知の購読を外し、{removed}（外したか）を返す。endpoint が https の URL でなければ invalid。",
     inputSchema: { type: "object", properties: { endpoint: { type: "string", description: "購読の宛先の URL" } }, required: ["endpoint"] },
+  },
+  {
+    name: "list_signins",
+    description:
+      "コンソールの内部用。会話では呼ばない。設定の「アカウント」の画面に出す、den が見張る Claude のプロファイル（既定と、repos.json で使うプロファイルのうちディレクトリのあるもの）を {profiles: [{profile, repos, logged_in, expires_at, stage, account}]} で返す。profile はディレクトリ（~/.claude-xxx）、repos はそのプロファイルを使うリポジトリの数、logged_in はサインインしているか、expires_at はサインインの期限（エポックからのミリ秒）、stage は期限の段階（soon はもうすぐ切れる、expired は切れた。どちらでもなければ null）、account は使っている Claude のアカウント {email, org, team}（team は Team のプランか）。claude auth status を読めなかった値は null。",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "get_signin",
+    description:
+      "コンソールの内部用。会話では呼ばない。「サインイン」の画面の、Claude のプロファイル profile のサインインし直しの様子を {profile, state, url, local_url, expires_at, error, stage, stage_expires_at} で返す。state は idle（始めていない）・starting（claude auth login を起動して承認の画面のアドレスを待つ）・waiting（承認とコードを待つ）・checking（コードを渡して済むのを待つ）・done（済んだ）・failed（失敗。error に理由）。url は承認の画面のアドレス（承認の後にコードを出す。なければ null）、local_url は承認の後に localhost へ戻る承認の画面のアドレス（den のアプリが使う。なければ null）、expires_at は済んだときの新しい期限（エポックからのミリ秒。分からなければ null）。stage は den が知らせているサインインの期限の段階（soon はもうすぐ切れる、expired は切れた。知らせていなければ null）、stage_expires_at はその期限。知らないプロファイルは not_found。",
+    inputSchema: { type: "object", properties: { profile: { type: "string", description: "プロファイルのディレクトリ（~/.claude か ~/.claude-<名前>）" } }, required: ["profile"] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "start_signin",
+    description:
+      "コンソールの内部用。会話では呼ばない。Claude のプロファイル profile にサインインし直すのを始め（claude auth login を走らせる）、get_signin と同じスキーマで返す。承認の画面のアドレスは待たずに返すので、get_signin で読む。もう走っていれば、起動し直さずにその様子を返す。済んだか失敗した後なら始め直す。知らないプロファイルは not_found。",
+    inputSchema: { type: "object", properties: { profile: { type: "string", description: "プロファイルのディレクトリ" } }, required: ["profile"] },
+  },
+  {
+    name: "send_signin_code",
+    description:
+      "コンソールの内部用。会話では呼ばない。承認の後に Claude の画面に出たコード code（<code>#<state> の形）を、profile の claude auth login に渡し、get_signin と同じスキーマで返す（state は checking）。コードの形でなければ invalid、承認を待っていなければ conflict、知らないプロファイルは not_found。",
+    inputSchema: {
+      type: "object",
+      properties: { profile: { type: "string", description: "プロファイルのディレクトリ" }, code: { type: "string", description: "承認の後のコード（<code>#<state>）" } },
+      required: ["profile", "code"],
+    },
   },
   {
     name: "explain_command",
@@ -932,7 +1001,7 @@ const PANEL_ONLY = [
   {
     name: "list_reports",
     description:
-      "コンソールの内部用。会話では呼ばない。設定の reports/ の速報と日次のまとめを、新しい日から日ごとに {today, months, days, more} で返す。1 日は {day, daily, flashes, reporters}。daily は日次のまとめ {name, summary, concerns}（なければ null）、flashes は速報 [{name, start, end, concerns}] を範囲の早い順に、reporters はカスタムのレポーターの速報 [{name, reporter, at, concerns}] を時刻の早い順に。summary は要約の 1 行目、concerns は「気にすべき点」の節の項目の数、start と end は速報が受け持った範囲の時刻（H:MM。日を閉じた速報の end は 24:00）、reporter はレポーターの名前、at は書いた時刻（H:MM）。材料に何も入れなかった速報（quiet）は返さず、日次のまとめも速報もない日は返さない。today は den の手元の今日（YYYY-MM-DD）、months は md のある月（YYYY-MM。新しい順）、more はもっと古い日があるか。month（YYYY-MM）でその月に、before（YYYY-MM-DD）でその日より前に絞る。limit は日の数（1〜100。既定 20）。",
+      "コンソールの内部用。会話では呼ばない。設定の reports/ の速報と日次のまとめと会議の記録を、新しい日から日ごとに {today, months, days, more} で返す。1 日は {day, daily, flashes, reporters, meetings}。daily は日次のまとめ {name, summary, concerns}（なければ null）、flashes は速報 [{name, start, end, concerns}] を範囲の早い順に、reporters はカスタムのレポーターの速報 [{name, reporter, at, concerns}] を時刻の早い順に、meetings は会議の記録 [{name, small, at, summary}]（small は小さな会議か、at は終えた時刻）を時刻の早い順に。summary は要約の 1 行目、concerns は「気にすべき点」の節の項目の数、start と end は速報が受け持った範囲の時刻（H:MM。日を閉じた速報の end は 24:00）、reporter はレポーターの名前、at は書いた時刻（H:MM）。材料に何も入れなかった速報（quiet）は返さず、日次のまとめも速報も会議の記録もない日は返さない（会議の記録だけの日も返す）。today は den の手元の今日（YYYY-MM-DD）、months は md のある月（YYYY-MM。新しい順）、more はもっと古い日があるか。month（YYYY-MM）でその月に、before（YYYY-MM-DD）でその日より前に絞る。limit は日の数（1〜100。既定 20）。",
     inputSchema: {
       type: "object",
       properties: {
@@ -945,7 +1014,7 @@ const PANEL_ONLY = [
   },
   {
     name: "get_report",
-    description: "コンソールの内部用。会話では呼ばない。速報か日次のまとめの 1 本を {name, kind, day, text} で返す。kind は flash・daily・reporter（カスタムのレポーターの速報）、text はフロントマターを除いた md。ない name は not_found、レポートのファイル名の形でなければ invalid。",
+    description: "コンソールの内部用。会話では呼ばない。速報か日次のまとめか会議の記録の 1 本を {name, kind, day, text, small?} で返す。kind は flash・daily・reporter（カスタムのレポーターの速報）・meeting（会議の記録）、text はフロントマターを除いた md、small は会議の記録にだけ添える、小さな会議か。ない name は not_found、レポートのファイル名の形でなければ invalid。",
     inputSchema: {
       type: "object",
       properties: { name: { type: "string", description: "ファイル名（list_reports の name）" } },
@@ -963,7 +1032,7 @@ const REPO_TOOLS = [
   {
     name: "list_repos",
     description:
-      `${REPO_NOTE}den の repos.json のリポジトリの全エントリを {repos: [{name, repo, path, emoji, display_name, group, merge_branches, excluded_dirs, present, blocked}], groups, cloning} で返す。name は短縮名、repo は owner/repo、path は clone 先（ホームの下は ~ から始まるパス）、emoji と display_name は repos.json に書かれた値（空なら空。表示では 💻 と短縮名になる）、group はグループ（null は既定）、merge_branches は人格にマージを許すブランチ（空ならすべてのブランチ）、excluded_dirs は PR の変化量の対象外フォルダ（空なら test と tests）、present はローカルに clone 先（ディレクトリ）があるか。ローカルにないものも返す。blocked は、clone 先がないうえに clone もできない理由（clone 先にディレクトリでないものがある）で、なければ null。groups は edit_repo で選べるグループ（先頭の null は既定、続けて repos.json で使われているグループとプロファイルのディレクトリがあるグループを名前の順で）。cloning は add_repo か clone_repo で gh repo clone しているもの（[{name, repo, path}]）で、add_repo の分は終わるまで repos に載らない。`,
+      `${REPO_NOTE}den の repos.json のリポジトリの全エントリを {repos: [{name, repo, path, emoji, display_name, group, merge_branches, excluded_dirs, present, blocked}], groups, cloning} で返す。name は短縮名、repo は owner/repo、path は clone 先（ホームの下は ~ から始まるパス）、emoji と display_name は repos.json に書かれた値（空なら空。表示では 💻 と短縮名になる）、group は Claude のプロファイル（null は既定）、merge_branches は人格にマージを許すブランチ（空ならすべてのブランチ）、excluded_dirs は PR の変化量の対象外フォルダ（空なら test と tests）、present はローカルに clone 先（ディレクトリ）があるか。ローカルにないものも返す。blocked は、clone 先がないうえに clone もできない理由（clone 先にディレクトリでないものがある）で、なければ null。groups は edit_repo で選べるプロファイル（先頭の null は既定、続けて repos.json で使われているものとディレクトリがあるものを名前の順で）。cloning は add_repo か clone_repo で gh repo clone しているもの（[{name, repo, path}]）で、add_repo の分は終わるまで repos に載らない。`,
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -995,14 +1064,14 @@ const REPO_TOOLS = [
   {
     name: "edit_repo",
     description:
-      `${REPO_NOTE}repos.json の短縮名 name のエントリの絵文字（emoji）・表示名（display_name）・グループ（group）を書き換え、list_repos の 1 件と同じスキーマで返す。付けたフィールドだけを変え、clone 先と短縮名は変えない。emoji と display_name は空にすると既定（💻 と短縮名）に戻る。ZWJ を含む絵文字も書き、表示では 💻 になる。変わるフィールドがなければ書かない。group は null（既定）か、repos.json で使われているグループか、プロファイルのディレクトリ（~/.claude-<グループ>）があるグループだけ（ほかは invalid）。ない短縮名は not_found。merge_branches はマージを許すブランチ（PR の向き先のブランチの名前。* は / を除く 0 字以上に合う。** を含む値は invalid）で、空ならすべてのブランチ。コンソールの /api/ からだけ変えられ、MCP からは invalid。excluded_dirs は PR の変化量の対象外フォルダ（リポジトリの直下からのパス。その下のファイルをすべて除く。* と .. を含む値は invalid）で、空なら途中に test か tests というフォルダがあるファイルを除く。1 つでも書くと、書いたフォルダだけを除く。テストのフォルダのほか、生成したファイルのように手で書いていない差分のフォルダを入れる。excluded_dirs は、サポートでない人格も list_repos で確かめて変えてよい。`,
+      `${REPO_NOTE}repos.json の短縮名 name のエントリの絵文字（emoji）・表示名（display_name）・プロファイル（group）を書き換え、list_repos の 1 件と同じスキーマで返す。付けたフィールドだけを変え、clone 先と短縮名は変えない。emoji と display_name は空にすると既定（💻 と短縮名）に戻る。ZWJ を含む絵文字も書き、表示では 💻 になる。変わるフィールドがなければ書かない。group は null（既定）か、repos.json で使われているプロファイルか、ディレクトリ（~/.claude-<名前>）があるプロファイルだけ（ほかは invalid）。ない短縮名は not_found。merge_branches はマージを許すブランチ（PR の向き先のブランチの名前。* は / を除く 0 字以上に合う。** を含む値は invalid）で、空ならすべてのブランチ。コンソールの /api/ からだけ変えられ、MCP からは invalid。excluded_dirs は PR の変化量の対象外フォルダ（リポジトリの直下からのパス。その下のファイルをすべて除く。* と .. を含む値は invalid）で、空なら途中に test か tests というフォルダがあるファイルを除く。1 つでも書くと、書いたフォルダだけを除く。テストのフォルダのほか、生成したファイルのように手で書いていない差分のフォルダを入れる。excluded_dirs は、サポートでない人格も list_repos で確かめて変えてよい。`,
     inputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "リポジトリの短縮名" },
         emoji: { type: "string", description: "絵文字。空なら既定の 💻" },
         display_name: { type: "string", description: "表示名。空なら短縮名" },
-        group: { type: ["string", "null"], description: "グループ。null は既定" },
+        group: { type: ["string", "null"], description: "プロファイルの名前（~/.claude-<名前> の <名前>。ディレクトリではない）。null は既定" },
         merge_branches: { type: "array", items: { type: "string" }, description: "マージを許すブランチ。空ならすべてのブランチ。コンソールからだけ変えられる" },
         excluded_dirs: { type: "array", items: { type: "string" }, description: "対象外フォルダ。リポジトリの直下からのパス（例: spec）。空なら test と tests" },
       },
@@ -1116,6 +1185,8 @@ async function runTool(manager: Manager, name: ToolName, args: Args): Promise<Re
       return manager.getIssue(text(args, "repo"), args.issue);
     case "list_work":
       return manager.work(text(args, "repo"));
+    case "refresh_work":
+      return manager.refreshWork(text(args, "repo"));
     case "list_closed_issues":
       return manager.closedIssues(text(args, "repo"), { before: cursorArg(args, "before", "before_number"), limit: limitArg(args, "limit", CLOSED_MAX) ?? CLOSED_PAGE_SHOWN });
     case "list_timeline":
@@ -1130,6 +1201,10 @@ async function runTool(manager: Manager, name: ToolName, args: Args): Promise<Re
       return manager.issueLog(text(args, "repo"), args.issue, seqArg(args, "before"), limitArg(args, "limit", ISSUE_EVENTS_MAX));
     case "flag_digest":
       return manager.flagDigest(args.message, args.flagged);
+    case "accept_finding":
+      return manager.acceptFinding(text(args, "repo"), args.finding);
+    case "split_finding":
+      return manager.splitFinding(text(args, "repo"), args.finding);
     case "list_flagged_digests":
       return manager.flaggedDigests();
     case "list_findings":
@@ -1180,6 +1255,14 @@ async function runTool(manager: Manager, name: ToolName, args: Args): Promise<Re
       return manager.setPush(args.subscription, args.kinds);
     case "remove_push":
       return manager.removePush(args.endpoint);
+    case "list_signins":
+      return manager.listSignins();
+    case "get_signin":
+      return manager.getSignin(args.profile);
+    case "start_signin":
+      return manager.startSignin(args.profile);
+    case "send_signin_code":
+      return manager.sendSigninCode(args.profile, args.code);
     case "list_repos":
       return manager.listRepos();
     case "add_repo":
@@ -1219,7 +1302,7 @@ async function runTool(manager: Manager, name: ToolName, args: Args): Promise<Re
     case "open_small_meeting":
       return manager.openSmallMeeting(text(args, "id"), args.participants, args.item, args.topic);
     case "finish_meeting":
-      return manager.finishMeeting(text(args, "id"), args.added, args.restored, args.removed);
+      return manager.finishMeeting(text(args, "id"), args.added, args.restored, args.removed, args.report);
     case "remove_memory":
       return manager.removeMemory(text(args, "id"), args.path, args.moved);
     case "write_shared_memory":

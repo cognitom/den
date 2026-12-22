@@ -32,6 +32,25 @@ export function useWork(repo: string | null) {
   });
 }
 
+/** 一覧を引いて読み直すのをあきらめる時間（den は GitHub を 10 秒であきらめる）。 */
+export const WORK_RELOAD_TIMEOUT = 15_000;
+
+/**
+ * 一覧の列を引いて読み直す（PullReload.tsx。#1430）。den に GitHub から問い合わせ直させ（`refresh_work`）、返った一覧に差し替える。読めなければ投げ、前の一覧のまま。
+ */
+export function useWorkReload(repo: string | null) {
+  const port = usePort();
+  const client = useQueryClient();
+  return async (): Promise<void> => {
+    if (repo === null) return;
+    const { payload } = await port.call<Work>("refresh_work", { repo }, { signal: AbortSignal.timeout(WORK_RELOAD_TIMEOUT) });
+    if (!payload || typeof payload !== "object" || !Array.isArray(payload.issues)) throw new Error("refresh_work の答えがありません");
+    // 走っている list_work の古い答えで、問い合わせ直した一覧を上書きさせない
+    await client.cancelQueries({ queryKey: keys.work(repo) });
+    client.setQueryData<Work>(keys.work(repo), payload);
+  };
+}
+
 /** 対応中のイシュー（`list_working_issues`）。行に最後の記録を添える。SSE の home で読み直す。 */
 export function useWorking(enabled: boolean) {
   const port = usePort();

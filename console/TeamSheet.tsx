@@ -1,6 +1,6 @@
 // 担当を増やすシートと、おいとまの確認。
 // - シートは画面の下から出す（どの幅でも）。上に「<メインの表示名> に担当を増やす」と閉じるボタン、その下に名前・引き継ぎ元・説明・「キャンセル」「担当を増やす」。
-//   グループが 2 つ以上あれば「担当を増やす」を分割ボタンにし、右端の ▾ でグループを選んで増やす。
+//   プロファイルが 2 つ以上あれば「担当を増やす」を分割ボタンにし、右端の ▾ でプロファイルを選んで増やす。
 // - 引き継ぎ元があれば、送ったらすぐ閉じ（den は引き継ぎ元に日記を頼み、届いてから担当を起こす）、頼めたら知らせる。断られたら開き直して理由を出す。
 //   なければ、増やせたら閉じて知らせる。書きかけの名前と引き継ぎ元は、閉じても残す（増やせたら消す）。
 // - おいとまの確認は、1 列では下からのシート、列を並べる幅では真ん中のダイアログ。
@@ -11,7 +11,6 @@ import { ChevronIcon, CloseIcon, DiaryIcon } from "./icons.tsx";
 import { Button } from "./Button.tsx";
 import { Dialog, DialogActions, DialogLead } from "./Dialog.tsx";
 import { Menu, MenuItem, MenuSeparator } from "./Menu.tsx";
-import { StateDot } from "./StateDot.tsx";
 import { TextField } from "./TextField.tsx";
 import { toast } from "./Toast.tsx";
 import { type Wait, canFrom, fromChoices, fullName, roleLabel, splitProblem } from "./members-model.ts";
@@ -26,10 +25,10 @@ export const EMPTY_DRAFT: Draft = { main: null, name: "", from: null };
 /** 引き継ぎ元の名前。メインの絵文字と担当名（メインは「メイン」）。例: 🦊 デザイン、🦊 メイン。 */
 const fromName = (p: Persona, main: Persona) => `${main.emoji} ${roleLabel(p)}`;
 
-/* グループ。null は既定のプロファイル（~/.claude）で、名前では出さない。送るときは null を空の文字で表す。 */
+/* プロファイル。null は既定のプロファイル（~/.claude）で、名前では出さない。送るときは null を空の文字で表す。 */
 const groupsOf = (groups: unknown): (string | null)[] => (Array.isArray(groups) && groups.length ? (groups as (string | null)[]) : [null]);
 const gkey = (g: string | null) => g ?? "";
-/** 選択肢のキー。React Aria は空の文字のキーを作り直すことがあるので、空でない値にする（既定は :default、ほかは g: を前に付ける。: はグループの名前にも人格の id にも入らない）。 */
+/** 選択肢のキー。React Aria は空の文字のキーを作り直すことがあるので、空でない値にする（既定は :default、ほかは g: を前に付ける。: はプロファイルの名前にも人格の id にも入らない）。 */
 const gid = (g: string | null) => (g === null ? ":default" : `g:${g}`);
 /** 引き継ぎ元の「なし」のキー。 */
 const NO_FROM = ":none";
@@ -43,7 +42,7 @@ export type SplitSheetProps = {
   main: Persona;
   personas: Persona[];
   waits: Wait[];
-  /** den のグループ（daemon.groups）。 */
+  /** den のプロファイル（daemon.groups）。 */
   groups: unknown;
   draft: Draft;
   setDraft: Dispatch<SetStateAction<Draft>>;
@@ -85,7 +84,7 @@ export function SplitSheet({ isOpen, onClose: close0, onReopen, main, personas, 
     requestAnimationFrame(() => setErr(text));
     document.getElementById("splitName")?.focus();
   };
-  /** 増やす。group は ▾ で選んだグループ（undefined ならリポジトリの既定）。 */
+  /** 増やす。group は ▾ で選んだプロファイル（undefined ならリポジトリの既定）。 */
   const send = async (group?: string | null) => {
     if (sending) return;
     const name = draft.name.trim();
@@ -93,7 +92,7 @@ export function SplitSheet({ isOpen, onClose: close0, onReopen, main, personas, 
     if (problem) return failed(problem);
     const input: Record<string, unknown> = { repo: main.repo, name };
     if (from) input.from = from.id;
-    // 既定のグループで増やすときは group を送らない。den がリポジトリの既定を使う
+    // リポジトリの既定のプロファイルで増やすときは group を送らない。den がリポジトリの既定を使う
     if (group !== undefined) input.group = gkey(group);
     const where = group !== undefined && group !== null ? `（${group}）` : "";
     setErr("");
@@ -201,9 +200,7 @@ export function SplitSheet({ isOpen, onClose: close0, onReopen, main, personas, 
             <Header className={styles.mh}>日記を書いてもらう</Header>
             {choices.map((p) => (
               <MenuItem key={p.id} id={p.id} textValue={fromName(p, main)} isDisabled={!canFrom(p)}>
-                <StateDot state={p.state} />
                 <span className={styles.fn}>{fromName(p, main)}</span>
-                {canFrom(p) && p.state === "offline" ? <span className={styles.fs}>オンにして頼む</span> : null}
               </MenuItem>
             ))}
           </MenuSection>
@@ -219,11 +216,11 @@ export function SplitSheet({ isOpen, onClose: close0, onReopen, main, personas, 
                 担当を増やす
               </Button>
               <Menu
-                label="グループ"
+                label="プロファイル"
                 placement="top end"
                 onAction={(key) => void send(list.find((g) => gid(g) === key) ?? null)}
                 trigger={
-                  <AriaButton className={styles.addpick} id="splitPick" aria-label="グループを選んで担当を増やす" isDisabled={sending}>
+                  <AriaButton className={styles.addpick} id="splitPick" aria-label="プロファイルを選んで担当を増やす" isDisabled={sending}>
                     <ChevronIcon />
                   </AriaButton>
                 }

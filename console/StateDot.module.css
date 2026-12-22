@@ -1,4 +1,4 @@
-/* 人格の状態の点（StateDot.tsx）。担当の列の見出し・下のタブ・引き継ぎ元の選択肢・レールのリポジトリ・イシューの一覧のキューで使う */
+/* 人格の状態の点（StateDot.tsx）。担当の列の見出し・下のタブ・レールのリポジトリ・イシューの一覧のキューで使う */
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .dot[data-state="online"] { background: var(--ok); }
 .dot[data-state="error"] { background: var(--crit); }

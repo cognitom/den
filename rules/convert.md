@@ -137,6 +137,7 @@ wrappers = […]  「## ラッパー」のラッパー（回す側が書く）
 | `refspec-source` | `<元>:<先>` の元（pull のリモートのブランチ）、`+` と `refs/heads/` を取り除き、`HEAD` を除く |
 | `pull-ok` | pull の結果に、失敗（`fatal:`・`CONFLICT`・`Automatic merge failed`・`Could not apply`・`Aborting`、pull の `error:` のフォーマットの `error: cannot pull`・`error: Your local changes to the following files would be overwritten`・`error: Pulling is not possible`）も `Already up to date.`（`--rebase` の `Current branch <ブランチ> is up to date.`）もなければ真。結果が空（`-q`）や末尾の 1 行（`\| tail -1`）でも、失敗の行がなければ真。ほかの `error:` の行（後ろのコマンドのもの）では偽にしない |
 | `push-deleted-refs` | `- [deleted]` の行、なければ引数のブランチから、組（`repo`・`path`・`branch`） |
+| `issue-dependency` | gh api のエンドポイント（`sub` の後ろの 1 つ目の引数）が `repos/<o>/<r>/issues/<n>/dependencies/blocked_by` なら真。`remove = true` なら後ろに待つ相手の id のある形（`…/blocked_by/<id>`）だけ、ほかはない形だけが真。待つ側の `number`・`repo` を返す（owner・repo が `{owner}`・`{repo}`・`:owner`・`:repo` や展開なら `repo` なし）。エンドポイントは `[grammar."gh api"]` で読むので、この文法が要る |
 | `docker-run-privileged` | イメージより前のオプションから `--privileged`・`--pid=host`・`/` のマウントを取り、`flags` に並べる。なければ偽。オプションは `[grammar."docker run"]`（`booleans`・`alias`・`stop`・`bundles`）で読むので、この文法が要る |
 | `outside-venv` | pip が venv の外か |
 | `pipe-to-shell` | 出力をパイプでシェルに渡すか。パイプの先をフィルターのルールの `unwrap` の `prefixes`・`elevators` でアンラップし、残ったコマンドが `shells` にあり、標準入力をスクリプトとして読むフォーマット（`-c` もスクリプトのファイルもない。`-c` が値を取る su は除く）なら真。`unwrap` に `shells` が要る。`tool` を返す |

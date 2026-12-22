@@ -326,10 +326,23 @@ export class Findings {
     return this.db.query("SELECT 1 FROM review_rounds WHERE repo = $repo AND pr = $pr AND recorded_by = $persona AND recorded_at >= $at").get({ repo: key(repo), pr, persona, at }) !== null;
   }
 
+  /** `#<number>-<label>` の指摘と、指摘のある issue と、回の PR（なければ null）と、その回を記録した人格（分からなければ null）。ない指摘は null。 */
+  get(repo: string, number: number, label: string): { issue: number; pr: number | null; finding: Finding; recorded_by: string | null } | null {
+    const row = this.db
+      .query(
+        "SELECT f.*, r.recorded_by FROM review_findings f LEFT JOIN review_rounds r ON r.repo = f.repo AND r.issue = f.issue AND r.round = f.round WHERE f.repo = $repo AND coalesce(f.pr, f.issue) = $num AND f.mark = $mark",
+      )
+      .get({ repo: key(repo), num: number, mark: markOf(label) }) as (Row & { recorded_by: string | null }) | null;
+    if (row === null) return null;
+    const { recorded_by, ...rest } = row;
+    return { issue: row.issue, pr: row.pr, finding: toFinding(rest), recorded_by };
+  }
+
   /**
    * `#<number>-<label>` の指摘の状態を替え、指摘のある issue と替えた後の指摘を返す。`number` は PR か、PR のない回の issue。
    * `reason` と `splitTo` は付けた値に置き換える（省けば消す）。見送りには理由が、別 issue には分けた先が要る。分けた先は別 issue のときだけ付けられる。
    * ない指摘は `not_found`。`check` は替える前に指摘のある issue で呼ぶ（投げれば替えない）。
+   * `pendingSplit` なら、分けた先のない別 issue にできる（コンソールで見送りから別イシューに替え、人格が issue を立てて分けた先を入れるまで。#1443）。
    */
   set(
     repo: string,
@@ -340,9 +353,10 @@ export class Findings {
     splitTo: string | null,
     at: number,
     check: (issue: number) => void = () => {},
+    pendingSplit = false,
   ): { issue: number; finding: Finding } {
     if (state === "declined" && reason === null) throw new DenError("invalid", "見送り（declined）には reason が要ります");
-    if (state === "split" && splitTo === null) throw new DenError("invalid", "別 issue に（split）には split_to が要ります");
+    if (state === "split" && splitTo === null && !pendingSplit) throw new DenError("invalid", "別 issue に（split）には split_to が要ります");
     if (state !== "split" && splitTo !== null) throw new DenError("invalid", "split_to は別 issue に（split）のときだけ付けます");
     return this.db.transaction(() => {
       const where = { repo: key(repo), num: number, mark: markOf(label) };

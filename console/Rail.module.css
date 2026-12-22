@@ -43,7 +43,6 @@
 .items { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .items.low { flex: none; overflow: visible; }
 .item, .setbtn { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; flex: none; width: 100%; height: auto; padding: 7px 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 10.5px; line-height: 14px; text-decoration: none; white-space: nowrap; }
-.item:focus-visible, .menu:focus-visible, .setbtn:focus-visible, .row:focus-visible { outline-offset: -2px; }
 .ic { position: relative; display: flex; align-items: center; justify-content: center; width: 48px; height: 32px; border-radius: 16px; }
 .ic svg { width: 20px; height: 20px; display: block; }
 .item:hover .ic, .setbtn:is(:hover, [aria-expanded="true"]) svg { background: var(--card); }
@@ -59,7 +58,7 @@
 :is(:global(.den-one), :global(.den-slim)) .setbtn svg { padding: 6px 16px; border-radius: 18px; }
 :is(:global(.den-one), :global(.den-slim)) .ic .badge { right: 8px; }
 
-/* レールの一番下の「⚙ 設定」。押すと、アカウントのメニューを真上に開く */
+/* レールの一番下の「⚙ 設定」。押すと、設定のメニューを真上に開く */
 .acct { position: relative; flex: none; margin-top: 2px; }
 .setbtn { cursor: pointer; }
 .setbtn svg { width: 20px; height: 20px; display: block; flex: none; box-sizing: content-box; padding: 6px 14px; border-radius: 16px; }
@@ -68,10 +67,6 @@
 .acctMenu button { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); text-align: left; font-size: 15px; white-space: nowrap; }
 .acctMenu button:hover { background: var(--fill); }
 .acctMenu button svg { width: 16px; height: 16px; flex: none; }
-.acctMenu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
-.acctMenu button[aria-disabled="true"]:hover { background: transparent; }
-.acctMenu button[aria-disabled="true"] > * { opacity: .5; }
-.sep { height: 1px; margin: 4px 8px; background: var(--line); }
 
 /* ---------- リポジトリの一覧 ----------
    行は絵文字と名前、右端に返事待ちのベルと、1 人 1 点の状態の丸。重ねて出すときもピンで固定して並べるときも、カードにせずドロワーの地のまま置く */

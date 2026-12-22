@@ -6,7 +6,8 @@ import appleTouchIcon from "../console/icons/apple-touch-icon.png" with { type: 
 import { received, requestLine } from "./access-log.ts";
 import { handleApi } from "./api.ts";
 import type { AuthStore } from "./auth-store.ts";
-import { errorResponse, failure } from "./errors.ts";
+import { DenError, errorResponse, failure } from "./errors.ts";
+import { signinUrl } from "./push.ts";
 import { Login, SAVE_FAILED } from "./login.ts";
 import type { Manager } from "./manager.ts";
 import { escapeHtml, hash, html, token } from "./html.ts";
@@ -37,6 +38,8 @@ const COOKIE = "__Host-den";
 const haltMessage = "den の更新が止まっています。コンソールを開き直してください";
 /** コンソールへの変化の送り出し（SSE）のパス。 */
 const EVENTS_PATH = "/api/events";
+/** Claude のサインインの承認の後の受け口のパス（`Site.signinCallback`）。 */
+export const SIGNIN_CALLBACK = "/signin/callback";
 
 /**
  * 配るもの。open なら cookie を確かめずに配る。etag が null なら、開くたびに作るもの（ETag を付けず、304 も返さない）。
@@ -172,6 +175,7 @@ export class Site {
     if (pathname === "/logout") return method === "POST" ? this.logout(request, key) : new Response(null, { status: 405, headers: { Allow: "POST" } });
     if (!read) return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
     if (!key) return redirect("/login");
+    if (pathname === SIGNIN_CALLBACK && method === "GET") return this.signinCallback(request);
 
     const trial = trialMoved(request);
     if (trial) return redirect(trial);
@@ -207,6 +211,21 @@ export class Site {
       return errorResponse(error);
     }
     return panelStream(this.manager(), repo, since, { ...this.options.stream, signal: request.signal });
+  }
+
+  /**
+   * Claude のサインインの承認の後の受け口（`GET /signin/callback?code=<コード>&state=<state>`。#1409）。`code` と `state` を、承認を待っている `claude auth login` の
+   * localhost の受け口へそのまま回し、回したプロファイルの「サインイン」の画面へ移す。den のアプリが、承認の画面から戻ったところを受けて呼ぶ。
+   */
+  private async signinCallback(request: Request): Promise<Response> {
+    const params = new URL(request.url).searchParams;
+    try {
+      return redirect(signinUrl(await this.manager().signinCallback(params.get("code"), params.get("state"))));
+    } catch (error) {
+      if (!(error instanceof DenError)) throw error;
+      const status = error.code === "invalid" ? 400 : error.code === "not_found" ? 404 : 503;
+      return new Response(`サインインのコードを Claude に渡せませんでした: ${error.message}\n`, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+    }
   }
 
   /**

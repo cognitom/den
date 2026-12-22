@@ -1,8 +1,7 @@
 // 中にリンクを持てる、押せる要素（記録の行と吹き出し）。button の中のリンクは、Firefox では押せず、Chrome では飛んだうえに button も押されるので、
 // button ではなく role="button" の要素にし（React Aria の usePress）、リンクから始まった押下（ポインターとキー）は onPress に渡さずに捨てる。
-// フォーカスの輪は、React Aria の Button と同じく data-focus-visible で CSS に伝える。
 import { type ReactNode, useRef } from "react";
-import { mergeProps, useFocusRing, usePress } from "react-aria";
+import { usePress } from "react-aria";
 
 export type PressableProps = {
   className?: string;
@@ -22,17 +21,15 @@ export function Pressable({ className, onPress, children, ...rest }: PressablePr
       if (!fromLink.current) onPress();
     },
   });
-  const { focusProps, isFocusVisible } = useFocusRing();
   return (
     <div
-      {...mergeProps(pressProps, focusProps)}
+      {...pressProps}
       onPointerDownCapture={mark}
       onKeyDownCapture={mark}
       className={className}
       role="button"
       tabIndex={0}
       aria-current={rest["aria-current"] || undefined}
-      data-focus-visible={isFocusVisible || undefined}
     >
       {children}
     </div>

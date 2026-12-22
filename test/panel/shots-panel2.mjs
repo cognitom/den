@@ -13,7 +13,7 @@ export const PANEL2_RAIL_SIZES = RAIL_SIZES;
 const PHONE = { width: 444, height: 858, options: { screen: { width: 444, height: 970 }, deviceScaleFactor: 2, hasTouch: true } };
 
 /** 外枠の要素で、位置と大きさを測るもの。 */
-const IDS = ["drawer", "drawerBtn", "drawerMenu", "nav-home", "nav-inbox", "nav-repos", "nav-issues", "nav-members", "nav-report", "navSupport", "acctbtn", "acctmenu", "navRepos", "reposPin", "dlist", "dbuild", "reloadPanel", "logout"];
+const IDS = ["drawer", "drawerBtn", "drawerMenu", "nav-home", "nav-inbox", "nav-repos", "nav-issues", "nav-members", "nav-report", "navSupport", "acctbtn", "acctmenu", "navRepos", "reposPin", "dlist", "dbuild", "reloadPanel"];
 
 /** 外枠を測る。見えていないものは hidden、ないものは null。座標はコンソールの CSS の px（大きな画面の倍率で割る）。 */
 const measure = (page) => page.evaluate(({ ids }) => {
