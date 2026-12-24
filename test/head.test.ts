@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type GitRun, githubRepoOf, parseConfig, resolvePullHead } from "../src/head.ts";
+import { type GitRun, githubRepoOf, parseConfig, resolvePullHead } from "../src/transcript/head.ts";
 
 /** `git config -l -z` の形にする。鍵は git の出し方どおり（節と変数は小文字、中の名前はそのまま）で渡す。 */
 const configText = (entries: Array<[string, string]>) => entries.map(([key, value]) => `${key}\n${value}\0`).join("");

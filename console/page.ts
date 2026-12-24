@@ -4,7 +4,7 @@ import { createReload } from "./reload.ts";
 
 declare global {
   interface Window {
-    /** このコンソールのバージョン。den がまとめた JS の先頭で入れる（src/panel.ts）。 */
+    /** このコンソールのバージョン。den がまとめた JS の先頭で入れる（src/web/panel.ts）。 */
     DEN_BUILD?: Build;
   }
 }

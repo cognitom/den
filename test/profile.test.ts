@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { Claude, claudeEnv, type ExecOptions } from "../src/claude.ts";
-import { DenError } from "../src/errors.ts";
-import { groupArg, profileOf } from "../src/profile.ts";
+import { Claude, claudeEnv, type ExecOptions } from "../src/claude/claude.ts";
+import { DenError } from "../src/state/errors.ts";
+import { groupArg, profileOf } from "../src/config/profile.ts";
 
 test("既定のプロファイル（null）は既定のディレクトリを使い、CLAUDE_CONFIG_DIR を渡さない", () => {
   expect(profileOf("/h/.claude", "/h/.claude.json", null)).toEqual({ dir: "/h/.claude", config: "/h/.claude.json", configDir: undefined });
@@ -47,10 +47,10 @@ test("起動、一覧、停止に CLAUDE_CONFIG_DIR を渡す", async () => {
   await claude.agents();
   expect(seen).toEqual([
     ["--bg", { cwd: "/p/a", configDir: "/h/.claude-w" }],
-    ["agents", { configDir: "/h/.claude-w" }],
+    ["agents", { configDir: "/h/.claude-w", timeout: expect.any(Number) }],
     ["--bg", { cwd: "/p/a", configDir: "/h/.claude-w" }],
-    ["stop", { configDir: "/h/.claude-w" }],
-    ["agents", { configDir: undefined }],
+    ["stop", { configDir: "/h/.claude-w", timeout: expect.any(Number) }],
+    ["agents", { configDir: undefined, timeout: expect.any(Number) }],
   ]);
 });
 

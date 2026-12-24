@@ -4,11 +4,13 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import liaisonText from "../prompts/liaison.md" with { type: "text" };
 import supportWakeText from "../prompts/support-wake.md" with { type: "text" };
-import { LIAISON_CHIRPS, LIAISON_HELLO, liaisonPrompt } from "../src/liaison.ts";
-import { NAP_TEXT, oyasumiPrompt, STALL_TEXT } from "../src/manager.ts";
-import { INSTRUCTIONS } from "../src/mcp-init.ts";
-import { fillPrompt, promptText } from "../src/prompts.ts";
-import { SUPPORT_HELLO, SUPPORT_MORNING, SUPPORT_SKILL, supportNotes, supportPrompt, supportWakePrompt } from "../src/support.ts";
+import { LIAISON_CHIRPS, LIAISON_HELLO, liaisonPrompt } from "../src/config/liaison.ts";
+import { INSTRUCTIONS } from "../src/mcp/mcp-init.ts";
+import { morningPrompt, oyasumiPrompt } from "../src/desk/nap-desk.ts";
+import { STALL_TEXT } from "../src/desk/notice-desk.ts";
+import { NAP_TEXT } from "../src/state/notice-queue.ts";
+import { fillPrompt, promptText } from "../src/config/prompts.ts";
+import { SUPPORT_HELLO, SUPPORT_MORNING, SUPPORT_SKILL, supportNotes, supportPrompt, supportWakePrompt } from "../src/config/support.ts";
 
 const PROMPTS = join(import.meta.dir, "..", "prompts");
 const HOLE = /\{\{[\s\S]*?\}\}/;
@@ -64,18 +66,18 @@ test("サポートの最初の指示とスキルの使い方の注意に、den �
   expect(prompt.replaceAll(den, "")).not.toMatch(HOLE);
 });
 
-test("ひと眠りから起こすときの指示に、日記のファイルを差し込み、前のセッションの URL があれば先頭の段落に添える", () => {
+test("ひと眠りから起こすときの指示に、日記のファイルを差し込む", () => {
   const file = "/tmp/$1 {{diary}}.md";
-  const plain = oyasumiPrompt(file);
-  expect(plain).toContain(` ${file} `);
-  expect(plain).not.toContain("\n");
-  expect(plain.endsWith("。")).toBe(true);
-  expect(oyasumiPrompt(file, null)).toBe(plain);
+  const prompt = oyasumiPrompt(file);
+  expect(prompt).toContain(` ${file} `);
+  expect(prompt).not.toContain("\n");
+  expect(prompt.endsWith("。")).toBe(true);
+});
+
+test("ひと眠りから起こすときのあいさつは、前のセッションの URL があれば上に行を添え、なければあいさつだけ", () => {
+  expect(morningPrompt(null)).toBe("おはようございます。");
   const url = "https://claude.ai/code/session_01abc";
-  const linked = oyasumiPrompt(file, url);
-  const [head, ...rest] = linked.split("\n\n");
-  expect(head).toContain(url);
-  expect(rest.join("\n\n")).toBe(plain);
+  expect(morningPrompt(url)).toBe(`前のセッション: ${url}\n\nおはようございます。`);
 });
 
 test("サポートをひと眠りで起こすときの指示に、日記のファイルを差し込み、前のセッションの URL があれば先頭の段落に添え、スキルの使い方の注意を足す", () => {

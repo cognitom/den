@@ -21,10 +21,11 @@ den が読み書きするファイル。ルール（いつ書くか、何本残�
 | 人格すべての指示（MCP のエンドポイントの `instructions`） | `prompts/instructions.md` | なし |
 | サポートの起動の指示の先頭の段落 | `prompts/support-start.md` | `{{den}}`: サポートに実行させる den。`{{skill}}`: サポートのスキル（`den:support`） |
 | サポートへのスキルの使い方の注意（起動の指示とひと眠りの指示に足す） | `prompts/support-notes.md` | `{{den}}`・`{{skill}}`: 上と同じ |
-| サポートをひと眠りで起こすときの指示の先頭の段落 | `prompts/support-wake.md` | `{{diary}}`・`{{previousUrl}}`: `oyasumi.md` と同じ。`{{den}}`・`{{skill}}`: 上と同じ |
+| サポートをひと眠りで起こすときの指示の先頭の段落 | `prompts/support-wake.md` | `{{diary}}`: `oyasumi.md` と同じ。`{{previousUrl}}`: `morning.md` と同じ。`{{den}}`・`{{skill}}`: 上と同じ |
 | サポートを新しく起動するときのあいさつ | `prompts/support-hello.md` | なし |
 | サポートをひと眠りで起こすときのあいさつ | `prompts/support-morning.md` | なし |
-| ひと眠りから起こすときの指示 | `prompts/oyasumi.md` | `{{diary}}`: 眠る前の日記のファイル。`{{previousUrl}}`: 前のセッションの URL |
+| ひと眠りから起こすときの指示（システムプロンプト） | `prompts/oyasumi.md` | `{{diary}}`: 眠る前の日記のファイル |
+| ひと眠りから起こすときのあいさつ（チャットの最初） | `prompts/morning.md` | `{{previousUrl}}`: 前のセッションの URL（なければ値なし） |
 | ひと眠りの通知（自動のひと眠り） | `prompts/nap.md` | なし |
 | 手が止まっているお知らせ | `prompts/stall.md` | なし |
 | 引き継ぎ元に日記を頼むお知らせ | `prompts/split-ask.md` | `{{name}}`: 増やす担当の名前。`{{key}}`: 受け取りキー（増やす担当の id） |

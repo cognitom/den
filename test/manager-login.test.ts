@@ -2,12 +2,12 @@
 import { expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { LOGIN_CHECK_MS, loginStage, parseLoginStatus } from "../src/login-expiry.ts";
+import { LOGIN_CHECK_MS, loginStage, parseLoginStatus } from "../src/state/login-expiry.ts";
 import type { Manager } from "../src/manager.ts";
-import type { Question } from "../src/questions.ts";
-import { printedUrl } from "../src/signin.ts";
-import { SUPPORT_ID } from "../src/support.ts";
-import { callTool, MCP_TOOLS } from "../src/tools.ts";
+import type { Question } from "../src/state/questions.ts";
+import { printedUrl } from "../src/claude/signin.ts";
+import { SUPPORT_ID } from "../src/config/support.ts";
+import { callTool, MCP_TOOLS } from "../src/mcp/tools.ts";
 import { day, h, manager, profileDir, repo, useManagerHarness } from "./manager-harness.ts";
 
 useManagerHarness();
@@ -21,15 +21,15 @@ const signedOut = { loggedIn: false, authMethod: "none", loginExpiresAt: null };
 /** 見回りして、見回りの外で走らせたサインインの期限の見回りを待つ。次の見回りで読み直すよう、読み直す間だけ時計を進める。 */
 const loginTick = async (den: Manager) => {
   await den.tick();
-  await (den as unknown as { loginRun: Promise<void> | null }).loginRun;
+  await (den as unknown as { tickDesk: { loginRun: Promise<void> | null } }).tickDesk.loginRun;
   h.clock += LOGIN_CHECK_MS;
 };
 /** サポートの連絡（答えを待つものと、取り下げたもの）。 */
 const notices = async (den: Manager) =>
-  ((await den.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)?.questions ?? []).map((question: Question) => ({ text: question.text, state: question.state }));
+  ((await den.questionDesk.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)?.questions ?? []).map((question: Question) => ({ text: question.text, state: question.state }));
 const waiting = async (den: Manager) => (await notices(den)).filter((row) => row.state === "waiting");
 const waitingIds = async (den: Manager) =>
-  ((await den.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)?.questions ?? []).filter((question) => question.state === "waiting").map((question) => question.id);
+  ((await den.questionDesk.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)?.questions ?? []).filter((question) => question.state === "waiting").map((question) => question.id);
 const localTime = (at: number) => {
   const d = new Date(at);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -72,14 +72,14 @@ test("期限が 3 日を切ったプロファイルを、サポートの名前�
   await loginTick(den);
   expect(await notices(den)).toEqual([{ text: soonText(acme, ends), state: "waiting" }]);
   // 種類はアカウントで、コンソールにはサインインし直すプロファイルを添える
-  const listed = (await den.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)!.questions[0]!;
+  const listed = (await den.questionDesk.listQuestions(null)).personas.find((row) => row.id === SUPPORT_ID)!.questions[0]!;
   expect({ kind: listed.kind, profile: listed.profile }).toEqual({ kind: "account", profile: acme });
   await new Promise((r) => setTimeout(r, 0));
   expect(h.pushSent.map((sent) => sent.payload)).toEqual([expect.objectContaining({ title: "🛟 サポート", body: soonText(acme, ends), url: `/?signin=${encodeURIComponent(acme)}` })]);
   // 入り直すまで重ねない。片付けた後も、起動し直した後も
   await loginTick(den);
   expect(await notices(den)).toHaveLength(1);
-  await den.dismissQuestion((await waitingIds(den))[0]!);
+  await den.questionDesk.dismissQuestion((await waitingIds(den))[0]!);
   const again = await manager([repo("a"), repo("b", "acme")]);
   await loginTick(again);
   expect(await waiting(again)).toEqual([]);
@@ -111,7 +111,7 @@ test("もうすぐ切れると知らせた後に切れたら、もう 1 回知�
   await loginTick(den);
   expect((await waiting(den)).map((row) => row.text)).toEqual([soonText(acme, ends), soonText(zeta, ends)]);
   // acme は片付け、zeta は残したまま、どちらも切れる
-  await den.dismissQuestion((await waitingIds(den))[0]!);
+  await den.questionDesk.dismissQuestion((await waitingIds(den))[0]!);
   h.clock = ends + 1;
   await loginTick(den);
   expect((await waiting(den)).map((row) => row.text)).toEqual([expiredText(acme), expiredText(zeta)]);
@@ -139,7 +139,7 @@ test("入り直したかは期限で見分ける。入り直した直後も期�
   expect(await waiting(den)).toEqual([{ text: soonText(acme, first), state: "waiting" }]);
   expect(await notices(den)).toContainEqual({ text: expiredText(acme), state: "withdrawn" });
   // もうすぐ切れると知らせた後に入り直し、また 3 日以内の期限になった（片付けた後でも知らせる）
-  await den.dismissQuestion((await waitingIds(den))[0]!);
+  await den.questionDesk.dismissQuestion((await waitingIds(den))[0]!);
   const second = h.clock + DAY;
   h.authStatus[acme] = signedIn(second);
   await loginTick(den);
@@ -295,9 +295,9 @@ test("サインインし直す（受け口の道）: den の受け口に届い�
   await signinAt(den, home, "waiting");
   // 既定のプロファイルには CLAUDE_CONFIG_DIR を渡さない
   expect("CLAUDE_CONFIG_DIR" in login.runs[0]!.env).toBe(false);
-  await expect(den.signinCallback("c0de", "other-state")).rejects.toMatchObject({ code: "not_found" });
-  await expect(den.signinCallback("c 0de", "St4te-abcdefgh")).rejects.toMatchObject({ code: "invalid" });
-  expect(await den.signinCallback("c0de-XYZ", "St4te-abcdefgh")).toBe(home);
+  await expect(den.signinDesk.signinCallback("c0de", "other-state")).rejects.toMatchObject({ code: "not_found" });
+  await expect(den.signinDesk.signinCallback("c 0de", "St4te-abcdefgh")).rejects.toMatchObject({ code: "invalid" });
+  expect(await den.signinDesk.signinCallback("c0de-XYZ", "St4te-abcdefgh")).toBe(home);
   expect(login.fetched).toEqual(["http://localhost:54545/callback?code=c0de-XYZ&state=St4te-abcdefgh"]);
   expect((await signin(den, "get_signin", { profile: home })).state).toBe("checking");
   login.runs[0]!.exit(1);
@@ -328,11 +328,11 @@ test("アカウントの通知は den のもの: 人格は登録も聞き直し�
   h.authStatus[profileDir("acme")] = signedOut;
   await loginTick(den);
   const [id] = await waitingIds(den);
-  await expect(den.askQuestion(SUPPORT_ID, "ほかの文", undefined, undefined, undefined, "account")).rejects.toMatchObject({ code: "invalid" });
-  await expect(den.askQuestion(SUPPORT_ID, "ほかの文", undefined, id, undefined)).rejects.toMatchObject({ code: "conflict" });
-  await expect(den.withdrawQuestion(SUPPORT_ID, id, "要らない")).rejects.toMatchObject({ code: "conflict" });
-  await expect(den.recordAnswer(SUPPORT_ID, id, null, "済んだ")).rejects.toMatchObject({ code: "invalid", message: `${id} はアカウントの通知なので、答えるものがありません` });
-  expect((await den.dismissQuestion(id!)).question).toMatchObject({ kind: "account", state: "withdrawn" });
+  await expect(den.questionDesk.askQuestion(SUPPORT_ID, "ほかの文", undefined, undefined, undefined, "account")).rejects.toMatchObject({ code: "invalid" });
+  await expect(den.questionDesk.askQuestion(SUPPORT_ID, "ほかの文", undefined, id, undefined)).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.questionDesk.withdrawQuestion(SUPPORT_ID, id, "要らない")).rejects.toMatchObject({ code: "conflict" });
+  await expect(den.questionDesk.recordAnswer(SUPPORT_ID, id, null, "済んだ")).rejects.toMatchObject({ code: "invalid", message: `${id} はアカウントの通知なので、答えるものがありません` });
+  expect((await den.questionDesk.dismissQuestion(id!)).question).toMatchObject({ kind: "account", state: "withdrawn" });
   // ask_question の種類に、アカウントは見せない
   const ask = MCP_TOOLS.find((tool) => tool.name === "ask_question")!.inputSchema as unknown as { properties: { kind: { enum: string[] } } };
   expect(ask.properties.kind.enum).toEqual(["question", "approval", "notice"]);
@@ -370,7 +370,7 @@ test("list_signins: 見張るプロファイルごとに、使うリポジトリ
   expect(h.authCalls).not.toContain(unreadable);
   // サインインしていなければ切れた段階。アカウントの分からない答えは null
   h.authStatus.default = signedOut;
-  expect((await den.listSignins()).profiles[0]).toMatchObject({ logged_in: false, stage: "expired", account: null });
+  expect((await den.signinDesk.listSignins()).profiles[0]).toMatchObject({ logged_in: false, stage: "expired", account: null });
 });
 
 test("連絡を登録できなければ記録せず、次の見回りでやり直す。1 つのプロファイルで投げても、残りのプロファイルは読む", async () => {

@@ -1,0 +1,16 @@
+/* 緊急停止中の帯（StopBand.tsx）。地に置く形はカードと同じ角で、下のカードと 8px あける。1 列の幅では、カードが画面の端まで届くので、帯は 16px 内に置く。
+   カードの中に置く形（.inset）は、カードの縁から 8px 内に置き、角を 10px にする。ホームでは、1 つの帯に 48px の行を縦に並べ、間に線を引く */
+.band { flex: none; margin: 0 0 8px; border-radius: var(--card-r); background: var(--crit-soft); color: var(--crit); font-size: 14px; }
+:root:global(.den-one) .band:not(.inset) { margin: 0 max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); }
+.inset { margin: 0 8px; border-radius: 10px; }
+.row { box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; }
+.inset > .row { padding-left: 13px; }
+.row + .row { border-top: 1px solid color-mix(in srgb, var(--crit) 18%, transparent); }
+.row > svg { flex: none; width: 12px; height: 12px; display: block; }
+.text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ホームの行。長い表示名だけを「…」で詰める */
+.text:has(> .name) { display: flex; align-items: baseline; gap: 4px; }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.state { flex: none; margin-left: 4px; }
+.resume { flex: none; }
+.resume[data-pending] { opacity: .55; }

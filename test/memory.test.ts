@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryDirOf, memoryRoot, prepareMemory, profileMemoryDir, pruneMemory } from "../src/memory.ts";
+import { memoryDirOf, memoryRoot, prepareMemory, profileMemoryDir, pruneMemory } from "../src/config/memory.ts";
 
 let dir: string;
 let target: string;

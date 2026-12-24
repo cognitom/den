@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mergeHook, refreshHook } from "../src/hook.ts";
-import { serveUnix } from "../src/server.ts";
+import { mergeHook, refreshHook } from "../src/api/hook.ts";
+import { serveUnix } from "../src/api/server.ts";
 
 let dir: string;
 let socket: string;
@@ -285,6 +285,13 @@ test("work-refresh.sh は tool_input のコマンドに gh も push もなけれ
   await run("gh pr create --fill", "https://github.com/o/a/pull/1");
   await run("git push", "");
   expect(await called()).toBe(2);
+  // 2 行目以降の行頭と、タブの後（JSON では `\ngh`・`\tgh`）
+  await run("cat a\ngh issue create -t t -b b", "");
+  await run("if true; then\n\tgh issue create -t t -b b\nfi", "");
+  await run("cat a\ngit push", "");
+  expect(await called()).toBe(5);
+  await run("cat a\nls night\nhigh", "gh issue create");
+  expect(await called()).toBe(5);
 });
 
 test("den hook work-refresh は何も書き出さず、届かなくても終了コード 0", async () => {

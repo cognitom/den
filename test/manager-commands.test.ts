@@ -1,10 +1,10 @@
 // manager のテスト: コマンドの記録と、解析の遅れ・失敗。下ごしらえは manager-harness.ts。
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { PARSE_LIMIT_MS } from "../src/analyze.ts";
+import { PARSE_LIMIT_MS } from "../src/transcript/analyze.ts";
 import { Manager } from "../src/manager.ts";
-import { handle, serveUnix } from "../src/server.ts";
-import { MAX_PENDING_TOOLS } from "../src/talk.ts";
+import { handle, serveUnix } from "../src/api/server.ts";
+import { MAX_PENDING_TOOLS } from "../src/transcript/talk.ts";
 import { append, askedOyasumi, bash, bashResult, classifier, decided, errorsOf, h, manager, peer, repo, slowAnalyzer, talkOf, tool, toolResult, transcriptOf, useManagerHarness } from "./manager-harness.ts";
 
 useManagerHarness();
@@ -12,7 +12,7 @@ useManagerHarness();
 // 権限を越えるコマンド
 
 async function commandOf(den: Manager, id: string) {
-  return (await den.get(id)).events
+  return (await den.eventDesk.get(id)).events
     .filter((event) => event.kind === "command" && event.tags.includes("danger"))
     .map(({ text, tags, url, tool, command, failed, tool_use_id }) => ({ text, tags, url: url ?? null, tool, command, failed, tool_use_id }));
 }
@@ -21,7 +21,7 @@ test("トランスクリプトの行の解析に時間がかかる間も、HTTP 
   const slow = slowAnalyzer();
   h.analyzer = slow;
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", bash("s1", "sudo ls SLOW5000"), bashResult("s1", ""));
   const socket = join(h.dir, "den.sock");
   const server = serveUnix(socket, 10, (request) => handle(den, request));
@@ -45,7 +45,7 @@ test("トランスクリプトの解析が動いていなければ、GET /health
   const stuck = slowAnalyzer(new URL("./stuck-parse-worker.ts", import.meta.url).href);
   h.analyzer = stuck;
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", bash("s1", "sudo ls"));
   try {
     const health = async () => (await handle(den, new Request("http://den/health"))).json();
@@ -69,7 +69,7 @@ test("トランスクリプトの解析に時間のかかる行・例外の行�
   h.analyzer = slow;
   try {
     const den = await manager([repo("a")]);
-    await den.turnOn("a");
+    await den.powerDesk.turnOn("a");
     const rows = [bash("s1", "sudo ls SLOW5000"), bash("s2", "sudo THROW"), bash("s3", "sudo whoami"), bashResult("s1", ""), bashResult("s3", "")];
     await append("a", "000000a0-session", ...rows);
     const logs = await errorsOf(() => den.tick());
@@ -94,7 +94,7 @@ test("1 回の見回りで解析に使う時間を超えたら、読んだ行の
   h.talkBudget = 300;
   try {
     const den = await manager([repo("a")]);
-    await den.turnOn("a");
+    await den.powerDesk.turnOn("a");
     const rows = [bash("s0", "ls"), bash("s1", "sudo a SLOW5000"), bashResult("s1", ""), bash("s2", "sudo b"), bashResult("s2", "")];
     await append("a", "000000a0-session", ...rows);
     const second = Buffer.byteLength(JSON.stringify(rows[0])) + 1;
@@ -120,8 +120,8 @@ test("1 回の見回りで解析に使う時間を超えたら、読んだ行の
 test("時間を使い切ったら、残りの人格は次の見回りに回す。読み始める人格を見回りごとにずらし、毎回誰かは 1 行進む（区切りを待たずに止める）", async () => {
   h.talkBudget = 0;
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   const rows = [bash("s1", "sudo a"), bashResult("s1", "")];
   await append("a", "000000a0-session", ...rows);
   await append("b", "000000a1-session", ...rows);
@@ -142,7 +142,7 @@ test("時間を使い切ったら、残りの人格は次の見回りに回す�
 test("記録にしない読み取り（初めて読む人格）を途中で止めたら、続きも記録にせず、結果を待っている呼び出しを引き継ぐ", async () => {
   h.talkBudget = 0;
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   // 位置の記録を消して、初めて読む人格にする
   h.events!.putMark("a", null);
   const again = await manager([repo("a")]);
@@ -160,7 +160,7 @@ test("記録にしない読み取り（初めて読む人格）を途中で止�
 
 test("見回りでトランスクリプトを読めない失敗のログは、同じ人格で同じ失敗が続くあいだは一定の間隔（10 分）でだけ出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const write = h.events!.addFromTranscript.bind(h.events!);
   const fail = () => {
     h.events!.addFromTranscript = () => {
@@ -193,14 +193,14 @@ test("見回りでトランスクリプトを読めない失敗のログは、�
   expect((await health()).transcripts).toEqual([{ persona: "a", error: "database or disk is full", since: expect.any(Number) }]);
   expect(await since()).toBeGreaterThan(first);
   // オフにした人格は読み直さないので、読めなかった記録を消す
-  await den.turnOff("a");
+  await den.powerDesk.turnOff("a");
   await errorsOf(() => den.tick());
   expect((await health()).transcripts).toEqual([]);
 });
 
 test("sudo・nsenter・docker exec・強い権限の docker run を、command の記録にする。1 つのコマンドで複数当てはまれば、それぞれを出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -233,7 +233,7 @@ test("sudo・nsenter・docker exec・強い権限の docker run を、command �
     { text: "パッケージを入れた（apt-get）", tags: ["shell", "danger"], url: null, tool: "Bash", command: "sudo apt-get install -y jq", failed: 0, tool_use_id: "s1" },
     { text: "sudo を実行", tags: ["shell", "danger"], url: null, tool: "Bash", command: "sudo apt-get install -y jq", failed: 0, tool_use_id: "s1" },
   ]);
-  const event = (await den.get("a")).events[0]!;
+  const event = (await den.eventDesk.get("a")).events[0]!;
   expect(event.at).toBe(800_000);
   expect(event.description).toBe("説明");
   expect(event.session_id).toBe("000000a0-session");
@@ -241,7 +241,7 @@ test("sudo・nsenter・docker exec・強い権限の docker run を、command �
 
 test("権限を越えるコマンドの全文は、秘密を伏せて持つ。結果を待っている呼び出しにも伏せたものだけを残す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const command = [
     "TOKEN=abc123 sudo -E curl -H 'Authorization: Bearer xyz789' --password hunter2",
     "https://user:pw0rd@example.com/x ghp_SECRETVALUE",
@@ -259,7 +259,7 @@ test("権限を越えるコマンドの全文は、秘密を伏せて持つ。�
 
 test("失敗したものも出し、権限の判断やフックで止められたものは出さない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -277,7 +277,7 @@ test("失敗したものも出し、権限の判断やフックで止められ�
 
 test("docker compose exec、引用符の中、ヒアドキュメントの内容、コメント、強い権限でない docker run は記録にしない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -300,7 +300,7 @@ test("docker compose exec、引用符の中、ヒアドキュメントの内容�
 
 test("$( … ) の中と、頭の FOO=bar の後ろも見る", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", bash("s1", "out=$(sudo cat /etc/shadow)"), bashResult("s1", ""), bash("s2", "DOCKER_HOST=x docker exec web ls"), bashResult("s2", ""));
   await den.tick();
   expect((await commandOf(den, "a")).map(({ text }) => text)).toEqual(["docker exec を実行", "sudo を実行"]);
@@ -308,7 +308,7 @@ test("$( … ) の中と、頭の FOO=bar の後ろも見る", async () => {
 
 test("権限を越えるコマンドの呼び出しと結果が別の見回りに分かれても、起動し直しても、結果が届いたら出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", bash("s1", "sudo ls"));
   await den.tick();
   expect(await commandOf(den, "a")).toEqual([]);
@@ -320,7 +320,7 @@ test("権限を越えるコマンドの呼び出しと結果が別の見回り�
 
 test("結果の届かない権限を越えるコマンドは、ツールの呼び出しと同じ数を超えたら古いものから捨てる", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const calls = Array.from({ length: MAX_PENDING_TOOLS + 1 }, (_, i) => bash(`s${i}`, "sudo ls"));
   await append("a", "000000a0-session", ...calls);
   await den.tick();
@@ -359,10 +359,10 @@ test("初めて読む人格の過去の分と、人格の記録に混ざった�
 
 test("担当を増やした、ひと眠りした は den と important のタグ。ほかの den の記録は den だけ", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await den.split("a", "まっさら", "", null);
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.split("a", "まっさら", "", null);
   await askedOyasumi(den, "a", "続き");
-  const events = (await den.get("a")).events.map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
+  const events = (await den.eventDesk.get("a")).events.map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
   expect(events.filter((event) => event.tags.includes("important"))).toEqual([
     { text: "ひと眠りした（前のセッション 000000a0）", tags: ["den", "important"], url: "https://claude.ai/code/session_000000a0" },
     { text: "「まっさら」を増やした", tags: ["den", "important"], url: null },
@@ -372,8 +372,8 @@ test("担当を増やした、ひと眠りした は den と important のタグ
 
 test("オフラインの人格のトランスクリプトは読まない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await den.turnOff("a");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOff("a");
   await append("a", "000000a0-session", peer("🔧 dotfiles"));
   await den.tick();
   expect(await talkOf(den, "a")).toEqual([]);

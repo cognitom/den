@@ -1,4 +1,4 @@
-// den のツールと SSE の通知が返す形のうち、コンソールが使うところ。形は src/manager.ts と src/stream.ts のもの。
+// den のツールと SSE の通知が返す形のうち、コンソールが使うところ。形は src/manager.ts と src/desk/persona-desk.ts と src/desk/event-desk.ts と src/desk/issue-desk.ts と src/desk/question-desk.ts と src/web/stream.ts のもの。
 
 /** 人格の一覧（`list_personas` の結果と、SSE の `personas`）の 1 人。 */
 export type Persona = {
@@ -34,7 +34,7 @@ export type Merge = { mode: "none" | "issues" | "all"; issues: number[]; rev?: n
 /** issue と PR の受け持ちや、作った人格（`list_work` の owner・created_by）。name は一覧にいない人格なら null のことがある。 */
 export type PersonaRef = { id: string; name: string | null };
 
-/** PR の変化量（src/diff-size.ts の DiffSize）。 */
+/** PR の変化量（src/transcript/diff-size.ts の DiffSize）。 */
 export type DiffSize = { many_files: boolean; added: number; removed: number };
 
 /** `list_work` の open な issue 1 件。 */
@@ -213,7 +213,7 @@ export type WorkingIssue = {
   findings_more?: boolean;
 };
 
-/** den とコンソールのバージョン（src/build-info.ts の PanelBuildInfo）。`daemon.build` と、コンソールの `window.DEN_BUILD`。 */
+/** den とコンソールのバージョン（src/maintenance/build-info.ts の PanelBuildInfo）。`daemon.build` と、コンソールの `window.DEN_BUILD`。 */
 export type Build = {
   commit?: string;
   built_at?: number;
@@ -228,6 +228,8 @@ export type Daemon = {
   build?: Build;
   /** リポジトリごとの質問のリビジョン。質問を持たない den にはない。 */
   questions_rev?: Record<string, number>;
+  /** 緊急停止中のリポジトリ（短縮名）。 */
+  emergency_stops?: string[];
   [key: string]: unknown;
 };
 
@@ -270,7 +272,7 @@ export const keys = {
   activity: ["home", "activity"] as const,
 };
 
-/** サポートのリポジトリの名前（src/support.ts の SUPPORT_ID）。リポジトリの一覧に入れず、レールに置く。 */
+/** サポートのリポジトリの名前（src/config/support.ts の SUPPORT_ID）。リポジトリの一覧に入れず、レールに置く。 */
 export const SUPPORT_REPO = "_support";
 
 /** 状態の名前（読み上げ）。 */

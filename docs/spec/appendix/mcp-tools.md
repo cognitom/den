@@ -7,7 +7,7 @@ den のツールの一覧。ルールは仕様（[インターフェース](../i
 | `accept_finding(repo, finding)` | 🖥️ | 見送りの指摘を採用に替え、連絡係で記録した人格に配信する。 |
 | `accept_issue(repo, issue)` | 🖥️ | 「外から」の issue を受け入れて Ready にする。 |
 | `add_repo(repo, dir)` | 🖥️ 🛟 | リポジトリを `repos.json` に足し、なければ clone する。 |
-| `advance_issue(repo, issue, persona)` | 🖥️ | issue を人格のキューの末尾に入れてオーナーにし、連絡係で伝える。 |
+| `advance_issue(repo, issue, persona)` | 🖥️ | issue か PR を人格のキューの末尾に入れてオーナーにし、連絡係で伝える。 |
 | `answer_question(id, choice)` | 🖥️ | 質問に選択肢で答え、連絡係で人格に配信する。 |
 | `ask_nap(id)` | 🖥️ | オンラインの人格に、連絡係でひと眠りを頼む。 |
 | `ask_nap_all()` | 🖥️ | 全人格にひと眠りを頼む。オフの人格の分は取っておき、次にオンにしたときに頼む。 |
@@ -18,6 +18,8 @@ den のツールの一覧。ルールは仕様（[インターフェース](../i
 | `disconnect_backup` | 🖥️ | 設定のリモートを削除する。 |
 | `dismiss_question(id)` | 🖥️ | 答えを待つ質問を取り下げ、連絡係で人格に配信する。 |
 | `edit_repo(name, emoji?, display_name?, group?, merge_branches?, excluded_dirs?)` | 🖥️ 🛟 | リポジトリの絵文字・表示名・プロファイル・マージを許すブランチ（🖥️ だけ）・対象外フォルダ（どの人格も）を書き換える。 |
+| `emergency_resume(repo)` | 🖥️ | 緊急停止中のリポジトリを再開する。マージ権は付け直さない。 |
+| `emergency_stop(repo)` | 🖥️ | リポジトリのオンラインの人格を、裏のコマンドも含めて止め、マージ権を外してから、同じセッションでオンに戻す。 |
 | `explain_command(persona, seq)` | 🖥️ | 人格が打った Bash のコマンドの解説を、連絡係でサポートに頼む。 |
 | `finish_meeting(id, added, restored, removed, report)` | 💬 | 議長のサポートが会議を終え、結果を書き、会議の記録をレポートとして置く。 |
 | `flag_digest(message, flagged)` | 🖥️ | メッセージの要約にフラグを付ける・解除する。 |
@@ -83,6 +85,7 @@ den のツールの一覧。ルールは仕様（[インターフェース](../i
 | `split(repo, name, from?, group?)` | 💬 🖥️ | 担当を増やす。 |
 | `split_finding(repo, finding)` | 🖥️ | 見送りの指摘を分けた先のないまま別 issue に替え、連絡係で記録した人格に配信する。 |
 | `start_signin(profile)` | 🖥️ | Claude のプロファイル 1 つにサインインし直す `claude auth login` を始める。 |
+| `stop_issue(repo, issue)` | 🖥️ | キューか対応中の issue か PR をオーナーなしに戻し、オーナーだった人格に、連絡係で作業を止めるよう伝える。 |
 | `turn_off(id)` | 💬 🖥️ | 人格をオフにし、自動復帰の対象にしない。 |
 | `turn_on(id)` | 💬 🖥️ | 人格をオンにし、自動復帰の対象に戻す。 |
 | `unqueue_issue(id, issue)` | 💬 | issue を人格のキューから削除し、オーナーをやめる。 |

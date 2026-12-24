@@ -3,7 +3,7 @@
 // - 種類（質問・承認・連絡）のオン・オフは購読（ブラウザ）ごとに den に残す。登録した種類はブラウザに覚えておき、開いたときにブラウザに購読がないか
 //   den が購読を知らなければ、購読し直してその種類で登録する（useNotifyStart の resubscribe）。選んだ種類はオフにしても覚えておき、オンに戻したらその種類で登録する。
 // - 答え済み・取り下げの質問のブラウザ通知は、通知の画面の並びを読んだら閉じる（useNotifySweep）。
-// - ブラウザ通知を押すと、service worker（src/site-page.ts）が開いているコンソールに { den: 'inbox', url } を送るか、通知の url（INBOX_URL の /?inbox）を開く。
+// - ブラウザ通知を押すと、service worker（src/web/site-page.ts）が開いているコンソールに { den: 'inbox', url } を送るか、通知の url（INBOX_URL の /?inbox）を開く。
 //   コンソールは、その知らせと、開いたアドレスの ?inbox を読み、どちらも通知の画面を開く（useNotifyStart）。
 //   アカウントの通知の url は「サインイン」の画面（/?signin=<プロファイル>）で、開いているコンソールに届いたら、その画面を開く。
 import { useEffect, useRef, useState } from "react";
@@ -17,7 +17,7 @@ export type PushKind = "question" | "approval" | "notice" | "account";
 export const PUSH_KINDS: PushKind[] = ["question", "approval", "notice", "account"];
 /** 初めてオンにしたときにオンにする種類。答えを待つ質問と承認と、Claude のサインインが切れそうか切れたときのアカウント。連絡は、要るときに利用者がオンにする。 */
 const FIRST_KINDS: PushKind[] = ["question", "approval", "account"];
-/** 通知を押して開いたページのアドレスの印（src/push.ts の INBOX_URL の ?inbox）。 */
+/** 通知を押して開いたページのアドレスの印（src/state/push.ts の INBOX_URL の ?inbox）。 */
 export const INBOX_PARAM = "inbox";
 /** 最後に den に登録した種類を覚えておく localStorage のキー。「ブラウザ通知を有効にする」をオフにしたら消す（覚えがあれば、開いたときに登録し直す）。 */
 const KINDS_KEY = "den-push-kinds";

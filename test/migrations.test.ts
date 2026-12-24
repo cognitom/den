@@ -1,18 +1,18 @@
-// den のマイグレーション（src/migrations.ts）。起動時の動きと、migrations/ の手順の置き方。
+// den のマイグレーション（src/maintenance/migrations.ts）。起動時の動きと、migrations/ の手順の置き方。
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import { Events } from "../src/events.ts";
-import { Findings } from "../src/findings.ts";
-import { BUNDLED } from "../src/migrations-bundled.ts";
-import { BUNDLED_FILE, bundledSource, MIGRATIONS_DIR, migrationIds } from "../src/migrations-pick.ts";
-import { Questions, USER_WITHDRAWN_REASON } from "../src/questions.ts";
-import { currentLogFilter } from "../src/log-filter.ts";
-import { Pushes } from "../src/push.ts";
-import { readOffList } from "../src/rules-cli.ts";
-import { BUNDLE_SIZE, haltRequest, haltUrl, type Migration, type MigrationRecord, migrate, MIGRATION_ID, pickBundle, recordFile } from "../src/migrations.ts";
+import { Events } from "../src/state/events.ts";
+import { Findings } from "../src/state/findings.ts";
+import { BUNDLED } from "../src/maintenance/migrations-bundled.ts";
+import { BUNDLED_FILE, bundledSource, MIGRATIONS_DIR, migrationIds } from "../src/maintenance/migrations-pick.ts";
+import { Questions, USER_WITHDRAWN_REASON } from "../src/state/questions.ts";
+import { currentLogFilter } from "../src/filter/log-filter.ts";
+import { Pushes } from "../src/state/push.ts";
+import { readOffList } from "../src/filter/rules-cli.ts";
+import { BUNDLE_SIZE, haltRequest, haltUrl, type Migration, type MigrationRecord, migrate, MIGRATION_ID, pickBundle, recordFile } from "../src/maintenance/migrations.ts";
 
 let stateDir: string;
 let logs: string[];
@@ -199,7 +199,7 @@ test("migrations/ の手順は、名前の形が合い、番号が 1 から飛�
   expect(names.filter((name) => !name.endsWith(".ts") && !name.endsWith(".md"))).toEqual([]);
 });
 
-test("src/migrations-bundled.ts は、migrations/ の直近の 10 本を読み込む今の形（bun src/migrations-pick.ts で書き直す）", async () => {
+test("src/maintenance/migrations-bundled.ts は、migrations/ の直近の 10 本を読み込む今の形（bun src/maintenance/migrations-pick.ts で書き直す）", async () => {
   const ids = await migrationIds();
   expect(await Bun.file(BUNDLED_FILE).text()).toBe(bundledSource(ids));
   expect(BUNDLED.map((m) => m.id)).toEqual(pickBundle(ids));

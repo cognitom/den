@@ -2,12 +2,12 @@
  * regex-limits.test.ts の Worker。名前で受けた意地悪な入力（10 万字ほど）を組み立て、外からの文字列に当てる処理を走らせ、かかった時間を返す。
  */
 
-import { isRemoteUrl } from "../src/head.ts";
-import { digestInput } from "../src/messages.ts";
-import { redact } from "../src/redact.ts";
-import { repoAt, trimSlashes } from "../src/repos.ts";
-import { OutputState } from "../src/rule-checks.ts";
-import { addressesIn, addressKey, blockedDetail, stripRef, wrappedBody } from "../src/talk.ts";
+import { isRemoteUrl } from "../src/transcript/head.ts";
+import { digestInput } from "../src/state/messages.ts";
+import { redact } from "../src/transcript/redact.ts";
+import { repoAt, trimSlashes } from "../src/config/repos.ts";
+import { OutputState } from "../src/filter/rule-checks.ts";
+import { addressesIn, addressKey, blockedDetail, stripRef, wrappedBody } from "../src/transcript/talk.ts";
 
 declare const self: Worker;
 

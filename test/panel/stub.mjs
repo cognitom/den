@@ -11,6 +11,8 @@ export function stub({ scope, payloads, storage, client }) {
   // den の側の受け入れた issue と、list_work のリビジョン。accept_issue で変わる
   const accepted = new Set();
   let workRev = payloads.work?.work_rev ?? 1;
+  // ホームのリビジョン（SSE の home）。イシューのログの記録が増えたら上げ、ログを読み直させる
+  let homeRev = 1;
   // GitHub の側で立ち、den がまだ問い合わせていない issue（__addIssue）
   const pendingIssues = [];
   const withMerge = (p) => p && { ...structuredClone(p), merge: { mode: "none", issues: [], rev: 100, ...p.merge } };
@@ -84,13 +86,13 @@ export function stub({ scope, payloads, storage, client }) {
       const kind = i.kind === "pull" ? "pull" : "issue";
       return { number: i.number, kind, title: i.title, body: "", body_html: body ?? "", state: i.state === "open" || i.state === undefined ? "open" : kind === "pull" && i.state === "merged" ? "merged" : "closed", labels: i.labels ?? [], author: i.author ?? "example-bot", created_at: i.updated_at ?? null, updated_at: i.updated_at ?? null, url: i.url };
     }
-    // 閉じた issue と、issue のない閉じた PR（形は src/manager.ts の closedIssues と同じ）。場面の closed（新しい順）を before の続きから返す
+    // 閉じた issue と、issue のない閉じた PR（形は src/desk/issue-desk.ts の closedIssues と同じ）。場面の closed（新しい順）を before の続きから返す
     if (tool === "list_closed_issues") {
       const rest = (payloads.closed ?? []).filter((i) => input.before === undefined || i.closed_at < input.before || (i.closed_at === input.before && i.number < input.before_number));
       const limit = input.limit ?? 10;
       return { repo: input.repo, repo_full: `example/${input.repo}`, work_rev: workRev, issues: rest.slice(0, limit), more: rest.length > limit };
     }
-    // 番号で引いたイシュー 1 件（形は src/manager.ts の issueLog と同じ）。場面の logs（番号 → list_working_issues の 1 件の形）を先に、なければ issues から返す
+    // 番号で引いたイシュー 1 件（形は src/desk/issue-desk.ts の issueLog と同じ）。場面の logs（番号 → list_working_issues の 1 件の形）を先に、なければ issues から返す
     if (tool === "get_issue_log") {
       const found = payloads.logs?.[input.issue] ?? (payloads.issues ?? []).find((x) => x.repo === input.repo && x.issue === input.issue);
       const row = [...(payloads.work?.issues ?? []), ...(payloads.work?.pulls ?? []), ...(payloads.closed ?? [])].find((x) => x.number === input.issue);
@@ -103,12 +105,12 @@ export function stub({ scope, payloads, storage, client }) {
       const limit = input.limit ?? 20;
       return { ...item, pulls, events: matched.slice(0, limit), events_more: matched.length > limit };
     }
-    // レビューの指摘（形は src/manager.ts の listFindings と同じ）。pr を付ければ、その PR の回だけ
+    // レビューの指摘（形は src/desk/question-desk.ts の listFindings と同じ）。pr を付ければ、その PR の回だけ
     if (tool === "list_findings") {
       const rounds = (payloads.findings ?? {})[input.issue] ?? [];
       return { repo: input.repo, repo_full: `example/${input.repo}`, issue: input.issue, rounds: rounds.filter((r) => input.pr === undefined || r.pr === input.pr), findings_rev: payloads.daemon.findings_rev?.[input.repo] ?? 0 };
     }
-    // 人格から利用者への質問（形は src/manager.ts の listQuestions と同じ）。repo の人格ごとに番号の順。repo を省けば全リポジトリ、waiting なら答えを待つものだけ
+    // 人格から利用者への質問（形は src/desk/question-desk.ts の listQuestions と同じ）。repo の人格ごとに番号の順。repo を省けば全リポジトリ、waiting なら答えを待つものだけ
     if (tool === "list_questions") {
       const qs = (payloads.questions ?? []).filter((q) => !input.waiting || q.state === "waiting");
       const all = input.repo === undefined;
@@ -121,7 +123,7 @@ export function stub({ scope, payloads, storage, client }) {
     }
     return { ...payloads, daemon: { ...payloads.daemon, started_at: STARTED_AT }, personas: payloads.personas.map(withMerge) };
   };
-  // サインインし直し（形は src/manager.ts の getSignin と同じ）。場面の signin（profile・stage・stage_expires_at・state・expires_at・fail）から始め、
+  // サインインし直し（形は src/desk/signin-desk.ts の getSignin と同じ）。場面の signin（profile・stage・stage_expires_at・state・expires_at・fail）から始め、
   // start_signin で承認を待ち（url は SIGNIN_URL、local_url は SIGNIN_LOCAL_URL。noLocal なら null）、send_signin_code で、fail なら失敗、でなければ済む（期限は expires_at）。コードの形は den と同じに確かめる
   const SIGNIN_URL = "https://claude.ai/oauth/authorize?code=true&state=fake";
   const SIGNIN_LOCAL_URL = "https://claude.ai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&state=fake";
@@ -180,6 +182,7 @@ export function stub({ scope, payloads, storage, client }) {
     beat: 1000,
     log: (entry) => window.__calls.push(entry),
     read: (tool, input) => structuredClone(payloadOf(tool, input)),
+    home: () => ({ events: homeRev }),
     versions: () => ({ started: STARTED_AT, personas: rev, events: newest(), event_edits: 0, work: workRev }),
     async call(tool, input) {
       window.__calls.push({ tool, input });
@@ -194,7 +197,7 @@ export function stub({ scope, payloads, storage, client }) {
         payloads.work = { ...was, issues: [...was.issues, ...pendingIssues.splice(0)], work_rev: workRev };
         return payloadOf("list_work", input);
       }
-      // コンソールのひと眠り（全員）（ask_nap_all）。セッションのあるオンラインと接続中の人格には今すぐ頼み、セッションのあるオフラインの人格には取っておく（nap_held）。形は src/manager.ts の askNapAll と同じ
+      // コンソールのひと眠り（全員）（ask_nap_all）。セッションのあるオンラインと接続中の人格には今すぐ頼み、セッションのあるオフラインの人格には取っておく（nap_held）。形は src/desk/nap-desk.ts の askNapAll と同じ
       if (tool === "ask_nap_all") {
         const has = payloads.personas.filter((p) => p.session_id);
         const now = has.filter((p) => p.state === "online" || p.state === "starting").length;
@@ -211,7 +214,63 @@ export function stub({ scope, payloads, storage, client }) {
         notify();
         return { repo: payloads.work?.repo ?? "den", repo_full: payloads.work?.repo_full ?? "example/den", issue: input.issue, later: false, work_rev: workRev };
       }
-      // 見送りの指摘を採用か別イシューに替える（#1416・#1443。形は src/manager.ts の acceptFinding・splitFinding と同じ）。知らせる人格は、この場面ではメイン（回を記録した人格を持たない）。
+      // issue か PR の受け持ちを替え、リビジョンを上げる（stop_issue・advance_issue）
+      const own = (was, patch) => {
+        workRev += 1;
+        rev += 1;
+        const swap = (rows) => rows.map((i) => (i === was ? { ...i, ...patch } : i));
+        payloads.work = { ...payloads.work, work_rev: workRev, issues: swap(payloads.work.issues), pulls: swap(payloads.work.pulls) };
+      };
+      const itemOf = (n) => [...(payloads.work?.issues ?? []), ...(payloads.work?.pulls ?? [])].find((i) => i.number === n);
+      // コンソールの「キュー」（advance_issue）。人格のキューの末尾に入れて知らせる。形は src/desk/queue-desk.ts の advanceIssue と同じ
+      if (tool === "advance_issue") {
+        const was = itemOf(input.issue);
+        if (!was || was.owner) throw { code: "conflict", message: `#${input.issue} はもうキューにあります` };
+        const p = payloads.personas.find((x) => x.id === input.persona);
+        const persona = { id: p.id, name: p.role ? `${p.display_name}/${p.role}` : p.display_name };
+        const position = [...payloads.work.issues, ...payloads.work.pulls].filter((i) => i.owner?.id === p.id).length + 1;
+        own(was, { owner: persona, position, working: [] });
+        notify();
+        return { repo: input.repo, repo_full: payloads.work.repo_full, issue: input.issue, persona, position, work_rev: workRev };
+      }
+      // コンソールの「停止」（stop_issue。#1451）。受け持ちと対応中とその番号のマージ権を外し、ログに「#n を停止した」を足して、リビジョンを上げて知らせる。形は src/desk/queue-desk.ts の stopIssue と同じ
+      if (tool === "stop_issue") {
+        const was = itemOf(input.issue);
+        if (!was?.owner) throw { code: "conflict", message: `#${input.issue} はどのキューにもありません` };
+        own(was, { owner: null, position: null, working: [] });
+        for (const p of payloads.personas) {
+          if (p.repo !== input.repo || p.merge?.mode !== "issues" || !p.merge.issues.includes(input.issue)) continue;
+          const issues = p.merge.issues.filter((n) => n !== input.issue);
+          p.merge = { mode: issues.length ? "issues" : "none", issues, rev: (p.merge.rev ?? 100) + 1 };
+        }
+        const log = payloads.logs?.[input.issue];
+        if (log) {
+          const seq = Math.max(0, ...log.events.map((e) => e.seq)) + 1;
+          const event = { seq, at: Date.now(), kind: "den", text: `#${input.issue} を停止した`, tags: ["den"], url: was.url, scope: "repo", repo: input.repo, persona: null, persona_name: null };
+          payloads.logs = { ...payloads.logs, [input.issue]: { ...log, owner: null, working: [], events: [event, ...log.events] } };
+          homeRev += 1;
+        }
+        notify();
+        return { repo: input.repo, repo_full: payloads.work.repo_full, issue: input.issue, persona: { id: was.owner.id, name: was.owner.name }, work_rev: workRev };
+      }
+      // 緊急停止と再開（emergency_stop・emergency_resume。#1337）。停止中のリポジトリ（daemon.emergency_stops）を替え、止めるときはマージ権を外し、リポジトリの記録を足して知らせる。形は src/desk/emergency-desk.ts の emergencyStop・emergencyResume と同じ
+      if (tool === "emergency_stop" || tool === "emergency_resume") {
+        const stopped = tool === "emergency_stop";
+        const on = payloads.personas.filter((p) => p.repo === input.repo && p.state !== "offline");
+        if (stopped && !on.length) throw { code: "conflict", message: `${input.repo} にはオンラインの人格がいません` };
+        const rest = (payloads.daemon.emergency_stops ?? []).filter((name) => name !== input.repo);
+        payloads.daemon = { ...payloads.daemon, emergency_stops: stopped ? [...rest, input.repo] : rest };
+        if (stopped) for (const p of on) p.merge = { mode: "none", issues: [], rev: (p.merge?.rev ?? 0) + 1 };
+        const team = payloads.team?.[input.repo];
+        if (team) {
+          const event = { seq: Math.max(0, ...team.map((e) => e.seq)) + 1, at: Date.now(), kind: "den", text: stopped ? "緊急停止した" : "緊急停止から再開した", tags: ["den", "important"], url: null, scope: "repo", repo: input.repo, persona: null, persona_name: null };
+          payloads.team = { ...payloads.team, [input.repo]: [event, ...team] };
+        }
+        rev += 1;
+        notify();
+        return { repo: input.repo, repo_full: `example/${input.repo}`, stopped, ...(stopped ? { personas: on.map((p) => ({ id: p.id, name: p.display_name })), failed: [] } : {}) };
+      }
+      // 見送りの指摘を採用か別イシューに替える（#1416・#1443。形は src/desk/question-desk.ts の changeDeclined と同じ）。知らせる人格は、この場面ではメイン（回を記録した人格を持たない）。
       // PR の状態は見ない（den は open でない PR の指摘を採用に替えない）。替えたら指摘のリビジョンと一覧のリビジョンを上げて知らせる（イシューの詳細が指摘を読み直す）
       if (tool === "accept_finding" || tool === "split_finding") {
         const entry = Object.entries(payloads.findings ?? {}).find(([, rounds]) => rounds.some((r) => r.findings.some((f) => f.ref === input.finding)));
@@ -229,7 +288,7 @@ export function stub({ scope, payloads, storage, client }) {
         return { repo: input.repo, repo_full: `example/${input.repo}`, issue: Number(entry[0]), finding: structuredClone(f), findings_rev: payloads.daemon.findings_rev[input.repo], persona };
       }
       if (tool === "get_signin" || tool === "start_signin" || tool === "send_signin_code") return signinCall(tool, input);
-      // 設定の「アカウント」の画面のプロファイル（形は src/manager.ts の listSignins と同じ）。場面の signins（なければ空）
+      // 設定の「アカウント」の画面のプロファイル（形は src/desk/signin-desk.ts の listSignins と同じ）。場面の signins（なければ空）
       if (tool === "list_signins") return { profiles: structuredClone(payloads.signins ?? []) };
       const payload = payloadOf(tool, input);
       if (["turn_on", "turn_off", "retire", "split"].includes(tool)) notify();

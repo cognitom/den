@@ -1,6 +1,6 @@
 // 撮影（shots.mjs）で、コンソールの本物のインターフェース（console/web-port.js）がページの中の代用品の den を呼ぶための入口。
 // ページの fetch を差し替え、同じサイトの /api/<ツールの名前>（POST）と /api/events（SSE）にページの中で答える。ほかは本物の fetch に渡す。
-// ツールの答えとリビジョンは代用品が渡す（__installDen）。SSE の送り方は den（src/stream.ts）と同じ: つないだ直後に hello と、持っているリビジョンからの差分を送り、
+// ツールの答えとリビジョンは代用品が渡す（__installDen）。SSE の送り方は den（src/web/stream.ts）と同じ: つないだ直後に hello と、持っているリビジョンからの差分を送り、
 // __push() で変わった内容だけを送る（den の変化の通知）。表示するリポジトリの人格が一覧にいなければ gone を送る。合図（コメント行）は den.beat ごとに送る。
 
 /**
@@ -21,7 +21,7 @@ export function fakeTransport() {
     const beat = den.beat ?? 300;
     const log = den.log ?? (() => {});
     const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-    // den が断ったとき（4xx）のステータス（src/errors.ts の ERROR_STATUS と同じ）。コンソールには code が tool_error、result.error がこの種類で届く
+    // den が断ったとき（4xx）のステータス（src/state/errors.ts の ERROR_STATUS と同じ）。コンソールには code が tool_error、result.error がこの種類で届く
     const STATUS = { tool_error: 400, invalid: 400, forbidden: 403, not_found: 404, unknown_tool: 404, conflict: 409, slots_full: 409, unavailable: 409, gone: 410 };
     const abortError = () => new DOMException("aborted", "AbortError");
     const aborted = (signal) => new Promise((_, reject) => {

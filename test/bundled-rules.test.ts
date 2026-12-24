@@ -2,8 +2,8 @@
 import { expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { BUNDLED_RULES } from "../src/bundled-rules.ts";
-import { parseFrontmatter } from "../src/shared-memory.ts";
+import { BUNDLED_RULES } from "../src/config/bundled-rules.ts";
+import { parseFrontmatter } from "../src/config/shared-memory.ts";
 
 const RULES = join(import.meta.dir, "..", "prompts", "rules");
 

@@ -2,31 +2,41 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DenError } from "../src/errors.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { handle, handleHalted, serveUnix } from "../src/server.ts";
+import { handle, handleHalted, serveUnix } from "../src/api/server.ts";
 
 const fake = {
   daemon: () => ({ ok: true, max_online: 10 }),
-  list: async () => [{ id: "a" }],
-  get: async (id: string) => {
-    if (id === "nope") throw new DenError("not_found", "x");
-    return { id };
+  personaDesk: { list: async () => [{ id: "a" }] },
+  eventDesk: {
+    get: async (id: string) => {
+      if (id === "nope") throw new DenError("not_found", "x");
+      return { id };
+    },
   },
-  turnOn: async () => {
-    throw new DenError("slots_full", "枠が一杯");
+  powerDesk: {
+    turnOn: async () => {
+      throw new DenError("slots_full", "枠が一杯");
+    },
+    split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
+      group === undefined ? { repo, name, brief, from } : { repo, name, brief, from, group },
   },
-  split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
-    group === undefined ? { repo, name, brief, from } : { repo, name, brief, from, group },
-  diary: async (id: string, text: string, split?: string, session?: string) => ({ id, text, split, session }),
-  oyasumi: async (id: string, text?: string | null, session?: string) => ({ id, slept: true, text, session }),
-  personaOfSession: (session: string) => {
-    if (session !== "s-a") throw new DenError("not_found", "den の人格ではありません");
-    return "a";
+  napDesk: {
+    diary: async (id: string, text: string, split?: string, session?: string) => ({ id, text, split, session }),
+    oyasumi: async (id: string, text?: string | null, session?: string) => ({ id, slept: true, text, session }),
   },
-  work: async (repo: string) => {
-    if (repo === "nope") throw new DenError("not_found", "x");
-    return { repo, issues: [], pulls: [] };
+  transcriptDesk: {
+    personaOfSession: (session: string) => {
+      if (session !== "s-a") throw new DenError("not_found", "den の人格ではありません");
+      return "a";
+    },
+  },
+  issueDesk: {
+    work: async (repo: string) => {
+      if (repo === "nope") throw new DenError("not_found", "x");
+      return { repo, issues: [], pulls: [] };
+    },
   },
 } as unknown as Manager;
 
@@ -184,9 +194,11 @@ test("split にプロファイルを渡せる", async () => {
 test("POST /merge-check はフックの問い合わせを判定に渡す", async () => {
   const asked: unknown[] = [];
   const manager = {
-    mergeCheck: async (...args: unknown[]) => {
-      asked.push(args);
-      return { decision: "deny", reason: "x" };
+    mergeDesk: {
+      mergeCheck: async (...args: unknown[]) => {
+        asked.push(args);
+        return { decision: "deny", reason: "x" };
+      },
     },
   } as unknown as Manager;
   const post = (body: unknown) => handle(manager, new Request("http://den/merge-check", { method: "POST", body: JSON.stringify(body) }));
@@ -199,9 +211,11 @@ test("POST /merge-check はフックの問い合わせを判定に渡す", async
 test("POST /work-refresh はフックのリクエストを問い合わせ直しに渡す", async () => {
   const asked: unknown[] = [];
   const manager = {
-    workRefresh: async (...args: unknown[]) => {
-      asked.push(args);
-      return { repos: ["a"] };
+    githubDesk: {
+      workRefresh: async (...args: unknown[]) => {
+        asked.push(args);
+        return { repos: ["a"] };
+      },
     },
   } as unknown as Manager;
   const post = (body: unknown) => handle(manager, new Request("http://den/work-refresh", { method: "POST", body: JSON.stringify(body) }));
@@ -219,7 +233,7 @@ test("POST /work-refresh はフックのリクエストを問い合わせ直し�
 
 test("マージ権の付け外し（set_merge）は Unix ソケットに出さない", async () => {
   let called = false;
-  const manager = { setMerge: async () => (called = true) } as unknown as Manager;
+  const manager = { mergeDesk: { setMerge: async () => (called = true) } } as unknown as Manager;
   for (const path of ["/personas/a/merge", "/personas/a/set_merge", "/personas/a/set-merge", "/set_merge", "/merge"]) {
     expect((await handle(manager, new Request(`http://den${path}`, { method: "POST", body: JSON.stringify({ mode: "all" }) }))).status).toBe(404);
   }

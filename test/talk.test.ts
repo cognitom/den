@@ -1,8 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
-import { Analyzer } from "../src/analyze.ts";
-import { Events } from "../src/events.ts";
-import { renderMatch } from "../src/rules.ts";
-import { clipHead, clipLines, INPUT_BYTES, messageHash, RESULT_HEAD_BYTES, RESULT_TAIL_BYTES, type TalkItem, TEXT_BYTES, toolInputOf, withoutRelayNotice } from "../src/talk.ts";
+import { Analyzer } from "../src/transcript/analyze.ts";
+import { Events } from "../src/state/events.ts";
+import { renderMatch } from "../src/filter/rules.ts";
+import { clipHead, clipLines, INPUT_BYTES, messageHash, RESULT_HEAD_BYTES, RESULT_TAIL_BYTES, type TalkItem, TEXT_BYTES, toolInputOf, withoutRelayNotice } from "../src/transcript/talk.ts";
 
 const KB = 1024;
 // den と同じ Worker で読む

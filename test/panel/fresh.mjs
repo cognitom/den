@@ -1,5 +1,5 @@
 // まとめた JS と CSS（dist/console.js・dist/console.css）が、元のファイルより新しいかを確かめる。撮る道具（shots.playwright.mjs の globalSetup・live.mjs）が読み込む前に呼ぶ。
-// まとめ直しは、bun run panel:watch（src/panel-bundle.ts --watch）が console/ の変化を見てする。撮影は node で動き、bun を呼べないこともあるので、
+// まとめ直しは、bun run panel:watch（src/web/panel-bundle.ts --watch）が console/ の変化を見てする。撮影は node で動き、bun を呼べないこともあるので、
 // 見ている印（dist/console.watch）が新しい間は、まとめている最中か次のまとめ直しが控えている間（busy）と、まとめたものが古い間は待つ。見ていなければ bun でまとめ直してみて、bun がなければ止める。
 import { spawnSync } from "node:child_process";
 import { readFile, readdir, stat } from "node:fs/promises";
@@ -63,7 +63,7 @@ export async function assertFresh() {
     process.exit(1);
   }
   if (!stale.length) return;
-  const run = spawnSync("bun", ["src/panel-bundle.ts"], { stdio: "inherit" });
+  const run = spawnSync("bun", ["src/web/panel-bundle.ts"], { stdio: "inherit" });
   if (run.error?.code === "ENOENT") {
     console.error(`${stale.join("。")}。bun が見つからないので、まとめ直せない。bun run panel:watch を立てておくか、bun run panel でまとめてください`);
     process.exit(1);

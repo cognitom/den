@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { ClosedIssues } from "../src/closed-issues.ts";
-import { ClosedPulls } from "../src/closed-pulls.ts";
-import { bodyCloses, closedArgs, type ClosedCursor, type ClosedItem, type ClosedPage, colleagueOf, diffArgs, issueArgs, issueDetailArgs, issueStateArgs, markArgs, parseDiffs, parseIssueDetail, parseIssues, parseIssueState, parsePulls, parseView, parseViewer, pickBranchPull, pullArgs, viewArgs, withoutEdits, Work } from "../src/work.ts";
+import { ClosedIssues } from "../src/state/closed-issues.ts";
+import { ClosedPulls } from "../src/state/closed-pulls.ts";
+import { bodyCloses, closedArgs, type ClosedCursor, type ClosedItem, type ClosedPage, colleagueOf, diffArgs, issueArgs, issueDetailArgs, issueStateArgs, markArgs, parseDiffs, parseIssueDetail, parseIssues, parseIssueState, parsePulls, parseView, parseViewer, pickBranchPull, pullArgs, viewArgs, withoutEdits, Work } from "../src/state/work.ts";
 
 /** 本文の編集もタイトルの変更もない issue のフィールド。 */
 const NO_EDITS = { edits: [], edits_more: false, renames: [], renames_more: false };

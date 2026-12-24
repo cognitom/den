@@ -21,7 +21,7 @@ export function useConsoleDom(): void {
 }
 
 const { waitFor } = await import("@testing-library/dom");
-const { QueryClient, QueryClientProvider, isServer } = await import("@tanstack/react-query");
+const { QueryClientProvider, isServer } = await import("@tanstack/react-query");
 // 同じプロセスで DOM を入れる前に console/ や react-query を読んでいたら（--parallel なしで DOM のないテストと続けて回したとき）、
 // 読み込み時に DOM がないと決めた部品が残り、画面が正しく動かない。分からない失敗にせず、ここで止める
 if (isServer) throw new Error("ヘッドレス DOM を入れる前に react-query を読んだプロセスでは、ヘッドレス DOM のテストを回せません。bun test --parallel で回すか、test/console-*.test.tsx だけを渡してください");
@@ -31,6 +31,7 @@ const { RouterProvider } = await import("react-aria-components");
 const { dropStaleLayer, go } = await import("../console/history.ts");
 const { App, PortContext } = await import("../console/App.tsx");
 const { webPort } = await import("../console/port.ts");
+const { newQueryClient } = await import("../console/client.ts");
 const { fakeTransport } = await import("./panel/fake-den.mjs");
 const { stub } = await import("./panel/stub.mjs");
 
@@ -80,7 +81,7 @@ async function mount(scene: Scene, fakes: (() => void)[]): Promise<void> {
   stub({ scope: scene.scope, payloads: structuredClone(scene.payloads), storage: scene.storage, client: scene.client });
   dropStaleLayer();
   document.body.innerHTML = `<div id="root"></div>`;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+  const client = newQueryClient();
   mounted = createRoot(document.getElementById("root")!);
   mounted.render(
     createElement(StrictMode, null,

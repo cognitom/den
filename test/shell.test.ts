@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BUNDLED_RULES, loadRules, ruleEvents } from "../src/rules.ts";
+import { BUNDLED_RULES, loadRules, ruleEvents } from "../src/filter/rules.ts";
 
 // 権限を越えるコマンドのルール（付いてくるルールの、kind が command で danger の付くもの）で検出した記録。土台の「docker <1 語目> を実行」は除く
 const rules = loadRules(BUNDLED_RULES, null);

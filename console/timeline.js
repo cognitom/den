@@ -40,7 +40,7 @@ const sharedOf = e => `s:${e.scope === 'repo' ? e.repo ?? '' : ''}`;
 /** メッセージの二人（記録の人格と相手）。 */
 const partiesOf = e => [partyOf(e.persona), partyOf(e.peer, e.peer_name)];
 const pairOf = e => partiesOf(e).sort().join('|');
-/** 連絡係の名前（src/liaison.ts の LIAISON_NAME と同じ）。 */
+/** 連絡係の名前（src/config/liaison.ts の LIAISON_NAME と同じ）。 */
 export const LIAISON_NAME = '🦜 連絡係';
 /**
  * 連絡係から届いたメッセージ（homeEvent の受けた形。送り主が den の人格でなく、名前が連絡係）か（#1103）。
@@ -183,16 +183,16 @@ export function buildTimeline(events, { gap = SEP_GAP, threadGap = THREAD_GAP, q
   return out;
 }
 
-/** 文の中の URL（src/links.ts の TEXT_URL と同じ形）。番号は URL を除いた残りで探す（`#issuecomment-…` などを取らない）。 */
+/** 文の中の URL（src/transcript/links.ts の TEXT_URL と同じ形）。番号は URL を除いた残りで探す（`#issuecomment-…` などを取らない）。 */
 const TEXT_URL = /https?:\/\/[\x21-\x7e]+/g;
-/** 文の中の `#<番号>` と `<owner>/<repo>#<番号>`（src/links.ts の TEXT_NUMBER と同じ形。`&#1`・`a/#1`・`##1` は取らない）。 */
+/** 文の中の `#<番号>` と `<owner>/<repo>#<番号>`（src/transcript/links.ts の TEXT_NUMBER と同じ形。`&#1`・`a/#1`・`##1` は取らない）。 */
 const TEXT_NUMBER = /(?<![&/#])(?:(?<![\w./-])([A-Za-z0-9][\w.-]*\/[\w.-]+))?#([1-9]\d*)\b/g;
 /** 番号の前の「PR 」「PR」。これがあれば PR の番号とみなし、リンクの字に含める。 */
 const PR_BEFORE = /(?:^|[^\w])(PR ?)$/;
 
 /**
  * 文を、ただの字と番号（`{ text, repo, number, pr }`）の並びに分ける（#662）。repo は書かれた `owner/repo`、なければ null（記録の人格のリポジトリ）。
- * 検出するルールは den が記録を issue に結ぶもの（src/links.ts の textRefs）と同じ。「PR #622」は PR とし、「PR 」もリンクの字に含める。
+ * 検出するルールは den が記録を issue に結ぶもの（src/transcript/links.ts の textRefs）と同じ。「PR #622」は PR とし、「PR 」もリンクの字に含める。
  * @param {string} text
  * @returns {Array<string | { text: string, repo: string | null, number: number, pr: boolean }>}
  */
@@ -225,7 +225,7 @@ export function refParts(text) {
   return out;
 }
 
-/** issue・PR の URL（src/links.ts の ITEM_URL と同じ形）。`{ repo, number, pr }`、そうでなければ null。 */
+/** issue・PR の URL（src/transcript/links.ts の ITEM_URL と同じ形）。`{ repo, number, pr }`、そうでなければ null。 */
 export function urlRef(url) {
   const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/([1-9]\d*)(?!\d)/i.exec(typeof url === 'string' ? url : '');
   return m ? { repo: m[1], number: Number(m[3]), pr: m[2].toLowerCase() === 'pull' } : null;

@@ -2,44 +2,45 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, unlink } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { Analyzer } from "./analyze.ts";
-import { AuthStore } from "./auth-store.ts";
-import { versionText } from "./build-info.ts";
-import { BUILD } from "./build.ts";
-import { Canon } from "./canon.ts";
-import { Claude } from "./claude.ts";
-import { Liaison } from "./liaison.ts";
-import { CLIENT_USAGE, isClientCommand, runClient } from "./client.ts";
-import { checksJson, devEnv, doctor, envValue, formatChecks, httpGet, runCommand, socketGet } from "./doctor.ts";
-import { Events, loadMarks } from "./events.ts";
-import { isDir } from "./fs-util.ts";
-import { INIT_USAGE, runInit } from "./init.ts";
-import { trustedAccounts } from "./issue-state.ts";
-import { mergeHook, refreshHook, UNREACHABLE } from "./hook.ts";
-import { Manager, napHours, WORK_INTERVAL } from "./manager.ts";
-import { claudeDigest, claudeReturnDigest, Messages } from "./messages.ts";
-import { relayMcp } from "./mcp-stdio.ts";
-import { Peers } from "./peers.ts";
-import { Meeting } from "./meeting.ts";
-import { Reporter } from "./report.ts";
-import { ReportShelf } from "./report-shelf.ts";
-import { CustomReporters } from "./reporters.ts";
-import { memoryRoot } from "./memory.ts";
-import { BUNDLED_RULES } from "./bundled-rules.ts";
-import { haltRequest, haltUrl, migrate } from "./migrations.ts";
-import { BUNDLED } from "./migrations-bundled.ts";
-import { ReposFile } from "./repos.ts";
-import { userRulesDir } from "./rules.ts";
-import { FilterDesk } from "./filter-desk.ts";
-import { LogFilterDesk } from "./log-filter.ts";
-import { RULES_USAGE, runRules } from "./rules-cli.ts";
-import { denEnvFile, runService, SERVICE_USAGE } from "./service.ts";
-import { offPathDen } from "./support.ts";
-import { handle, handleHalted, serveUnix } from "./server.ts";
-import { Site, siteOrigin, webPort } from "./site.ts";
-import { Store } from "./store.ts";
-import { tailscaleHost } from "./tailscale.ts";
-import { generateSecret, totpUri } from "./totp.ts";
+import { Analyzer } from "./transcript/analyze.ts";
+import { AuthStore } from "./web/auth-store.ts";
+import { versionText } from "./maintenance/build-info.ts";
+import { BUILD } from "./maintenance/build.ts";
+import { Canon } from "./config/canon.ts";
+import { Claude } from "./claude/claude.ts";
+import { Liaison } from "./config/liaison.ts";
+import { CLIENT_USAGE, isClientCommand, runClient } from "./api/client.ts";
+import { checksJson, devEnv, doctor, envValue, formatChecks, httpGet, runCommand, socketGet } from "./maintenance/doctor.ts";
+import { Events, loadMarks } from "./state/events.ts";
+import { isDir } from "./config/fs-util.ts";
+import { INIT_USAGE, runInit } from "./maintenance/init.ts";
+import { trustedAccounts } from "./state/issue-state.ts";
+import { WORK_INTERVAL } from "./desk/github-desk.ts";
+import { mergeHook, refreshHook, UNREACHABLE } from "./api/hook.ts";
+import { Manager } from "./manager.ts";
+import { napHours } from "./desk/nap-desk.ts";
+import { claudeDigest, claudeReturnDigest, Messages } from "./state/messages.ts";
+import { relayMcp } from "./mcp/mcp-stdio.ts";
+import { Peers } from "./state/peers.ts";
+import { Meeting } from "./config/meeting.ts";
+import { Reporter } from "./report/report.ts";
+import { ReportShelf } from "./report/report-shelf.ts";
+import { CustomReporters } from "./report/reporters.ts";
+import { memoryRoot } from "./config/memory.ts";
+import { BUNDLED_RULES } from "./config/bundled-rules.ts";
+import { haltRequest, haltUrl, migrate } from "./maintenance/migrations.ts";
+import { BUNDLED } from "./maintenance/migrations-bundled.ts";
+import { ReposFile } from "./config/repos.ts";
+import { userRulesDir } from "./filter/rules.ts";
+import { FilterDesk } from "./desk/filter-desk.ts";
+import { RULES_USAGE, runRules } from "./filter/rules-cli.ts";
+import { denEnvFile, runService, SERVICE_USAGE } from "./maintenance/service.ts";
+import { offPathDen } from "./config/support.ts";
+import { handle, handleHalted, serveUnix } from "./api/server.ts";
+import { Site, siteOrigin, webPort } from "./web/site.ts";
+import { Store } from "./state/store.ts";
+import { tailscaleHost } from "./web/tailscale.ts";
+import { generateSecret, totpUri } from "./web/totp.ts";
 
 const TICK_INTERVAL = 30_000;
 const IDLE_TIMEOUT_SECONDS = 120;
@@ -60,7 +61,7 @@ async function serve(): Promise<void> {
   const socket = process.env.DEN_SOCKET || join(stateDir, "den.sock");
   const claudeDir = process.env.DEN_CLAUDE_DIR ?? join(home, ".claude");
   // 書いたら人格の一覧のリビジョンを増やす。書くのは要求を受けてからなので、manager はもうある
-  const reposFile = new ReposFile({ file: reposPath(), home, run: runCommand, claudeDir, onWrite: () => manager.reposWritten() });
+  const reposFile = new ReposFile({ file: reposPath(), home, run: runCommand, claudeDir, onWrite: () => manager.repoDesk.written() });
   // HTTP サーバーのホスト。DEN_WEB_HOST を書いていなければ、ソケットを立ててから開発機の Tailscale の自分の DNS 名を読む（下の openWeb）
   const writtenHost = process.env.DEN_WEB_HOST?.trim() || undefined;
   // doctor と同じ決め方。空なら 127.0.0.1
@@ -132,11 +133,13 @@ async function serve(): Promise<void> {
     canon: canonOf(),
     // コンソールの「コマンドフィルター」の画面。カスタムフィルターを保存したら、den filter build --user と同じ処理で作り直す
     filters: new FilterDesk({ configDir: userRulesDir() }),
-    // ログフィルター（log.switch）のコンソールのツール
-    logFilter: new LogFilterDesk({ configDir: userRulesDir() }),
+    // ログフィルター（log.switch）の置き場所
+    configDir: userRulesDir(),
     caffeinate: Number(process.env.DEN_CAFFEINATE ?? 5),
     maxOnline: Number(process.env.DEN_MAX_ONLINE ?? 10),
     contextLimit: Number(process.env.DEN_CONTEXT_LIMIT ?? 1_000_000),
+    // 人格がしたことを、見回りを待たずにコンソールに出す
+    watchTranscripts: {},
     // den を動かしているアカウントのほかに信頼する GitHub のアカウント（カンマか空白で区切る）
     trustedAccounts: trustedAccounts(process.env.DEN_TRUSTED_ACCOUNTS),
     // 人格がひと眠りを持ちかけてよい時刻（例: 9-18）。空なら終日
@@ -163,15 +166,15 @@ async function serve(): Promise<void> {
             socket,
             debugFile: join(stateDir, "logs", "liaison.log"),
             // 見回りで呼ぶので、manager はもうある
-            polled: (): number | null => manager.noticePolled,
-            hold: (): Promise<boolean> => manager.holdNotices(),
-            release: (): void => manager.releaseNotices(),
+            polled: (): number | null => manager.noticeDesk.noticePolled,
+            hold: (): Promise<boolean> => manager.noticeDesk.holdNotices(),
+            release: (): void => manager.noticeDesk.releaseNotices(),
           }),
         }),
   });
-  await manager.restoreMerges();
+  await manager.mergeDesk.restoreMerges();
   // 前の den のときから会議中なら閉じる（den の中の依頼は消えている）
-  await manager.closeStaleMeeting();
+  await manager.meetingDesk.closeStaleMeeting();
 
   const servers: Servers = [];
   const restart = restarter(servers);
@@ -193,13 +196,13 @@ async function serve(): Promise<void> {
   });
 
   // 待ち受けを始めてから、まだ一度も起動していない（手でオフにしていない）サポートを起こす
-  manager.wakeSupport().catch((error) => console.error("support: サポートを起こせません:", error));
+  manager.powerDesk.wakeSupport().catch((error) => console.error("support: サポートを起こせません:", error));
 
   setInterval(() => {
     manager.tick().catch((error) => console.error("tick:", error));
   }, TICK_INTERVAL);
   // 起動直後の 1 回目は結果を持つだけで、記録にしない
-  const pollWork = () => manager.pollWork().catch((error) => console.error("work:", error));
+  const pollWork = () => manager.githubDesk.pollWork().catch((error) => console.error("work:", error));
   void pollWork();
   setInterval(pollWork, WORK_INTERVAL);
 }

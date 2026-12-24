@@ -1,11 +1,11 @@
-// MCP のエンドポイントのログ（src/access-log.ts、src/server.ts、src/mcp.ts）。HTTP サーバーのログは test/site.test.ts。
+// MCP のエンドポイントのログ（src/web/access-log.ts、src/api/server.ts、src/mcp/mcp.ts）。HTTP サーバーのログは test/site.test.ts。
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { clip, userAgent } from "../src/access-log.ts";
+import { clip, userAgent } from "../src/web/access-log.ts";
 import type { Manager } from "../src/manager.ts";
-import { handle } from "../src/server.ts";
+import { handle } from "../src/api/server.ts";
 
 const manager = {
-  list: async () => [{ id: "a" }],
+  personaDesk: { list: async () => [{ id: "a" }] },
   daemon: async () => ({ max_online: 10 }),
 } as unknown as Manager;
 

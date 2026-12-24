@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { PrintExec } from "../src/claude.ts";
-import { type EventDetail, Events, tailStatus } from "../src/events.ts";
-import { Peers } from "../src/peers.ts";
-import { TalkReader, TEXT_BYTES } from "../src/talk.ts";
-import { LIAISON_CHIRPS, LIAISON_NAME } from "../src/liaison.ts";
+import type { PrintExec } from "../src/claude/claude.ts";
+import { type EventDetail, Events, tailStatus } from "../src/state/events.ts";
+import { Peers } from "../src/state/peers.ts";
+import { TalkReader, TEXT_BYTES } from "../src/transcript/talk.ts";
+import { LIAISON_CHIRPS, LIAISON_NAME } from "../src/config/liaison.ts";
 import {
   chirp,
   claudeDigest,
@@ -25,7 +25,7 @@ import {
   RETURN_ARGS,
   returnInput,
   returnReply,
-} from "../src/messages.ts";
+} from "../src/state/messages.ts";
 
 let events: Events;
 

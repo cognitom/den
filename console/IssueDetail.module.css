@@ -19,7 +19,10 @@
 /* ヘッダーの右端。まとまりごとのボタンとマージ権のスイッチ */
 .end { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .acts { flex: none; display: flex; gap: 8px; }
-.hmc { flex: none; display: inline-flex; }
+.hmc { flex: none; display: inline-flex; align-items: center; }
+/* ボタンとスイッチの両方があるときだけ、間を縦の線で区切る。線の左右は 14px（左は .end の間の 8px に 6px を足す）。--line は明るい画面の地に埋もれるので使わない */
+.acts + .hmc { margin-left: 6px; }
+.acts + .hmc::before { content: ""; flex: none; width: 1px; height: 20px; margin-right: 14px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .ipill { min-height: 34px; height: 34px; gap: 7px; padding: 0 15px 0 13px; border-radius: 17px; font-size: 14px; font-weight: 700; line-height: 1; }
 .ipill svg { width: 15px; height: 15px; }
 .ipill[aria-disabled] { cursor: progress; opacity: .6; }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { BUILD } from "../src/build.ts";
-import { consoleAssets, PANEL_BUILD } from "../src/panel.ts";
+import { BUILD } from "../src/maintenance/build.ts";
+import { consoleAssets, PANEL_BUILD } from "../src/web/panel.ts";
 
 test("コンソールの JS と CSS は console/ をまとめたもの。CSS は色と寸法の変数と CSS Modules を含む", async () => {
   const { js, css, version } = consoleAssets;

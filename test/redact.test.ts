@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { redact, redactCommand, secretField } from "../src/redact.ts";
+import { redact, redactCommand, secretField } from "../src/transcript/redact.ts";
 
 test("ツールの入力のキーの名前が秘密らしいかは、語の区切りで見る", () => {
   for (const name of ["token", "password", "passwd", "secret", "api_key", "apiKey", "APIKEY", "x-api-key", "private_key", "accessToken", "client_secret", "clientsecret", "auth", "Authorization", "cookie", "credentials", "signature"]) {

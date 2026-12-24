@@ -1,4 +1,4 @@
-// リポジトリの画面のカードの下の段（「担当を増やす」と「設定」。#1433。console/ReposView.tsx）の動きを、仮の DOM で確かめる。
+// リポジトリの画面のカードの下の段（「担当を増やす」と「設定」。#1433。console/ReposView.tsx）の動きを、仮の DOM で確かめる。「緊急停止」の動きは console-emergency.test.tsx。
 // 場面は撮影と同じ reposScene と、shots-repos.mjs の代用品のリポジトリ（fakeRepos・SEED。running はローカルにない）。見た目は撮影（shots-panel2-repos.mjs）が撮る。
 import { $, openConsole, press, until, useConsoleDom } from "./console-dom.tsx";
 import { describe, expect, test } from "bun:test";
@@ -19,12 +19,12 @@ const open = async (size: { width: number; height: number }) => {
 const sheet = () => document.querySelector<HTMLElement>("[data-testid=dialog], [data-testid=sheet]");
 
 for (const size of SIZES) describe(`${size.width}px`, () => {
-  test("どのカードも下の段に「担当を増やす」「設定」を並べる", async () => {
+  test("どのカードも下の段に「緊急停止」「担当を増やす」「設定」を並べる", async () => {
     await open(size);
     const cards = [...document.querySelectorAll<HTMLElement>("[data-testid=repo-card]")];
     expect(cards.length).toBe(SEED.repos.length);
     for (const c of cards) {
-      expect([...c.querySelectorAll("[data-testid=repo-split], [data-testid=repo-edit]")].map((el) => el.textContent)).toEqual(["担当を増やす", "設定"]);
+      expect([...c.querySelectorAll("[data-testid=repo-stop], [data-testid=repo-split], [data-testid=repo-edit]")].map((el) => el.textContent)).toEqual(["緊急停止", "担当を増やす", "設定"]);
     }
   });
 

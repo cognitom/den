@@ -1,25 +1,27 @@
-// `den mcp`（src/mcp-stdio.ts）。標準入出力の MCP を、den の Unix ソケットへ中継する。
+// `den mcp`（src/mcp/mcp-stdio.ts）。標準入出力の MCP を、den の Unix ソケットへ中継する。
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DenError } from "../src/errors.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { TOOLS_VERSION } from "../src/mcp.ts";
-import { INSTRUCTIONS, initializeResult } from "../src/mcp-init.ts";
-import { relayMcp, TOOLS_HEADER, UNREACHABLE_CODE } from "../src/mcp-stdio.ts";
-import { handle, serveUnix } from "../src/server.ts";
-import { MCP_TOOLS } from "../src/tools.ts";
+import { TOOLS_VERSION } from "../src/mcp/mcp.ts";
+import { INSTRUCTIONS, initializeResult } from "../src/mcp/mcp-init.ts";
+import { relayMcp, TOOLS_HEADER, UNREACHABLE_CODE } from "../src/mcp/mcp-stdio.ts";
+import { handle, serveUnix } from "../src/api/server.ts";
+import { MCP_TOOLS } from "../src/mcp/tools.ts";
 
 const manager = {
   daemon: async () => ({ max_online: 10 }),
-  list: async () => [{ id: "a" }],
-  turnOn: async (id: string) => {
-    if (id === "full") throw new DenError("slots_full", "枠が一杯です");
-    return { id, state: "running" };
+  personaDesk: { list: async () => [{ id: "a" }] },
+  powerDesk: {
+    turnOn: async (id: string) => {
+      if (id === "full") throw new DenError("slots_full", "枠が一杯です");
+      return { id, state: "running" };
+    },
   },
-  setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }),
-  setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
+  issueDesk: { setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }) },
+  queueDesk: { setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }) },
 } as unknown as Manager;
 
 let dir: string;

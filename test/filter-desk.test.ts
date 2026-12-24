@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FilterDesk, missText } from "../src/filter-desk.ts";
-import type { BuildOptions } from "../src/rules-build.ts";
-import { readRuleSet } from "../src/rules-cli.ts";
-import { ruleEvents } from "../src/rules.ts";
+import { FilterDesk, missText } from "../src/desk/filter-desk.ts";
+import type { BuildOptions } from "../src/filter/rules-build.ts";
+import { readRuleSet } from "../src/filter/rules-cli.ts";
+import { ruleEvents } from "../src/filter/rules.ts";
 
 // コンソールの「コマンドフィルター」の画面のツールの内容（#612）
 

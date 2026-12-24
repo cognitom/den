@@ -1,7 +1,8 @@
 // den から読むもののうち、外枠が使うもの。人格の一覧（SSE の personas が入れ替える）、通知の画面の並び（その数はレールと ☰ のバッジにも出す）、リポジトリの一覧の並び。
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 import { type FullQuestion, type Persona, type PersonaList, type QuestionList, SUPPORT_REPO, isOn, keys } from "./den.ts";
+import { HOME_RETRY, homeFailure, readHome } from "./home-read.ts";
 import type { Port } from "./port.ts";
 
 export const PortContext = createContext<Port | null>(null);
@@ -23,11 +24,28 @@ export function usePersonas() {
   });
 }
 
-/** 質問のリビジョンの鍵。リポジトリの名前の順に並べてつなぐ。質問を持たない den（questions_rev がない）なら null。 */
+/**
+ * 質問のリビジョンの鍵。リポジトリの名前の順に並べてつなぐ。den を起動し直したら 0 から数え直すので、起動した時刻（started_at）も付ける（前に同じリビジョンで読んだ古い並びを出さない）。
+ * 質問を持たない den（questions_rev がない）なら null。
+ */
 export function questionsRev(list: PersonaList | undefined): string | null {
   const rev = list?.daemon?.questions_rev;
   if (!rev || typeof rev !== "object") return null;
-  return Object.keys(rev).sort().map((repo) => `${repo}:${rev[repo]}`).join(",");
+  return `${list.daemon.started_at ?? ""}|${Object.keys(rev).sort().map((repo) => `${repo}:${rev[repo]}`).join(",")}`;
+}
+
+/**
+ * 読めた答え got（まだ読めていなければ undefined）を鍵 key に預けて返す。読めていない間は、最後に預けた答えを返す。
+ * 鍵の替わる問い合わせ（リビジョンごと）で、読み直している間と読めない間に、前の内容を出しておくのに使う。
+ */
+export function useLast<T>(key: readonly unknown[], got: T | undefined): T | undefined {
+  const client = useQueryClient();
+  // 自分からは読まず、画面を離れても捨てない
+  const last = useQuery<T | null>({ queryKey: key, queryFn: () => null, enabled: false, staleTime: Infinity, gcTime: Infinity });
+  useEffect(() => {
+    if (got !== undefined && client.getQueryData(key) !== got) client.setQueryData(key, got);
+  }, [key, got, client]);
+  return got ?? last.data ?? undefined;
 }
 
 /** 質問のカードに出せる質問か。ホーム・担当の質問（home-data.ts）と通知の画面の並びで使う。 */
@@ -55,21 +73,14 @@ export function useInbox(list: PersonaList | undefined): Inbox {
     queryKey: keys.inbox(rev ?? ""),
     queryFn: async ({ signal }) => {
       const at = Date.now();
-      return { ...(await port.call<QuestionList>("list_questions", { waiting: true }, { signal })).payload, at };
+      return { ...(await readHome<QuestionList>(port, "list_questions", { waiting: true }, signal)), at };
     },
     enabled: rev !== null,
     staleTime: Infinity,
-    // リビジョンが変わって読み直す間も、前の並びを出しておく（バッジを一瞬消さない）
-    placeholderData: keepPreviousData,
+    ...HOME_RETRY,
   });
-  // 最後に読めた答え。自分からは読まず、読めたときに預ける
-  const last = useQuery<InboxAnswer | null>({ queryKey: INBOX_LAST, queryFn: () => null, enabled: false, staleTime: Infinity });
-  const got = query.isSuccess && !query.isPlaceholderData ? query.data : undefined;
-  useEffect(() => {
-    if (got && client.getQueryData(INBOX_LAST) !== got) client.setQueryData(INBOX_LAST, got);
-  }, [got, client]);
-  // 今の鍵で読めていればそれ、読んでいる間か読めなかったら、最後に読めた答え
-  const data = got ?? last.data ?? (query.isSuccess ? query.data : undefined) ?? undefined;
+  // 今の鍵で読めていればそれ、読んでいる間か読めなかったら、最後に読めた答え（バッジを一瞬消さない）
+  const data = useLast<InboxAnswer>(INBOX_LAST, query.data);
   const personas = list?.personas;
   const all = useMemo(
     () =>
@@ -85,11 +96,13 @@ export function useInbox(list: PersonaList | undefined): Inbox {
   }, [all, personas]);
   const read = !!data && Array.isArray(data.personas);
   // 質問を持たない den（questions_rev がない）では、人格の一覧が届いたら待たずに空にする
-  const loaded = !!list && (rev === null || query.isSuccess || query.isError);
-  // 読めなかったのは、一度も読めていないときだけ
+  const { isError } = homeFailure(query);
+  const loaded = !!list && (rev === null || !!data || isError);
+  // やり直しの待ちの途中なら、止めてすぐ読む
   const { refetch: again } = query;
-  const refetch = useCallback(() => void again(), [again]);
-  return { items, all, loaded, failed: query.isError && !read, read, at: typeof data?.at === "number" ? data.at : null, refetch };
+  const refetch = useCallback(() => void client.cancelQueries({ queryKey: keys.inbox(rev ?? ""), exact: true }).then(() => again()), [again, client, rev]);
+  // 読めなかったのは、一度も読めていないときだけ
+  return { items, all, loaded, failed: isError && !read, read, at: typeof data?.at === "number" ? data.at : null, refetch };
 }
 
 /** list_questions の答えと、読み始めた時刻。 */

@@ -3,6 +3,7 @@
 // - 並びは開いたときに決め、開いている間は動かさない。後から増えたリポジトリと担当は、後ろに足す（repos-model.ts の keepOrder）。
 // - ペインを並べる幅では、列を下まで埋めてから次の列へ進み、入らない列は横に送る。1 列の幅では縦に並べる。
 // - カードの下の段の「設定」でリポジトリの設定を、見出しのボタンで追加・スキャン・ひと眠り（全員）を開く。どれもペインを並べる幅では真ん中のダイアログ、1 列の幅では下からのシート（Dialog.tsx）。
+// - カードの下の段の「緊急停止」で、リポジトリの人格をまとめて止める確かめを開く（どの幅でも真ん中のダイアログ）。停止中はカードの中に帯と「再開」を出す（StopBand.tsx）。
 // - カードの下の段の「担当を増やす」で、担当の画面と同じ「<メインの表示名> に担当を増やす」のシート（TeamSheet.tsx）を開く。どの幅でも下からのシート。
 // 下書きと押した操作は repos-data.ts（App が 1 回だけ作り、画面を閉じても残す）。担当を増やすシートの書きかけは、この画面を開いている間だけ持つ。
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -10,9 +11,9 @@ import { Button as AriaButton, Heading, Link } from "react-aria-components";
 import { urlOf } from "./address.ts";
 import { Button } from "./Button.tsx";
 import { repoRows, rowsOf } from "./data.ts";
-import { type Persona, type PersonaList, STATE_LABEL, isOn } from "./den.ts";
-import { Dialog, DialogActions } from "./Dialog.tsx";
-import { BellIcon, FolderIcon, GearIcon, IssueIcon, KeyIcon, MembersIcon, MoreIcon, PlusIcon, SearchIcon, TagIcon, WorkingIcon } from "./icons.tsx";
+import { type Daemon, type Persona, type PersonaList, STATE_LABEL, isOn } from "./den.ts";
+import { Dialog, DialogActions, DialogLead } from "./Dialog.tsx";
+import { BellIcon, FolderIcon, GearIcon, IssueIcon, KeyIcon, MembersIcon, MoreIcon, PlusIcon, SearchIcon, StopIcon, TagIcon, WorkingIcon } from "./icons.tsx";
 import { Menu, MenuItem } from "./Menu.tsx";
 import { usePersonaRun } from "./members-data.ts";
 import { splitsOf } from "./members-model.ts";
@@ -21,6 +22,7 @@ import { type Activity, type RepoItem, type RepoList, baseOf, draftOf, emojiOf, 
 import { Seg, SegItem } from "./Seg.tsx";
 import { Head, rel, useShell } from "./Shell.tsx";
 import { Spin } from "./Spin.tsx";
+import { StopBand, isStopped } from "./StopBand.tsx";
 import { Switch } from "./Switch.tsx";
 import { type Draft as SplitDraft, EMPTY_DRAFT, SplitSheet } from "./TeamSheet.tsx";
 import { TextField } from "./TextField.tsx";
@@ -67,7 +69,7 @@ export function ReposView({ m, list: plist }: { m: RepoSheets; list: PersonaList
             people.current.set(r.name, ids);
             const shown = ids.map((id) => personas.find((p) => p.id === id)).filter((p): p is Persona => !!p);
             const main = r.present ? (members.find((p) => !p.role) ?? null) : null;
-            return <Card key={r.name} r={r} m={m} people={shown} activity={activity.data ?? null} failed={activity.isError} act={act} sending={sending} onSplit={main ? () => split.open(r.name) : null} />;
+            return <Card key={r.name} r={r} m={m} people={shown} daemon={plist?.daemon} activity={activity.data ?? null} failed={activity.isError} act={act} sending={sending} onSplit={main ? () => split.open(r.name) : null} />;
           })}
         </ul>
       </div>
@@ -115,7 +117,7 @@ export function ReposView({ m, list: plist }: { m: RepoSheets; list: PersonaList
         </div>
       ) : null}
       {body}
-      <Sheets m={m} list={data} personas={personas ?? []} wide={wide} />
+      <Sheets m={m} list={data} personas={personas ?? []} daemon={plist?.daemon} wide={wide} />
       {split.sheet}
     </div>
   );
@@ -168,6 +170,7 @@ type CardProps = {
   r: RepoItem;
   m: RepoSheets;
   people: Persona[];
+  daemon: Daemon | undefined;
   activity: Record<string, Activity> | null;
   failed: boolean;
   act: ReturnType<typeof usePersonaAct>;
@@ -177,10 +180,10 @@ type CardProps = {
 };
 
 /**
- * カード 1 枚。上の段にリポジトリと、イシューと担当の画面へのリンク（ローカルになければ開ける画面がないので出さない）。真ん中に 1 人 1 行。
- * 下の段に「担当を増やす」と「設定」を同じ幅で並べる。設定はどのカードでも押せる。
+ * カード 1 枚。上の段にリポジトリと、イシューと担当の画面へのリンク（ローカルになければ開ける画面がないので出さない）。真ん中に 1 人 1 行で、緊急停止中はその上に帯を出す。
+ * 下の段に「緊急停止」「担当を増やす」「設定」を並べる。緊急停止はオンラインの人格がいて、停止中でないときだけ、設定はどのカードでも押せる。
  */
-function Card({ r, m, people, activity, failed, act, sending, onSplit }: CardProps) {
+function Card({ r, m, people, daemon, activity, failed, act, sending, onSplit }: CardProps) {
   const title = repoTitle(r);
   const link = (view: "issues" | "members", icon: ReactNode, text: string) => (
     <Link className={styles.link} href={urlOf(r.name, view)} aria-label={`${title} の${text}`} data-testid={`repo-${view}`}>
@@ -212,10 +215,15 @@ function Card({ r, m, people, activity, failed, act, sending, onSplit }: CardPro
           </div>
         ) : null}
       </div>
+      <StopBand daemon={daemon} repo={r.name} title={title} inset />
       <ul className={styles.people}>
         {r.present && people.length ? people.map((p) => <Row key={p.id} p={p} act={act} activity={activity} failed={failed} sending={sending} />) : <Absent r={r} m={m} title={title} />}
       </ul>
       <div className={styles.foot}>
+        <AriaButton className={styles.footBtn} aria-label={`${title} を緊急停止`} aria-haspopup="dialog" data-testid="repo-stop" isDisabled={!r.present || !people.some(isOn) || isStopped(daemon, r.name) || m.stopping.includes(r.name)} onPress={() => m.openStop(r.name)}>
+          <StopIcon />
+          <span aria-hidden="true">緊急停止</span>
+        </AriaButton>
         <AriaButton className={styles.footBtn} aria-label={`${title} に担当を増やす`} aria-haspopup="dialog" data-testid="repo-split" isDisabled={!onSplit} onPress={onSplit ?? undefined}>
           <PlusIcon />
           <span aria-hidden="true">担当を増やす</span>
@@ -319,16 +327,19 @@ function Row({ p, act, activity, failed, sending }: { p: Persona; act: CardProps
 }
 
 /** 追加・スキャン・設定のシートと、「ひと眠り（全員）」の確かめ。1 列の幅では下からのシート、ペインを並べる幅では真ん中のダイアログ。 */
-function Sheets({ m, list, personas, wide }: { m: RepoSheets; list: RepoList | null; personas: Persona[]; wide: boolean }) {
+function Sheets({ m, list, personas, daemon, wide }: { m: RepoSheets; list: RepoList | null; personas: Persona[]; daemon: Daemon | undefined; wide: boolean }) {
   const sheet = m.sheet;
-  const editRow = sheet?.kind === "edit" ? (list?.repos.find((r) => r.name === sheet.name) ?? null) : null;
-  const kind = sheet?.kind === "edit" && !editRow ? null : (sheet?.kind ?? null);
-  // 設定しているリポジトリが一覧から消えたら（ほかのコンソールで外したなど）、シートと下書きも閉じる
-  const gone = sheet?.kind === "edit" && list !== null && !editRow;
+  const rowOf = (kind: "edit" | "stop") => (sheet?.kind === kind ? (list?.repos.find((r) => r.name === sheet.name) ?? null) : null);
+  const editRow = rowOf("edit"), stopRow = rowOf("stop");
+  const lost = (sheet?.kind === "edit" && !editRow) || (sheet?.kind === "stop" && !stopRow);
+  const kind = lost ? null : (sheet?.kind ?? null);
+  // 設定か緊急停止の確かめを開いているリポジトリが一覧から消えたら（ほかのコンソールで外したなど）、シートと下書きも閉じる
+  const gone = lost && list !== null;
   useEffect(() => {
     if (gone) m.close();
   }, [gone, m]);
-  const shape = wide ? "dialog" : "sheet";
+  // 緊急停止の確かめは、1 列の幅でも真ん中に出す
+  const shape = wide || kind === "stop" ? "dialog" : "sheet";
   const locked = kind === "scan" && m.scanAdding;
   // 追加・スキャン・設定の見出しは、フォームの中に置く（確かめの見出しより小さく、フォームの間で並べる）
   let title: ReactNode = null, content: ReactNode = null;
@@ -338,9 +349,12 @@ function Sheets({ m, list, personas, wide }: { m: RepoSheets; list: RepoList | n
   else if (kind === "napAll") {
     title = "全員にひと眠りを頼みますか";
     content = <NapAll m={m} personas={personas} />;
+  } else if (sheet?.kind === "stop" && stopRow) {
+    title = `${emojiOf(stopRow)} ${repoTitle(stopRow)} を緊急停止しますか`;
+    content = <StopAsk m={m} name={stopRow.name} online={membersOf(personas, stopRow.name).filter(isOn).length} stopped={isStopped(daemon, stopRow.name)} />;
   }
   return (
-    <Dialog isOpen={kind !== null} onOpenChange={(open) => !open && m.close()} shape={shape} title={title} isLocked={locked} ask={kind === "napAll"}>
+    <Dialog isOpen={kind !== null} onOpenChange={(open) => !open && m.close()} shape={shape} title={title} isLocked={locked} ask={kind === "napAll" || kind === "stop"}>
       <div data-testid={kind ? `repo-sheet-${kind}` : undefined} style={{ display: "contents" }}>
         {content}
       </div>
@@ -514,6 +528,21 @@ function ScanForm({ m }: { m: RepoSheets }) {
         </Button>
       </DialogActions>
     </form>
+  );
+}
+
+/** 緊急停止の確かめ。online は止める人格の数、stopped は緊急停止中か。開いている間に 0 人になるか、ほかのコンソールで停止中になったら押せない。 */
+function StopAsk({ m, name, online, stopped }: { m: RepoSheets; name: string; online: number; stopped: boolean }) {
+  return (
+    <>
+      <DialogLead>{`オンラインの ${online} 人の作業を、裏で動かしているコマンドも含めて止めます。マージ権も外れます。`}</DialogLead>
+      <DialogActions>
+        <Button onPress={() => m.close()}>キャンセル</Button>
+        <Button tone="danger" isDisabled={!online || stopped} onPress={() => void m.stop(name)} data-testid="repo-stop-go">
+          緊急停止
+        </Button>
+      </DialogActions>
+    </>
   );
 }
 

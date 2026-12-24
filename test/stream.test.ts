@@ -1,9 +1,10 @@
-// コンソールへの変化の送り出し（src/stream.ts）。SSE で変わった内容を送り、持っているリビジョンからの差分を送り、合図を一定の間隔で送る。
+// コンソールへの変化の送り出し（src/web/stream.ts）。SSE で変わった内容を送り、持っているリビジョンからの差分を送り、合図を一定の間隔で送る。
 // リポジトリ 1 つ分の記録の差分の作り方は manager-changes.test.ts で試す。ここでは偽の den で、送り出しの決まりだけを試す。
 import { afterEach, expect, test } from "bun:test";
-import { DenError } from "../src/errors.ts";
-import type { Manager, PanelVersions } from "../src/manager.ts";
-import { panelStream, sinceOf } from "../src/stream.ts";
+import { DenError } from "../src/state/errors.ts";
+import type { PanelVersions } from "../src/desk/event-desk.ts";
+import type { Manager } from "../src/manager.ts";
+import { panelStream, sinceOf } from "../src/web/stream.ts";
 
 type Row = { seq: number; at: number; text: string };
 
@@ -19,6 +20,8 @@ function fakeDen() {
     workRev: 3,
     /** ホームのリビジョンの、den 全体の一番新しい記録の seq（表示しているリポジトリのものでなくても進む）。 */
     homeEvents: 0,
+    /** 書き込みの見張りで読み直した最終活動とコンテキストの使用量。 */
+    activity: { rev: 0, rows: new Map<string, object>() },
     listeners: new Set<() => void>(),
     calls: [] as Array<[string, unknown]>,
     /** 変化の通知の世代と、ホームのリビジョンを作った回数。 */
@@ -32,31 +35,38 @@ function fakeDen() {
   const newest = () => den.events.reduce((max, e) => Math.max(max, e.seq), 0);
   const versions = (): PanelVersions => ({ started: den.started, personas: den.personasRev, events: newest(), event_edits: 0, work: den.workRev });
   const manager = {
-    repoVersions: async (name: string) => {
-      if (name !== "den" || den.removed) throw new DenError("not_found", "ありません");
-      return { repo: "den", versions: versions() };
-    },
-    repoChanges: async (repo: string, since: { events: number; event_edits: number } | null) => {
-      den.calls.push(["changes", since]);
-      const after = since?.events ?? null;
-      const events = den.events.filter((e) => after === null || e.seq > after).sort((a, b) => b.seq - a.seq);
-      return { repo, after, events, more: false, updated: [], edits: [], versions: { started: den.started, events: newest(), event_edits: 0 } };
+    eventDesk: {
+      repoVersions: async (name: string) => {
+        if (name !== "den" || den.removed) throw new DenError("not_found", "ありません");
+        return { repo: "den", versions: versions() };
+      },
+      repoChanges: async (repo: string, since: { events: number; event_edits: number } | null) => {
+        den.calls.push(["changes", since]);
+        const after = since?.events ?? null;
+        const events = den.events.filter((e) => after === null || e.seq > after).sort((a, b) => b.seq - a.seq);
+        return { repo, after, events, more: false, updated: [], edits: [], versions: { started: den.started, events: newest(), event_edits: 0 } };
+      },
+      homeVersions: async () => {
+        den.homeBuilt++;
+        return { started: den.started, events: den.homeEvents, event_edits: 0, work: den.workRev, personas: den.personasRev };
+      },
     },
     panelHead: () => ({ started: den.started, personas: den.personasRev }),
+    transcriptDesk: { liveActivity: () => den.activity },
     daemon: async () => ({ started_at: den.started, versions: { personas: den.personasRev } }),
-    list: async () => {
-      den.calls.push(["list", null]);
-      return [{ id: "den", last_active: den.lastActive }, { id: "b", last_active: 1 }];
+    personaDesk: {
+      list: async () => {
+        den.calls.push(["list", null]);
+        return [{ id: "den", last_active: den.lastActive }, { id: "b", last_active: 1 }];
+      },
     },
-    work: async (repo: string) => {
-      den.calls.push(["work", repo]);
-      return { repo, work_rev: den.workRev, issues: [] };
+    issueDesk: {
+      work: async (repo: string) => {
+        den.calls.push(["work", repo]);
+        return { repo, work_rev: den.workRev, issues: [] };
+      },
     },
     changeGeneration: () => den.gen,
-    homeVersions: async () => {
-      den.homeBuilt++;
-      return { started: den.started, events: den.homeEvents, event_edits: 0, work: den.workRev, personas: den.personasRev };
-    },
     subscribe: (listener: () => void) => {
       den.listeners.add(listener);
       return () => den.listeners.delete(listener);
@@ -202,9 +212,9 @@ test("変化の通知を受けたら、変わった内容だけを送る（新�
 
 test("issue と PR の段で失敗しても、記録は送る。送れなかった分は次の通知で送り、hello は送り直さない", async () => {
   const { den, manager } = fakeDen();
-  const work = manager.work;
+  const work = manager.issueDesk.work;
   let fail = true;
-  (manager as unknown as { work: typeof work }).work = async (repo: string) => {
+  manager.issueDesk.work = async (repo: string) => {
     if (fail) throw new Error("読めない");
     return work(repo);
   };
@@ -314,6 +324,29 @@ test("人格の一覧は接続によらず 1 つを作って配り、作り直�
   den.notify();
   await until(() => a.of("personas").length === 2 && b.of("personas").length === 2);
   expect(lists()).toBe(built + 1);
+});
+
+test("書き込みの見張りで読み直した最終活動とコンテキストの使用量は、一覧を作り直さずに重ねて送る", async () => {
+  const { den, manager } = fakeDen();
+  const s = await open(manager);
+  await until(() => s.of("work").length === 1);
+  const context_usage = { tokens: 10, ratio: 0.01 };
+  den.activity = {
+    rev: 1,
+    rows: new Map([
+      ["den", { rev: 1, last_active: 90, context_usage }],
+      // 一覧と違うセッションのものは重ねない
+      ["b", { rev: 1, session_id: "前", last_active: 80, context_usage }],
+    ]),
+  };
+  den.notify();
+  await until(() => s.of("personas").length === 2);
+  expect(s.of("personas")[1]!.data.personas).toEqual([{ id: "den", last_active: 90, context_usage }, { id: "b", last_active: 1 }]);
+  expect(den.calls.filter(([name]) => name === "list").length).toBe(1);
+  // 読み直していなければ、通知があっても送らない
+  den.notify();
+  await wait(30);
+  expect(s.of("personas").length).toBe(2);
 });
 
 test("ホームでは人格の一覧とホームのリビジョンだけを送り、リポジトリの内容も gone も送らない", async () => {

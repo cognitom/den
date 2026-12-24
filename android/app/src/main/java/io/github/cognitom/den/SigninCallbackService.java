@@ -29,7 +29,7 @@ public class SigninCallbackService extends Service {
     static final String EXTRA_PORT = "port";
     private static final String CHANNEL = "signin";
     private static final int ID = 4201;
-    /** 待つ上限。den の claude auth login の時間切れ（src/signin.ts の SIGNIN_TIMEOUT_MS）と同じ。 */
+    /** 待つ上限。den の claude auth login の時間切れ（src/claude/signin.ts の SIGNIN_TIMEOUT_MS）と同じ。 */
     private static final long WAIT_MS = 15 * 60 * 1000;
 
     private final List<ServerSocket> sockets = new ArrayList<>();

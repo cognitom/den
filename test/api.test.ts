@@ -1,26 +1,30 @@
 import { expect, test } from "bun:test";
-import { handleApi } from "../src/api.ts";
-import { DenError } from "../src/errors.ts";
+import { handleApi } from "../src/api/api.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { handleMcp } from "../src/mcp.ts";
+import { handleMcp } from "../src/mcp/mcp.ts";
 
 const manager = {
   daemon: () => ({ ok: true, max_online: 10 }),
-  list: async () => [{ id: "a" }],
-  lookup: async (id: string, query: unknown) => ({ id, query }),
-  turnOn: async (id: string) => {
-    if (id === "b") throw new DenError("conflict", "接続中です");
-    throw new DenError("slots_full", "枠が一杯です");
+  personaDesk: { list: async () => [{ id: "a" }] },
+  eventDesk: { lookup: async (id: string, query: unknown) => ({ id, query }) },
+  powerDesk: {
+    turnOn: async (id: string) => {
+      if (id === "b") throw new DenError("conflict", "接続中です");
+      throw new DenError("slots_full", "枠が一杯です");
+    },
+    turnOff: async () => {
+      throw new Error("想定外");
+    },
+    retire: async (id: string) => ({ id, retired: true }),
+    split: async (repo: string, name: string, brief: string, from: string | null) => ({ repo, name, brief, from }),
   },
-  turnOff: async () => {
-    throw new Error("想定外");
+  issueDesk: {
+    work: async (repo: string) => {
+      if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
+      return { repo, issues: [], pulls: [] };
+    },
   },
-  retire: async (id: string) => ({ id, retired: true }),
-  work: async (repo: string) => {
-    if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
-    return { repo, issues: [], pulls: [] };
-  },
-  split: async (repo: string, name: string, brief: string, from: string | null) => ({ repo, name, brief, from }),
 } as unknown as Manager;
 
 const JSON_TYPE = { "content-type": "application/json" };

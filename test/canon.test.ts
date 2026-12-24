@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Canon, CANON_GITIGNORE, canonPersonas, HANDOFF_KEEP, trimHandoffs } from "../src/canon.ts";
-import type { PersonaRecord } from "../src/store.ts";
+import { Canon, CANON_GITIGNORE, canonPersonas, HANDOFF_KEEP, trimHandoffs } from "../src/config/canon.ts";
+import type { PersonaRecord } from "../src/state/store.ts";
 import { FakeGit } from "./fake-git.ts";
 
 let dir: string;

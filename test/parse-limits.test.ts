@@ -1,14 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
-import { Analyzer } from "../src/analyze.ts";
-import { scanMerges } from "../src/github.ts";
-import { renderMatch } from "../src/rules.ts";
+import { Analyzer } from "../src/transcript/analyze.ts";
+import { scanMerges } from "../src/transcript/github.ts";
+import { renderMatch } from "../src/filter/rules.ts";
 
 type Result = { ok: true; ms: number; readable: boolean; unclear: boolean; merges: number; shell: number } | { ok: false; error: string } | "timeout";
 
 /**
- * 入力の名前を Worker に渡して解析を走らせる。Worker が ready を返してから、返ってこないときのために 3 秒で打ち切る
- * （入力の組み立てと結果の受け渡しも含むので、並列で走らせても収まるよう間を取る）。
- * 解析の遅さは、Worker の中で測った時間（`ms`）が 1 秒に収まるかで見る（`parsed`）。
+ * 入力の名前を Worker に渡して解析を走らせる。30 秒の打ち切りは、解析が終わらないときのためだけに置く（実際にかかる時間は、CPU を取り合うと 10 倍にも伸びる）。
+ * 解析の遅さは、Worker のスレッドが使った CPU の時間（`ms`）で見る（`parsed`）。
  */
 async function run(name: string): Promise<Result> {
   const worker = new Worker(new URL("./parse-worker.ts", import.meta.url).href);
@@ -17,7 +16,7 @@ async function run(name: string): Promise<Result> {
       worker.onmessage = () => resolve();
     });
     return await new Promise<Result>((resolve) => {
-      const timer = setTimeout(() => resolve("timeout"), 3000);
+      const timer = setTimeout(() => resolve("timeout"), 30_000);
       worker.onmessage = (event: MessageEvent<Result>) => {
         clearTimeout(timer);
         resolve(event.data);
@@ -30,21 +29,17 @@ async function run(name: string): Promise<Result> {
 }
 
 /**
- * `run` の結果が例外なく返り、Worker の中で測った解析の時間が 1 秒に収まることを確かめて、結果を返す。
- * Worker の中の時間も実際にかかった時間で、並列で走らせると CPU を取り合って揺れるので、1 秒を超えたら同じ入力を 1 回だけ測り直し、2 回とも超えたときだけ失敗にする。
+ * `run` の結果が例外なく返り、解析に使った CPU の時間が 2 秒に収まることを確かめて、結果を返す。
+ * 一番重い入力で 0.5 秒ほど。CPU の時間も、コアを分け合うと 1.6 倍ほどに伸びるので、その分の間を取る。
  */
 async function parsed(name: string) {
-  let result = await run(name);
+  const result = await run(name);
   expect({ name, result }).toMatchObject({ name, result: { ok: true } });
-  if ((result as { ms: number }).ms >= 1000) {
-    result = await run(name);
-    expect({ name, result }).toMatchObject({ name, result: { ok: true } });
-  }
-  expect((result as { ms: number }).ms).toBeLessThan(1000);
+  expect((result as { ms: number }).ms).toBeLessThan(2000);
   return result;
 }
 
-test("深い入れ子・長い前置き・長い引用符のコマンドも 1 秒以内に読み終え、例外を投げない", async () => {
+test("深い入れ子・長い前置き・長い引用符のコマンドも CPU の時間で 2 秒以内に読み終え、例外を投げない", async () => {
   // gh pr merge の後に $( が 2 万個（閉じない・閉じる）
   for (const name of ["open-substitutions", "closed-substitutions"]) {
     expect({ name, result: await parsed(name) }).toMatchObject({ name, result: { unclear: true, merges: 0 } });
@@ -56,18 +51,19 @@ test("深い入れ子・長い前置き・長い引用符のコマンドも 1 �
   expect(await parsed("quoted-1mb")).toMatchObject({ readable: false, unclear: false });
   // 上限に収まる長い引用符は読む
   expect(await parsed("quoted-under-limit")).toMatchObject({ readable: true, merges: 1 });
-}, 20000);
+}, 60_000);
 
 const analyzer = new Analyzer();
 afterAll(() => analyzer.close());
 /** 長さの上限（256 KB）に収まる `$((` の並び。手元で読み切るのに 0.8 秒ほどかかる。 */
 const ARITHMETIC = "gh pr merge " + "$((".repeat(Math.floor(((1 << 18) - 12) / 3));
 
-test("上限に収まる `$((` の並びは、マージ権の判定（フック）では読み切れないコマンドとして止め、フックの待ち（5 秒）に収まる", () => {
-  const started = performance.now();
+test("上限に収まる `$((` の並びは、マージ権の判定（フック）では読み切れないコマンドとして止め、CPU の時間がフックの待ち（5 秒）に収まる", () => {
+  const started = process.threadCpuUsage();
   expect(scanMerges(ARITHMETIC)).toMatchObject({ merges: [], unclear: true });
-  expect(performance.now() - started).toBeLessThan(3000);
-});
+  const used = process.threadCpuUsage(started);
+  expect((used.user + used.system) / 1000).toBeLessThan(3000);
+}, 60_000);
 
 test("上限に収まる `$((` の並びは、トランスクリプトの読み取り（1 行 1 秒で打ち切る）で読み終えても打ち切られても、後ろの行を読む", async () => {
   const lines = [

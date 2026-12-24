@@ -5,7 +5,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { MigrationContext } from "../src/migrations.ts";
+import type { MigrationContext } from "../src/maintenance/migrations.ts";
 
 /** 前の値と今の値。 */
 const ACTS: Record<string, string> = { 依頼: "request", 報告: "report", 質問: "question", 返事: "reply", 知らせ: "notice", 相談: "consult" };

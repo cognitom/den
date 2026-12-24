@@ -1,5 +1,5 @@
 // リポジトリの画面が den から読むものと、押した操作。リポジトリの一覧（list_repos）、人格ごとの対応中と直近の記録（list_activity）、
-// 追加・スキャン・設定・クローン・オン・オフ・ひと眠り（全員）。
+// 追加・スキャン・設定・クローン・オン・オフ・ひと眠り（全員）・緊急停止。
 // - 一覧は画面を開いたときと、人格の顔ぶれ（repos-model.ts の rosterKey）が変わったとき・つなぎ直したとき（stream.ts）にだけ読み直す。人格の状態と記録では読まない。
 // - 対応中と直近の記録は SSE の home の通知で読み直す（keys.activity は keys.home の下）。
 // - 追加の下書き・探す場所・スキャンの結果と、送っている間の様子は、画面を閉じても残す（App が 1 回だけ作る）。設定の下書きは、閉じたら捨てる。追加とスキャンからの追加は、閉じた後も続け、終わったら知らせる。
@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePort } from "./data.ts";
 import { type Persona, keys } from "./den.ts";
+import { HOME_RETRY, homeFailure, readHome } from "./home-read.ts";
 import { useMergeModeSending, usePersonaRun } from "./members-data.ts";
 import { PERSONA_ACTS, STATE_ACT, fullName } from "./members-model.ts";
 import { isPortError } from "./port.ts";
@@ -58,17 +59,19 @@ export function useRepoList(personas: Persona[] | null) {
   return query;
 }
 
-/** 人格ごとの対応中と直近の記録（人格の id ごと）。SSE の home で読み直す。読めなければ、前に読めた分を出したまま（読めなかったら、既定の回数だけ読み直し、一覧の「読み直す」と画面を開き直したときにも読む）。 */
+/** 人格ごとの対応中と直近の記録（人格の id ごと）。SSE の home で読み直す。読めなければ、前に読めた分を出したまま（やり直し方は home-read.ts の HOME_RETRY。一覧の「読み直す」を押したらすぐ読むが、一度も読めていないままやり直している間は、次のやり直しを待つ）。 */
 export function useActivity() {
   const port = usePort();
-  return useQuery({
+  const query = useQuery({
     queryKey: keys.activity,
     queryFn: async ({ signal }) => {
-      const p = (await port.call<{ personas?: Activity[] }>("list_activity", {}, { signal })).payload;
+      const p = await readHome<{ personas?: Activity[] }>(port, "list_activity", {}, signal);
       return Object.fromEntries(arr(p?.personas).map((x) => [x.id, x])) as Record<string, Activity>;
     },
     staleTime: Infinity,
+    ...HOME_RETRY,
   });
+  return { data: query.data, isError: homeFailure(query).isError, refetch: query.refetch };
 }
 
 /**
@@ -99,8 +102,8 @@ export function usePersonaAct(onToast: (text: string) => void) {
   return { isOnNow, isLocked, flip };
 }
 
-/** 開いているシート。edit は設定（name のリポジトリ）、napAll は「ひと眠り（全員）」の確かめ。 */
-export type Sheet = { kind: "add" } | { kind: "scan" } | { kind: "edit"; name: string } | { kind: "napAll" } | null;
+/** 開いているシート。edit は設定（name のリポジトリ）、napAll は「ひと眠り（全員）」の確かめ、stop は緊急停止（name のリポジトリ）の確かめ。 */
+export type Sheet = { kind: "add" } | { kind: "scan" } | { kind: "edit"; name: string } | { kind: "napAll" } | { kind: "stop"; name: string } | null;
 
 /** 追加の下書き。auto の間は、保存先をリポジトリ名から入れる。 */
 export type AddDraft = { repo: string; dir: string; auto: boolean };
@@ -126,13 +129,15 @@ type State = {
   scanDone: ScanDone | null;
   cloning: string[];
   napBusy: boolean;
+  /** 緊急停止を送っているリポジトリ（短縮名）。 */
+  stopping: string[];
 };
 
 const INITIAL: State = {
   sheet: null, draft: null, saving: false, editErr: "",
   add: EMPTY_ADD, addBusy: false, addErr: "",
   scanDir: "~/", scan: null, picked: [], scanBusy: false, scanAdding: false, scanErr: "", scanDone: null,
-  cloning: [], napBusy: false,
+  cloning: [], napBusy: false, stopping: [],
 };
 
 /**
@@ -186,6 +191,9 @@ export function useRepoSheets(open: boolean, onToast: (text: string) => void) {
   };
   const openNapAll = () => {
     if (!now.current.napBusy) set({ sheet: { kind: "napAll" } });
+  };
+  const openStop = (name: string) => {
+    if (!now.current.stopping.includes(name)) set({ sheet: { kind: "stop", name } });
   };
   /**
    * シートを閉じる。clear なら（スキャンの「閉じる」）、出していた結果を片付ける。スキャンから追加している間は閉じない
@@ -344,6 +352,23 @@ export function useRepoSheets(open: boolean, onToast: (text: string) => void) {
     }
   };
 
+  /* ---------- 緊急停止 ---------- */
+  /** 確かめの「緊急停止」。確かめを閉じて emergency_stop を呼び、止め終わったら知らせる（帯は、den が SSE で送ってくる様子で先に出る）。止めきれなかった人格があれば、名前と理由を出す。 */
+  const stop = async (name: string) => {
+    if (!take(`stop:${name}`)) return;
+    const r = rowByName(name);
+    set((x) => ({ sheet: null, stopping: [...x.stopping, name] }));
+    try {
+      const failed = arr((await port.call<{ failed?: { name: string; message: string }[] }>("emergency_stop", { repo: name })).payload?.failed);
+      onToast(failed.length ? `緊急停止に失敗した人格があります。${failed.map((f) => `${f.name}: ${f.message}`).join("、")}` : `${r ? repoTitle(r) : name} を緊急停止しました`);
+    } catch (error) {
+      onToast(failedText(error, "緊急停止"));
+    } finally {
+      free(`stop:${name}`);
+      set((x) => ({ stopping: x.stopping.filter((n) => n !== name) }));
+    }
+  };
+
   return {
     ...s,
     sheet: open ? s.sheet : null,
@@ -351,6 +376,7 @@ export function useRepoSheets(open: boolean, onToast: (text: string) => void) {
     openScan,
     openEdit,
     openNapAll,
+    openStop,
     close,
     setDraft,
     save,
@@ -362,6 +388,7 @@ export function useRepoSheets(open: boolean, onToast: (text: string) => void) {
     addPicked,
     clone,
     napAll,
+    stop,
   };
 }
 export type RepoSheets = ReturnType<typeof useRepoSheets>;

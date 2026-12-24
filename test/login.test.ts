@@ -2,9 +2,9 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuthStore } from "../src/auth-store.ts";
-import { Login } from "../src/login.ts";
-import { codeAt, encodeBase32 } from "../src/totp.ts";
+import { AuthStore } from "../src/web/auth-store.ts";
+import { Login } from "../src/web/login.ts";
+import { codeAt, encodeBase32 } from "../src/web/totp.ts";
 
 const SECRET = encodeBase32(Buffer.from("12345678901234567890"));
 

@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Claude, type ExecResult } from "../src/claude.ts";
-import { LIAISON_CHIRPS, LIAISON_HELLO, LIAISON_NAME, Liaison, liaisonHash, liaisonPrompt, localDay, waitScript } from "../src/liaison.ts";
+import { Claude, type ExecResult } from "../src/claude/claude.ts";
+import { LIAISON_CHIRPS, LIAISON_HELLO, LIAISON_NAME, Liaison, liaisonHash, liaisonPrompt, localDay, waitScript } from "../src/config/liaison.ts";
 
 /** `claude` の代わり。`agents` は生きているバックグラウンドセッションを返し、`--bg` で新しいバックグラウンドセッションを起動する。呼んだ引数を残す。 */
 function fakeClaude(options: { failStart?: boolean } = {}) {

@@ -1,7 +1,7 @@
 // リポジトリの画面（ReposView.tsx）の決め方。カードの並び、表示の名前と絵文字、追加の保存先、ひと眠り（全員）の数、スキャンの理由。
 import { type Persona, isOn } from "./den.ts";
 
-/** `list_repos` の 1 件（src/repos.ts の RepoRow）。present はローカルにあるか、blocked はクローンできない理由（保存先にディレクトリでないものがある）。 */
+/** `list_repos` の 1 件（src/config/repos.ts の RepoRow）。present はローカルにあるか、blocked はクローンできない理由（保存先にディレクトリでないものがある）。 */
 export type RepoItem = {
   name: string;
   repo: string;

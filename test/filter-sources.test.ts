@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { contextSource, exampleSources, splitItems, unwrapSource } from "../src/rules-build.ts";
-import { BUNDLED_EXAMPLES } from "../src/rules-cli.ts";
-import { parseExamples } from "../src/rules-md.ts";
-import { BUNDLED_RULES, loadRules, readRuleFile } from "../src/rules.ts";
+import { contextSource, exampleSources, splitItems, unwrapSource } from "../src/filter/rules-build.ts";
+import { BUNDLED_EXAMPLES } from "../src/filter/rules-cli.ts";
+import { parseExamples } from "../src/filter/rules-md.ts";
+import { BUNDLED_RULES, loadRules, readRuleFile } from "../src/filter/rules.ts";
 
 const list = parseExamples(BUNDLED_EXAMPLES);
 const bundled = loadRules(BUNDLED_RULES, null);

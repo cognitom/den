@@ -2,11 +2,11 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLIENT_COMMANDS, CLIENT_USAGE, isClientCommand, OYASUMI_PIPE, type OyasumiStdin, runClient, type ClientCommand } from "../src/client.ts";
-import { DenError } from "../src/errors.ts";
+import { CLIENT_COMMANDS, CLIENT_USAGE, isClientCommand, OYASUMI_PIPE, type OyasumiStdin, runClient, type ClientCommand } from "../src/api/client.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { ReposFile } from "../src/repos.ts";
-import { handle } from "../src/server.ts";
+import { ReposFile } from "../src/config/repos.ts";
+import { handle } from "../src/api/server.ts";
 
 const AT = new Date(2026, 10, 4, 9, 5).getTime();
 
@@ -41,34 +41,42 @@ let syncReply = { changed: true, connected: true };
 
 const fake = {
   daemon: async () => ({ ok: true, caffeinate: 5, max_online: 10, groups: [null] }),
-  list: async () => [persona("den"), persona("den--abcde", { role: "調査", state: "offline", caffeinate: false, group: "acme", last_active: null })],
-  get: async (id: string) => {
-    calls.push(["get", id]);
-    if (id === "nope") throw new DenError("not_found", "人格がありません: nope");
-    return persona(id);
+  personaDesk: { list: async () => [persona("den"), persona("den--abcde", { role: "調査", state: "offline", caffeinate: false, group: "acme", last_active: null })] },
+  eventDesk: {
+    get: async (id: string) => {
+      calls.push(["get", id]);
+      if (id === "nope") throw new DenError("not_found", "人格がありません: nope");
+      return persona(id);
+    },
   },
-  turnOn: async (id: string) => {
-    calls.push(["turn_on", id]);
-    if (id === "full") throw new DenError("slots_full", "枠が一杯です");
-    return persona(id);
+  powerDesk: {
+    turnOn: async (id: string) => {
+      calls.push(["turn_on", id]);
+      if (id === "full") throw new DenError("slots_full", "枠が一杯です");
+      return persona(id);
+    },
+    turnOff: async (id: string) => (calls.push(["turn_off", id]), persona(id, { state: "offline", caffeinate: false })),
+    retire: async (id: string) => (calls.push(["retire", id]), { id, retired: true }),
+    split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) => {
+      calls.push(["split", repo, name, brief, from, group]);
+      if (from !== null) return { id: `${repo}--abcde`, repo, name, group: group ?? null, from, from_name: "🦊 den", asked_at: 1 };
+      return persona(`${repo}--abcde`, { role: name, group: group ?? null });
+    },
   },
-  turnOff: async (id: string) => (calls.push(["turn_off", id]), persona(id, { state: "offline", caffeinate: false })),
-  retire: async (id: string) => (calls.push(["retire", id]), { id, retired: true }),
-  oyasumi: async (id: string, text?: string | null) => (calls.push(["oyasumi", id, text]), persona(id)),
-  diary: async (id: string, text: string) => (calls.push(["diary", id, text]), { id, file: `/s/${id}-1.md`, canon_file: null, usable: !text.includes("使えない") }),
-  split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) => {
-    calls.push(["split", repo, name, brief, from, group]);
-    if (from !== null) return { id: `${repo}--abcde`, repo, name, group: group ?? null, from, from_name: "🦊 den", asked_at: 1 };
-    return persona(`${repo}--abcde`, { role: name, group: group ?? null });
+  napDesk: {
+    oyasumi: async (id: string, text?: string | null) => (calls.push(["oyasumi", id, text]), persona(id)),
+    diary: async (id: string, text: string) => (calls.push(["diary", id, text]), { id, file: `/s/${id}-1.md`, canon_file: null, usable: !text.includes("使えない") }),
   },
-  canonRemote: async () => (calls.push(["canonRemote"]), canonView),
-  connectCanon: async (repo: string, visibility: unknown) => {
-    calls.push(["connectCanon", repo, visibility]);
-    if (repo === "me/open") throw new DenError("conflict", "me/open は公開のリポジトリです");
-    return { remote: { name: "origin", url: `https://github.com/${repo}.git`, repo }, created: true, visibility, sync: repo !== "me/paused", pushed: false, push_error: null };
+  canonDesk: {
+    canonRemote: async () => (calls.push(["canonRemote"]), canonView),
+    connectCanon: async (repo: string, visibility: unknown) => {
+      calls.push(["connectCanon", repo, visibility]);
+      if (repo === "me/open") throw new DenError("conflict", "me/open は公開のリポジトリです");
+      return { remote: { name: "origin", url: `https://github.com/${repo}.git`, repo }, created: true, visibility, sync: repo !== "me/paused", pushed: false, push_error: null };
+    },
+    disconnectCanon: async () => (calls.push(["disconnectCanon"]), { removed: { name: "origin", url: "https://github.com/me/c.git", repo: "me/c" } }),
+    setCanonSync: async (sync: unknown) => (calls.push(["setCanonSync", sync]), { sync, ...syncReply, pushed: sync === true && syncReply.connected && syncReply.changed, push_error: null }),
   },
-  disconnectCanon: async () => (calls.push(["disconnectCanon"]), { removed: { name: "origin", url: "https://github.com/me/c.git", repo: "me/c" } }),
-  setCanonSync: async (sync: unknown) => (calls.push(["setCanonSync", sync]), { sync, ...syncReply, pushed: sync === true && syncReply.connected && syncReply.changed, push_error: null }),
 } as unknown as Manager;
 
 let dir: string;
@@ -197,7 +205,7 @@ test("oyasumi は、標準入力が空（端末を含む）ならボディなし
 });
 
 test("den oyasumi は、標準入力が普通のファイルのときだけ読み、閉じられないパイプや /dev/null は読まずに待たない", async () => {
-  const script = `import { readOyasumiStdin } from ${JSON.stringify(join(import.meta.dir, "..", "src", "client.ts"))}; console.log(JSON.stringify(await readOyasumiStdin()));`;
+  const script = `import { readOyasumiStdin } from ${JSON.stringify(join(import.meta.dir, "..", "src", "api", "client.ts"))}; console.log(JSON.stringify(await readOyasumiStdin()));`;
   const read = async (stdin: "pipe" | "ignore" | ReturnType<typeof Bun.file>): Promise<OyasumiStdin> => {
     const child = Bun.spawn([process.execPath, "-e", script], { stdin, stdout: "pipe", stderr: "inherit" });
     // パイプは書きも閉じもしない（Bash のツールから打ったときの形）
@@ -371,7 +379,7 @@ test("知らないサブコマンド（前の名前の canon・rules・handoff �
     expect(await proc.exited).toBe(2);
     expect(await new Response(proc.stderr).text()).toContain("使い方");
   }
-});
+}, 30_000); // 起動を 7 回くり返すので、負荷が高いと 5 秒を超える
 
 test("repos add・scan はソケットの API で repos.json に足す。相対パスは今の場所から解き、重なれば 1 で終わる", async () => {
   const home = join(dir, "home");

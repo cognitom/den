@@ -3,7 +3,7 @@
 // 点線（[data-line]）、点線の下に書いた出来事（[data-shared]）、担当の列（[data-col]）。
 //
 // 列を並べる幅（createMembersAlign）:
-// - 動かしている列（lead）の一番上に見えている点線を基準にし、ほかの列の同じ点線を同じ高さに置く。lead はブラウザがスクロールするまま触らない（指の勢いを止めない）。
+// - 動かしている列（lead）の、どの列でも見える高さにある一番上の点線を基準にし、ほかの列の同じ点線を同じ高さに置く。lead はブラウザがスクロールするまま触らない（指の勢いを止めない）。
 // - 基準の点線が替わると、点線の間の高さが列ごとに違う分だけ、ほかの列がずれる。そのずれ（rest）は少しずつなくす。
 // - どの点線でもそろえられるように、列の中身の上下に余白を足す（measure）。点線が 1 本もなければ、列の終わりを 1 本の点線とみなす。
 // - 全部の列の一番新しい記録が見えていれば、新しい記録に追従する。ほかは、lead の見ていた項目を同じ高さに保つ。
@@ -68,6 +68,8 @@ export function createMembersAlign(rootOf: () => HTMLElement | null): Aligner {
   let cols: any[] = [];
   let keys: string[] = [];
   let view = 0;
+  /** どの列でも見える一番上の高さ。左端の列だけに帯（緊急停止中）があると、その下になる。 */
+  let floor = 0;
   let lead: HTMLElement | null = null;
   let at: any = null;
   let raf = 0, claimed = 0, stepped = 0;
@@ -81,7 +83,7 @@ export function createMembersAlign(rootOf: () => HTMLElement | null): Aligner {
   const tailAt = (y: number) => ({ key: TAIL, y, end: y <= view + END_AT, pinned: true, goal: (o: any) => o.last - view });
   const spotOf = (c: any) => {
     const top = c.el.scrollTop;
-    const n = c.marks.findIndex((m: number) => m - top >= c.off - 0.5);
+    const n = c.marks.findIndex((m: number) => m - top >= floor - 0.5);
     if (n < 0 && tall()) return tailAt(c.last - top);
     const m = n < 0 ? keys.length - 1 : n;
     return stateAt(m, c.marks[m] - top);
@@ -113,9 +115,10 @@ export function createMembersAlign(rootOf: () => HTMLElement | null): Aligner {
     });
     if (!keys.length) keys = ["end"];
     const last = keys.length - 1;
-    let top = Math.max(roomOf(0), ...cols.map((c) => c.marks[0] + c.off));
+    floor = Math.max(...cols.map((c) => c.off));
+    let top = Math.max(roomOf(0), ...cols.map((c) => c.marks[0] + floor));
     for (let n = 1; n <= last; n++) {
-      top = Math.max(top, Math.max(...cols.map((c) => c.marks[n] - c.marks[n - 1] + c.off)) - Math.min(...cols.map((c) => c.marks[n] - c.marks[0])));
+      top = Math.max(top, Math.max(...cols.map((c) => c.marks[n] - c.marks[n - 1] + floor)) - Math.min(...cols.map((c) => c.marks[n] - c.marks[0])));
     }
     if (tall()) top = Math.max(top, ...cols.map((c) => view - (c.last - c.marks[0])));
     top = Math.ceil(top);
@@ -150,7 +153,7 @@ export function createMembersAlign(rootOf: () => HTMLElement | null): Aligner {
   function toEnd() {
     if (tall()) return place(tailAt(view));
     let n = keys.length - 1;
-    while (n > 0 && roomOf(n - 1) >= 0) n--;
+    while (n > 0 && roomOf(n - 1) >= floor) n--;
     place(stateAt(n, roomOf(n)));
   }
 

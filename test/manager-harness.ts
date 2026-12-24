@@ -3,32 +3,45 @@ import { afterEach, beforeEach, expect } from "bun:test";
 import { appendFile, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { Analyzer } from "../src/analyze.ts";
-import { Canon } from "../src/canon.ts";
-import { Claude, type Exec } from "../src/claude.ts";
-import { DenError } from "../src/errors.ts";
-import { Findings } from "../src/findings.ts";
-import { ClosedIssues } from "../src/closed-issues.ts";
-import { ClosedPulls } from "../src/closed-pulls.ts";
-import { Events, loadMarks } from "../src/events.ts";
-import type { PullHead } from "../src/head.ts";
-import type { Liaison } from "../src/liaison.ts";
-import { LogFilterDesk } from "../src/log-filter.ts";
-import { transcriptPath } from "../src/logs.ts";
-import { Manager, NAP_TEXT, type PanelVersions } from "../src/manager.ts";
-import { Meeting } from "../src/meeting.ts";
-import { Messages } from "../src/messages.ts";
-import { Reporter } from "../src/report.ts";
-import { ReportShelf } from "../src/report-shelf.ts";
-import { Peers } from "../src/peers.ts";
-import { type Repo, ReposFile } from "../src/repos.ts";
-import { Store } from "../src/store.ts";
-import { type GhExec, Work } from "../src/work.ts";
+import { Analyzer } from "../src/transcript/analyze.ts";
+import { Canon } from "../src/config/canon.ts";
+import { Claude, type Exec } from "../src/claude/claude.ts";
+import { DenError } from "../src/state/errors.ts";
+import { Findings } from "../src/state/findings.ts";
+import { ClosedIssues } from "../src/state/closed-issues.ts";
+import { ClosedPulls } from "../src/state/closed-pulls.ts";
+import type { PanelVersions } from "../src/desk/event-desk.ts";
+import { Events, loadMarks } from "../src/state/events.ts";
+import type { PullHead } from "../src/transcript/head.ts";
+import type { Liaison } from "../src/config/liaison.ts";
+import { FilterDesk } from "../src/desk/filter-desk.ts";
+import { transcriptPath } from "../src/transcript/logs.ts";
+import { Manager } from "../src/manager.ts";
+import { Meeting } from "../src/config/meeting.ts";
+import { Messages } from "../src/state/messages.ts";
+import { NAP_TEXT } from "../src/state/notice-queue.ts";
+import type { Processes } from "../src/claude/processes.ts";
+import { Reporter } from "../src/report/report.ts";
+import { ReportShelf } from "../src/report/report-shelf.ts";
+import { Peers } from "../src/state/peers.ts";
+import { type Repo, ReposFile } from "../src/config/repos.ts";
+import type { State } from "../src/state/state.ts";
+import { Store } from "../src/state/store.ts";
+import { type GhExec, Work } from "../src/state/work.ts";
 import { FakeGit } from "./fake-git.ts";
-import { type BundledRule } from "../src/bundled-rules.ts";
+import { type BundledRule } from "../src/config/bundled-rules.ts";
 
 /** `configDir` は起動したときの `CLAUDE_CONFIG_DIR`。`claude agents` はプロファイルごとに別の一覧を返す。 */
-type Job = { id: string; sessionId: string; pid: number | null; configDir?: string };
+type Job = {
+  id: string;
+  sessionId: string;
+  pid: number | null;
+  configDir?: string;
+  /** 起動したときの `sessionId`。`/clear` で `sessionId` が替わっても、止めるとこれに戻る。 */
+  first?: string;
+  /** `/clear` の後に止めたときの、替わった後の `sessionId`。再開すると、この会話で起きる。 */
+  resumeSessionId?: string;
+};
 
 export const repo = (name: string, group: string | null = null): Repo => ({
   name,
@@ -63,6 +76,8 @@ type HarnessState = {
   stopFailure: string | null;
   /** あれば、`claude agents` がこの文で失敗する。 */
   agentsFailure: string | null;
+  /** あれば、この設定のディレクトリ（`profileDir`）の `claude agents` だけが失敗する。 */
+  agentsFailureDir: string | null;
   /** `gh` の呼び出し。既定は空の一覧。 */
   gh: GhExec;
   /** `gh api user` が返す den を動かしているアカウント。null なら失敗する。既定は `cognitom-bot`。`viewerCalls` はその呼び出しの数。 */
@@ -88,12 +103,16 @@ type HarnessState = {
   analyzer: Analyzer | undefined;
   /** 次に作る manager の、1 回の見回りでトランスクリプトの解析に使う時間の上限。なければ既定。 */
   talkBudget: number | undefined;
+  /** あれば、次に作る manager はトランスクリプトへの書き込みを見張る。 */
+  watchTranscripts: ConstructorParameters<typeof Manager>[0]["watchTranscripts"];
   /** あれば、manager がリポジトリの一覧を読むとこの文で失敗する。 */
   reposFailure: string | null;
   /** 次に作る manager の、den を動かしているアカウントのほかに信頼するアカウント。 */
   trusted: string[];
   /** 連絡係を持つ den にするか（`request_review` のテストだけ）。 */
   liaisonOn: boolean;
+  /** あれば、次に作る manager は人格の裏のコマンドをこれで止める。省けば、裏のコマンドはないことにする（偽の pid で、本物のプロセスを止めない）。 */
+  processes: Processes | undefined;
   /** 次に作る manager の引き継ぎの置き場所。省けば `<dir>/handoffs`。 */
   handoffDir: string | undefined;
   /** あれば、次に作る manager は人格のメモリをここ（`<memoryRoot>/<短縮名>`）に置く。 */
@@ -163,14 +182,21 @@ const exec: Exec = async (args, { configDir }) => {
   if (args[0] === "agents") {
     h.agentsCalls++;
     if (h.agentsFailure) return { code: 1, stdout: "", stderr: h.agentsFailure };
-    return { code: 0, stdout: JSON.stringify(mine.filter((job) => !h.hiddenJobs.has(job.id)).map(({ configDir: _, ...job }) => ({ ...job, cwd: "/p" }))), stderr: "" };
+    if (h.agentsFailureDir !== null && configDir === h.agentsFailureDir) return { code: 1, stdout: "", stderr: "agents を読めません" };
+    return { code: 0, stdout: JSON.stringify(mine.filter((job) => !h.hiddenJobs.has(job.id)).map(({ id, sessionId, pid }) => ({ id, sessionId, pid, cwd: "/p" }))), stderr: "" };
   }
   h.calls.push(args);
   h.configDirs.push(configDir);
   if (args[0] === "stop") {
     if (h.stopFailure) return { code: 1, stdout: "", stderr: h.stopFailure };
     const job = mine.find((row) => row.id === args[1]);
-    if (job) job.pid = null;
+    if (job) {
+      job.pid = null;
+      if (job.first !== undefined && job.sessionId !== job.first) {
+        job.resumeSessionId = job.sessionId;
+        job.sessionId = job.first;
+      }
+    }
     return { code: 0, stdout: `stopped ${args[1]}`, stderr: "" };
   }
   if (args[0] === "rm") return { code: 0, stdout: "", stderr: "" };
@@ -181,14 +207,30 @@ const exec: Exec = async (args, { configDir }) => {
     const sessionId = args[at + 1]!;
     if (h.resumeOutput) return { code: 0, stdout: h.resumeOutput(sessionId), stderr: "" };
     const job = mine.find((row) => row.sessionId === sessionId);
+    if (!job && mine.some((row) => row.resumeSessionId === sessionId)) {
+      // `/clear` の後の id で再開すると、保存済みのオプションを持たない別のジョブになる
+      const id = (h.nextJob++).toString(16).padStart(8, "0");
+      h.jobs.push({ id, sessionId, pid: h.nextPid++, configDir });
+      return { code: 0, stdout: `backgrounded · ${id} · x`, stderr: "" };
+    }
     if (!job) return { code: 1, stdout: "", stderr: `No conversation found: ${sessionId}` };
     job.pid = h.nextPid++;
+    if (job.resumeSessionId !== undefined) job.sessionId = job.resumeSessionId;
     return { code: 0, stdout: `backgrounded · ${job.id} · x`, stderr: "" };
   }
   const id = (h.nextJob++).toString(16).padStart(8, "0");
-  h.jobs.push({ id, sessionId: `${id}-session`, pid: h.nextPid++, configDir });
+  h.jobs.push({ id, sessionId: `${id}-session`, first: `${id}-session`, pid: h.nextPid++, configDir });
   return { code: 0, stdout: `backgrounded · ${id} · x`, stderr: "" };
 };
+
+/** 緊急停止で止める裏のコマンドの偽物。既定は、裏のコマンドがない。 */
+export const fakeProcesses = (over: Partial<Processes> = {}): Processes => ({
+  lineage: async (pids) => new Set(pids),
+  under: async () => [],
+  killDocker: async () => undefined,
+  stop: async () => [],
+  ...over,
+});
 
 /** あれば、次に作る manager はこれを `repos.json`（`reposFile`）として持つ。 */
 let listedFile: ReposFile | undefined;
@@ -197,7 +239,7 @@ export const meetingFile = () => join(h.dir, "state", "meeting.json");
 export const reportsDir = () => join(h.dir, "config", "reports");
 /** サポートに `--settings` で渡す設定のファイル。 */
 export const supportSettingsFile = () => join(h.dir, "state", "support", "settings.json");
-/** 起動の引数から、システムプロンプトに足した指示（`--append-system-prompt`）。サポートは指示をこれで渡す。 */
+/** 起動の引数から、システムプロンプトに足した指示（`--append-system-prompt`）。 */
 export const systemPromptOf = (args: string[]) => {
   const at = args.indexOf("--append-system-prompt");
   expect(at).toBeGreaterThanOrEqual(0);
@@ -208,21 +250,24 @@ export const systemPromptOf = (args: string[]) => {
 let lastPending: Map<number, string> | undefined;
 /** 最後に作った manager の、閉じた PR と issue の取得（`Work` が待たずに走らせる）。den.db を閉じる前に、落ち着くのを待つ。 */
 let lastWork: Work | undefined;
+/** 最後に作った manager。den.db を閉じる前に、書き込みの見張りをやめさせる。 */
+let lastManager: Manager | undefined;
 let nextPending = 0;
 
 /**
- * manager が待たずに走らせる処理。ロック（`locked`）に積むものと、ロックの外で走らせるもの（`void this.…` や `.catch` だけを付けて呼ぶもの、
- * 起動を待つ処理の `checkStarting`、速報の `reportTick`、サインインの期限の `loginTick`）。会話の要約（`Messages.digestPending`）とブラウザの通知（`Pushes.notify`）も、待たずに走らせる。
+ * manager が待たずに走らせる処理のうち、ロックの外で走らせるもの（`void this.…` や `.catch` だけを付けて呼ぶもの、作られた PR をキューに入れるかを決める `QueueDesk.claimCreatedPulls`、起動を待つ処理の `PersonaDesk.checkStarting`、速報の `reportTick`、設定のコミットの `commitCanon`、サインインの期限の `loginTick`、日記が届いた後の担当の起動の `PowerDesk.startWaited`）。
+ * ロックに積むものは、切り出した処理（`src/desk/*-desk.ts`）が積むものも数えるように、`Core.locked` で数える。
+ * GitHub への問い合わせ（`GithubDesk` の `pollRepo`・`refreshDiffs`）と、会話の要約（`Messages.digestPending`）とブラウザの通知（`Pushes.notify`）も、待たずに走らせる。どれも `manager` で `track` に渡す。`TRACKED_MEETINGS` は `MeetingDesk` のもの。
  */
-const TRACKED = ["locked", "refreshDiffs", "pollRepo", "startWaited", "syncShared", "commitCanon", "checkStarting", "reportTick", "loginTick"] as const;
+const TRACKED_MEETINGS = ["syncShared", "reportTick"] as const;
 
 /**
- * 残った処理の名前。走らせた manager の関数（呼び出し元から 2 つ）と、テストのどの行から走らせたか。
+ * 残った処理の名前。走らせた manager か切り出した処理の関数（呼び出し元から 2 つ。`Core.locked` は除く）と、テストのどの行から走らせたか。
  * `return this.locked(…)` の関数は末尾呼び出しで呼び出し元に残らないので、manager の関数が分からなければ、ロックに積んだ処理の最初の行を添える。
  */
 function pendingName(method: string, args: unknown[], stack: string): string {
   const frames = stack.split("\n").slice(2).map((line) => /at (?:async )?(\S+) \((.*):(\d+):\d+\)/.exec(line) ?? /at ()(.*):(\d+):\d+/.exec(line)).filter((match) => match !== null);
-  const own = frames.filter(([, , path]) => path!.endsWith("/src/manager.ts")).slice(0, 2).map(([, name]) => name);
+  const own = frames.filter(([, name, path]) => /\/src\/(manager|desk\/[a-z-]+-desk)\.ts$/.test(path!) && !/(^|\.)locked$/.test(name!)).slice(0, 2).map(([, name]) => name);
   const from = frames.find(([, , path]) => path!.includes("/test/") && !path!.endsWith("/manager-harness.ts"));
   const body = method === "locked" ? String(args[0]).split("\n").map((line) => line.trim()).find((line) => line !== "" && !/^(async )?\(\) => \{$/.test(line))?.slice(0, 80) : undefined;
   const what = method === "locked" ? (own.length > 0 ? own.join(" ← ") : `ロックに積んだ「${body ?? "?"}」`) : [method, ...own].join(" ← ");
@@ -251,10 +296,12 @@ function track(target: object, method: string, pending: Map<number, string>) {
 }
 
 /**
- * 最後に作った manager が待たずに走らせた処理（`TRACKED`。待たずに返すオンや、日記が届いた後の担当の起動、会話の要約）が終わるのを待ってから、den.db を閉じる。
+ * 最後に作った manager が待たずに走らせた処理（`track` で数えるもの。待たずに返すオンや、日記が届いた後の担当の起動、会話の要約）が終わるのを待ってから、den.db を閉じる。
  * 待たずに閉じると、残った処理が閉じた den.db に書こうとして失敗する。1 秒で終わらなければ、den.db を閉じてから（残った処理を次のテストに持ち越さない）、残った処理の名前を添えて失敗する。
  */
 async function closeEvents() {
+  lastManager?.transcriptDesk.stopWatching();
+  lastManager = undefined;
   const pending = lastPending ?? new Map<number, string>();
   const work = lastWork;
   lastPending = undefined;
@@ -299,9 +346,12 @@ export async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline
     caffeinate,
     maxOnline,
     contextLimit: 1000,
-    logFilter: new LogFilterDesk({ configDir: join(h.dir, "config") }),
+    // 本物の claude -p で作り直さない（ルールを作れなかったことにする）
+    filters: new FilterDesk({ configDir: join(h.dir, "config"), build: async () => ({ toml: null, judgments: [], skipped: [] }), log: () => undefined }),
+    configDir: join(h.dir, "config"),
     now: () => (h.clock += 1),
     isAlive: (pid) => h.jobs.some((job) => job.pid === pid),
+    processes: h.processes ?? fakeProcesses(),
     // 名前が -unreadable で終わる場所は、あるかどうかを確かめられない（stat が投げる）
     dirExists: async (path) => {
       if (path.endsWith("-unreadable")) throw new Error(`EACCES: ${path}`);
@@ -320,6 +370,7 @@ export async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline
     ...(h.liaisonOn ? { liaison: { state: "running", ensure: async () => undefined, accepts: (gen: string | null) => gen !== "前の印" } as unknown as Liaison } : {}),
     analyzer: h.analyzer,
     talkBudget: h.talkBudget,
+    watchTranscripts: h.watchTranscripts,
     trustedAccounts: h.trusted,
     push: {
       send: async (sub, payload, vapid) => {
@@ -348,23 +399,31 @@ export async function manager(repos: Repo[] | (() => Promise<Repo[]>), maxOnline
         }
       : {}),
   });
+  lastManager = instance;
   lastPending = new Map();
-  for (const method of TRACKED) track(instance, method, lastPending);
   track(h.messages, "digestPending", lastPending);
-  const inside = instance as unknown as { pushes: object; workState: Work };
+  const inside = stateOf(instance);
+  for (const method of TRACKED_MEETINGS) track(instance.meetingDesk, method, lastPending);
+  for (const method of ["pollRepo", "refreshDiffs"]) track(instance.githubDesk, method, lastPending);
+  track(instance.queueDesk, "claimCreatedPulls", lastPending);
+  track(instance.canonDesk, "commitCanon", lastPending);
+  track(instance.signinDesk, "loginTick", lastPending);
+  track(instance.personaDesk, "checkStarting", lastPending);
+  track(instance.powerDesk, "startWaited", lastPending);
+  track(inside.core, "locked", lastPending);
   track(inside.pushes, "notify", lastPending);
   lastWork = inside.workState;
-  await instance.restoreMerges();
+  await instance.mergeDesk.restoreMerges();
   return instance;
 }
 
 /** den がひと眠りを頼んで届けた形（`napDelivered`）にしてから、ひと眠りさせる。ひと眠りを受け付けるかの確かめは、専用のテストで見る。 */
 export async function askedOyasumi(den: Manager, id: string, text: string) {
-  const record = (den as unknown as { store: Store }).store.get(id);
+  const record = stateOf(den).core.store.get(id);
   if (record?.sessionId) record.napDelivered = record.sessionId;
   // ひと眠りの戻り値は記録を持たないので、記録と前のセッションの記録は get で読み直す
-  const after = await den.oyasumi(id, text);
-  return den.get(after.id);
+  const after = await den.napDesk.oyasumi(id, text);
+  return den.eventDesk.get(after.id);
 }
 
 /**
@@ -404,9 +463,11 @@ export function useManagerHarness() {
     h.clock = 1_000_000;
     h.analyzer = undefined;
     h.talkBudget = undefined;
+    h.watchTranscripts = undefined;
     h.reposFailure = null;
     h.trusted = [];
     h.liaisonOn = false;
+    h.processes = undefined;
     h.handoffDir = undefined;
     h.memoryRoot = undefined;
     h.bundledRules = undefined;
@@ -433,6 +494,7 @@ export function useManagerHarness() {
     h.hiddenJobs = new Set();
     h.stopFailure = null;
     h.agentsFailure = null;
+    h.agentsFailureDir = null;
     h.ghViewer = "cognitom-bot";
     h.viewerCalls = 0;
     h.gh = async (args) => ({ code: 0, stdout: args[0] === "api" ? graphqlReply(graphqlOf(args).kind, []) : "[]", stderr: "" });
@@ -456,7 +518,7 @@ export async function transcriptOfA(rows: object[]) {
 
 /** den が人格 `id` に、今（`clock`）ひと眠りの声かけを届けたことにする。 */
 export function deliverNap(den: Manager, id: string) {
-  const record = (den as unknown as { store: Store }).store.get(id)!;
+  const record = stateOf(den).core.store.get(id)!;
   record.napDelivered = record.sessionId!;
   record.napDeliveredAt = h.clock;
   return record;
@@ -480,9 +542,9 @@ export async function napReady(options: { last?: number; liaison?: boolean } = {
 }
 
 /** 連絡係が受け取るひと眠りのお知らせの宛先。 */
-export const napNotices = async (den: Manager) => (await den.notices(0)).notices.filter((notice) => notice.text === NAP_TEXT).map((notice) => notice.persona);
+export const napNotices = async (den: Manager) => (await den.noticeDesk.notices(0)).notices.filter((notice) => notice.text === NAP_TEXT).map((notice) => notice.persona);
 /** 「おやすみなさいの声をかけた」の記録の数。 */
-export const napAsks = async (den: Manager, id = "a") => (await den.get(id)).events.filter((event) => event.text === "おやすみなさいの声をかけた").length;
+export const napAsks = async (den: Manager, id = "a") => (await den.eventDesk.get(id)).events.filter((event) => event.text === "おやすみなさいの声をかけた").length;
 
 /** 正本の `repos.json`。 */
 const canonRepos = () => join(h.dir, "config", "repos.json");
@@ -544,17 +606,17 @@ export const result = (id: string, error?: string) => ({
 
 /** 人格の事実の記録（送った・受けた・届かず・断られた）の文。メッセージの記録（全体の talk）は除く。 */
 export async function talkOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.tags.includes("talk") && event.scope !== "den").map((event) => event.text);
+  return (await den.eventDesk.get(id)).events.filter((event) => event.tags.includes("talk") && event.scope !== "den").map((event) => event.text);
 }
 
 /** 人格の記録のうち、メッセージの記録（本文を持つ全体の talk）。 */
 export async function messagesOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.kind === "talk" && event.scope === "den");
+  return (await den.eventDesk.get(id)).events.filter((event) => event.kind === "talk" && event.scope === "den");
 }
 
 /** リポジトリ `name` のコンソールに送る、書き換えのリビジョンが `rev` より後の書き換え。差分を出せなければ null。 */
 export async function editsOf(den: Manager, name: string, rev: number) {
-  const changes = await den.repoChanges(name, { events: h.events!.latest(), event_edits: rev });
+  const changes = await den.eventDesk.repoChanges(name, { events: h.events!.latest(), event_edits: rev });
   return changes.after === null ? null : changes.edits;
 }
 
@@ -586,7 +648,7 @@ export const bashResult = (id: string, stdout: string, stderr = "", code = 0) =>
 });
 
 export async function githubOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.tags.includes("github")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
+  return (await den.eventDesk.get(id)).events.filter((event) => event.tags.includes("github")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
 }
 
 export const tool = (id: string, name: string, input: object, sidechain = false) => ({
@@ -605,7 +667,7 @@ export const toolResult = (id: string, text = "秘密の中身", error = false, 
 });
 
 export async function webOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.tags.includes("web")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
+  return (await den.eventDesk.get(id)).events.filter((event) => event.tags.includes("web")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
 }
 
 /** 人格のセッションのサブエージェントの記録 `<セッション>/subagents/<dir>agent-<id>.jsonl` に行を足し、横の meta.json（と forked-skill.json）を書く。 */
@@ -730,15 +792,18 @@ export function fakeGh(pulls: Record<string, Array<ReturnType<typeof pr>>>, issu
 }
 
 export async function pullEventsOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.text.includes("された") || event.text.includes("られた")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
+  return (await den.eventDesk.get(id)).events.filter((event) => event.text.includes("された") || event.text.includes("られた")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
 }
 
 /** 閉じた PR の取得が落ち着くまで待つ。 */
-export const closedIdle = (den: Manager) => (den as unknown as { workState: Work }).workState.closedIdle();
+export const closedIdle = (den: Manager) => stateOf(den).workState.closedIdle();
+
+/** `Manager` の中の状態のオブジェクト。 */
+export const stateOf = (den: Manager) => (den as unknown as { state: State }).state;
 
 /** 人格の記録の文とタイトル（タイトルがなければ null）。新しい順。 */
 export async function titlesOf(den: Manager, id: string) {
-  return (await den.get(id)).events.map(({ text, title }) => [text, title ?? null]);
+  return (await den.eventDesk.get(id)).events.map(({ text, title }) => [text, title ?? null]);
 }
 
 /** graphql の issue の 1 件。 */
@@ -754,7 +819,7 @@ export const issueNode = (number: number, state = "OPEN") => ({
 
 /** list_work の issue の番号と状態（`external`・`now`・`later`）を、番号の順に。 */
 export const statusOf = async (den: Manager) =>
-  (await den.work("a")).issues.map((issue) => [issue.number, issue.external ? "external" : issue.later ? "later" : "now"] as const).sort((a, b) => a[0] - b[0]);
+  (await den.issueDesk.work("a")).issues.map((issue) => [issue.number, issue.external ? "external" : issue.later ? "later" : "now"] as const).sort((a, b) => a[0] - b[0]);
 /** 時刻（ミリ秒）を GitHub の時刻の形にする。 */
 export const iso = (at: number) => new Date(at).toISOString();
 
@@ -789,7 +854,7 @@ export function issueLookup(lookup: Record<number, string>, createdAt: Record<nu
 /** den を動かしているアカウントが、作成の記録（結果の時刻 800_000）のころに立てた issue。 */
 export const madeNode = (number: number, title: string, extra: object = {}) => ({ ...issueNode(number), title, author: { login: "cognitom-bot" }, createdAt: iso(800_000), ...extra });
 
-export const workingOf = async (den: Manager) => (await den.work("a")).issues.map((issue) => [issue.number, issue.working.map((row) => row.id)]);
+export const workingOf = async (den: Manager) => (await den.issueDesk.work("a")).issues.map((issue) => [issue.number, issue.working.map((row) => row.id)]);
 
 /** 記録の時刻を、den の時計の今より後にする（den がその前に問い合わせ始めていない結果にする）。 */
 export const fresh = <T extends object>(row: T) => ({ ...row, timestamp: new Date(h.clock + 1_000_000).toISOString() });
@@ -801,7 +866,7 @@ export const settle = () => Bun.sleep(10);
  * since がなければすぐ返す。since は持っているリビジョンだけを比べる。
  */
 export async function waitChanges(den: Manager, id: string, since?: Partial<PanelVersions>, ms = 50_000, signal?: AbortSignal): Promise<PanelVersions> {
-  const read = async () => (await den.repoVersions(id.split("--")[0]!)).versions;
+  const read = async () => (await den.eventDesk.repoVersions(id.split("--")[0]!)).versions;
   const differs = (v: PanelVersions) => !since || (Object.keys(since) as Array<keyof PanelVersions>).some((key) => since[key] !== undefined && since[key] !== v[key]);
   const now = await read();
   if (differs(now) || ms <= 0 || signal?.aborted) return now;
@@ -851,12 +916,12 @@ export const closing = (number: number, issues: number[], state = "OPEN") => ({
 export const issue = (number: number, state: string) => ({ number, title: `issue ${number}`, state, url: `https://github.com/o/a/issues/${number}`, assignees: { nodes: [] }, labels: { nodes: [] }, updatedAt: "2026-11-06T00:00:00Z" });
 
 export async function mergeEventsOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.text.startsWith("マージ権を")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
+  return (await den.eventDesk.get(id)).events.filter((event) => event.text.startsWith("マージ権を")).map(({ text, tags, url }) => ({ text, tags, url: url ?? null }));
 }
 
 /** オンにした人格を、ハートビートを書いてオンラインになった形にする。 */
 export async function online(den: Manager, id: string) {
-  await den.turnOn(id);
+  await den.powerDesk.turnOn(id);
   await Bun.write(join(h.dir, "logs", `${id}.log`), `${new Date(2_000_000).toISOString()} Heartbeat sent\n`);
 }
 

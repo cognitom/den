@@ -55,6 +55,21 @@ den はエージェントのチームを作り、彼らとの**やりとりで�
 
 ビルドと運用のレシピは [`Justfile`](Justfile)（`just --list`）にあります。
 
+den の本体は `src/` にあります。`cli.ts` → `manager.ts` → `mcp/`・`api/`・`web/` → `desk/` → `state/` の順に読むと、入口から中へたどれます。
+
+- 直下: 起動（`cli.ts`）、部品の組み立て（`manager.ts`）とその設定の型（`manager-options.ts`）
+- `mcp/`: MCP サーバーとツール
+- `api/`: Unix ソケットの API、CLI のコマンド、フック
+- `web/`: コンソールを出す HTTP サーバーとログイン
+- `desk/`: 人格・イシュー・キュー・マージなどの操作
+- `state/`: `den.db` などに持つ記録と状態、全体で使うエラーの型
+- `claude/`: 外の Claude Code を動かす処理（`claude` の呼び出し、サインイン、裏のプロセス）
+- `transcript/`: トランスクリプトの読み取りと解析
+- `filter/`: コマンドフィルターとログフィルター
+- `config/`: リポジトリの一覧、メモリ、プロンプトなどの設定と、そのファイルの読み書き
+- `maintenance/`: 初期設定、`den doctor`、常駐、マイグレーション、ビルドの情報
+- `report/`: 速報と日次のまとめ
+
 ## ライセンス
 
 仕様書（`docs/spec/`）も含めて、[MIT ライセンス](LICENSE)です。

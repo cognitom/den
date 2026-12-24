@@ -150,7 +150,7 @@ export function homeData(now, long = false, outside = false, asks = false, close
   // seq は時刻の順
   [...all].sort((a, b) => a.at - b.at).forEach((e) => { e.seq = ++seq; });
   const timeline = [d1, ...dL, ...dO, ...dA, d2, d3, d4, d5, d6, d7, ...dS, d8, d9, d10, d11, d12, d13, d14].sort((a, b) => b.seq - a.seq);
-  // 人格の質問（形は src/questions.ts の Question と同じ）。答えを待つものはオフラインの den/バグ
+  // 人格の質問（形は src/state/questions.ts の Question と同じ）。答えを待つものはオフラインの den/バグ
   const question = (n, persona, ago, text, choices, extra = {}) => ({
     id: `#q${n}`, persona, text, choices, recommend: null, state: "waiting", answer: null, reason: null,
     created_at: now - ago * MIN, asked_at: now - ago * MIN, updated_at: now - ago * MIN, answered_at: null, ...extra,
@@ -167,7 +167,7 @@ export function homeData(now, long = false, outside = false, asks = false, close
     repo, repo_full: `example/${repo}`, issue, title, url: `https://github.com/example/${repo}/issues/${issue}`, owner: owner(ownerId),
     working: [{ ...owner(ownerId), at: now - 60 * MIN }], closed_at: null, pulls, events: byNew(events), events_more: false, questions: [], findings,
   });
-  // #621 のレビューの指摘（形は src/manager.ts の listFindings の rounds と同じ）。5 分前に記録した 1 回目
+  // #621 のレビューの指摘（形は src/desk/question-desk.ts の listFindings の rounds と同じ）。5 分前に記録した 1 回目
   const finding = (label, state, source, source_name, summary) => ({
     label, ref: `#622-${label}`, round: 1, source, source_name, summary, scene: null, state, reason: null, split_to: null, at: now - 5 * MIN, updated_at: now - 5 * MIN,
   });
@@ -240,7 +240,7 @@ export function homeStub(data) {
   window.DEN_HOME_PAGE = 4;
   window.DEN_HOME_OLDER_RETRY = 300;
   let olderFail = 1;
-  const daemon = { ok: true, caffeinate: 5, max_online: 10, started_at: 1000, versions: { personas: 1 }, liaison: "running" };
+  const daemon = { ok: true, caffeinate: 5, max_online: 10, started_at: 1000, versions: { personas: 1 }, liaison: "running", emergency_stops: data.stops ?? [] };
   // 質問の場面（asks）では、den は質問を持つ（questions_rev。リポジトリごと）
   const repoOf = (id) => id.split("--")[0];
   if (data.asks) daemon.questions_rev = Object.fromEntries([...new Set(data.personas.map((p) => p.repo))].map((r) => [r, 1]));

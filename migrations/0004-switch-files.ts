@@ -8,7 +8,7 @@
 import { existsSync } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MigrationContext } from "../src/migrations.ts";
+import type { MigrationContext } from "../src/maintenance/migrations.ts";
 
 /** 1 行に 1 つの名前の行を `off <名前>` にする（`#` から後ろと空の行はそのまま。`colon` なら名前の頭の `:` を外す）。 */
 function offLines(text: string, colon: boolean): string {

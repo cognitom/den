@@ -1,417 +1,12 @@
-// manager のテスト: プロファイルと、トランスクリプトから取る記録（メッセージ・ブロック・GitHub・Web・ツール・サブエージェント）。下ごしらえは manager-harness.ts。
+// manager のテスト: トランスクリプトから取る記録（メッセージ・ブロック・GitHub・Web・ツール・サブエージェント）。下ごしらえは manager-harness.ts。
 import { expect, test } from "bun:test";
-import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BUILD } from "../src/build.ts";
-import { EVENTS_RETAIN_MS } from "../src/events.ts";
-import { transcriptPath } from "../src/logs.ts";
-import { Manager, TOOLS_QUIET_MS } from "../src/manager.ts";
-import { consoleAssets } from "../src/panel.ts";
-import { active, append, appendSubagent, askedOyasumi, bash, bashResult, classifier, code, decided, editsOf, fetchOf, githubOf, h, manager, messagesOf, peer, profileDir, readConfig, repo, result, send, talkOf, tool, toolResult, useManagerHarness, webOf } from "./manager-harness.ts";
+import { EVENTS_RETAIN_MS } from "../src/state/events.ts";
+import { Manager } from "../src/manager.ts";
+import { TOOLS_QUIET_MS } from "../src/transcript/transcript-read.ts";
+import { append, appendSubagent, bash, bashResult, classifier, decided, editsOf, fetchOf, githubOf, h, manager, messagesOf, peer, repo, result, send, talkOf, tool, toolResult, useManagerHarness, webOf } from "./manager-harness.ts";
 
 useManagerHarness();
-
-// プロファイル
-
-const groupConfig = (group: string) => join(profileDir(group), ".claude.json");
-
-async function withGroupProfile(group: string) {
-  await Bun.write(groupConfig(group), "{}");
-}
-
-test("メインはリポジトリの既定のプロファイルで起動し、trust もそこに記録する", async () => {
-  await withGroupProfile("work");
-  const den = await manager([repo("a"), repo("w", "work")]);
-  await den.turnOn("w");
-  await den.turnOn("a");
-  expect(h.configDirs).toEqual([profileDir("work"), undefined]);
-  expect((await Bun.file(groupConfig("work")).json()).projects["/p/w"].hasTrustDialogAccepted).toBe(true);
-  expect((await readConfig()).projects?.["/p/w"]).toBeUndefined();
-  expect((await den.get("w")).group).toBe("work");
-  expect((await den.get("a")).group).toBe(null);
-});
-
-test("オフと再開も人格のプロファイルで行う", async () => {
-  await withGroupProfile("work");
-  const den = await manager([repo("w", "work")]);
-  await den.turnOn("w");
-  await den.turnOff("w");
-  await den.turnOn("w");
-  expect(h.calls.slice(1)).toEqual([["stop", "000000a0"], ["--bg", "--resume", "000000a0-session"]]);
-  expect(h.configDirs).toEqual([profileDir("work"), profileDir("work"), profileDir("work")]);
-});
-
-test("トランスクリプトとセッションの一覧を人格のプロファイルから読む", async () => {
-  await withGroupProfile("work");
-  const den = await manager([repo("w", "work")]);
-  await den.turnOn("w");
-  await active("w", "000000a0-session", 100, "work");
-  const detail = await den.get("w");
-  expect(detail.last_active).toBe(100_000);
-  expect(detail.state).toBe("starting"); // 既定のプロファイルの一覧だけを見ると offline になる
-});
-
-test("セッションのある既存の記録は、プロファイルがなければ既定のプロファイルとみなす", async () => {
-  const path = join(h.dir, "personas.json");
-  await Bun.write(path, JSON.stringify([{ id: "w", repo: "w", role: null, origin: null, offByHand: false, sessionId: "s", jobId: "000000ff", events: [] }]));
-  h.jobs.push({ id: "000000ff", sessionId: "s", pid: null });
-  const den = await manager([repo("w", "work")]);
-  expect((await den.get("w")).group).toBe(null);
-  expect((await den.list())[0]!.repo_group).toBe("work");
-  await den.turnOn("w");
-  expect(h.calls).toEqual([["--bg", "--resume", "s"]]);
-  expect(h.configDirs).toEqual([undefined]);
-});
-
-test("セッションのないメインは、プロファイルをリポジトリの既定に合わせる。セッションのない担当（正本から戻した担当）は保つ", async () => {
-  await withGroupProfile("work");
-  const path = join(h.dir, "personas.json");
-  await Bun.write(path, JSON.stringify([
-    { id: "w", repo: "w", role: null, origin: null, offByHand: false, sessionId: null, jobId: null, events: [] },
-    { id: "w--x", repo: "w", role: "担当", group: null, origin: null, offByHand: false, sessionId: null, jobId: null, events: [] },
-  ]));
-  const den = await manager([repo("w", "work")]);
-  expect((await den.list()).map((row) => [row.id, row.group])).toEqual([["w", "work"], ["w--x", null]]);
-  await den.turnOn("w");
-  expect(h.configDirs).toEqual([profileDir("work")]);
-  expect((await den.get("w")).group).toBe("work");
-
-  // セッションができた後は、repos.json のプロファイルが変わっても変えない
-  const after = await manager([repo("w", "other")]);
-  expect((await after.get("w")).group).toBe("work");
-  expect((await after.get("w--x")).group).toBe(null);
-});
-
-test("split はリポジトリの既定のプロファイルで増やし、指定すれば別のプロファイルで増やす", async () => {
-  await withGroupProfile("work");
-  const den = await manager([repo("a"), repo("w", "work")]);
-  const fallback = await den.split("w", "既定", "", null);
-  const personal = await den.split("w", "個人", "", null, null);
-  const work = await den.split("a", "会社", "", null, "work");
-  expect([fallback.group, personal.group, work.group]).toEqual(["work", null, "work"]);
-  expect(h.configDirs).toEqual([profileDir("work"), undefined, profileDir("work")]);
-  expect((await Bun.file(groupConfig("work")).json()).projects["/p/a"].hasTrustDialogAccepted).toBe(true);
-});
-
-test("split は repos.json に出てこないプロファイルを拒否する。引き継ぎ元と別のプロファイルでも、日記を頼める", async () => {
-  await withGroupProfile("work");
-  h.liaisonOn = true;
-  const den = await manager([repo("a"), repo("w", "work")]);
-  expect(await code(den.split("a", "担当", "", null, "other"))).toBe("invalid");
-  expect(await code(den.split("a", "担当", "", null, "../x"))).toBe("invalid");
-  await den.turnOn("a");
-  const wait = await den.split("a", "担当", "", "a", "work");
-  expect([wait.group, wait.from]).toEqual(["work", "a"]);
-});
-
-test("ひと眠りで、メインは repos.json のプロファイルに移り、前のセッションは前のプロファイルで止める", async () => {
-  await withGroupProfile("work");
-  const repos = [repo("w")];
-  const den = await manager(repos);
-  await den.turnOn("w");
-  const oldJob = h.jobs[0]!;
-  repos[0] = repo("w", "work");
-  expect((await den.get("w")).group).toBe(null);
-
-  h.calls.length = 0;
-  h.configDirs.length = 0;
-  const after = await askedOyasumi(den, "w", "引き継ぎ");
-  expect(after.group).toBe("work");
-  expect(after.events[0]!.text).toBe("プロファイルを 指定なし から work に移した");
-  expect((await Bun.file(groupConfig("work")).json()).projects["/p/w"].hasTrustDialogAccepted).toBe(true);
-  expect(h.calls.map((call) => call[0])).toEqual(["--bg", "stop"]);
-  expect(h.configDirs).toEqual([profileDir("work"), undefined]);
-  expect(h.calls[1]).toEqual(["stop", oldJob.id]);
-  expect(oldJob.pid).toBeNull();
-  expect(h.jobs.find((job) => job.sessionId === after.session_id)!.configDir).toBe(profileDir("work"));
-  expect(after.state).toBe("starting"); // 新しいプロファイルの一覧からバックグラウンドセッションを引ける
-});
-
-test("ひと眠りで、担当は今のプロファイルのまま移らない", async () => {
-  await withGroupProfile("work");
-  const repos = [repo("w")];
-  const den = await manager(repos);
-  const worker = await den.split("w", "担当", "", null);
-  repos[0] = repo("w", "work");
-
-  h.configDirs.length = 0;
-  const after = await askedOyasumi(den, worker.id, "引き継ぎ");
-  expect(after.group).toBe(null);
-  expect(after.events.map((event) => event.text)).not.toContain("プロファイルを 指定なし から work に移した");
-  expect(h.configDirs).toEqual([undefined, undefined]);
-});
-
-test("ひと眠りで、プロファイルが同じなら記録にプロファイルを残さない", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  const after = await askedOyasumi(den, "a", "引き継ぎ");
-  expect(after.group).toBe(null);
-  expect(after.events.some((event) => event.text.startsWith("プロファイルを"))).toBe(false);
-});
-
-test("デーモンの状態に選べるプロファイルを返す", async () => {
-  const den = await manager([repo("a"), repo("w", "work"), repo("x", "alpha"), repo("y", "work")]);
-  expect((await den.daemon()).groups).toEqual([null, "alpha", "work"]);
-});
-
-test("デーモンの状態に今動いている den のバージョンと、埋め込んだコンソールの内容のバージョンを返す", async () => {
-  const den = await manager([repo("a")]);
-  expect((await den.daemon()).build).toEqual({ ...BUILD, panel: consoleAssets.version, console: consoleAssets.version });
-  expect(typeof BUILD.commit).toBe("string");
-});
-
-test("枠と自動復帰は全プロファイルでまとめて数える", async () => {
-  await withGroupProfile("work");
-  const den = await manager([repo("a"), repo("w", "work"), repo("c")], 2, 1);
-  await den.turnOn("a");
-  await den.turnOn("w");
-  expect(await code(den.turnOn("c"))).toBe("slots_full");
-  await active("a", "000000a0-session", 1000);
-  await active("w", "000000a1-session", 2000, "work");
-  expect((await den.list()).map((row) => [row.id, row.caffeinate])).toEqual([["a", false], ["c", false], ["w", true]]);
-  for (const job of h.jobs) job.pid = null;
-  h.calls.length = 0;
-  h.configDirs.length = 0;
-  await den.tick();
-  expect(h.calls).toEqual([["--bg", "--resume", "000000a1-session"]]);
-  expect(h.configDirs).toEqual([profileDir("work")]);
-});
-
-test("tick は失敗したら間隔を空け、記録を残す", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 1000);
-  for (const job of h.jobs) job.pid = null;
-  h.startFailure = "Workspace not trusted";
-  h.calls.length = 0;
-  await den.tick();
-  await den.tick();
-  expect(h.calls).toHaveLength(1);
-  expect((await den.get("a")).events[0]?.text).toContain("Workspace not trusted");
-});
-
-test("自動復帰: 前の見回りでオンラインだった人格のプロセスが消えたら、claude の立て直しを待ってオンにしに行かない。立て直せばそのままオンライン", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 1000);
-  await den.tick(); // オンラインのまま見る
-  const pid = h.jobs[0]!.pid;
-  h.jobs[0]!.pid = null; // claude が自分の更新でセッションを落とした
-  h.calls.length = 0;
-  await den.tick();
-  expect(h.calls).toEqual([]);
-  h.jobs[0]!.pid = pid; // 同じバックグラウンドセッションのまま立て直した
-  h.clock += 20_000;
-  await den.tick();
-  expect(h.calls).toEqual([]);
-  const after = await den.get("a");
-  expect(after.session_id).toBe("000000a0-session");
-  expect(after.events.some((event) => event.text.startsWith("自動でオンにできなかった"))).toBe(false);
-  // 立て直した後にまた落ちても、もう一度待つ
-  h.jobs[0]!.pid = null;
-  await den.tick();
-  expect(h.calls).toEqual([]);
-});
-
-test("自動復帰: 立て直しを待っても戻らなければ、今までどおりオンにする", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 1000);
-  await den.tick();
-  h.jobs[0]!.pid = null;
-  h.calls.length = 0;
-  await den.tick();
-  h.clock += 10_000;
-  await den.tick();
-  expect(h.calls).toEqual([]);
-  h.clock += 10_000;
-  await den.tick();
-  expect(h.calls).toEqual([["--bg", "--resume", "000000a0-session"]]);
-  expect((await den.get("a")).events.map((event) => event.text)).toContain("コーヒーを飲みました");
-});
-
-test("自動復帰: 立て直しを待つ間に戻れば、「すべて」のマージ権を残す", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 1000);
-  await den.setMerge("a", "all", undefined);
-  await den.tick();
-  const pid = h.jobs[0]!.pid;
-  h.jobs[0]!.pid = null;
-  await den.tick();
-  expect((await den.get("a")).merge.mode).toBe("all");
-  h.jobs[0]!.pid = pid;
-  h.clock += 20_000;
-  await den.tick();
-  const after = await den.get("a");
-  expect(after.merge.mode).toBe("all");
-  expect(after.events.some((event) => event.text.startsWith("マージ権を OFF"))).toBe(false);
-});
-
-test("自動復帰: 立て直しを待っても戻らなければ、「すべて」のマージ権を戻してからオンにする", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 1000);
-  await den.setMerge("a", "all", undefined);
-  await den.tick();
-  h.jobs[0]!.pid = null;
-  h.calls.length = 0;
-  await den.tick();
-  expect((await den.get("a")).merge.mode).toBe("all");
-  h.clock += 20_000;
-  await den.tick();
-  expect(h.calls).toEqual([["--bg", "--resume", "000000a0-session"]]);
-  const after = await den.get("a");
-  expect(after.merge.mode).toBe("none");
-  expect(after.events.map((event) => event.text)).toContain("マージ権を OFF（オフラインになったため）");
-});
-
-test("見回り: claude のバージョンが変わり、動いていた人格がいれば、全体の記録に 1 件、古いバージョンと新しいバージョンを claude のタグで残す。人格の記録には混ざらず、ホームのタイムラインに出る", async () => {
-  const den = await manager([repo("a"), repo("b"), repo("c")], 10, 0);
-  await den.turnOn("a");
-  await den.turnOn("b");
-  await den.turnOn("c");
-  await den.turnOff("c");
-  await den.tick(); // 最初に読めたバージョンは比べるもとにするだけ
-  const changed = () => den.timeline().then(({ events }) => events.filter((event) => event.tags.includes("claude")));
-  const ofPersona = (id: string) => den.get(id).then((detail) => detail.events.filter((event) => event.tags.includes("claude")));
-  expect(await changed()).toEqual([]);
-  expect(h.versionCalls).toBe(1);
-  await den.tick(); // 実体が変わらなければ、バージョンを読み直さない
-  expect(h.versionCalls).toBe(1);
-  h.claudeBinary = "/v/2.1.4@2";
-  h.claudeVersion = null; // 読めなくても、前のバージョンは覚えたまま（次の見回りでまた読む）
-  await den.tick();
-  expect(h.versionCalls).toBe(2);
-  h.claudeVersion = "2.1.4";
-  h.jobs[1]!.pid = null; // b は更新でセッションを落とし、立て直している途中
-  await den.tick();
-  expect(h.versionCalls).toBe(3);
-  // ホームのタイムラインには 1 行だけ。人格は null
-  const rows = await changed();
-  expect(rows.map(({ kind, text, tags, scope, persona, persona_name, repo }) => ({ kind, text, tags, scope, persona, persona_name, repo }))).toEqual([
-    { kind: "den", text: "claude のバージョンが変わった（2.1.3 → 2.1.4）", tags: ["claude"], scope: "den", persona: null, persona_name: null, repo: null },
-  ]);
-  // 人格のタイムライン（get_persona）には混ざらない（#1105）
-  for (const id of ["a", "b", "c"]) expect(await ofPersona(id)).toEqual([]);
-  expect((await den.eventsOf("a")).events.filter((event) => event.tags.includes("claude"))).toEqual([]);
-  await den.tick(); // 同じバージョンのままなら重ねて残さない
-  expect(await changed()).toHaveLength(1);
-});
-
-test("見回り: claude のバージョンを読めない間は、読めなくなったときに 1 回だけ知らせる。実体を辿れなければ毎回読む", async () => {
-  h.claudeBinary = null;
-  const den = await manager([repo("a")]);
-  const logged: unknown[][] = [];
-  const original = console.error;
-  console.error = (...args: unknown[]) => void logged.push(args);
-  try {
-    await den.tick();
-    h.claudeVersion = null;
-    await den.tick();
-    await den.tick();
-    h.claudeVersion = "2.1.3";
-    await den.tick();
-    h.claudeVersion = null;
-    await den.tick();
-  } finally {
-    console.error = original;
-  }
-  expect(h.versionCalls).toBe(5);
-  expect(logged.filter(([head]) => String(head).startsWith("claude: バージョンを読めません"))).toHaveLength(2);
-});
-
-test("retire はオフラインの担当を一覧から消し、Claude には触らない", async () => {
-  const den = await manager([repo("a")]);
-  const worker = await den.split("a", "担当", "", null);
-  await den.turnOff(worker.id);
-  h.calls.length = 0;
-  expect(await den.retire(worker.id)).toEqual({ id: worker.id, retired: true });
-  expect(h.calls).toEqual([]);
-  expect((await den.list()).map((row) => row.id)).toEqual(["a"]);
-  expect(await code(den.get(worker.id))).toBe("not_found");
-  expect((await den.get("a")).events[0]?.text).toContain("おいとま");
-});
-
-test("retire の結果は再起動後も残り、自動復帰の対象にならない", async () => {
-  const before = await manager([repo("a")]);
-  const worker = await before.split("a", "担当", "", null);
-  await active("a", "000000a0-session", 1000);
-  await before.turnOff(worker.id);
-  await before.retire(worker.id);
-
-  const den = await manager([repo("a")]);
-  expect((await den.list()).map((row) => row.id)).toEqual(["a"]);
-  h.calls.length = 0;
-  await den.tick();
-  expect(h.calls).toEqual([]);
-});
-
-test("retire の後は同じ名前の担当を増やせる", async () => {
-  const den = await manager([repo("a")]);
-  const first = await den.split("a", "担当", "", null);
-  await den.turnOff(first.id);
-  await den.retire(first.id);
-  const second = await den.split("a", "担当", "", null);
-  expect(second.id).not.toBe(first.id);
-  expect(second.role).toBe("担当");
-  expect(second.session_id).not.toBe(first.session_id);
-});
-
-test("retire はメインを拒否する", async () => {
-  const den = await manager([repo("a")]);
-  expect(await code(den.retire("a"))).toBe("invalid");
-  expect((await den.list()).map((row) => row.id)).toEqual(["a"]);
-});
-
-test("retire はオフラインでない担当を拒否し、止めない", async () => {
-  const den = await manager([repo("a")]);
-  const worker = await den.split("a", "担当", "", null);
-  h.calls.length = 0;
-  expect(await code(den.retire(worker.id))).toBe("conflict"); // 接続中
-  await Bun.write(join(h.dir, "logs", `${worker.id}.log`), `${new Date(2_000_000).toISOString()} Heartbeat sent\n`);
-  expect((await den.get(worker.id)).state).toBe("online");
-  await expect(den.retire(worker.id)).rejects.toThrow("「担当」はオフラインではありません。先にオフにしてください");
-  expect(h.calls).toEqual([]);
-  expect((await den.get(worker.id)).role).toBe("担当");
-});
-
-test("retire は知らない人格を not_found にする", async () => {
-  const den = await manager([repo("a")]);
-  expect(await code(den.retire("a--nope"))).toBe("not_found");
-});
-
-test("知らない人格は not_found", async () => {
-  const den = await manager([repo("a")]);
-  expect(await code(den.get("nope"))).toBe("not_found");
-});
-
-test("内部の記録だけが増えても last_active は変わらない", async () => {
-  const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await active("a", "000000a0-session", 100);
-  const before = (await den.get("a")).last_active;
-  expect(before).toBe(100_000);
-
-  const ledger = JSON.stringify({ type: "artifact-autoreact-ledger", timestamp: new Date(900_000).toISOString() });
-  await appendFile(transcriptPath(profileDir(null), "/p/a", "000000a0-session"), `${ledger}\n`);
-  expect((await den.get("a")).last_active).toBe(before);
-});
-
-test("自動復帰の順位は更新時刻ではなく会話の時刻で決まる", async () => {
-  const den = await manager([repo("a"), repo("b"), repo("c")], 10, 2);
-  await den.turnOn("a");
-  await den.turnOn("b");
-  await den.turnOn("c");
-  await active("a", "000000a0-session", 300);
-  await active("b", "000000a1-session", 200);
-  await active("c", "000000a2-session", 100);
-  // c の更新時刻が最も新しくなるが、増えたのは内部の記録だけ
-  const ledger = JSON.stringify({ type: "cost-state", timestamp: new Date(900_000).toISOString() });
-  await appendFile(transcriptPath(profileDir(null), "/p/c", "000000a2-session"), `${ledger}\n`);
-
-  expect((await den.list()).map((row) => [row.id, row.caffeinate])).toEqual([["a", true], ["b", true], ["c", false]]);
-});
 
 // 人格どうしのメッセージ
 
@@ -420,25 +15,25 @@ const compact = { type: "system", subtype: "compact_boundary" };
 
 test("人格から受けたメッセージを、本文を出さずに talk の記録にする", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", peer("🔧 dotfiles"));
   await den.tick();
-  const [event] = (await den.get("a")).events;
+  const [event] = (await den.eventDesk.get("a")).events;
   expect(event).toMatchObject({ text: "🔧 dotfiles からメッセージ", tags: ["talk"], at: 500_000 });
   expect(event!.text).not.toContain("本文");
 });
 
 test("1 通のメッセージは、本文を持つ全体の記録 1 件にし、送った側と受けた側には事実の記録を保存する。要約はできた後に書き換えで知らせる", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   const sendWithSummary = { ...send("t1", "💻 b"), message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "SendMessage", input: { to: "💻 b", message: "本文", summary: "見出し" } }] } };
   await append("a", "000000a0-session", sendWithSummary, result("t1"));
   await den.tick();
   const [message] = await messagesOf(den, "a");
   expect(message).toMatchObject({ kind: "talk", scope: "den", from_persona: "a", to_persona: "b", summary: "見出し", body: "本文", msg_hash: expect.any(String) });
   // 送った側の事実の記録は本文を持たず、メッセージの記録を指す
-  const sentFact = (await den.get("a")).events.find((event) => event.kind === "talk" && event.direction === "sent")!;
+  const sentFact = (await den.eventDesk.get("a")).events.find((event) => event.kind === "talk" && event.direction === "sent")!;
   expect(sentFact).toMatchObject({ message: message!.seq, peer: "b" });
   expect(Object.keys(sentFact)).not.toEqual(expect.arrayContaining(["body"]));
   expect(sentFact.summary).toBeUndefined();
@@ -450,7 +45,7 @@ test("1 通のメッセージは、本文を持つ全体の記録 1 件にし、
   await den.tick();
   const all = h.events!.database.query("SELECT COUNT(*) AS n FROM events WHERE kind = 'talk' AND persona IS NULL").get() as { n: number };
   expect(all.n).toBe(1);
-  const receivedFact = (await den.get("b")).events.find((event) => event.kind === "talk" && event.direction === "received")!;
+  const receivedFact = (await den.eventDesk.get("b")).events.find((event) => event.kind === "talk" && event.direction === "received")!;
   expect(receivedFact).toMatchObject({ message: message!.seq, peer: "a" });
   expect(receivedFact.body).toBeUndefined();
   // 要約ができたら、メッセージの記録に添えて読み、書き換えで知らせる
@@ -461,39 +56,39 @@ test("1 通のメッセージは、本文を持つ全体の記録 1 件にし、
   expect(await editsOf(den, "a", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文", act: "report", flagged_at: null, flaggable: true })]);
   expect(await editsOf(den, "b", before)).toEqual([expect.objectContaining({ seq: message!.seq, digest: "要約: 本文" })]);
   // ホームのタイムラインは 1 通 1 件で、届き方を添える
-  const timeline = (await den.timeline()).events.filter((event) => event.kind === "talk");
+  const timeline = (await den.eventDesk.timeline()).events.filter((event) => event.kind === "talk");
   expect(timeline).toEqual([expect.objectContaining({ seq: message!.seq, status: "delivered", digest: "要約: 本文", persona: null })]);
 });
 
 test("届かなかったメッセージは、送った側の並びにメッセージの記録と届かずの事実の記録を出し、宛先の並びには出さない", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   await append("a", "000000a0-session", send("t1", "💻 b"), result("t1", "No agent named '💻 b' is reachable."));
   await den.tick();
   const [message] = await messagesOf(den, "a");
   expect(message).toMatchObject({ from_persona: "a", to_persona: "b", body: "本文" });
-  expect((await den.get("a")).events.find((event) => event.message === message!.seq)).toMatchObject({ text: "💻 b にメッセージ（届かず）" });
+  expect((await den.eventDesk.get("a")).events.find((event) => event.message === message!.seq)).toMatchObject({ text: "💻 b にメッセージ（届かず）" });
   expect(await messagesOf(den, "b")).toEqual([]);
-  expect((await den.timeline()).events.filter((event) => event.kind === "talk")).toEqual([expect.objectContaining({ seq: message!.seq, status: "undelivered" })]);
+  expect((await den.eventDesk.timeline()).events.filter((event) => event.kind === "talk")).toEqual([expect.objectContaining({ seq: message!.seq, status: "undelivered" })]);
 });
 
 test("後から届く通知は、前に送ったメッセージを指す事実の記録にする", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   await append("a", "000000a0-session", send("t1", "💻 b"), result("t1"), notice("💻 b refused your message."));
   await den.tick();
   const [message] = await messagesOf(den, "a");
-  const facts = (await den.get("a")).events.filter((event) => event.message === message!.seq).map((event) => event.text);
+  const facts = (await den.eventDesk.get("a")).events.filter((event) => event.message === message!.seq).map((event) => event.text);
   expect(facts).toEqual(["💻 b にメッセージ（断られた）", "💻 b にメッセージ"]);
-  expect((await den.timeline()).events.find((event) => event.seq === message!.seq)).toMatchObject({ status: "refused" });
+  expect((await den.eventDesk.timeline()).events.find((event) => event.seq === message!.seq)).toMatchObject({ status: "refused" });
 });
 
 test("flag_digest で要約にフラグを付け外しし、list_flagged_digests で本文と要約とフラグの時刻を名前付きで読む", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   await append("a", "000000a0-session", send("t1", "💻 b"), result("t1"));
   await append("b", "000000a1-session", { ...peer("💻 表示A"), timestamp: new Date(h.clock + 1_000).toISOString() });
   await den.tick();
@@ -503,13 +98,13 @@ test("flag_digest で要約にフラグを付け外しし、list_flagged_digests
   expect(row!.flaggable).toBe(true);
   expect(row!.digest).toBeDefined();
   {
-    const flagged = den.flagDigest(row!.seq, true);
+    const flagged = den.eventDesk.flagDigest(row!.seq, true);
     expect(flagged).toMatchObject({ message: row!.seq, flagged: true });
     expect(typeof flagged.flagged_at).toBe("number");
     // フラグを付けたら書き換えでコンソールに届く
     expect(await editsOf(den, "a", flagged.rev - 1)).toEqual([expect.objectContaining({ seq: row!.seq, rev: flagged.rev, flagged_at: flagged.flagged_at })]);
     expect((await messagesOf(den, "a"))[0]).toMatchObject({ flagged_at: flagged.flagged_at });
-    const { digests } = await den.flaggedDigests();
+    const { digests } = await den.eventDesk.flaggedDigests();
     expect(digests).toEqual([
       {
         seq: row!.seq,
@@ -526,14 +121,14 @@ test("flag_digest で要約にフラグを付け外しし、list_flagged_digests
       },
     ]);
     // 外すと、遅らせた作り直しもやめる
-    expect(den.flagDigest(row!.seq, false)).toMatchObject({ message: row!.seq, flagged: false, flagged_at: null });
-    expect((await den.flaggedDigests()).digests).toEqual([]);
-    expect(() => den.flagDigest(9999, true)).toThrow(expect.objectContaining({ code: "not_found" }));
-    expect(() => den.flagDigest("1", true)).toThrow(expect.objectContaining({ code: "invalid" }));
-    expect(() => den.flagDigest(row!.seq, "yes")).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(den.eventDesk.flagDigest(row!.seq, false)).toMatchObject({ message: row!.seq, flagged: false, flagged_at: null });
+    expect((await den.eventDesk.flaggedDigests()).digests).toEqual([]);
+    expect(() => den.eventDesk.flagDigest(9999, true)).toThrow(expect.objectContaining({ code: "not_found" }));
+    expect(() => den.eventDesk.flagDigest("1", true)).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(() => den.eventDesk.flagDigest(row!.seq, "yes")).toThrow(expect.objectContaining({ code: "invalid" }));
     // 本文の頭や見出しで代えた要約には付けない
     h.events!.database.query("UPDATE talk_digests SET digest_fallback = 1 WHERE seq = $seq").run({ seq: row!.seq });
-    expect(() => den.flagDigest(row!.seq, true)).toThrow(expect.objectContaining({ code: "conflict", message: "作り直せない要約（本文がない・本文の先頭や見出しにフォールバックしたもの）にはフラグを付けられません" }));
+    expect(() => den.eventDesk.flagDigest(row!.seq, true)).toThrow(expect.objectContaining({ code: "conflict", message: "作り直せない要約（本文がない・本文の先頭や見出しにフォールバックしたもの）にはフラグを付けられません" }));
   }
 });
 
@@ -551,7 +146,7 @@ test("見回りで、90 日より古いメッセージの記録を要約と一�
 
 test("SendMessage の結果が届いたら、送った記録にする", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", send("t1", "🔧 dotfiles/テスト"), result("t1"));
   await den.tick();
   expect(await talkOf(den, "a")).toEqual(["🔧 dotfiles/テスト にメッセージ"]);
@@ -559,7 +154,7 @@ test("SendMessage の結果が届いたら、送った記録にする", async ()
 
 test("issue の担当（名前が #<番号> - で始まる相手）とのやりとりは、issue の番号で出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", peer("#72 - 出来事を出す"), send("t1", "#72 - 出来事を出す [3fa9c1]"), result("t1"));
   await den.tick();
   expect(await talkOf(den, "a")).toEqual(["#72 の担当にメッセージ", "#72 の担当からメッセージ"]);
@@ -567,12 +162,12 @@ test("issue の担当（名前が #<番号> - で始まる相手）とのやり�
 
 test("届かなかった・断られたメッセージを talk と alert の記録にする", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   await append("a", "000000a0-session", send("t1", "🔧 dotfiles"), result("t1", "No agent named '🔧 dotfiles' is reachable."), notice("💻 b refused your message."));
   await append("a", "000000a0-session", send("t2", "💻 表示A"), result("t2", "The session declined cross-session messages."));
   await den.tick();
-  const events = (await den.get("a")).events.filter((event) => event.tags.includes("talk") && event.scope !== "den");
+  const events = (await den.eventDesk.get("a")).events.filter((event) => event.tags.includes("talk") && event.scope !== "den");
   expect(events.map((event) => [event.text, event.tags])).toEqual([
     ["💻 表示A にメッセージ（断られた）", ["talk", "alert"]],
     ["💻 b にメッセージ（断られた）", ["talk", "alert"]],
@@ -582,9 +177,9 @@ test("届かなかった・断られたメッセージを talk と alert の記�
 
 test("アドレスの宛先を、den が知っている人格の名前に直す。直せなければ「ほかのセッション」", async () => {
   const den = await manager([repo("a"), repo("b"), repo("c")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
-  await den.turnOn("c");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
+  await den.powerDesk.turnOn("c");
   const pidOfC = h.jobs.find((job) => job.id === "000000a2")!.pid;
   await append(
     "a",
@@ -602,7 +197,7 @@ test("アドレスの宛先を、den が知っている人格の名前に直す�
 
 test("受けたメッセージの送り主のアドレスへ送ると、送り主の名前で出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -619,8 +214,8 @@ test("受けたメッセージの送り主のアドレスへ送ると、送り�
 
 test("ほかの人格が受けた送り主の名前も、送り先の名前に使う。den の人格との突き合わせが先", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   // b のアドレスを、別の名前で受けたことにしても、den の人格の名前を先に使う
   await append("a", "000000a0-session", peer("#78 - 送り先の名前", "bridge:session_issue78"), peer("名乗り", "bridge:session_000000a1"));
   await den.tick();
@@ -631,7 +226,7 @@ test("ほかの人格が受けた送り主の名前も、送り先の名前に�
 
 test("覚えた送り主の名前は、起動し直しても使える", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", peer("#78 - 送り先の名前", "bridge:session_issue78"));
   await den.tick();
 
@@ -658,7 +253,7 @@ test("初めて読む人格の過去のやりとりからも、送り主の名�
 
 test("起動し直しても続きから読み、記録を二重に足さない。結果を待っている宛先も覚えている", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", peer("🔧 dotfiles"), send("t1", "🔧 dotfiles"));
   await den.tick();
   expect(await talkOf(den, "a")).toEqual(["🔧 dotfiles からメッセージ"]);
@@ -670,7 +265,7 @@ test("起動し直しても続きから読み、記録を二重に足さない�
   await again.tick();
   await again.tick();
   expect(await talkOf(again, "a")).toEqual(["🔧 dotfiles にメッセージ", "🔧 dotfiles からメッセージ"]);
-  const seqs = (await again.get("a")).events.map((event) => event.seq);
+  const seqs = (await again.eventDesk.get("a")).events.map((event) => event.seq);
   expect(seqs).toEqual([...seqs].sort((x, y) => y - x));
   expect(new Set(seqs).size).toBe(seqs.length);
 });
@@ -683,26 +278,26 @@ test("初めて読む人格は、過去のやりとりを記録にせず、圧�
   h.jobs.push({ id: "000000ff", sessionId: "000000ff-session", pid: 900 });
   await append("a", "000000ff-session", peer("🔧 dotfiles"), compact, send("t1", "🔧 dotfiles"), result("t1"));
   const den = await manager([repo("a")]);
-  expect((await den.get("a")).compactions).toBeNull();
+  expect((await den.eventDesk.get("a")).compactions).toBeNull();
   await den.tick();
   expect(await talkOf(den, "a")).toEqual([]);
-  expect((await den.get("a")).compactions).toBe(1);
+  expect((await den.eventDesk.get("a")).compactions).toBe(1);
 
   await append("a", "000000ff-session", peer("💻 b"), compact);
   await den.tick();
   expect(await talkOf(den, "a")).toEqual(["💻 b からメッセージ"]);
-  expect((await den.get("a")).compactions).toBe(2);
+  expect((await den.eventDesk.get("a")).compactions).toBe(2);
 });
 
 // 権限の判断でブロックされた操作
 
 async function blockedOf(den: Manager, id: string) {
-  return (await den.get(id)).events.filter((event) => event.tags.includes("claude")).map((event) => [event.text, event.tags]);
+  return (await den.eventDesk.get(id)).events.filter((event) => event.tags.includes("claude")).map((event) => [event.text, event.tags]);
 }
 
 test("権限の判断でブロックされた操作を、止めた理由ごとの文で claude と alert の記録にする", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -725,13 +320,13 @@ test("権限の判断でブロックされた操作を、止めた理由ごと�
     ["分類器が使えないのでブロック", ["claude", "alert"]],
     ["分類器でブロック（外部投稿）", ["claude", "alert"]],
   ]);
-  expect((await den.get("a")).events.find((event) => event.tags.includes("claude"))?.at).toBe(600_000);
+  expect((await den.eventDesk.get("a")).events.find((event) => event.tags.includes("claude"))?.at).toBe(600_000);
   expect(JSON.stringify(events)).not.toContain("secret");
 });
 
 test("分類器の括弧の中は分類の日本語の名前。classifierCategory がなければ Reason の英語名から引き、一覧にない分類は英語のまま出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const reject = { decision: "reject", reasonCode: "classifier:auto-mode", reasonType: "classifier", source: "config" };
   await append(
     "a",
@@ -766,7 +361,7 @@ test("分類器の括弧の中は分類の日本語の名前。classifierCategor
 
 test("コンソールの持ち主が自分で断ったものと、許したものは記録にしない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -780,8 +375,8 @@ test("コンソールの持ち主が自分で断ったものと、許したも�
 
 test("フックで止めたもの（den のマージ権の判定）は、den が記録に残すので claude の記録にしない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
-  await den.mergeCheck("000000a0-session", "gh pr merge 10", "/p/a");
+  await den.powerDesk.turnOn("a");
+  await den.mergeDesk.mergeCheck("000000a0-session", "gh pr merge 10", "/p/a");
   await append(
     "a",
     "000000a0-session",
@@ -793,7 +388,7 @@ test("フックで止めたもの（den のマージ権の判定）は、den が
   );
   await den.tick();
   expect(await blockedOf(den, "a")).toEqual([]);
-  expect((await den.get("a")).events.filter((event) => event.tags.includes("alert")).map((event) => event.text)).toEqual(["マージ権がないので停止（PR #10）"]);
+  expect((await den.eventDesk.get("a")).events.filter((event) => event.tags.includes("alert")).map((event) => event.text)).toEqual(["マージ権がないので停止（PR #10）"]);
 });
 
 test("初めて読む人格の、過去に止められた操作は記録にしない", async () => {
@@ -815,7 +410,7 @@ test("初めて読む人格の、過去に止められた操作は記録にし�
 
 test("issue・PR の作成、マージ、push、強制 push を、github のタグとリンク先を付けて記録にする", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -838,14 +433,14 @@ test("issue・PR の作成、マージ、push、強制 push を、github のタ�
     { text: "fix/84 に push", tags: ["github"], url: "https://github.com/example/den/tree/fix/84" },
     { text: "issue #84 を作成", tags: ["github"], url: "https://github.com/example/den/issues/84" },
   ]);
-  expect((await den.get("a")).events[0]!.at).toBe(800_000);
+  expect((await den.eventDesk.get("a")).events[0]!.at).toBe(800_000);
   // タイトルや本文は見出しに出さない（コマンドのフィールドには持つ）
-  expect(JSON.stringify((await den.get("a")).events.map((event) => event.text))).not.toContain("秘密");
+  expect(JSON.stringify((await den.eventDesk.get("a")).events.map((event) => event.text))).not.toContain("秘密");
 });
 
 test("ほかのリポジトリへの操作は、repos.json の短縮名、なければ owner/repo を付ける。1 つのコマンドの複数の操作をそれぞれ出す", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }, { ...repo("dotfiles"), fullName: "example/dotfiles" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -866,7 +461,7 @@ test("ほかのリポジトリへの操作は、repos.json の短縮名、なけ
 
 test("1 つのコマンドから検出した記録は、伏せたコマンドのうち検出した単純なコマンドの範囲（振り向けは含めない）を持つ", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const command = "cat x; GH_TOKEN=ghp_secret gh issue create --title t --body b 2>/dev/null && git push";
   await append(
     "a",
@@ -875,7 +470,7 @@ test("1 つのコマンドから検出した記録は、伏せたコマンドの
     bashResult("b1", "https://github.com/example/den/issues/3", "To github.com:example/den.git\n * [new branch]      fix/3 -> fix/3"),
   );
   await den.tick();
-  const events = (await den.get("a")).events.filter((event) => event.tool_use_id === "b1").reverse();
+  const events = (await den.eventDesk.get("a")).events.filter((event) => event.tool_use_id === "b1").reverse();
   const stored = events[0]!.command!;
   expect(stored).toBe("cat x; GH_TOKEN=*** gh issue create --title t --body b 2>/dev/null && git push");
   expect(events.map((event) => [event.text, stored.slice(event.part_from, event.part_to)])).toEqual([
@@ -886,7 +481,7 @@ test("1 つのコマンドから検出した記録は、伏せたコマンドの
 
 test("push の結果が空や remote: の行だけでも出す。ブランチは引数、remote: の行の順に取り、決まらなければ「push」とリポジトリのページ", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }, { ...repo("dotfiles"), fullName: "example/dotfiles" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const remote = [
     "remote: ",
     "remote: Create a pull request for 'fix/88' on GitHub by visiting:        ",
@@ -920,7 +515,7 @@ test("push の結果が空や remote: の行だけでも出す。ブランチは
 
 test("失敗した結果、URL や push の行のない結果、結果の届かない呼び出しは記録にしない", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -945,7 +540,7 @@ test("失敗した結果、URL や push の行のない結果、結果の届か�
 
 test("呼び出しと結果が別の見回りに分かれても、起動し直しても、結果が届いたら出す", async () => {
   const den = await manager([{ ...repo("a"), fullName: "example/den" }]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", bash("b1", "gh pr merge 85"));
   await den.tick();
   expect(await githubOf(den, "a")).toEqual([]);
@@ -979,7 +574,7 @@ const searchOf = (id: string, query: string) => tool(id, "WebSearch", { query })
 
 test("WebFetch で開いたページと WebSearch で検索した語を、web のタグで記録にする。prompt と結果の内容は出さない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -999,14 +594,14 @@ test("WebFetch で開いたページと WebSearch で検索した語を、web �
     { text: "「bun test の書き方」を検索", tags: ["web"], url: null },
     { text: "example.com/docs/guide を開いた", tags: ["web"], url: "https://example.com/docs/guide?token=secret#part" },
   ]);
-  expect((await den.get("a")).events.find((event) => event.scope === undefined)!.at).toBe(800_000);
-  expect(JSON.stringify((await den.get("a")).events)).not.toContain("秘密");
-  expect(JSON.stringify((await den.get("a")).events)).not.toContain("pass");
+  expect((await den.eventDesk.get("a")).events.find((event) => event.scope === undefined)!.at).toBe(800_000);
+  expect(JSON.stringify((await den.eventDesk.get("a")).events)).not.toContain("秘密");
+  expect(JSON.stringify((await den.eventDesk.get("a")).events)).not.toContain("pass");
 });
 
 test("結果を待っている WebFetch の URL にも、利用者名とパスワードを残さない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", fetchOf("w1", "https://user:secret@example.com/x?q=1#f"));
   await den.tick();
   expect(await Bun.file(join(h.dir, "personas.json")).text()).not.toContain("secret");
@@ -1017,7 +612,7 @@ test("結果を待っている WebFetch の URL にも、利用者名とパス�
 
 test("権限の判断やフックで止められたもの、http・https でない URL、結果の届かない呼び出しは記録にしない。失敗した結果は失敗のマークを付けて出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -1042,7 +637,7 @@ test("権限の判断やフックで止められたもの、http・https でな�
     { text: "「失敗」を検索（失敗）", tags: ["web"], url: null },
     { text: "example.com/missing を開いた（失敗）", tags: ["web"], url: "https://example.com/missing" },
   ]);
-  expect((await den.get("a")).events.filter((event) => event.kind === "web").map((event) => event.failed)).toEqual([1, 1]);
+  expect((await den.eventDesk.get("a")).events.filter((event) => event.kind === "web").map((event) => event.failed)).toEqual([1, 1]);
 });
 
 // ツールとスキルの使用
@@ -1050,7 +645,7 @@ test("権限の判断やフックで止められたもの、http・https でな�
 const toolAt = (id: string, name: string, input: object, cwd = "/w/den") => ({ ...tool(id, name, input), cwd });
 
 async function toolsOf(den: Manager, id: string) {
-  return (await den.get(id)).events
+  return (await den.eventDesk.get(id)).events
     .filter((event) => (event.kind === "tool" || event.kind === "web") && event.scope === undefined)
     .map(({ kind, text, tags, failed }) => ({ kind, text, tags, failed: failed ?? null }))
     .reverse();
@@ -1061,7 +656,7 @@ const later = <T extends object>(row: T) => ({ ...row, timestamp: new Date(10_00
 
 /** 全体の記録のうち、新しいツールとスキルが見つかったもの（古い順）。全体の記録はホームのタイムラインで見る。 */
 async function foundOf(den: Manager) {
-  return (await den.timeline()).events
+  return (await den.eventDesk.timeline()).events
     .filter((event) => event.kind === "tool" && event.scope === "den" && event.text.includes("が見つかった"))
     .map(({ text, tags }) => ({ text, tags }))
     .reverse();
@@ -1073,7 +668,7 @@ const toolNames = () => toolRows().map((row) => row.name);
 
 test("使ったツールとスキルを、ツールごとの文で 1 行ずつ出す。Bash・SendMessage・ほかの den のツールとスキルと、既定で読むだけのツール（Read・Monitor）は出さない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   const calls: Array<[string, string, object]> = [
     ["t1", "Skill", { skill: "/code-review", args: "high" }],
     ["t2", "Skill", { skill: "den:oyasumi" }],
@@ -1125,7 +720,7 @@ test("使ったツールとスキルを、ツールごとの文で 1 行ずつ�
     { kind: "web", text: "example.com/x を開いた（失敗）", tags: ["web"], failed: 1 },
     { kind: "tool", text: "missing.ts を編集した（失敗）", tags: claude, failed: 1 },
   ]);
-  const events = (await den.get("a")).events;
+  const events = (await den.eventDesk.get("a")).events;
   expect(JSON.stringify(events)).not.toContain("秘密");
   expect(JSON.stringify(events)).not.toContain("pass");
   // 表にないツールの入力は、伏せてフィールドに持つ
@@ -1134,8 +729,8 @@ test("使ったツールとスキルを、ツールごとの文で 1 行ずつ�
 
 test("den の turn_on・turn_off・record_findings と den:nap を、呼んだ人格の記録にする。相手はコンソールと同じ呼び名、record_findings の url は PR で、指摘をフィールドに持つ", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  const worker = await den.split("a", "サブ", "", null);
+  await den.powerDesk.turnOn("a");
+  const worker = await den.powerDesk.split("a", "サブ", "", null);
   const recorded = (pr: number | null, findings: Array<{ ref: string; summary: string }>, issue = 776) =>
     JSON.stringify({ repo: "a", repo_full: "o/a", issue, round: 1, pr, findings: findings.map((f) => ({ ...f, state: "open", source: "skill" })), findings_rev: 3 });
   const calls: Array<[string, string, object, string, boolean?]> = [
@@ -1164,7 +759,7 @@ test("den の turn_on・turn_off・record_findings と den:nap を、呼んだ�
   // 止められた den:nap は出さない
   await append("a", "000000a0-session", toolAt("d12", "Skill", { skill: "den:nap" }), decided("d12", classifier));
   await den.tick();
-  const rows = (await den.get("a")).events.filter((event) => event.kind === "tool" && event.scope === undefined).reverse();
+  const rows = (await den.eventDesk.get("a")).events.filter((event) => event.kind === "tool" && event.scope === undefined).reverse();
   expect(rows.map(({ text, url, failed }) => ({ text, url: url ?? null, failed }))).toEqual([
     { text: "💻 表示A/サブ を起こした", url: null, failed: 0 },
     { text: "💻 b をオフにした", url: null, failed: 0 },
@@ -1189,16 +784,16 @@ test("den の turn_on・turn_off・record_findings と den:nap を、呼んだ�
 
 test("ツールの使用は、権限の判断やフックで止められたら出さない。止められたことは権限の判断の記録で出る", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", toolAt("t1", "Edit", { file_path: "/w/den/a.ts" }), decided("t1", classifier), toolAt("t2", "Skill", { skill: "x" }), decided("t2", { decision: "reject", source: "hook", reasonType: "hook", reasonCode: "hook:PreToolUse" }));
   await den.tick();
   expect(await toolsOf(den, "a")).toEqual([]);
-  expect((await den.get("a")).events.filter((event) => event.kind === "blocked")).toHaveLength(1);
+  expect((await den.eventDesk.get("a")).events.filter((event) => event.kind === "blocked")).toHaveLength(1);
 });
 
 test("ツールの使用の呼び出しと結果が別の見回りに分かれても、起動し直しても、結果が届いたら出す。人格の記録に混ざったサブエージェントの行（isSidechain）は出さない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", toolAt("t1", "Write", { file_path: "/w/den/a.md" }), { ...toolAt("t2", "Skill", { skill: "x" }), isSidechain: true }, { ...toolResult("t2"), isSidechain: true });
   await den.tick();
   expect(await toolsOf(den, "a")).toEqual([]);
@@ -1210,7 +805,7 @@ test("ツールの使用の呼び出しと結果が別の見回りに分かれ�
 
 test("人格の記録に混ざったサブエージェントの行（isSidechain）の Web の閲覧は記録にしない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", fetchOf("w1", "https://example.com/side", true), toolResult("w1", "中身", false, true));
   await den.tick();
   expect(await webOf(den, "a")).toEqual([]);
@@ -1231,7 +826,7 @@ const LATER = 2_000_000;
 const afterSince = <T extends object>(row: T, at = LATER): T => ({ ...row, timestamp: new Date(at).toISOString() });
 
 async function subagentEventsOf(den: Manager, id: string) {
-  return (await den.get(id)).events
+  return (await den.eventDesk.get(id)).events
     .filter((event) => event.agent !== undefined)
     .map(({ kind, text, tags, agent, agent_name, agent_description, summary, body }) => ({ kind, text, tags, agent, agent_name, agent_description, summary: summary ?? null, body: body ?? null }))
     .reverse();
@@ -1239,7 +834,7 @@ async function subagentEventsOf(den: Manager, id: string) {
 
 test("サブエージェントのトランスクリプトから、コマンドフィルターの当たりとツールの使用を、どのサブエージェントかを付けて頼んだ人格の記録にし、終わったら結果の要約の記録を足す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", said("頼んだ"));
   await den.tick();
   const agent = { agentType: "general-purpose", description: "掃除して token=秘密 を消す", toolUseId: "toolu_1", spawnDepth: 1 };
@@ -1298,7 +893,7 @@ test("スキルのサブエージェントはスキルの名前、入れ子の�
 
 test("結果の要約の記録は、meta.json の finished によらず、返し終えた発言ごとに 1 件出す。出したら発言の本文を読み取り位置から捨てる", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", said("頼んだ"));
   await den.tick();
   // 前面で動かしたサブエージェント（finished が付かない）
@@ -1360,7 +955,7 @@ test("初めて読む見回りで時間を使い切ってサブエージェン�
 
 test("同じセッションの読み取り位置に初めて読んだ時刻がなければ、そのときの時刻を覚え、それより前のサブエージェントの行は記録にしない。den が始めたセッションは 0", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", said("頼んだ"));
   await den.tick();
   // den が始めたセッションは 0（すべて記録にする）
@@ -1382,7 +977,7 @@ test("同じセッションの読み取り位置に初めて読んだ時刻が�
 
 test("返し終えた発言に文も handback もなければ、前の発言の文を結果にせず、結果の要約の記録を出さない。後で同じ発言の文が届けば出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", said("頼んだ"));
   await den.tick();
   const row = (id: string, content: object[], stop: string | null, at: number) => ({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, role: "assistant", content, stop_reason: stop } });
@@ -1412,13 +1007,13 @@ test("返し終えた発言に文も handback もなければ、前の発言の�
 
 test("人格のセッションが替わったら（den が始めたセッションでなければ）、読んだ時刻を覚え、それより前のサブエージェントの行は記録にしない", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", said("頼んだ"));
   await den.tick();
   expect(h.events!.mark("a")?.subagentsSince).toBe(0);
   // den の外でセッションが替わった（記録のセッションと読み取り位置のセッションが違う）
   const record = JSON.parse(await Bun.file(join(h.dir, "personas.json")).text()) as Array<{ id: string; sessionId: string }>;
-  await Bun.write(join(h.dir, "personas.json"), JSON.stringify(record.map((row) => (row.id === "a" ? { ...row, sessionId: "000000b0-session" } : row))));
+  await Bun.write(join(h.dir, "personas.json"), JSON.stringify(record.map((row) => (row.id === "a" ? { ...row, sessionId: "000000b0-session", jobId: "000000b0" } : row))));
   h.jobs.push({ id: "000000b0", sessionId: "000000b0-session", pid: 901 });
   await append("a", "000000b0-session", said("新しいセッション"));
   await appendSubagent("a", "000000b0-session", "old", { agentType: "general-purpose" }, [bash("o1", "sudo ls"), bashResult("o1", "")]);
@@ -1431,7 +1026,7 @@ test("人格のセッションが替わったら（den が始めたセッショ�
 
 test("Web の閲覧の呼び出しと結果が別の見回りに分かれても、起動し直しても、結果が届いたら出す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append("a", "000000a0-session", searchOf("w1", "den"));
   await den.tick();
   expect(await webOf(den, "a")).toEqual([]);
@@ -1443,7 +1038,7 @@ test("Web の閲覧の呼び出しと結果が別の見回りに分かれても�
 
 test("使ったツールとスキルの名前を、呼び出しを読んだときに見つけた順で一覧に加え、一覧になかった名前を全体の記録に 1 件ずつ残す", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await append(
     "a",
     "000000a0-session",
@@ -1476,7 +1071,7 @@ test("使ったツールとスキルの名前を、呼び出しを読んだと�
   ];
   expect(await foundOf(den)).toEqual(found);
   // 使ったセッションと呼び出しを持つ
-  expect((await den.timeline()).events.find((event) => event.text.startsWith("新しいツール Read "))).toMatchObject({ scope: "den", session_id: "000000a0-session", tool_use_id: "n1" });
+  expect((await den.eventDesk.timeline()).events.find((event) => event.text.startsWith("新しいツール Read "))).toMatchObject({ scope: "den", session_id: "000000a0-session", tool_use_id: "n1" });
   // 同じ名前を 2 度目に使っても、記録は増えない
   await append(
     "a",
@@ -1490,8 +1085,8 @@ test("使ったツールとスキルの名前を、呼び出しを読んだと�
 
 test("一覧を作ってから 1 日の間（前も、時刻のない行も）に見つけた名前は、どの人格のものも一覧に加えるだけで記録にしない", async () => {
   const den = await manager([repo("a"), repo("b")]);
-  await den.turnOn("a");
-  await den.turnOn("b");
+  await den.powerDesk.turnOn("a");
+  await den.powerDesk.turnOn("b");
   await append("a", "000000a0-session", toolAt("n1", "Read", { file_path: "/w/den/a.ts" }), toolAt("n2", "Skill", { skill: "code-review" }));
   await den.tick();
   const createdAt = h.events!.toolsState()!.created_at;
@@ -1517,21 +1112,21 @@ test("一覧を作ってから 1 日の間（前も、時刻のない行も）�
 
 test("一覧を作ったら覚え始めたことを、1 日たった見回りで覚え終えたこと（一覧の件数）を、全体の記録に 1 度だけ残す。den を止めていても次に起きたときに残す", async () => {
   const learning = async (den: Manager) =>
-    (await den.timeline()).events
+    (await den.eventDesk.timeline()).events
       .filter((event) => event.scope === "den" && event.text.startsWith("ツールとスキルを収集し"))
       .map(({ kind, text, tags }) => ({ kind, text, tags }))
       .reverse();
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   await den.tick();
   expect(h.events!.toolsState()).toBeNull();
-  expect(den.listLogFilter()).toMatchObject({ learned_at: null, learning: true });
+  expect(den.logFilterDesk.list()).toMatchObject({ learned_at: null, learning: true });
   await append("a", "000000a0-session", toolAt("n1", "Read", { file_path: "/w/den/a.ts" }), toolAt("n2", "Grep", { pattern: "x" }));
   await den.tick();
   const createdAt = h.events!.toolsState()!.created_at;
   // 覚えている間は、覚え終える予定の時刻
-  expect(den.listLogFilter()).toMatchObject({ learned_at: createdAt + TOOLS_QUIET_MS, learning: true });
-  expect(den.listLogFilter().tools.map((row) => [row.name, row.shown])).toEqual([
+  expect(den.logFilterDesk.list()).toMatchObject({ learned_at: createdAt + TOOLS_QUIET_MS, learning: true });
+  expect(den.logFilterDesk.list().tools.map((row) => [row.name, row.shown])).toEqual([
     ["Bash", true],
     ["SendMessage", true],
     ["Read", false],
@@ -1550,7 +1145,7 @@ test("一覧を作ったら覚え始めたことを、1 日たった見回りで
   expect(await learning(next)).toEqual([begun, done]);
   expect(h.events!.toolsState()!.learned_at).toEqual(expect.any(Number));
   // 覚え終えたら、den が残した覚え終えた時刻
-  expect(next.listLogFilter()).toMatchObject({ learned_at: h.events!.toolsState()!.learned_at, learning: false });
+  expect(next.logFilterDesk.list()).toMatchObject({ learned_at: h.events!.toolsState()!.learned_at, learning: false });
   expect(h.events!.toolsState()!.learned_at).not.toBe(createdAt + TOOLS_QUIET_MS);
   // 1 度だけ残す
   await next.tick();
@@ -1561,14 +1156,14 @@ test("一覧を作ったら覚え始めたことを、1 日たった見回りで
 
 test("1 回の読み取りで同じ名前を何度か使ったら、一番新しい呼び出しの時刻で記録にするかを決める", async () => {
   const den = await manager([repo("a")]);
-  await den.turnOn("a");
+  await den.powerDesk.turnOn("a");
   h.events!.putToolsCreatedAt(0);
   // 1 日の間の呼び出しの後に、1 日より後の呼び出しがある
   await append("a", "000000a0-session", toolAt("n1", "Grep", { pattern: "x" }), later(toolAt("n2", "Grep", { pattern: "y" })), toolAt("n3", "Grep", { pattern: "z" }));
   await den.tick();
   expect(toolNames()).toEqual(["Grep"]);
   expect(await foundOf(den)).toEqual([{ text: "新しいツール Grep が見つかった（💻 表示A）", tags: ["tool"] }]);
-  expect((await den.timeline()).events.find((event) => event.scope === "den" && event.kind === "tool")).toMatchObject({ tool_use_id: "n2" });
+  expect((await den.eventDesk.timeline()).events.find((event) => event.scope === "den" && event.kind === "tool")).toMatchObject({ tool_use_id: "n2" });
 });
 
 test("初めて読む人格の過去の分も、ツールとスキルの名前は一覧に加える。過去の分は記録にしない", async () => {

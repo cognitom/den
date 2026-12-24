@@ -14,7 +14,7 @@ import {
   readAppendedBytes,
   readBackgroundWaiting,
   readLastActive,
-} from "../src/logs.ts";
+} from "../src/transcript/logs.ts";
 
 /** バックグラウンドの作業の、トランスクリプトの行（Claude Code 2.1 の形）。`at` はミリ秒。 */
 const bg = {

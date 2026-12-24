@@ -5,10 +5,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "migrations": "bun src/migrations-pick.ts",
-    "build": "bun src/migrations-pick.ts --check && bun build --compile --minify src/cli.ts src/parse-worker.ts --outfile dist/den",
-    "panel": "bun src/panel-bundle.ts",
-    "panel:watch": "bun src/panel-bundle.ts --watch",
+    "migrations": "bun src/maintenance/migrations-pick.ts",
+    "build": "bun src/maintenance/migrations-pick.ts --check && bun build --compile --minify src/cli.ts src/transcript/parse-worker.ts --outfile dist/den",
+    "panel": "bun src/web/panel-bundle.ts",
+    "panel:watch": "bun src/web/panel-bundle.ts --watch",
     "shots": "node test/panel/shots.mjs",
     "parts": "ladle serve",
     "parts:build": "ladle build",
@@ -32,7 +32,6 @@
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
-    "lit-html": "3.3.3",
     "react": "19.3.1",
     "react-aria": "3.54.0",
     "react-aria-components": "1.23.0",

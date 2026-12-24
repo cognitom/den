@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { lstat, mkdir, mkdtemp, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DenError } from "../src/errors.ts";
-import { githubRepoOf, mergeBranchAllowed, parseRepos, readReposFile, ReposFile, type RunResult, shortNameOf } from "../src/repos.ts";
+import { DenError } from "../src/state/errors.ts";
+import { githubRepoOf, mergeBranchAllowed, parseRepos, readReposFile, ReposFile, type RunResult, shortNameOf } from "../src/config/repos.ts";
 
 const json = (repos: unknown[]) => JSON.stringify({ repos });
 const exists = (path: string) => lstat(path).then(() => true, () => false);

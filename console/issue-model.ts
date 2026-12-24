@@ -11,10 +11,10 @@ const refOf = (o: PersonaRef | null | undefined): Part["owner"] => (o ? { id: o.
 /* ---------- 押した値 ---------- */
 
 /**
- * 「要検討」「受け入れる」「キュー」を押した値。later は要検討か、accepted は受け入れたか、owner は入れた人格。
+ * 「要検討」「受け入れる」「キュー」「停止」を押した値。later は要検討か、accepted は受け入れたか、owner は入れた人格（停止したら null）。
  * rev は den が返した list_work のリビジョン（呼んでいる間は null）。届いた list_work のリビジョン（work_rev）が rev に追いつくまで当てる。
  */
-export type Over = { later: boolean; rev: number | null; accepted?: boolean; owner?: { id: string; name: string } };
+export type Over = { later: boolean; rev: number | null; accepted?: boolean; owner?: { id: string; name: string } | null };
 
 /** issue に当てる押した値。list_work のリビジョンが追いついていなければその値、なければ null（apply.js の overOf）。 */
 export function overOf(over: Record<number, Over>, work: Work | null | undefined, n: number): Over | null {
@@ -24,17 +24,24 @@ export function overOf(over: Record<number, Over>, work: Work | null | undefined
 }
 
 /**
- * 押した値を当てた list_work。要検討・外から・受け持ちを押した値にする（受け持ちを押した値にした issue は、キューの末尾に並べる）。当てるものがなければ work のまま。
+ * 押した値を当てた list_work。要検討・外から・受け持ちを押した値にする（受け持ちを押した値にした issue は、キューの末尾に並べる。停止した issue は、受け持ちも対応中も外す）。PR には受け持ちだけを同じように当てる。当てるものがなければ work のまま。
  */
 export function overWork(work: Work, over: Record<number, Over>): Work {
   let changed = false;
+  const held = (o: Over) => ({ ...(o.owner !== undefined ? { owner: o.owner, position: null } : {}), ...(o.owner === null ? { working: [] } : {}) });
   const issues = arr(work.issues).map((i) => {
     const o = overOf(over, work, i.number);
     if (!o) return i;
     changed = true;
-    return { ...i, later: o.later, external: o.accepted ? false : i.external, ...(o.owner ? { owner: o.owner, position: null } : {}) };
+    return { ...i, later: o.later, external: o.accepted ? false : i.external, ...held(o) };
   });
-  return changed ? { ...work, issues } : work;
+  const pulls = arr(work.pulls).map((pr) => {
+    const o = overOf(over, work, pr.number);
+    if (!o) return pr;
+    changed = true;
+    return { ...pr, ...held(o) };
+  });
+  return changed ? { ...work, issues, pulls } : work;
 }
 
 /* ---------- 選んだものの中身 ---------- */

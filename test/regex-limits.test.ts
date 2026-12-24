@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { isRemoteUrl } from "../src/head.ts";
-import { digestInput } from "../src/messages.ts";
-import { redact } from "../src/redact.ts";
-import { trimSlashes } from "../src/repos.ts";
-import { OutputState } from "../src/rule-checks.ts";
-import { addressesIn, blockedDetail, stripRef, wrappedBody } from "../src/talk.ts";
+import { isRemoteUrl } from "../src/transcript/head.ts";
+import { digestInput } from "../src/state/messages.ts";
+import { redact } from "../src/transcript/redact.ts";
+import { trimSlashes } from "../src/config/repos.ts";
+import { OutputState } from "../src/filter/rule-checks.ts";
+import { addressesIn, blockedDetail, stripRef, wrappedBody } from "../src/transcript/talk.ts";
 
 type Result = { ok: true; ms: number } | { ok: false; error: string } | "timeout";
 

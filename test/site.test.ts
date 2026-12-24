@@ -1,15 +1,15 @@
-// HTTP サーバー（src/site.ts）。認証、ページ、ETag、HEAD。
+// HTTP サーバー（src/web/site.ts）。認証、ページ、ETag、HEAD。
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuthStore } from "../src/auth-store.ts";
-import { DenError } from "../src/errors.ts";
+import { AuthStore } from "../src/web/auth-store.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { consoleAssets } from "../src/panel.ts";
-import { CARD, consoleDocument, GROUND, HALT_SCRIPT, haltPage, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/site-page.ts";
-import { Site, siteOrigin, webPort } from "../src/site.ts";
-import { codeAt, encodeBase32 } from "../src/totp.ts";
+import { consoleAssets } from "../src/web/panel.ts";
+import { CARD, consoleDocument, GROUND, HALT_SCRIPT, haltPage, LARGE_SCREEN_SCRIPT, LOGIN_STYLE, NAVIGATION_LIMIT_MS, OFFLINE_PAGE, PANEL_HEAD, SERVICE_WORKER, SW_SCRIPT, TITLEBAR, TITLEBAR_STYLE } from "../src/web/site-page.ts";
+import { Site, siteOrigin, webPort } from "../src/web/site.ts";
+import { codeAt, encodeBase32 } from "../src/web/totp.ts";
 
 const ORIGIN = "https://den.example.ts.net:7443";
 const SECRET = encodeBase32(Buffer.from("12345678901234567890"));
@@ -21,28 +21,36 @@ let saves: number;
 let ids: string[];
 const VERSIONS = { started: 1, personas: 1, events: 0, event_edits: 0, work: 0 };
 const manager = {
-  list: async () => ids.map((id) => ({ id })),
+  personaDesk: { list: async () => ids.map((id) => ({ id })) },
   daemon: async () => ({ max_online: 10 }),
   versions: async (id: string) => {
     if (!ids.includes(id)) throw new DenError("not_found", `人格が見つかりません: ${id}`);
     return { id, repo: "den", versions: VERSIONS };
   },
-  repoVersions: async (repo: string) => {
-    if (repo !== "den") throw new DenError("not_found", `リポジトリが見つかりません: ${repo}`);
-    return { repo, versions: VERSIONS };
+  eventDesk: {
+    repoVersions: async (repo: string) => {
+      if (repo !== "den") throw new DenError("not_found", `リポジトリが見つかりません: ${repo}`);
+      return { repo, versions: VERSIONS };
+    },
+    repoChanges: async (repo: string) => ({ repo, after: null, events: [], more: false, updated: [], edits: [], versions: { started: 1, events: 0, event_edits: 0 } }),
+    homeVersions: async () => ({ started: 1, events: 0, event_edits: 0, work: 0, personas: 1, working: 0 }),
+    eventsOf: async (id: string) => ({ id, events: [], events_more: false, events_range: { oldest: null, newest: null }, versions: { events: 0, event_edits: 0 } }),
   },
-  repoChanges: async (repo: string) => ({ repo, after: null, events: [], more: false, updated: [], edits: [], versions: { started: 1, events: 0, event_edits: 0 } }),
   panelHead: () => ({ started: 1, personas: 1 }),
   changeGeneration: () => 0,
-  homeVersions: async () => ({ started: 1, events: 0, event_edits: 0, work: 0, personas: 1, working: 0 }),
-  work: async (repo: string) => ({ repo, work_rev: 0, title: "</script><b>" }),
-  eventsOf: async (id: string) => ({ id, events: [], events_more: false, events_range: { oldest: null, newest: null }, versions: { events: 0, event_edits: 0 } }),
+  transcriptDesk: { liveActivity: () => ({ rev: 0, rows: new Map() }) },
+  issueDesk: { work: async (repo: string) => ({ repo, work_rev: 0, title: "</script><b>" }) },
   subscribe: () => () => {},
-  addRepo: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
-  cloneRepo: async (name: string) => ({ name, present: true }),
-  signinCallback: async (code: unknown, state: unknown) => {
-    if (state !== "St4te") throw new DenError("not_found", "承認を待っているサインインがありません");
-    return `~/.claude-${String(code)}`;
+  repoDesk: {
+    add: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
+    clone: async (name: string) => ({ name, present: true }),
+  },
+  emergencyDesk: { emergencyStop: async (repo: string) => ({ repo, stopped: true }) },
+  signinDesk: {
+    signinCallback: async (code: unknown, state: unknown) => {
+      if (state !== "St4te") throw new DenError("not_found", "承認を待っているサインインがありません");
+      return `~/.claude-${String(code)}`;
+    },
   },
 } as unknown as Manager;
 
@@ -107,7 +115,7 @@ test("サインインの受け口（GET /signin/callback）は cookie で確か�
   expect((await call("/signin/callback?code=acme&state=St4te", { method: "POST", headers: { Cookie: cookie, Origin: ORIGIN } })).status).toBe(405);
 });
 
-test("/api/add_repo と /api/clone_repo だけ、ログインしていればアイドル切断を外す（clone を待つため）", async () => {
+test("長く待つツール（clone と緊急停止など）だけ、ログインしていればアイドル切断を外す", async () => {
   const cookie = await session();
   const timeouts: Array<[string, number]> = [];
   const server = { timeout: (request: Request, seconds: number) => void timeouts.push([new URL(request.url).pathname, seconds]) };
@@ -120,6 +128,8 @@ test("/api/add_repo と /api/clone_repo だけ、ログインしていればア�
   expect(timeouts).toEqual([["/api/add_repo", 0]]);
   expect((await post("/api/clone_repo", { Cookie: cookie }, { name: "den" })).status).toBe(200);
   expect(timeouts).toEqual([["/api/add_repo", 0], ["/api/clone_repo", 0]]);
+  expect((await post("/api/emergency_stop", { Cookie: cookie }, { repo: "den" })).status).toBe(200);
+  expect(timeouts.at(-1)).toEqual(["/api/emergency_stop", 0]);
 });
 
 test("/api/events は cookie で確かめ、GET だけを受け、Origin が付いていれば自分のサイトのものだけ。リビジョンが整数でなければ 400。ないリポジトリは gone で伝える", async () => {
@@ -389,10 +399,10 @@ test("service worker は、新しい通知を受けたら、答え済み・取�
   expect((await workerPush(["#q2"], plain)).sort()).toEqual(["#q12", "#q2"]);
 });
 
-test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、つながりませんのページの地はコンソールの地と同じ色", async () => {
+test("manifest は地の色を持ち、向きを決めず、タイトルバーをなくす。service worker はキャッシュを使わず、theme-color・ログインの画面・つながりませんのページの地はコンソールの地と同じ色", async () => {
   const manifest = (await (await call("/manifest.webmanifest")).json()) as Record<string, unknown>;
-  expect(manifest.theme_color).toBe("#f9f9f9");
-  expect(manifest.background_color).toBe("#f9f9f9");
+  expect(manifest.theme_color).toBe(GROUND.light);
+  expect(manifest.background_color).toBe(GROUND.light);
   expect(manifest.display).toBe("standalone");
   // アプリとして開いたウィンドウでは、タイトルバーをなくす（対応しないところは standalone）
   expect(manifest.display_override).toEqual(["window-controls-overlay"]);
@@ -411,6 +421,18 @@ test("manifest は地の色を持ち、向きを決めず、タイトルバー�
       expect(page).toContain(`--bg:${GROUND[scheme]};--card:${CARD[scheme]};`);
     }
   }
+  // ログインの画面の地と、どのページの theme-color も同じ
+  const login = await (await call("/login")).text();
+  expect(login).toContain(`body{background:${GROUND.light};`);
+  expect(login).toContain(`@media (prefers-color-scheme:dark){body{background:${GROUND.dark};`);
+  for (const page of [login, consoleDocument(), OFFLINE_PAGE, halt]) {
+    const colors = [...page.matchAll(/<meta name="theme-color" content="([^"]+)" media="\(prefers-color-scheme: (light|dark)\)">/g)].map((m) => [m[2], m[1]]);
+    expect(colors).toEqual([["light", GROUND.light], ["dark", GROUND.dark]]);
+  }
+  // Android のアプリの地の色も同じ
+  const activity = await Bun.file("android/app/src/main/java/io/github/cognitom/den/MainActivity.java").text();
+  expect(activity).toContain(`BG_LIGHT = Color.parseColor("${GROUND.light}");`);
+  expect(activity).toContain(`BG_DARK = Color.parseColor("${GROUND.dark}");`);
 });
 
 test("ログインの画面と「つながりません」の画面は、タイトルバーをなくしたウィンドウで上端につかめるバーを置き、内容をその下から始める", async () => {
@@ -531,8 +553,8 @@ test("/ と /r/<短縮名> は同じコンソールのページを返し、CSP �
   expect(response.headers.get("set-cookie")).toBeNull();
   expect(text).toContain('<link rel="manifest" href="/manifest.webmanifest">');
   // ステータスバーの色はコンソールの地の色（明暗）。iOS のホーム画面のアプリは地を一番上まで広げ、名前は den
-  expect(text).toContain('<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">');
-  expect(text).toContain('<meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">');
+  expect(text).toContain(`<meta name="theme-color" content="${GROUND.light}" media="(prefers-color-scheme: light)">`);
+  expect(text).toContain(`<meta name="theme-color" content="${GROUND.dark}" media="(prefers-color-scheme: dark)">`);
   expect(text).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
   expect(text).toContain('<meta name="apple-mobile-web-app-title" content="den">');
   expect(text).toContain("viewport-fit=cover");

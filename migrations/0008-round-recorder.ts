@@ -3,7 +3,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { MigrationContext } from "../src/migrations.ts";
+import type { MigrationContext } from "../src/maintenance/migrations.ts";
 
 const COLUMNS = [
   ["recorded_by", "TEXT"],

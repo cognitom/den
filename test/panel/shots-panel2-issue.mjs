@@ -5,7 +5,8 @@
 //   列を並べる幅: fit（#55。PR の本文は 1/3 で切れる）・open（PR の本文を開いた形）・two（PR が 2 本の #56）・two-picked（リストで #94 を選んだ形）・pull（イシューのない PR #97）・
 //   done（「完了」の #49）・old（どの一覧にもない #12）
 //   444: phone（イシューの列）・phone-pr（下のスイッチで PR の列）・phone-open（PR の本文を開いた形）・phone-log（ログの列）
-//   どの幅も acts-now（#90 の「要検討」「キュー」）・acts-later（#74 の「検討する」）・acts-ext（「外から」の #301 の「受け入れる」）
+//   どの幅も stopped（#55 の「停止」を押した後。444 では stopped-log（ログの列）も）・acts-now（#90 の「要検討」「キュー」）・acts-later（#74 の「検討する」）・acts-ext（「外から」の #301 の「受け入れる」）・
+//   pull-queue（オーナーのない PR #99 の「キュー」）・pull-stop（キューの PR #97 の「停止」）・pull-stopped（#97 の「停止」を押した後）
 // 指で触れる幅では、カードの上から横に払うと列の並びが動くことを確かめ、444 では続けて 2 回払うと 2 列先に止まることと、指を置いた要素が外れても下のスイッチで列が動くことと、戻る 1 回でイシューの列に着くことを確かめる。
 // 「要検討」を素早く 2 度押しても、set_later を 1 回だけ送ることも確かめる
 import { cardSwipe, liftDetached, twoSwipes } from "./swipe.mjs";
@@ -120,10 +121,36 @@ export async function panel2IssueShots({ browser, scene, origin, addStub, shot, 
       await page.waitForTimeout(150);
       await shoot("old");
     }
+    // 「停止」を押した後。ボタンが「要検討」「キュー」に替わり、オーナーが外れ、トーストで知らせ、ログの先頭に「#55 を停止した」が出る
+    // 同じアドレスを開き直すと、前に積んだログの列の項目が残るので、別の issue を挟む
+    await open(90);
+    await open(55);
+    await page.click("#issueAct-stop");
+    await page.waitForSelector("#issueAct-advance", { timeout: 3000 }).catch(() => wrong.push("「停止」を押しても「キュー」に替わらない"));
+    await page.getByText("#55 の停止を").waitFor({ timeout: 3000 }).catch(() => wrong.push("「停止」を押しても知らせない"));
+    await page.waitForFunction(() => document.getElementById("issueLogScroll")?.textContent.includes("#55 を停止した"), null, { timeout: 3000 }).catch(() => wrong.push("ログに「#55 を停止した」が出ない"));
+    await page.waitForTimeout(300);
+    await shoot("stopped");
+    if (one) {
+      if ((await page.getAttribute("#issueTab-issue", "aria-selected")) !== "true") wrong.push("「停止」を押すと、イシューの列から動く");
+      await page.click("#issueTab-log");
+      await page.waitForTimeout(600);
+      await shoot("stopped-log");
+    }
     for (const [what, n, list] of [["acts-now", 90], ["acts-later", 74], ["acts-ext", 301, "&ext=1"]]) {
       await open(n, list);
       await shoot(what);
     }
+    // イシューのない PR。オーナーのない #99 は「キュー」、キューの #97 は「停止」とマージ権のスイッチ。#97 の「停止」を押すと「キュー」に替わり、オーナーとスイッチが外れる
+    await open(99);
+    await shoot("pull-queue");
+    await open(97);
+    await shoot("pull-stop");
+    await page.click("#issueAct-stop");
+    await page.waitForSelector("#issueAct-advance", { timeout: 3000 }).catch(() => wrong.push("PR の「停止」を押しても「キュー」に替わらない"));
+    await page.getByText("PR #97 の停止を").waitFor({ timeout: 3000 }).catch(() => wrong.push("PR の「停止」を押しても知らせない"));
+    await page.waitForTimeout(300);
+    await shoot("pull-stopped");
     // 「要検討」を押すと、den の返事を待つ間から「検討する」に替わり、返ったリビジョンの一覧が届くまでそのまま。素早く 2 度押しても 1 回だけ送る
     await open(90);
     await page.evaluate(() => { const b = document.getElementById("issueAct-later"); b.click(); b.click(); });

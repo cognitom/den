@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExecResult, PrintExec } from "../src/claude.ts";
-import { Claude } from "../src/claude.ts";
-import { customNames, dayEnd, flashNames, Reporter, urgentPoint } from "../src/report.ts";
+import type { ExecResult, PrintExec } from "../src/claude/claude.ts";
+import { Claude } from "../src/claude/claude.ts";
+import { customNames, dayEnd, flashNames, Reporter, urgentPoint } from "../src/report/report.ts";
 import {
   CustomReporters,
   customFile,
@@ -18,7 +18,7 @@ import {
   reporterReply,
   runScript,
   type UrgentReport,
-} from "../src/reporters.ts";
+} from "../src/report/reporters.ts";
 
 const DAY = new Date(2026, 11, 5).getTime();
 const at = (hours: number, minutes = 0) => DAY + hours * 3_600_000 + minutes * 60_000;

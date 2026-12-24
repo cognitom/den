@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExecResult, PrintExec } from "../src/claude.ts";
-import { doctor, type DoctorOptions } from "../src/doctor.ts";
-import { filterPath } from "../src/filter-files.ts";
-import { buildRules, collectHelp, contextSource, excerptOf, runHelp, splitItems, tomlOf, unwrapSource, withWrappers } from "../src/rules-build.ts";
-import { BUNDLED_EXAMPLES, checkAll, rulesTable, runRules } from "../src/rules-cli.ts";
-import { checkExamples, parseExamples } from "../src/rules-md.ts";
-import { BUNDLED_RULES, currentRules, finishRules, loadRules, parseOffList, partSpan, prepareRules, readRuleFile, renderMatch, ruleEvents } from "../src/rules.ts";
-import { TalkReader } from "../src/talk.ts";
+import type { ExecResult, PrintExec } from "../src/claude/claude.ts";
+import { doctor, type DoctorOptions } from "../src/maintenance/doctor.ts";
+import { filterPath } from "../src/filter/filter-files.ts";
+import { buildRules, collectHelp, contextSource, excerptOf, runHelp, splitItems, tomlOf, unwrapSource, withWrappers } from "../src/filter/rules-build.ts";
+import { BUNDLED_EXAMPLES, checkAll, rulesTable, runRules } from "../src/filter/rules-cli.ts";
+import { checkExamples, parseExamples } from "../src/filter/rules-md.ts";
+import { BUNDLED_RULES, currentRules, finishRules, loadRules, parseOffList, partSpan, prepareRules, readRuleFile, renderMatch, ruleEvents } from "../src/filter/rules.ts";
+import { TalkReader } from "../src/transcript/talk.ts";
 
 const USER_MD = await Bun.file(join(import.meta.dir, "fixtures/filter-user.md")).text();
 const USER_TOML = await Bun.file(join(import.meta.dir, "fixtures/filter-user.toml")).text();
@@ -719,7 +719,7 @@ test("前の名前の den rules は知らないコマンドで、使い方を出
   expect((await run("filter", [])).code).toBe(0);
   expect((await run("filter", ["--check"])).code).toBe(0);
   expect((await run("filter", ["--nope"])).stderr).toContain("den filter build [--user]");
-});
+}, 30_000); // 起動を 6 回くり返すので、負荷が高いと 5 秒を超える
 
 // den filter build
 

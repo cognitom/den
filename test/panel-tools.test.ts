@@ -1,81 +1,113 @@
 import { expect, test } from "bun:test";
-import { handleApi } from "../src/api.ts";
-import { DenError } from "../src/errors.ts";
+import { handleApi } from "../src/api/api.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { handleMcp } from "../src/mcp.ts";
-import { callTool, MCP_TOOLS, PANEL_TOOLS } from "../src/tools.ts";
+import { handleMcp } from "../src/mcp/mcp.ts";
+import { callTool, MCP_TOOLS, PANEL_TOOLS } from "../src/mcp/tools.ts";
 
 // コンソールだけが使うツール。HTTP サーバーの /api/ で呼ぶ
 
 const mergeCalls: unknown[][] = [];
 const manager = {
   daemon: () => ({ ok: true, max_online: 10 }),
-  list: async () => [{ id: "a" }],
-  setMerge: async (id: string, mode: unknown, issues: unknown) => {
-    mergeCalls.push([id, mode, issues]);
-    return { mode, issues };
+  personaDesk: { list: async () => [{ id: "a" }] },
+  mergeDesk: {
+    setMerge: async (id: string, mode: unknown, issues: unknown) => {
+      mergeCalls.push([id, mode, issues]);
+      return { mode, issues };
+    },
   },
-  acceptIssue: async (repo: string, issue: unknown) => ({ repo, issue, accepted: true }),
-  requestReview: async (repo: string, issue: unknown) => ({ repo, issue, persona: { id: "a", name: "表示A" } }),
-  advanceIssue: async (repo: string, issue: unknown, persona: string) => ({ repo, issue, persona: { id: persona, name: "表示A/担当" }, position: 2 }),
-  askNap: async (id: string) => ({ id, name: "表示A" }),
-  askNapAll: async () => ({ now: 2, later: 3 }),
-  setModel: async (id: string, model: string | null) => ({ id, model }),
-  getIssue: async (repo: string, issue: unknown) => {
-    if (issue === 9) throw new DenError("invalid", "#9 は issue ではありません（PR の番号か、ない番号です）");
-    return { number: issue, title: "題", body: "## 本文\n\n- 項目", state: "open", labels: ["bug"], author: "someone", created_at: 1000, updated_at: 2000, url: `https://github.com/o/${repo}/issues/${issue}` };
+  queueDesk: {
+    advanceIssue: async (repo: string, issue: unknown, persona: string) => ({ repo, issue, persona: { id: persona, name: "表示A/担当" }, position: 2 }),
+    stopIssue: async (repo: string, issue: unknown) => ({ repo, issue, persona: { id: "a", name: "表示A" }, work_rev: 3 }),
   },
-  closedIssues: async (repo: string, query: unknown) => ({ repo, query, issues: [], more: false }),
-  flagDigest: (message: unknown, flagged: unknown) => ({ message, flagged, flagged_at: flagged ? 1000 : null, rev: 3 }),
-  acceptFinding: async (repo: string, finding: unknown) => ({ repo, finding, persona: { id: "a", name: "💻 表示A" } }),
-  splitFinding: async (repo: string, finding: unknown) => ({ repo, finding, split: true, persona: { id: "a", name: "💻 表示A" } }),
-  flaggedDigests: async () => ({ digests: [] }),
-  timeline: async (before: unknown, limit: unknown) => ({ before: before ?? null, limit: limit ?? null, events: [], more: false, latest: 0 }),
-  repoTimeline: async (repo: string, before: unknown, limit: unknown) => ({ repo, before: before ?? null, limit: limit ?? null, events: [], more: false }),
-  workingIssues: async () => ({ issues: [] }),
-  activity: async () => ({ personas: [] }),
-  issueLog: async (repo: string, issue: unknown, before: unknown, limit: unknown) => ({ repo, issue, before: before ?? null, limit: limit ?? null, events: [] }),
-  listQuestions: async (repo: unknown, waiting?: unknown) => ({ repo, ...(waiting === undefined ? {} : { waiting }), personas: [], questions_rev: {} }),
-  answerQuestion: async (id: unknown, choice: unknown) => ({ id, choice }),
-  dismissQuestion: async (id: unknown) => ({ id, dismissed: true }),
-  explainCommand: async (persona: string, seq: unknown) => ({ persona: { id: persona, name: "💻 表示A" }, support: { id: "_support", name: "🛟 サポート" }, seq }),
-  listRepos: async () => ({ repos: [] }),
-  addRepo: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
-  previewScan: async (dir: string) => ({ dir, candidates: [], conflicts: [], skipped: [] }),
-  editRepo: async (name: string, changes: object) => ({ name, changes }),
-  cloneRepo: async (name: string) => ({ name, present: true }),
-  canonRemote: async () => ({ remote: null, account: "me" }),
-  connectCanon: async (repo: string, visibility: unknown) => ({ remote: { name: "origin", url: `https://github.com/${repo}.git`, repo }, created: true, visibility, pushed: false, push_error: null }),
-  disconnectCanon: async () => ({ removed: null }),
-  setCanonSync: async (sync: unknown) => ({ sync, pushed: false, push_error: null }),
-  listFilters: async () => ({ entries: [], off: [], off_error: null }),
-  setFilterOff: async (id: unknown, off: unknown) => ({ id, off, off_ids: off ? [id] : [] }),
-  listLogFilter: () => ({ tools: [], learned_at: null, learning: true }),
-  setLogFilter: async (name: unknown, choice: unknown) => ({ name, choice: choice === "default" ? null : choice }),
-  customFilter: async () => ({ text: null, toml: false, build: { state: "idle" } }),
-  saveCustomFilter: async (text: unknown) => ({ text, toml: false, build: { state: "building" } }),
-  getMeeting: async () => ({ frequency: "manual", last_at: null, next_at: null, running: null, last_result: null }),
-  setMeetingFrequency: async (frequency: unknown) => ({ frequency, last_at: null, next_at: null, running: null, last_result: null }),
-  stepMemoryCapacity: async (delta: number) => ({ frequency: "manual", last_at: null, next_at: null, running: null, last_result: null, memory_capacity: 80 + delta }),
-  openMeeting: async () => ({ frequency: "manual", last_at: 1, next_at: null, running: { started_at: 1 }, last_result: null }),
-  listSharedMemory: async () => ({ items: [] }),
-  getSharedMemory: async (name: unknown) => ({ name, title: "題", description: "要点", type: "feedback", text: "本文" }),
-  deleteSharedMemory: async (name: unknown) => ({ name, lines_removed: 2 }),
-  setSharedMemoryCore: async (name: unknown, core: unknown) => ({ name, core }),
-  listReports: async (input: object) => ({ input, today: "2026-12-04", months: [], days: [], more: false }),
-  getPush: () => ({ public_key: "B", kinds: null }),
-  setPush: (_subscription: unknown, kinds: unknown) => ({ kinds }),
-  removePush: () => ({ removed: true }),
-  listSignins: async () => ({ profiles: [] }),
-  getSignin: (profile: string) => ({ profile, state: "idle" }),
-  startSignin: (profile: string) => ({ profile, state: "starting" }),
-  sendSigninCode: (profile: string) => ({ profile, state: "checking" }),
-  getReport: async (name: unknown) => ({ name, kind: "flash", day: "2026-12-04", text: "# 速報" }),
-  work: async (repo: string) => {
-    if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
-    return { repo, issues: [], pulls: [] };
+  issueDesk: {
+    acceptIssue: async (repo: string, issue: unknown) => ({ repo, issue, accepted: true }),
+    requestReview: async (repo: string, issue: unknown) => ({ repo, issue, persona: { id: "a", name: "表示A" } }),
+    getIssue: async (repo: string, issue: unknown) => {
+      if (issue === 9) throw new DenError("invalid", "#9 は issue ではありません（PR の番号か、ない番号です）");
+      return { number: issue, title: "題", body: "## 本文\n\n- 項目", state: "open", labels: ["bug"], author: "someone", created_at: 1000, updated_at: 2000, url: `https://github.com/o/${repo}/issues/${issue}` };
+    },
+    closedIssues: async (repo: string, query: unknown) => ({ repo, query, issues: [], more: false }),
+    workingIssues: async () => ({ issues: [] }),
+    issueLog: async (repo: string, issue: unknown, before: unknown, limit: unknown) => ({ repo, issue, before: before ?? null, limit: limit ?? null, events: [] }),
+    work: async (repo: string) => {
+      if (repo === "nope") throw new DenError("not_found", "リポジトリが見つかりません");
+      return { repo, issues: [], pulls: [] };
+    },
+    refreshWork: async (repo: string) => ({ repo, issues: [], pulls: [], refreshed: true }),
   },
-  refreshWork: async (repo: string) => ({ repo, issues: [], pulls: [], refreshed: true }),
+  emergencyDesk: {
+    emergencyStop: async (repo: string) => ({ repo, stopped: true, personas: [], failed: [] }),
+    emergencyResume: async (repo: string) => ({ repo, stopped: false }),
+  },
+  napDesk: {
+    askNap: async (id: string) => ({ id, name: "表示A" }),
+    askNapAll: async () => ({ now: 2, later: 3 }),
+  },
+  powerDesk: { setModel: async (id: string, model: string | null) => ({ id, model }) },
+  eventDesk: {
+    flagDigest: (message: unknown, flagged: unknown) => ({ message, flagged, flagged_at: flagged ? 1000 : null, rev: 3 }),
+    flaggedDigests: async () => ({ digests: [] }),
+    timeline: async (before: unknown, limit: unknown) => ({ before: before ?? null, limit: limit ?? null, events: [], more: false, latest: 0 }),
+    repoTimeline: async (repo: string, before: unknown, limit: unknown) => ({ repo, before: before ?? null, limit: limit ?? null, events: [], more: false }),
+    activity: async () => ({ personas: [] }),
+  },
+  questionDesk: {
+    changeDeclined: async (repo: string, finding: unknown, to: "accepted" | "split") => ({ repo, finding, ...(to === "split" ? { split: true } : {}), persona: { id: "a", name: "💻 表示A" } }),
+    listQuestions: async (repo: unknown, waiting?: unknown) => ({ repo, ...(waiting === undefined ? {} : { waiting }), personas: [], questions_rev: {} }),
+    answerQuestion: async (id: unknown, choice: unknown) => ({ id, choice }),
+    dismissQuestion: async (id: unknown) => ({ id, dismissed: true }),
+    explainCommand: async (persona: string, seq: unknown) => ({ persona: { id: persona, name: "💻 表示A" }, support: { id: "_support", name: "🛟 サポート" }, seq }),
+    getPush: () => ({ public_key: "B", kinds: null }),
+    setPush: (_subscription: unknown, kinds: unknown) => ({ kinds }),
+    removePush: () => ({ removed: true }),
+  },
+  repoDesk: {
+    list: async () => ({ repos: [] }),
+    add: async (repo: string, dir: string) => ({ name: "den", repo, path: dir, cloned: true }),
+    previewScan: async (dir: string) => ({ dir, candidates: [], conflicts: [], skipped: [] }),
+    edit: async (name: string, changes: object) => ({ name, changes }),
+    clone: async (name: string) => ({ name, present: true }),
+  },
+  canonDesk: {
+    canonRemote: async () => ({ remote: null, account: "me" }),
+    connectCanon: async (repo: string, visibility: unknown) => ({ remote: { name: "origin", url: `https://github.com/${repo}.git`, repo }, created: true, visibility, pushed: false, push_error: null }),
+    disconnectCanon: async () => ({ removed: null }),
+    setCanonSync: async (sync: unknown) => ({ sync, pushed: false, push_error: null }),
+  },
+  filterDesk: {
+    list: async () => ({ entries: [], off: [], off_error: null }),
+    setOff: async (id: unknown, off: unknown) => ({ id, off, off_ids: off ? [id] : [] }),
+    custom: async () => ({ text: null, toml: false, build: { state: "idle" } }),
+    save: async (text: unknown) => ({ text, toml: false, build: { state: "building" } }),
+  },
+  logFilterDesk: {
+    list: () => ({ tools: [], learned_at: null, learning: true }),
+    set: async (name: unknown, choice: unknown) => ({ name, choice: choice === "default" ? null : choice }),
+  },
+  meetingDesk: {
+    requireMeeting: () => ({
+      get: async () => ({ frequency: "manual", last_at: null, next_at: null, running: null, last_result: null }),
+      setFrequency: async (frequency: unknown) => ({ frequency, last_at: null, next_at: null, running: null, last_result: null }),
+      stepCapacity: async (delta: number) => ({ frequency: "manual", last_at: null, next_at: null, running: null, last_result: null, memory_capacity: 80 + delta }),
+    }),
+    openMeeting: async () => ({ frequency: "manual", last_at: 1, next_at: null, running: { started_at: 1 }, last_result: null }),
+    requireShared: () => ({
+      list: async () => ({ items: [] }),
+      get: async (name: unknown) => ({ name, title: "題", description: "要点", type: "feedback", text: "本文" }),
+    }),
+    deleteSharedMemory: async (name: unknown) => ({ name, lines_removed: 2 }),
+    setSharedMemoryCore: async (name: unknown, core: unknown) => ({ name, core }),
+    listReports: async (input: object) => ({ input, today: "2026-12-04", months: [], days: [], more: false }),
+    requireReports: () => ({ get: async (name: unknown) => ({ name, kind: "flash", day: "2026-12-04", text: "# 速報" }) }),
+  },
+  signinDesk: {
+    listSignins: async () => ({ profiles: [] }),
+    getSignin: (profile: string) => ({ profile, state: "idle" }),
+    startSignin: (profile: string) => ({ profile, state: "starting" }),
+    sendSigninCode: (profile: string) => ({ profile, state: "checking" }),
+  },
 } as unknown as Manager;
 
 /** `/api/<name>` を呼び、ステータスコードとボディの JSON を返す。 */
@@ -98,6 +130,9 @@ const PANEL_ONLY_NAMES = [
   "accept_issue",
   "request_review",
   "advance_issue",
+  "stop_issue",
+  "emergency_stop",
+  "emergency_resume",
   "ask_nap",
   "ask_nap_all",
   "set_model",
@@ -192,6 +227,9 @@ test("コンソールだけのツールは MCP の tools/list に出さず、too
     ["accept_issue", { repo: "a", issue: 7 }],
     ["request_review", { repo: "a", issue: 7 }],
     ["advance_issue", { repo: "a", issue: 7, persona: "a" }],
+    ["stop_issue", { repo: "a", issue: 7 }],
+    ["emergency_stop", { repo: "a" }],
+    ["emergency_resume", { repo: "a" }],
     ["ask_nap", { id: "a" }],
     ["ask_nap_all", {}],
     ["set_model", { id: "a", model: "opus" }],

@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { currentLogFilter, exampleText, filterName, LogFilterDesk, shown, shownByDefault } from "../src/log-filter.ts";
-import { parseSwitch as parseLogFilter, rewriteSwitch as rewriteLogFilter } from "../src/switch-file.ts";
-import { TalkReader } from "../src/talk.ts";
-import type { ToolName } from "../src/uses.ts";
+import { LogFilterDesk } from "../src/desk/log-filter-desk.ts";
+import { currentLogFilter, exampleText, filterName, shown, shownByDefault } from "../src/filter/log-filter.ts";
+import { parseSwitch as parseLogFilter, rewriteSwitch as rewriteLogFilter } from "../src/filter/switch-file.ts";
+import type { State } from "../src/state/state.ts";
+import { TalkReader } from "../src/transcript/talk.ts";
+import type { ToolName } from "../src/transcript/uses.ts";
 
 let dir: string;
 
@@ -128,8 +130,12 @@ test("その名前の行を 1 行だけにし、既定に戻すと行を消す�
   expect(rewriteLogFilter("off Edit#うるさい\n", "Edit", "off")).toBe("off Edit#うるさい\n");
 });
 
+/** 見つけた名前が `names` の、コンソールのツールの部品。 */
+const deskOf = (configDir: string, names: ToolName[] = []) =>
+  new LogFilterDesk({ state: { core: { events: { toolsState: () => null, toolNames: () => names } } } as unknown as State, configDir });
+
 test("同じ大きさ・同じ更新時刻に書き換えても、コンソールのツールで置き換えれば読み直す", async () => {
-  const desk = new LogFilterDesk({ configDir: dir });
+  const desk = deskOf(dir);
   const path = join(dir, "log.switch");
   await desk.set("Read", "on");
   const at = new Date("2026-11-26T00:00:00Z");
@@ -141,9 +147,8 @@ test("同じ大きさ・同じ更新時刻に書き換えても、コンソー�
 });
 
 test("コンソールのツールで切り替えると、log.switch の行が書き換わり、一覧の選択と今出すかも変わる", async () => {
-  const desk = new LogFilterDesk({ configDir: join(dir, "config") });
-  const names = [tool("Read"), tool("Edit"), mcp("example", "send"), skill("engineering:code-review")];
-  const rowsOf = () => desk.rows(names).map(({ name, default: base, choice, shown, toggleable }) => [name, base, choice, shown, toggleable]);
+  const desk = deskOf(join(dir, "config"), [tool("Read"), tool("Edit"), mcp("example", "send"), skill("engineering:code-review")]);
+  const rowsOf = () => desk.list().tools.map(({ name, default: base, choice, shown, toggleable }) => [name, base, choice, shown, toggleable]);
   expect(rowsOf()).toEqual([
     ["Bash", "on", null, true, false],
     ["SendMessage", "on", null, true, false],

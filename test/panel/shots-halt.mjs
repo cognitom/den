@@ -1,11 +1,11 @@
-// den のマイグレーションが止まったときのページ（src/site-page.ts の haltPage。#815）。
+// den のマイグレーションが止まったときのページ（src/web/site-page.ts の haltPage。#815）。
 // 手元（127.0.0.1）に den の代わりのサーバーを立て、止まっている間はコンソールのページの代わりにこのページを、/health は halted: true を返す。
 // 撮るのは、手順が失敗したときと記録が古すぎるときの 2 つを、明暗と 360px・1440px で（halt-<failed|old>-<明暗>-<幅>.png）。
 // 1 つの仕事（failed の明るい画面）では、コピーのボタンと、den が起動し直したら（届かなくなった後に届いたら・止まっていない den が答えたら）
 // 自動でいつものコンソールに戻ること、アプリに戻って見えたときに開き直すことも確かめる。
 import { createServer } from "node:http";
-import { haltPage, HALT_POLL_MS } from "../../src/site-page.ts";
-import { haltRequest, haltUrl } from "../../src/migrations.ts";
+import { haltPage, HALT_POLL_MS } from "../../src/web/site-page.ts";
+import { haltRequest, haltUrl } from "../../src/maintenance/migrations.ts";
 import { forwardUntil } from "./clock.mjs";
 
 export const HALT_WIDTHS = [360, 1440];

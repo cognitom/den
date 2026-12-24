@@ -30,9 +30,9 @@ public class MainActivity extends Activity {
     private static final String KEY_ORIGIN = "origin";
     /** リンクを、den のタスクで開き直した印。 */
     private static final String EXTRA_REOPENED = "io.github.cognitom.den.REOPENED";
-    /** ログインや「つながりません」などの単独のページの地と、PWA のテーマの色（src/site-page.ts の BG）。 */
-    private static final int BG_LIGHT = Color.parseColor("#f9f9f9");
-    private static final int BG_DARK = Color.parseColor("#151515");
+    /** ログインや「つながりません」などの単独のページの地と、PWA のテーマの色（src/web/site-page.ts の GROUND）。 */
+    private static final int BG_LIGHT = Color.parseColor("#efefef");
+    private static final int BG_DARK = Color.parseColor("#0b0b0b");
 
     /** den の HTTP サーバーのポート（tailscale serve の 7443）。 */
     private static final int DEN_PORT = 7443;

@@ -2,7 +2,7 @@
 // - イシューの列: ヘッダーに状態のアイコンと番号と、右端にまとまりごとのボタンかマージ権のスイッチ。その下に、タイトル（右端に GitHub へのリンク）、オーナー、
 //   PR のリスト（閉じた PR も。押すと、その PR を PR の列に出す）、本文（全部）、PR の列に出さない回のレビューの指摘。
 // - PR の列: リストで選んだ PR（選んでいなければ最後に更新した PR）。タイトル、作成した担当とブランチ、変化量、本文（画面の高さの 1/3 で切り、「続きを表示」で開閉）、その PR のレビューの指摘。
-//   一覧で PR を選んだときは、イシューの列を出さずに PR の列だけを出し、ヘッダーにマージ権のスイッチとオーナーを置く。
+//   一覧で PR を選んだときは、イシューの列を出さずに PR の列だけを出し、ヘッダーに「停止」か「キュー」とマージ権のスイッチ、タイトルの下にオーナーを置く。
 // - ログの列: ヘッダーに記録を集めた条件（引いた番号、閉じる PR の番号、ブランチ名）のピル。中身はホームの issue の列と同じ並び（IssueColumn.tsx の IssueLogFeed）。
 // イシューの列と PR の列は、カードを下に引くと本文を読み直す（PullReload.tsx。イシューの列はログも）。ログの列は引かない。
 // 中身の決め方は issue-model.ts、読むものは issue-data.ts。指摘の行と記録の行は、ホームの issue の列の部品（IssueColumn.tsx）を使う。
@@ -12,7 +12,7 @@ import { Button as PillButton } from "./Button.tsx";
 import { Box } from "./Card.tsx";
 import type { DiffSize, Persona, PersonaList, Work, ClosedItem } from "./den.ts";
 import { people } from "./home-model.ts";
-import { AllGreenMark, ExtIcon, PlayIcon, RadarIcon, RightIcon, ShieldIcon, TalkIcon, UndoIcon, WarnIcon } from "./icons.tsx";
+import { AllGreenMark, ExtIcon, PlayIcon, RadarIcon, RightIcon, ShieldIcon, StopIcon, TalkIcon, UndoIcon, WarnIcon } from "./icons.tsx";
 import { ClippedBody, BodyMarkdown } from "./IssueBody.tsx";
 import { IssueLogFeed, IssueMark, OwnerRow, RoundCard } from "./IssueColumn.tsx";
 import { type FindingsOf, LOG_NEAR, useFindings, useIssueBody, useIssueLog } from "./issue-data.ts";
@@ -205,35 +205,58 @@ function HeadSwitch({ part }: { part: Part }) {
   );
 }
 
-/**
- * ヘッダーの右端の、まとまりごとのボタン。イシュー: 「要検討」と「キュー」（den が advance_issue を受けられなければ「要検討」だけ）。
- * 要検討: 「検討する」。外から: 「受け入れる」。キューの issue と、open な issue でないものには出さない。押している間は、どのボタンも押せない。
- */
-function Acts({ c, work, raw, acts, canAdvance }: { c: Contents; work: Work; raw: Work; acts: IssueActs; canAdvance: boolean }) {
-  const it = work.issues.find((i) => i.number === c.n);
-  if (!it || !acts.ready) return null;
-  const n = it.number;
+/** 番号 n のヘッダーのボタンを作る関数。どれかを押している間は、どのボタンも押せない。 */
+const pillOf = (acts: IssueActs, n: number) => (act: string, icon: ReactNode, text: string, said: string, press: () => void) => {
   const off = acts.busy !== null;
-  const pill = (act: string, icon: ReactNode, text: string, said: string, press: () => void) => (
+  return (
     <PillButton key={act} className={styles.ipill} id={`issueAct-${act}`} data-issue-act={act} aria-label={said} aria-disabled={off || undefined} aria-busy={acts.busy === n || undefined} onPress={() => !off && press()}>
       {icon}
       <span>{text}</span>
     </PillButton>
   );
+};
+
+/**
+ * PR の列のヘッダーの右端のボタン。キューと対応中: 「停止」（確かめは挟まない）。オーナーなし: 「キュー」。
+ * 出すのは、信頼するアカウントが作成した open な PR だけ。den が連絡係で知らせられなければ出さない。
+ */
+function PullActs({ n, work, acts, canAdvance }: { n: number; work: Work; acts: IssueActs; canAdvance: boolean }) {
+  const pr = work.pulls.find((x) => x.number === n);
+  if (!pr || pr.state !== "open" || pr.trusted !== true || !acts.ready || !canAdvance) return null;
+  const pill = pillOf(acts, n);
+  return (
+    <div key={n} className={styles.acts} data-testid="issue-acts">
+      {ownerOf(pr)
+        ? pill("stop", <StopIcon />, "停止", `PR #${n} を停止する`, () => acts.stop(n, false, `PR #${n}`))
+        : pill("advance", <PlayIcon />, "キュー", `PR #${n} をキューに入れる`, () => acts.advance(n, false))}
+    </div>
+  );
+}
+
+/**
+ * イシューの列のヘッダーの右端の、まとまりごとのボタン。イシュー: 「要検討」と「キュー」（den が advance_issue を受けられなければ「要検討」だけ）。
+ * 要検討: 「検討する」。外から: 「受け入れる」。キューと対応中: 「停止」（確かめは挟まない。den が連絡係で知らせられなければ出さない）。open な issue でないものには出さない。
+ */
+function Acts({ c, work, raw, acts, canAdvance }: { c: Contents; work: Work; raw: Work; acts: IssueActs; canAdvance: boolean }) {
+  const it = work.issues.find((i) => i.number === c.n);
+  if (!it || !acts.ready) return null;
+  const n = it.number;
+  const pill = pillOf(acts, n);
   // 受け入れた値が list_work に届く前（list_work ではまだ「外から」）か。引き継がないと、行が「外から」へ跳ね戻る
   const was = raw.issues.find((i) => i.number === n);
+  const accepted = was?.external === true;
   let pills: ReactNode;
   if (it.external === true) pills = pill("accept", <ShieldIcon />, "受け入れる", `#${n} を受け入れる`, () => acts.accept(n));
   else if (it.later === true) pills = pill("review", <TalkIcon />, "検討する", `#${n} の検討を頼む`, () => acts.review(n));
-  else if (!ownerOf(it)) {
-    const accepted = was?.external === true;
+  else if (!ownerOf(it))
     pills = (
       <>
         {pill("later", <UndoIcon />, "要検討", `#${n} を要検討にする`, () => acts.later(n, accepted))}
         {canAdvance ? pill("advance", <PlayIcon />, "キュー", `#${n} をキューに入れる`, () => acts.advance(n, accepted)) : null}
       </>
     );
-  } else return null;
+  else if (canAdvance) pills = pill("stop", <StopIcon />, "停止", `#${n} を停止する`, () => acts.stop(n, accepted));
+  else return null;
   return (
     <div key={`${n}:${it.external ? "ext" : it.later ? "later" : "now"}`} className={styles.acts} data-testid="issue-acts">
       {pills}
@@ -329,19 +352,25 @@ export function IssueCol({ d, work, raw, shape, personas, acts, canAdvance, onPi
 }
 
 /**
- * PR の列。一覧で PR を選んだときは、ヘッダーにマージ権のスイッチ（信頼するアカウントが立てたものだけ）、タイトルの下にオーナーを置く。
+ * PR の列。一覧で PR を選んだときは、ヘッダーに「停止」か「キュー」とマージ権のスイッチ（どちらも信頼するアカウントが立てたものだけ）、タイトルの下にオーナーを置く。
  */
-export function PullCol({ d, work, shape, personas, pullOpen, setPullOpen }: ColumnProps) {
+export function PullCol({ d, work, shape, personas, acts, canAdvance, pullOpen, setPullOpen }: ColumnProps) {
   const c = d.c!;
   const pr = c.shown!;
   const full = d.full!;
   const b = d.pullBody.data?.issue;
   const part = c.pull ? c.part : pullPart(c.part, full);
   const title = full.title ?? b?.title ?? "";
-  const sw = c.pull && c.it.trusted === true ? <HeadSwitch part={c.part} /> : null;
+  const end =
+    c.pull && c.it.trusted === true ? (
+      <>
+        <PullActs n={pr.number} work={work} acts={acts} canAdvance={canAdvance} />
+        <HeadSwitch part={c.part} />
+      </>
+    ) : null;
   const head = <Bar icon={<IssueMark i={part} />} n={pr.number} green={full.all_green === true} />;
   return (
-    <Column shape={shape} label="PR" pane="pull" head={head} end={sw} scrollKey={`${work.repo}#${c.n}:${pr.number}`} id="pullScroll" testId="pull-col" reload={{ run: () => d.pullBody.reload(), failed: `PR #${pr.number} を読み直せませんでした` }}>
+    <Column shape={shape} label="PR" pane="pull" head={head} end={end} scrollKey={`${work.repo}#${c.n}:${pr.number}`} id="pullScroll" testId="pull-col" reload={{ run: () => d.pullBody.reload(), failed: `PR #${pr.number} を読み直せませんでした` }}>
       <div className={styles.hd}>
         <TitleRow title={title} url={httpUrl(full.url) ?? httpUrl(b?.url)} n={pr.number} />
         <PullMeta pr={full} personas={personas} />

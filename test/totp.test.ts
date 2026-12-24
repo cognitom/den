@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { codeAt, encodeBase32, verifyCode } from "../src/totp.ts";
+import { codeAt, encodeBase32, verifyCode } from "../src/web/totp.ts";
 
 // RFC 6238 付録 B の SHA-1 の値（下 6 桁）
 const SECRET = encodeBase32(Buffer.from("12345678901234567890"));

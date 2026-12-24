@@ -17,7 +17,7 @@ den を呼ぶ入口は 3 つ。人格は MCP（ホストの中の Unix ソケッ
 
 ## ツール
 
-ツールの名前、引数の検証、den の処理の呼び出しは、ツールの層（`src/tools.ts`）に置く。ツールの層は、呼んだ入口（MCP か HTTP）に出すツールだけを実行し、出さないツールと知らないツールは `unknown_tool` で拒否する。ツールの一覧は付録 [`mcp-tools.md`](appendix/mcp-tools.md)。
+ツールの名前、引数の検証、den の処理の呼び出しは、ツールの層（`src/mcp/tools.ts`）に置く。ツールの層は、呼んだ入口（MCP か HTTP）に出すツールだけを実行し、出さないツールと知らないツールは `unknown_tool` で拒否する。ツールの一覧は付録 [`mcp-tools.md`](appendix/mcp-tools.md)。
 
 使う側のマーク（💬・🖥️・🛟）の意味は、[仕様](README.md)の「ツールのマーク」。
 

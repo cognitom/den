@@ -14,7 +14,7 @@ export const zoomQueries = {
 
 /**
  * アドレスの詳細の中心（クエリの at の値。記録の seq）。読めない値は null。
- * コンソール（address.ts）と、src/site.ts の /p/<id> の移し先が同じ読み方をする。
+ * コンソール（address.ts）と、src/web/site.ts の /p/<id> の移し先が同じ読み方をする。
  * @param {string | null} raw
  */
 export function readAt(raw) {

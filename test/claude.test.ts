@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Claude, type ExecOptions, locateClaude, spawnPrint, type StartOptions } from "../src/claude.ts";
+import { Claude, type ExecOptions, locateClaude, spawnPrint, type StartOptions } from "../src/claude/claude.ts";
 
 /** Claude.start に渡した引数を返す。 */
 async function startArgs(options: Partial<StartOptions>): Promise<string[]> {
@@ -35,6 +35,18 @@ test("version は時間切れを付けて claude --version を打ち、頭のバ
   expect(seen[0]?.timeout).toBeGreaterThan(0);
   await expect(reply("Claude Code\n").version()).rejects.toThrow("claude --version に失敗しました");
   await expect(reply("", 1).version()).rejects.toThrow("claude --version に失敗しました");
+});
+
+test("agents と stop は時間切れを付けて打つ。stop は agents より長く待つ", async () => {
+  const seen: ExecOptions[] = [];
+  const claude = new Claude(async (_args, options) => {
+    seen.push(options);
+    return { code: 0, stdout: "[]", stderr: "" };
+  });
+  await claude.agents();
+  await claude.stop("0000000a");
+  expect(seen[0]!.timeout).toBeGreaterThan(0);
+  expect(seen[1]!.timeout).toBeGreaterThan(seen[0]!.timeout!);
 });
 
 test("locateClaude は PATH の claude のリンクを辿った先のパスと mtime を返し、なければ null", async () => {

@@ -2,8 +2,8 @@
  * 解析を差し替えた Worker。コマンドに `SLOW<ミリ秒>` があれば、その時間だけ解析を塞ぐ（同じコマンドは 1 回だけ）。`THROW` があれば例外を投げ、`CRASH` があれば Worker ごと落ちる。
  */
 
-import { serveParser } from "../src/parse-job.ts";
-import { TALK_PARSERS } from "../src/talk.ts";
+import { serveParser } from "../src/transcript/parse-job.ts";
+import { TALK_PARSERS } from "../src/transcript/talk.ts";
 
 let last: string | null = null;
 

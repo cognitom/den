@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isExcludedFile, isLockFile, kindOf, splitDiff, sumDiff } from "../src/diff-size.ts";
+import { isExcludedFile, isLockFile, kindOf, splitDiff, sumDiff } from "../src/transcript/diff-size.ts";
 
 test("対象外フォルダを決めていなければ、途中に test か tests のフォルダがあるものだけを除く。ファイル名では見分けない", () => {
   for (const path of ["test/a.ts", "tests/unit/a.py", "src/Tests/a.php", "apps/web/TEST/fixtures/a.json"]) {

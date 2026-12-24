@@ -1,6 +1,6 @@
 // 大きな画面（画面の長い辺が 1200px 以上で、コンソールを 0.875 倍で描く）のしきい値と、HTTP サーバーの head の script。
 import { expect, test } from "bun:test";
-import { LARGE_SCREEN, LARGE_SCREEN_SCRIPT } from "../src/site-page.ts";
+import { LARGE_SCREEN, LARGE_SCREEN_SCRIPT } from "../src/web/site-page.ts";
 import { LARGE_SCREEN as CONSOLE_LARGE_SCREEN } from "../console/layout.ts";
 
 /** script を、決めた画面の大きさで走らせ、html に付いたマークを返す。 */

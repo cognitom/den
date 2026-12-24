@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { trustedAccounts } from "../src/issue-state.ts";
+import { trustedAccounts } from "../src/state/issue-state.ts";
 
 test("DEN_TRUSTED_ACCOUNTS は GitHub のアカウントをカンマか空白で区切って読み、頭の @ を外す", () => {
   expect(trustedAccounts(undefined)).toEqual([]);

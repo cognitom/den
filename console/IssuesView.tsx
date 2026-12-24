@@ -19,6 +19,7 @@ import { overWork, pullPart } from "./issue-model.ts";
 import { ExtSheet, IssueList } from "./IssueList.tsx";
 import { Seg, SegItem } from "./Seg.tsx";
 import { Head, TabBar, useShell } from "./Shell.tsx";
+import { StopBand } from "./StopBand.tsx";
 import { toast } from "./Toast.tsx";
 import { useDrift, useTouching } from "./touch.ts";
 import { CLOSED_NEAR, useClosed, useClosedFind, useIssueActs, useMergeStep, useWork, useWorking, useWorkReload } from "./work-data.ts";
@@ -537,6 +538,7 @@ function IssuesBody({ m, title }: { m: IssuesModel; title: ReactNode }) {
       <div ref={strip} className={styles.strip} data-testid="issue-strip" onScroll={onStripScroll} onTouchStartCapture={onStripTouch}>
         <section className={styles.one} data-pane="list" aria-label="イシューの一覧">
           <ListHeadBar m={m} title={title} live={m.pane === "list"} />
+          <StopBand daemon={m.list?.daemon} repo={m.repo ?? ""} />
           <ListBody m={m} onScroll={onListScroll} listRef={(el) => (list.current = el)} fits={fits} />
         </section>
         {m.shown !== null && panes.length > 1 ? <DetailPanes m={m} n={m.shown} /> : null}
@@ -547,6 +549,7 @@ function IssuesBody({ m, title }: { m: IssuesModel; title: ReactNode }) {
     <div className={styles.cols} data-testid="issue-cols">
       <section className={styles.list} aria-label="イシューの一覧">
         <ListHeadBar m={m} title={title} live />
+        <StopBand daemon={m.list?.daemon} repo={m.repo ?? ""} />
         <ListBody m={m} onScroll={onListScroll} listRef={(el) => (list.current = el)} fits={false} />
       </section>
       {m.selected !== null ? (

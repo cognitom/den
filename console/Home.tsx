@@ -17,6 +17,7 @@ import { FeedFilter } from "./FeedFilter.tsx";
 import { Head, TabBar, useShell } from "./Shell.tsx";
 import { HomeContext, type HomeCtx, Timeline, useAsk } from "./Timeline.tsx";
 import { useRecord } from "./Record.tsx";
+import { StopBands } from "./StopBand.tsx";
 import { toast } from "./Toast.tsx";
 import { useDrift, useTouching } from "./touch.ts";
 import styles from "./Home.module.css";
@@ -142,6 +143,7 @@ export function Home({ list, linked, tab, setTab }: HomeProps) {
       <div className={styles.cols} data-testid="home-cols">
         <section className={`${styles.col} ${styles.tl}`} aria-label="タイムライン">
           {band(true)}
+          <StopBands list={list} />
           {freshPill}
           <Card scroll className={styles.scroll} data-testid="home-timeline">
             <div ref={tlRef} className={styles.scrollIn} onScroll={onTimelineScroll} data-testid="home-tl">
@@ -184,6 +186,7 @@ export function Home({ list, linked, tab, setTab }: HomeProps) {
       <OneColumn tab={now} setTab={setTab} keys={[TIMELINE, ...(issues ?? []).map(issueKey)]}>
         <section className={styles.sec} data-home-pane={TIMELINE} id={paneId(TIMELINE)} role="tabpanel" aria-label="タイムライン">
           {band(now === TIMELINE)}
+          <StopBands list={list} />
           {freshPill}
           <Card shape="top" scroll className={styles.scroll}>
             <div ref={tlRef} className={`${styles.scrollIn} ${styles.oneIn}`} onScroll={onTimelineScroll} data-testid="home-tl">
@@ -224,7 +227,7 @@ function timelineBody(timeline: ReturnType<typeof useTimeline>, items: Item[], c
   );
 }
 
-/** 「↑ 新しい記録 n」。バーのすぐ下、列の中央に重ねる。押すと一番上へ移る。 */
+/** 「↑ 新しい記録 n」。バー（緊急停止中の帯があれば帯）のすぐ下、列の中央に重ねる。押すと一番上へ移る。 */
 function FreshPill({ n, onPress }: { n: number; onPress: () => void }) {
   return (
     <div className={styles.fresh}>

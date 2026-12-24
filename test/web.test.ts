@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { MAX_QUERY_LENGTH, webEvent, webVisit } from "../src/web.ts";
+import { MAX_QUERY_LENGTH, webEvent, webVisit } from "../src/transcript/web.ts";
 
 const textOf = (name: string, input: object) => {
   const visit = webVisit(name, input);

@@ -53,6 +53,9 @@ export const PANEL2_HOME_SCENES = {
   "home-base": { data: () => homeData(SCENES_NOW, false, false, false, "base"), tab: "#621" },
   "home-yesterday": { data: () => homeData(yesterday()) },
   "home-subagent": { data: () => homeData(SCENES_NOW, false, false, false, "subagent") },
+  // 緊急停止中の帯（#1456）。1 つと 2 つ停止中
+  "home-stopped-one": { data: () => ({ ...homeData(SCENES_NOW), stops: ["den"] }), all: true, widths: [444, 883, 1440] },
+  "home-stopped-two": { data: () => ({ ...homeData(SCENES_NOW), stops: ["den", "polar"] }), all: true, widths: [444, 883, 1440] },
   // 絞り込みのメニューを開いた所（444 と 1440 だけ）
   "home-menu": { data: () => homeData(SCENES_NOW), menu: true, widths: [444, 1440] },
   // PR の列とマージの列（#1349）。どれも 4 つの幅を明暗とも撮る。1 列では、PR の枠を見る列に替える
@@ -86,8 +89,31 @@ const TL = "[data-testid=home-tl]", MORE = "[data-testid=home-more]", ITEMS = "[
  * - home-questions: 答えを待つ den/バグ の質問の選択肢を押すと answer_question を呼び、カードが答え済みになる
  * - home-kinds: 連絡のカードの ✕ を押すと dismiss_question を呼び、カードが片付け済みになる
  * - home-main（1 列）: 左に払うと（横にスクロールして止まると）隣の issue の列を選び、下のタブも替わる
+ * - home-stopped-*: 帯が見出しとカードの間にあり、1 行が 48px。下へ送っても動かず、「新しい記録」のバッジは帯の下に出る
  */
 async function check(page, scene, width, failed) {
+  if (scene.startsWith("home-stopped-")) {
+    await page.evaluate((tl) => { document.querySelector(tl).scrollTop = 200; }, TL);
+    await page.evaluate(() => window.__homeBump((d) => {
+      const seq = Math.max(...d.timeline.map((e) => e.seq)) + 1;
+      d.timeline.unshift({ seq, at: Date.now(), kind: "command", text: "届いた出来事", command: "echo", tags: ["shell"], persona: "api", persona_name: "api" });
+    }));
+    const pill = page.getByRole("button", { name: /^新しい記録/ });
+    await pill.waitFor({ timeout: 5000 });
+    const got = await pill.evaluate((el) => {
+      const z = document.documentElement.currentCSSZoom || 1;
+      const px = (n) => Math.round(n / z);
+      const box = document.querySelector("[data-testid=stop-bands]"), b = box.getBoundingClientRect();
+      const card = document.querySelector("[data-testid=home-tl]").parentElement.getBoundingClientRect();
+      return {
+        rows: [...box.children].map((r) => px(r.getBoundingClientRect().height)), above: px(b.top - box.previousElementSibling.getBoundingClientRect().bottom),
+        gap: px(card.top - b.bottom), left: px(b.left - card.left), right: px(card.right - b.right), pill: px(el.getBoundingClientRect().top - b.bottom),
+      };
+    });
+    const side = width < 800 ? 16 : 0;
+    const want = { rows: scene === "home-stopped-two" ? [48, 48] : [48], above: 0, gap: width < 800 ? 10 : 8, left: side, right: side, pill: 12 + (width < 800 ? 10 : 8) };
+    if (JSON.stringify(got) !== JSON.stringify(want)) failed.push(`帯の位置が違う: ${JSON.stringify(got)}`);
+  }
   if (scene === "home-questions") {
     await page.getByRole("button", { name: "テストを分ける" }).first().click();
     const ok = await page.waitForFunction(() => window.__answers.length === 1 && window.__answers[0].id === "#q33" && window.__answers[0].choice === 2, null, { timeout: 5000 }).then(() => true, () => false);
@@ -160,7 +186,7 @@ async function check(page, scene, width, failed) {
 
 /**
  * home-merge: マージ権のスイッチを押すと、オーナーの人格の許可リストに足す・外す（set_merge の add_issue・remove_issue）。「すべて」の api#88 は押しても送らない。
- * 素早く 2 度押しても 1 回だけ送る。送れなかったら、押した値から den の値に戻す。1 列では、選んだ #621 のスイッチで外すと、下のタブの鍵の丸がオールグリーンのチェックの丸に替わる。
+ * 素早く 2 度押しても 1 回だけ送る。送れなかったら、押した値から den の値に戻す。1 列では、選んだ #621 のスイッチで外すと、下のタブの鍵の丸がオールグリーンのチェックの丸に替わり、画面全体は横にずれない。
  */
 async function checkMerge(page, width, failed) {
   const cell = (label) => `section[aria-label="${label}"] [data-testid=home-merge]`;
@@ -169,7 +195,7 @@ async function checkMerge(page, width, failed) {
   /** 押して、送った set_merge とスイッチの値を確かめる。 */
   const press = async (label, input, want) => {
     const before = (await sent()).length;
-    await page.click(`${cell(label)} label`, { force: true });
+    await page[width > 800 ? "click" : "tap"](`${cell(label)} label`, { force: true });
     const done = await page.waitForFunction(({ sel, want, before }) => document.querySelector(`${sel} input[role=switch]`)?.checked === want && !document.querySelector(`${sel} [data-readonly]`) && window.__calls.filter((c) => c.tool === "set_merge").length > before,
       { sel: cell(label), want, before }, { timeout: 5000 }).then(() => true, () => false);
     const calls = await sent();
@@ -202,6 +228,9 @@ async function checkMerge(page, width, failed) {
   } else {
     if ((await badge("#621")) !== "key") failed.push(`#621 の下のタブに鍵の丸がない: ${await badge("#621")}`);
     await press("den #621", { id: "den--サブ", remove_issue: 621 }, false);
+    // スイッチの隠れた入力欄にフォーカスが移っても、画面全体は横にずれない
+    const left = await page.evaluate(() => document.body.scrollLeft);
+    if (left !== 0) failed.push(`#621 のスイッチをタップすると、画面が横にずれる: ${left}`);
     // 外すと、開いた PR #622 がオールグリーンなので、鍵の代わりにチェックの丸
     if ((await badge("#621")) !== "ok") failed.push(`外した #621 の下のタブの丸がチェックに替わらない: ${await badge("#621")}`);
   }

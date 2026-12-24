@@ -11,6 +11,7 @@ import { homeEvent } from "./timeline.js";
 import { usePort } from "./data.ts";
 import { type Daemon, type Rec, type WorkingIssue, type WorkPull, keys } from "./den.ts";
 import { joinPages, mergeTop } from "./home-model.ts";
+import { HOME_RETRY, isRefused, readHome } from "./home-read.ts";
 import { isPortError } from "./port.ts";
 
 declare global {
@@ -45,7 +46,8 @@ async function reloadOnce<T>(client: QueryClient, key: QueryKey, read: (signal: 
   } catch (error) {
     const q = client.getQueryCache().find({ queryKey: key, exact: true });
     if (q?.state.data !== undefined) q.setState({ status: "success", error: null, fetchFailureCount: 0, fetchFailureReason: null });
-    else void resume();
+    // 失敗と同時に始まった読み直し（stream.ts の rereadHome）は、失敗してもやり直さない読み方を引き継いでいるので、止めてから走らせ直す
+    else void client.cancelQueries({ queryKey: key, exact: true }).then(resume);
     throw error;
   }
 }
@@ -147,7 +149,7 @@ const denCode = (error: unknown) => (isPortError(error) ? (error.result?.error ?
 /**
  * 番号 n のイシューのログ（`get_issue_log`）。メッセージの記録は話した側の形に読み替える（timeline.js の homeEvent）。den が知らない番号（not_found）は、項目なしの空のログ。
  * 読み直し（SSE の home）は、新しい端だけを読み、持っている一番新しい記録まで CATCH_UP ページさかのぼって重ねる（読み足した古い側は残す）。
- * 読めなかったら LOG_WAIT ごとに読み直す（その間も前に読めた分は出したまま）。
+ * 返事がなければ時間を限って止め（home-read.ts の readHome）、読めなかったら LOG_WAIT ごとに読み直す（その間も前に読めた分は出したまま）。ログインが切れたときと den が断ったときは、次の変化の通知まで読み直さない（isRefused）。
  * older は古い側へ 1 ページ読み足す。読み足している途中、続きがない、読み足せなかった後の LOG_WAIT の間は読まない。den が古い分を返さなければ（記録が増えなければ）、続きはないものとする。待ちが明けたら描き直す（下の端にいれば、また呼ばれる）。
  */
 export function useIssueLog(repo: string | null, n: number | null) {
@@ -155,7 +157,7 @@ export function useIssueLog(repo: string | null, n: number | null) {
   const client = useQueryClient();
   const key = issueKeys.log(repo ?? "", n ?? 0);
   const read = async (before: number | null, signal?: AbortSignal) => {
-    const { payload } = await port.call<IssueLogItem>("get_issue_log", { repo, issue: n, limit: LOG_PAGE, ...(before === null ? {} : { before }) }, { signal });
+    const payload = await readHome<IssueLogItem>(port, "get_issue_log", { repo, issue: n, limit: LOG_PAGE, ...(before === null ? {} : { before }) }, signal);
     if (!payload || payload.issue !== n) throw new Error("get_issue_log の結果がありません");
     const events = (Array.isArray(payload.events) ? payload.events : []).map((e) => homeEvent(e) as Rec);
     const { events: _, ...item } = payload;
@@ -186,6 +188,8 @@ export function useIssueLog(repo: string | null, n: number | null) {
       if (!grew) break;
       if (top === null || !more || !got.events.length || got.events[got.events.length - 1]!.seq <= top) break;
     }
+    // 新しい端を読めたので、断られて止めた読み足しも、また読めるようにする
+    if (waitUntil.current?.until === Infinity) waitUntil.current = null;
     // 読んでいる間に古い側を読み足していたら、その分も残す
     const now = client.getQueryData<IssueLog>(key);
     const merged = mergeTop(now && now.item ? now : undefined, pages.flat(), more);
@@ -196,7 +200,7 @@ export function useIssueLog(repo: string | null, n: number | null) {
     queryFn: ({ signal }) => fresh(signal),
     enabled: repo !== null && n !== null,
     staleTime: Infinity,
-    retry: Infinity,
+    retry: HOME_RETRY.retry,
     retryDelay: LOG_WAIT,
   });
   // 読み足している番号（同じ描画の中で 2 回呼ばれても、同じページを 2 回読まない）と、読み足せなかった後の待ち。
@@ -224,9 +228,11 @@ export function useIssueLog(repo: string | null, n: number | null) {
         // den が古い分を返さなかった（空か、持っている seq だけ）ときは、続きはないものとする（同じ所を読み続けない）
         return { ...now, events, more: got.more && events.length > now.events.length };
       });
-    } catch {
-      waitUntil.current = { of, until: Date.now() + LOG_WAIT };
-      setTimeout(() => wake((x) => x + 1), LOG_WAIT + 10);
+    } catch (error) {
+      // やり直しても通らない失敗なら、新しい端を読めるまで（fresh）読み足さない
+      const refused = isRefused(error);
+      waitUntil.current = { of, until: refused ? Infinity : Date.now() + LOG_WAIT };
+      if (!refused) setTimeout(() => wake((x) => x + 1), LOG_WAIT + 10);
     } finally {
       if (olderNow.current === of) olderNow.current = null;
     }

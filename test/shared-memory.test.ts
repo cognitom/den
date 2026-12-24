@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pruneMemory } from "../src/memory.ts";
-import { alignIndex, indexLine, parseFrontmatter, SharedMemory, withCore } from "../src/shared-memory.ts";
+import { pruneMemory } from "../src/config/memory.ts";
+import { alignIndex, indexLine, parseFrontmatter, SharedMemory, withCore } from "../src/config/shared-memory.ts";
 
 let root: string;
 let shared: SharedMemory;

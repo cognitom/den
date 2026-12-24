@@ -2,9 +2,10 @@
 // 場面は supportScene（カスタムフィルターのバーの「🛟 サポート」も確かめる）と、フィルターのツールの代用品（shots-filter.mjs の fakeFilters とそのデータ）。/r/<短縮名> を開き、
 // 設定のメニューからフィルターの画面を開いて操作し、形ごとに撮る。要素は、クラスの名前でなく id・data-testid・role で探す。
 // 画像は filter-<幅>-<明暗>-<形>.png。
-//   444・1440（明暗とも）: open（カスタムフィルター）・std（標準フィルター）・log（ログフィルター）
+//   444・1440（明暗とも）: open（カスタムフィルター）・std（標準フィルター）・log（ログフィルター）。std と log は、途中（-mid）と一番下（-end）までスクロールした形も
 //   444（明暗とも）: down（つながらないときの帯。保存の段の 12px 上）・failed（作り直しの外れ）・std-open（行を開いた）・std-search（キーワードで探した）・log-learning（覚えている間）
-// 確かめること（444 の明るい画面。履歴の積み方は 1440 の明るい画面。historyChecks）:
+// 標準とログのフィルターは、バーの下がまとめて 1 つのスクロールになっているかを、どの大きさでも測る（scrolled）。
+// ほかに確かめること（444 の明るい画面。履歴の積み方は 1440 の明るい画面。historyChecks）:
 //   - 保存・標準フィルターのスイッチ・ログフィルターのスイッチを素早く 2 度押しても 1 回だけ送る。den が返さなくても、時間切れで錠が外れて押せるようになる
 //   - 一度読めた内容は、読み直しに失敗しても出したまま、den の答えの文で知らせる。初めの読み込みに失敗したら、den の答えの文と「読み直す」を出し、読み直している間は「読み込んでいます…」
 //   - ログフィルターの Bash の行からカスタムフィルターへ移り、「‹」で戻ると、探す欄の語とスクロールを残す。「‹」で閉じると、設定の画面の層を外す
@@ -124,6 +125,31 @@ export async function panel2FilterShots({ browser, scene, origin, addStub, out, 
     await page.waitForSelector("#lgBody [data-lg-name]");
     await page.waitForTimeout(300);
   };
+  /** 一覧の箱 body を途中と一番下までスクロールして撮り、探す欄 find が流れ、添え書き note が最後のカードの 12px 下・箱の下端の 16px 上にあり、箱が画面の下端まであるかを測る。終わったら上に戻す。 */
+  const scrolled = async (what, body, find, note) => {
+    await page.evaluate((b) => { document.getElementById(b).scrollTop = 200; }, body);
+    await shoot(`${what}-mid`);
+    await page.evaluate((b) => { const el = document.getElementById(b); el.scrollTop = el.scrollHeight; }, body);
+    await shoot(`${what}-end`);
+    const m = await page.evaluate(([b, q, n]) => {
+      const el = document.getElementById(b);
+      const box = el.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(document.getElementById(n));
+      const t = text.getBoundingClientRect();
+      const cards = el.querySelectorAll("[data-testid=filter-card]");
+      // 1440 は大きな画面の倍率が掛かるので、箱の倍率で割って CSS の px に戻す
+      const k = box.height / el.offsetHeight;
+      return {
+        hidden: document.getElementById(q).getBoundingClientRect().bottom <= box.top,
+        above: Math.round((t.top - cards[cards.length - 1].getBoundingClientRect().bottom) / k),
+        below: Math.round((box.bottom - t.bottom) / k),
+        rest: Math.round(innerHeight - box.bottom),
+      };
+    }, [body, find, note]);
+    if (!m.hidden || Math.abs(m.above - 12) > 1 || Math.abs(m.below - 16) > 1 || Math.abs(m.rest) > 1) wrong.push(`${what} の一番下の並びが違う: ${JSON.stringify(m)}`);
+    await page.evaluate((b) => { document.getElementById(b).scrollTop = 0; }, body);
+  };
   const calls = (tool) => page.evaluate((t) => window.__lfCalls.filter((x) => x.tool === t).map((x) => x.input), tool);
   try {
     await page.goto(`${origin}/r/${scene.scope}`, { waitUntil: "load" });
@@ -172,6 +198,7 @@ export async function panel2FilterShots({ browser, scene, origin, addStub, out, 
     await page.waitForSelector("#sfBody [data-sf-key]");
     await page.waitForTimeout(300);
     await shoot("std");
+    await scrolled("std", "sfBody", "sfQuery", "sfRo");
     if (phone) {
       await page.click('[data-sf-row="0//issue-create"]');
       await page.waitForTimeout(200);
@@ -195,6 +222,7 @@ export async function panel2FilterShots({ browser, scene, origin, addStub, out, 
     // ログフィルター
     await openLog();
     await shoot("log");
+    await scrolled("log", "lgBody", "lgQuery", "lgRo");
     if (phone) {
       await page.evaluate(() => { window.__lg = { ...window.__lg, learned_at: Date.now() + 17.5 * 3_600_000, learning: true }; });
       await page.click("#lgBack");
@@ -242,15 +270,23 @@ async function newChecks(page, wrong, calls) {
   // Bash の行からカスタムフィルターへ移り、「‹」で戻ると、探す欄の語とスクロールを残す
   await page.fill("#lgQuery", "a");
   await page.waitForTimeout(100);
-  const top = await page.evaluate(() => { const b = document.getElementById("lgBody"); b.scrollTop = 200; return b.scrollTop; });
+  // 押す行が隠れていると、押すときに撮影の道具がスクロールして位置がずれる。行が箱の上端の 8px 下に見える所までスクロールしてから押す。
+  // 比べるのは、スクロールの量でなく行の見えている位置（戻って読み直すと「学習中…」の行が消え、見えている行を動かさないように、ブラウザがその分だけ量を減らす）
+  const at = () => page.evaluate(() => {
+    const b = document.getElementById("lgBody");
+    return { q: document.getElementById("lgQuery").value, top: b.scrollTop, row: document.querySelector("[data-lg-cmd]").getBoundingClientRect().top - b.getBoundingClientRect().top };
+  });
+  await page.evaluate((by) => { document.getElementById("lgBody").scrollTop += by; }, (await at()).row - 8);
+  const left = await at();
+  if (!(left.top > 0)) wrong.push("ログフィルターがスクロールしないので、戻ったときの位置を確かめられない");
   await page.click("[data-lg-cmd]");
   await page.waitForSelector("#lfText");
   await page.waitForTimeout(200);
   await page.click("#lfBack");
   await page.waitForSelector("#lgBody [data-lg-name]");
   await page.waitForTimeout(200);
-  const back = await page.evaluate(() => ({ q: document.getElementById("lgQuery").value, top: document.getElementById("lgBody").scrollTop }));
-  if (back.q !== "a" || Math.abs(back.top - top) > 1) wrong.push(`ログフィルターに戻ると語かスクロールが替わる: ${JSON.stringify(back)}（語 a・スクロール ${top} のはず）`);
+  const back = await at();
+  if (back.q !== "a" || Math.abs(back.row - left.row) > 1) wrong.push(`ログフィルターに戻ると語かスクロールが替わる: ${JSON.stringify(back)}（${JSON.stringify(left)} のはず）`);
   await page.fill("#lgQuery", "");
 
   // カスタムフィルター。保存を素早く 2 度押しても 1 回だけ送る。den が返さなくても、時間切れで錠が外れ、結果を確かめられない旨を出して押せるようになる

@@ -69,6 +69,12 @@ test("押した値: list_work のリビジョンが返ったリビジョンに�
   // rev 5 は届いている
   expect(w.issues.find((i) => i.number === 60)?.later).toBe(true);
   expect(overOf(over, work({ work_rev: 6 }), 55)).toBeNull();
+  // 停止した issue は、オーナーも対応中も外す
+  const held = work();
+  held.issues = held.issues.map((i) => (i.number === 55 ? { ...i, owner: { id: "p1", name: "shop" }, position: 1, working: [{ id: "p1", name: "shop", at: 1 }] } : i));
+  expect(overWork(held, { 55: { later: false, rev: null, owner: null } }).issues.find((i) => i.number === 55)).toMatchObject({ owner: null, position: null, working: [] });
+  // PR にも受け持ちを当てる
+  expect(overWork(work(), { 98: { later: false, rev: null, owner: { id: "p1", name: "shop" } } }).pulls.find((p) => p.number === 98)).toMatchObject({ owner: { id: "p1" }, position: null });
   // 当てるものがなければそのまま
   const base = work();
   expect(overWork(base, {})).toBe(base);

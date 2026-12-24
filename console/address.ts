@@ -1,4 +1,4 @@
-// コンソールのアドレス。/ はホーム、/r/<短縮名> はリポジトリの画面（src/site-page.ts の REPO_PATH）。
+// コンソールのアドレス。/ はホーム、/r/<短縮名> はリポジトリの画面（src/web/site-page.ts の REPO_PATH）。
 // 表示は ?view=<表示> で載せる。view がなければ、/ はホーム、/r/<短縮名> は最後に見た軸。
 // 履歴に積むのは history.ts。
 import { readAt } from "./zoom.js";

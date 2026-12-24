@@ -55,8 +55,8 @@
 
 /* カードの真ん中の段。1 人 1 行。オンとオフ、記録のありなしで、高さと字の大きさと太さを変えない。下は「担当を増やす」「設定」の段の線に付ける */
 .people { list-style: none; margin: 0; padding: 4px 0 0; }
-/* カードの下の段。「担当を増やす」と「設定」を同じ幅で並べ、間の縦線は上の線からカードの下の端まで届かせる */
-.foot { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+/* カードの下の段。「緊急停止」「担当を増やす」「設定」を字の長さに合わせた幅で並べ、間の縦線は上の線からカードの下の端まで届かせる */
+.foot { display: grid; grid-template-columns: auto auto auto; border-top: 1px solid var(--line); }
 .footBtn { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 52px; padding: 0 8px; border: 0; border-radius: 0; background: transparent; font: inherit; font-size: 14px; color: var(--muted); outline: none; }
 .footBtn + .footBtn { border-left: 1px solid var(--line); }
 .footBtn svg { flex: none; width: 16px; height: 16px; display: block; }

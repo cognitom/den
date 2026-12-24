@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { createdPull, IssueCreators, PullCreators } from "../src/creators.ts";
+import { createdPull, IssueCreators, PullCreators } from "../src/state/creators.ts";
 
 const created = (title: string, url: string | null = null) => ({ at: 1_000, kind: "github" as const, text: "issue を作成", tags: ["github"], url, rule: "issue-create", title });
 

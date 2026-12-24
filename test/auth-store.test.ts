@@ -4,7 +4,7 @@ import { readdirSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuthStore } from "../src/auth-store.ts";
+import { AuthStore } from "../src/web/auth-store.ts";
 
 test("一時ファイルは作った時から 0600", async () => {
   const dir = await mkdtemp(join(tmpdir(), "den-auth-store-"));

@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Meeting, nextMeetingAt } from "../src/meeting.ts";
+import { Meeting, nextMeetingAt } from "../src/config/meeting.ts";
 
 const DAY = 24 * 60 * 60_000;
 let file: string;

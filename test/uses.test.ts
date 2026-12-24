@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, reviewArgsOf, reviewCommandOf, reviewEvent, reviewUseOf, toolNameOf, toolUseOf, useEvent } from "../src/uses.ts";
+import { denEvent, denUseOf, finishDenUse, foundText, mcpToolOf, reviewArgsOf, reviewCommandOf, reviewEvent, reviewUseOf, toolNameOf, toolUseOf, useEvent } from "../src/transcript/uses.ts";
 
 const text = (name: string, input: object, cwd?: string, home = "/home/me") => {
   const use = toolUseOf(name, input, cwd, home);

@@ -3,7 +3,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { MigrationContext } from "../src/migrations.ts";
+import type { MigrationContext } from "../src/maintenance/migrations.ts";
 
 export default function migrate(context: MigrationContext): void {
   const file = join(context.stateDir, "den.db");

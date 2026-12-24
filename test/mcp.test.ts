@@ -1,33 +1,41 @@
 import { expect, test } from "bun:test";
-import { DenError } from "../src/errors.ts";
+import { DenError } from "../src/state/errors.ts";
 import type { Manager } from "../src/manager.ts";
-import { handleMcp, type McpLog } from "../src/mcp.ts";
-import { PANEL_TOOLS } from "../src/tools.ts";
+import { handleMcp, type McpLog } from "../src/mcp/mcp.ts";
+import { PANEL_TOOLS } from "../src/mcp/tools.ts";
 
 /** 最後に `lookup` が受け取った、記録と前のセッションの履歴を足すか。 */
 let lastParts: unknown = null;
 
 const manager = {
   daemon: () => ({ ok: true, max_online: 10 }),
-  list: async () => [{ id: "a" }],
-  lookup: async (id: string, query: unknown, parts: unknown) => {
-    lastParts = parts;
-    return { id, query };
+  personaDesk: { list: async () => [{ id: "a" }] },
+  eventDesk: {
+    lookup: async (id: string, query: unknown, parts: unknown) => {
+      lastParts = parts;
+      return { id, query };
+    },
+    eventsOf: async (id: string, query: unknown) => ({ id, query, only: true }),
   },
-  eventsOf: async (id: string, query: unknown) => ({ id, query, only: true }),
-  turnOn: async () => {
-    throw new DenError("slots_full", "枠が一杯です");
+  powerDesk: {
+    turnOn: async () => {
+      throw new DenError("slots_full", "枠が一杯です");
+    },
+    retire: async (id: string) => ({ id, retired: true }),
+    split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
+      group === undefined ? { repo, name, brief, from } : { repo, name, brief, from, group },
   },
-  retire: async (id: string) => ({ id, retired: true }),
-  setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }),
-  setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
-  setAllGreen: async (id: string, pr: unknown, allGreen: unknown) => ({ id, pr, all_green: allGreen }),
-  queueIssue: async (id: string, issue: unknown, position: unknown) => ({ id, issue, position }),
-  unqueueIssue: async (id: string, issue: unknown) => ({ id, issue }),
-  split: async (repo: string, name: string, brief: string, from: string | null, group?: string | null) =>
-    group === undefined ? { repo, name, brief, from } : { repo, name, brief, from, group },
-  recordFindings: async (repo: string, issue: unknown) => ({ repo, issue, findings: [], findings_rev: 1 }),
-  setFinding: async (repo: string, finding: unknown) => ({ repo, finding, findings_rev: 2 }),
+  issueDesk: { setLater: async (repo: string, issue: unknown, later: unknown) => ({ repo, issue, later }) },
+  queueDesk: {
+    setActive: async (id: string, issue: unknown, active: unknown) => ({ id, issue, active }),
+    setAllGreen: async (id: string, pr: unknown, allGreen: unknown) => ({ id, pr, all_green: allGreen }),
+    queueIssue: async (id: string, issue: unknown, position: unknown) => ({ id, issue, position }),
+    unqueueIssue: async (id: string, issue: unknown) => ({ id, issue }),
+  },
+  questionDesk: {
+    recordFindings: async (repo: string, issue: unknown) => ({ repo, issue, findings: [], findings_rev: 1 }),
+    setFinding: async (repo: string, finding: unknown) => ({ repo, finding, findings_rev: 2 }),
+  },
 } as unknown as Manager;
 
 const rpc = (method: string, params?: unknown, headers: Record<string, string> = {}, id: unknown = 1) =>
@@ -188,7 +196,7 @@ test("record_slip は会話だけから呼ぶ書き込みのツール。id と t
   expect(tool.annotations).toBeUndefined();
   expect(PANEL_TOOLS.map((row) => row.name)).not.toContain("record_slip");
   const calls: unknown[] = [];
-  const slipManager = { recordSlip: async (id: string, text: unknown) => (calls.push([id, text]), { id, seq: 9, at: 1, text }) } as unknown as Manager;
+  const slipManager = { questionDesk: { recordSlip: async (id: string, text: unknown) => (calls.push([id, text]), { id, seq: 9, at: 1, text }) } } as unknown as Manager;
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "record_slip", arguments: { id: "a", text: "違うブランチに push した" } } });
   const value = await result(await handleMcp(slipManager, new Request("http://den/mcp", { method: "POST", body })));
   expect(value.structuredContent).toEqual({ id: "a", seq: 9, at: 1, text: "違うブランチに push した" });

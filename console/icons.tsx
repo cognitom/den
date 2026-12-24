@@ -318,6 +318,12 @@ export const PlayIcon = () => (
     <path d="M4.5 2.8a.8.8 0 0 1 1.2-.7l7.6 5.2a.8.8 0 0 1 0 1.4l-7.6 5.2a.8.8 0 0 1-1.2-.7z" />
   </Solid>
 );
+/** 四角（停止）。 */
+export const StopIcon = () => (
+  <Solid icon="stop">
+    <rect x="3" y="3" width="10" height="10" rx="1.6" />
+  </Solid>
+);
 /** 戻す向きの矢印（要検討）。 */
 export const UndoIcon = () => (
   <Line icon="undo">

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { Queues } from "../src/queues.ts";
+import { Queues } from "../src/state/queues.ts";
 
 /** den と同じく strict で開く（名前付きの引数を $ なしで渡す）。 */
 const memory = () => new Database(":memory:", { strict: true });

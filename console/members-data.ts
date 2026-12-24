@@ -7,6 +7,8 @@ import { RECENT_SHOWN } from "./recent.js";
 import { usePort } from "./data.ts";
 import { type Merge, type Persona, type PersonaList, type Rec, keys } from "./den.ts";
 import { useNewestFirst } from "./home-data.ts";
+import { readHome } from "./home-read.ts";
+import { limited } from "./limit.ts";
 import { holdRepoChanges } from "./stream.ts";
 import { type Locks, failedText, lockSet, mergeLocks, putMerge } from "./work-data.ts";
 import { normMerge } from "./work.ts";
@@ -29,10 +31,10 @@ export function useTeam(repo: string | null) {
   const port = usePort();
   return useNewestFirst(keys.repo(repo ?? ""), repo !== null, async (before, signal) => {
     const input = before === null ? { repo, limit: page() } : { repo, before, limit: page() };
-    const { payload } = await port.call<{ events?: Rec[]; more?: boolean }>("list_repo_timeline", input, { signal });
+    const payload = await readHome<{ events?: Rec[]; more?: boolean }>(port, "list_repo_timeline", input, signal);
     // 絞り方は、届いた差分を当てるとき（apply.js の applyTeam・applyTeamOlder の isEvent）とそろえる。読み足しの間に差分が届いても届かなくても、同じ記録が並ぶ
     return { events: Array.isArray(payload?.events) ? (payload.events.filter(isEvent) as Rec[]) : [], more: !!payload?.more };
-  }, () => holdRepoChanges(repo ?? ""));
+  }, { hold: () => holdRepoChanges(repo ?? "") });
 }
 
 /**
@@ -168,7 +170,9 @@ export function useMergeMode() {
   // 送っている人格は、ホームとイシューの画面の足し外し（work-data.ts の useMergeStep）と同じ錠（mergeLocks）で守る。同じ人格に set_merge を重ねて送らない
   const mutation = useMutation({
     mutationKey: MERGE_MODE,
-    mutationFn: async ({ id, next }: ModeSend) => (await port.call<Merge>("set_merge", { id, mode: next.mode, issues: next.issues })).payload,
+    // offline の合図では待たずに送り、den が返さなくても時間を限って止める（useMergeStep と同じ）
+    networkMode: "always",
+    mutationFn: ({ id, next }: ModeSend) => limited(async (signal) => (await port.call<Merge>("set_merge", { id, mode: next.mode, issues: next.issues }, { signal })).payload),
     onSuccess: (got, { id, next }) => {
       putMerge(client, id, got, next);
       clear(id);

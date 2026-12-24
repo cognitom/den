@@ -2,9 +2,9 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Canon } from "../src/canon.ts";
-import { type InitOptions, parseInitArgs, restorePersonas, runInit } from "../src/init.ts";
-import { ReposFile } from "../src/repos.ts";
+import { Canon } from "../src/config/canon.ts";
+import { type InitOptions, parseInitArgs, restorePersonas, runInit } from "../src/maintenance/init.ts";
+import { ReposFile } from "../src/config/repos.ts";
 import { FakeGit } from "./fake-git.ts";
 
 let home: string;

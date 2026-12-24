@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { parseQuestionRef, questionRecommend, Questions, USER_WITHDRAWN_REASON } from "../src/questions.ts";
+import { parseQuestionRef, questionRecommend, Questions, USER_WITHDRAWN_REASON } from "../src/state/questions.ts";
 
 test("答え済み・取り下げは保持期間で消し、答えを待つ質問と、まだ届けていないコンソールの答えは残す", () => {
   const questions = new Questions(new Database(":memory:", { strict: true }));

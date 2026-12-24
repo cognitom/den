@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { offPathDen, supportSettings, writeSupportSettings } from "../src/support.ts";
+import { offPathDen, supportSettings, writeSupportSettings } from "../src/config/support.ts";
 
 let dir: string;
 

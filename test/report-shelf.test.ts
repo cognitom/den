@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { concernCount, ReportShelf, summaryLine } from "../src/report-shelf.ts";
+import { concernCount, ReportShelf, summaryLine } from "../src/report/report-shelf.ts";
 
 const flash = (day: string, from: string, to: string, concerns: string[] = [], quiet = false) =>
   `---\nkind: flash\nday: ${day}\nfrom: 1\nto: 2\n${quiet ? "quiet: true\n" : ""}---\n\n# 速報 ${day} ${from}〜${to}\n\n要約。\n\n## 気にすべき点\n\n${concerns.length ? concerns.map((c) => `- ${c}`).join("\n") : "なし"}\n\n## リポジトリ\n\n- 動き\n`;

@@ -45,6 +45,7 @@ import { FeedFilter, FeedItems, feedLabel } from "./FeedFilter.tsx";
 import { Menu, MenuItem, MenuSeparator, Submenu } from "./Menu.tsx";
 import { MemberStream } from "./MemberStream.tsx";
 import { Spin } from "./Spin.tsx";
+import { StopBand } from "./StopBand.tsx";
 import { StateDot } from "./StateDot.tsx";
 import { DrawerButton, TabBar, useShell } from "./Shell.tsx";
 import { type Draft, EMPTY_DRAFT, RetireDialog, SplitSheet } from "./TeamSheet.tsx";
@@ -310,7 +311,9 @@ export function MembersView({ list, linked, repo, memberOn, setMemberOn, want, w
   };
 
   // ---------- 列 ----------
-  const look = { ctx, one, lines, shared, team: team.data ?? null, tags, flags, persona, merge, act, setModel, onRetire: setRetire, setTags };
+  // 緊急停止中の帯。列を並べる幅では出来事の列だけ、1 列では担当のそれぞれの列に出す
+  const band = <StopBand daemon={list?.daemon} repo={repo} title={main?.display_name} />;
+  const look = { ctx, one, band: one ? band : null, lines, shared, team: team.data ?? null, tags, flags, persona, merge, act, setModel, onRetire: setRetire, setTags };
   const said = useMemo(() => streamItems(`log:${repo}`, shared, [], lines, tags), [repo, shared, lines, tags]);
   const columns = rows.map((e) =>
     e.wait ? (
@@ -367,6 +370,7 @@ export function MembersView({ list, linked, repo, memberOn, setMemberOn, want, w
                 <FeedFilter tags={tags} onChange={setTags} id="feedPick" />
               </span>
             </div>
+            {band}
             <Flow id={main.id} items={said} text={noneText(team.data ?? null, shared, tags)} over={flags.over} onFlag={flags.flag} />
           </section>
         ) : null}
@@ -416,6 +420,8 @@ export function MembersView({ list, linked, repo, memberOn, setMemberOn, want, w
 type Look = {
   ctx: HomeCtx;
   one: boolean;
+  /** 見出しの下に出す緊急停止中の帯（列を並べる幅では null）。 */
+  band: ReactNode;
   lines: Line[];
   shared: Rec[];
   team: { more: boolean } | null;
@@ -478,6 +484,7 @@ function MemberColumn({ p, events, questions, since, shown, said, live, main, lo
         <PersonaHead p={p} main={main} look={look} />
         <MergePick p={p} look={look} />
       </div>
+      {look.band}
       {error ? (
         <div className={styles.strip}>
           <p className={styles.merr} role="alert">
@@ -509,6 +516,7 @@ function WaitColumn({ w, said, live, personas, look }: { w: Wait; said: StreamIt
         <Spin className={styles.spin} />
         <h2 className={styles.mname}>{w.name}</h2>
       </div>
+      {look.band}
       <Flow id={w.id} items={items.all} empty={items.empty} text={waitText(w, personas)} over={look.flags.over} onFlag={look.flags.flag} />
     </section>
   );

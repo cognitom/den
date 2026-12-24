@@ -21,7 +21,7 @@ function mergeEvents(local, got) {
 }
 
 /* ---------- リポジトリ 1 つ分の記録 ----------
-   リポジトリの画面（/r/<短縮名>）のメンバー全員の記録。変化の通知の `repo` と list_repo_timeline（src/manager.ts の RepoChanges・RepoTimeline）で届く。
+   リポジトリの画面（/r/<短縮名>）のメンバー全員の記録。変化の通知の `repo` と list_repo_timeline（src/desk/event-desk.ts の RepoChanges・RepoTimeline）で届く。
    手元は { repo, events（新しい順）, more（それより古い記録があるか）, versions（最後に届いたリビジョン。つなぎ直すときに伝える） }。 */
 
 /** 差分 data（足した記録、届き方の変わったメッセージ、書き換え）を、手元の記録 events に当てる。手元にない記録への変更は捨てる（読んだときに変更後の形で届く）。 */
@@ -274,7 +274,7 @@ function repeatRuns(events, messages, questions = []) {
   return runs;
 }
 
-/** サブエージェントの結果の要約の記録の文（src/events.ts の SUBAGENT_RETURNED_TEXT）。要約は summary に後から届く（#811）。 */
+/** サブエージェントの結果の要約の記録の文（src/state/events.ts の SUBAGENT_RETURNED_TEXT）。要約は summary に後から届く（#811）。 */
 export const RETURNED_TEXT = 'サブエージェントが返した';
 /** サブエージェントの結果の要約の記録か。 */
 export const isReturned = e => !!e && typeof e.agent === 'string' && e.kind === 'tool' && e.text === RETURNED_TEXT;

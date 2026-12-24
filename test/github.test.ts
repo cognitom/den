@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { commandHead, type GitAction, gitActions, gitOps, readCommands, repoName, scanMerges, singleMerge, workItem, workTargets } from "../src/github.ts";
-import { BUNDLED_RULES, loadRules, prepareRules, ruleEvents } from "../src/rules.ts";
+import { commandHead, type GitAction, gitActions, gitOps, readCommands, repoName, scanMerges, singleMerge, workItem, workTargets } from "../src/transcript/github.ts";
+import { BUNDLED_RULES, loadRules, prepareRules, ruleEvents } from "../src/filter/rules.ts";
 
 /** 読めたところまでの単純なコマンドの語。 */
 const simpleCommands = (command: string) => readCommands(command).commands.map((c) => c.words);

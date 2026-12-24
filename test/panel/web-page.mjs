@@ -1,8 +1,8 @@
 // コンソールを HTTP サーバーのページ（/ と /r/<短縮名>）として開く。den のサイトの代わりに、手元（127.0.0.1）に HTTP のサーバーを立てて答え、外にはつながない。
-// コンソールのページと /sw.js・/sw-register.js は、den と同じく src/site-page.ts から作る。/api/<ツールの名前> は answer で答え、/logout の POST は logouts に残す。
+// コンソールのページと /sw.js・/sw-register.js は、den と同じく src/web/site-page.ts から作る。/api/<ツールの名前> は answer で答え、/logout の POST は logouts に残す。
 // /api/events（SSE）は、つないだら hello と answer の今の一覧・リポジトリの記録・issue と PR（コンソールがリビジョンを持っていなければ）を送り、あとは control.beat ごとに合図を送る。
 import { createServer } from "node:http";
-import { CONSOLE_CSS, CONSOLE_JS, consoleDocument, haltPage, SERVICE_WORKER, SW_REGISTER } from "../../src/site-page.ts";
+import { CONSOLE_CSS, CONSOLE_JS, consoleDocument, haltPage, SERVICE_WORKER, SW_REGISTER } from "../../src/web/site-page.ts";
 
 /**
  * den のサイトの代わりを立てる。

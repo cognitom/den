@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, symlink, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Check, checksJson, devEnv, doctor, type DoctorOptions, envValue, formatChecks, profileDirs, runCommand, type RunOptions, type RunResult } from "../src/doctor.ts";
-import { differingEnv, exportedEnv, serviceUnit, unmovedEnv } from "../src/service.ts";
+import { type Check, checksJson, devEnv, doctor, type DoctorOptions, envValue, formatChecks, profileDirs, runCommand, type RunOptions, type RunResult } from "../src/maintenance/doctor.ts";
+import { differingEnv, exportedEnv, serviceUnit, unmovedEnv } from "../src/maintenance/service.ts";
 
 test("runCommand: signal で止めると、子のプロセスも SIGTERM で止め、終わらなければ SIGKILL を送る", async () => {
   // 子が出力を握ったままだと、親だけ止めても読み終わらない

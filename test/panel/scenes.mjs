@@ -66,7 +66,7 @@ const kindOf = (tags) =>
 const event = ([seq, ago, text, tags, url, extra]) => ({ seq, at: NOW - ago * MIN, kind: kindOf(tags), text, tags, ...(url ? { url } : {}), ...extra });
 const GH = "https://github.com/example/den";
 
-// list_work の結果。形は src/manager.ts の RepoWorkSummary と同じ。
+// list_work の結果。形は src/desk/issue-desk.ts の RepoWorkSummary と同じ。
 const issue = (number, title, ago, overrides = {}) => ({ number, title, state: "open", url: `https://github.com/example/den/issues/${number}`, assignees: [], labels: [], updated_at: NOW - ago * MIN, ...overrides });
 const pull = (number, title, ago, branch, closes, overrides = {}) => ({
   number,
@@ -84,11 +84,11 @@ const declared = (...ids) => ids.map((id, k) => ({ id, name: id.replace("--", "/
 const queued = (id, position, extra = {}) => ({ owner: { id, name: id.replace("--", "/") }, position, ...extra });
 /** PR の変化量（#1133）。形は den が返す diff と同じ。 */
 export const diffLines = (added, removed, kinds, excluded = [0, 0]) => ({ many_files: false, added, removed, kinds: kinds.map(([name, a, r]) => ({ name, added: a, removed: r })), excluded: { added: excluded[0], removed: excluded[1] } });
-/** PR のレビューの指摘。形は src/findings.ts の FindingRound の 1 件と同じ。 */
+/** PR のレビューの指摘。形は src/state/findings.ts の FindingRound の 1 件と同じ。 */
 const finding = (issue, label, round, at, state, summary, extra = {}) => ({
   label, ref: `#${issue}-${label}`, round, source: "skill", source_name: null, summary, scene: null, state, reason: null, split_to: null, at, updated_at: at, ...extra,
 });
-/** 人格から利用者への質問（#607）。形は src/questions.ts の Question と同じ。 */
+/** 人格から利用者への質問（#607）。形は src/state/questions.ts の Question と同じ。 */
 const question = (num, persona, ago, text, choices, extra = {}) => ({
   id: `#q${num}`, persona, text, choices, recommend: null, state: "waiting", answer: null, reason: null,
   created_at: NOW - ago * MIN, asked_at: NOW - ago * MIN, updated_at: NOW - ago * MIN, answered_at: null, ...extra,
@@ -460,7 +460,7 @@ const closedItem = (number, title, closed_at, role, pulls = [], extra = {}) => (
   owner: role === null ? null : { id: role ? `${GUIDE}--${role}` : GUIDE, name: role === "おいとました担当" ? null : role ? `${GUIDE}/${role}` : GUIDE },
   pulls: pulls.map((n) => ({ number: n, state: "merged", url: `${GUIDE_GH}/pull/${n}` })), ...extra,
 });
-/** 分けた PR の変化量（src/diff-size.ts の DiffSize）。kinds は [拡張子, +, −]、ex は対象外フォルダの行数。 */
+/** 分けた PR の変化量（src/transcript/diff-size.ts の DiffSize）。kinds は [拡張子, +, −]、ex は対象外フォルダの行数。 */
 const splitSize = (added, removed, kinds, exAdded, exRemoved) => ({
   many_files: false, added, removed, kinds: kinds.map(([name, a, r]) => ({ name, added: a, removed: r })), excluded: { added: exAdded, removed: exRemoved },
 });
@@ -505,7 +505,7 @@ export const repoIssuesScene = {
       pulls: [
         ...guideWork.pulls.map((pr) => (pr.number === 98 ? { ...pr, all_green: true } : pr)),
         pull(97, "注文の画面の見出しをそろえる", 50, "headings", [], { ...queued(GUIDE, 3), trusted: true, all_green: true }),
-        pull(99, "README の誤字を直す", 90, "fix-typo", []),
+        pull(99, "README の誤字を直す", 90, "fix-typo", [], { trusted: true }),
       ],
     },
     issues: [
@@ -942,6 +942,7 @@ export const mockScenes = [
   { name: "persona-menu", title: "人格のメニュー", note: "列の見出しの「⌄」で開くメニュー。ひと眠り・オフにするの並び。狭い幅では記録の絞り込みも入る", page: "persona-menu", at: "?view=members", scope: GUIDE, payloads: mockRich },
   { name: "session", title: "近日の記録", note: "人格のメニューの「近日の記録」で、日ごとに並べた前のセッションへのリンクのメニューを開いたところ", page: "session", at: "?view=members", scope: GUIDE, payloads: withMain(mockRich, { sessions: mockSessions }) },
   { name: "repos", title: "リポジトリ", note: "全リポジトリのカードと、1 人ずつのスイッチ。shop は 4 人で、対応中のイシュー・マージ権・返事待ち・直近の記録が見える。api はエラー、ローカルにない inventory には「クローン」", page: "repos", at: "?view=repos", scope: GUIDE, payloads: mockCrowd },
+  { name: "repos-stopped", title: "リポジトリ（緊急停止中）", note: "shop を緊急停止した形。カードの中に「緊急停止中」の帯と「再開」", page: "repos", at: "?view=repos", scope: GUIDE, payloads: { ...mockCrowd, daemon: { ...mockCrowd.daemon, emergency_stops: [GUIDE] }, personas: mockCrowd.personas.map((p) => (p.repo === GUIDE ? { ...p, merge: { mode: "none", issues: [] } } : p)) } },
   { name: "repos-edit", title: "リポジトリの設定", note: "カードの「設定」から shop の設定を開いたところ。マージを許すブランチと対象外フォルダは 1 行に 1 つ。広い幅では中央のダイアログ、狭い幅では下からのシート", page: "repos-edit", at: "?view=repos", scope: GUIDE, payloads: mockRich },
   { name: "account", title: "アカウントの画面", note: "den が見張る Claude のプロファイルを、使っているアカウントごとの段に並べたところ。個人のアカウントに 2 つ（1 つはもうすぐ切れる）、Team の段に切れた 1 つ。下に den のログアウト", page: "account", scope: GUIDE, payloads: { ...mockRich, signins: mockSignins } },
   { name: "store", title: "保存とバックアップの画面", note: "バックアップが ON の状態", page: "store", scope: GUIDE, payloads: mockRich },

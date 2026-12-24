@@ -3,7 +3,9 @@ import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, use
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ClosedItem, type ClosedPage, type Merge, type PersonaList, type Work, type WorkingItem, keys } from "./den.ts";
 import { usePort } from "./data.ts";
+import { HOME_RETRY, readHome } from "./home-read.ts";
 import type { Over } from "./issue-model.ts";
+import { limited } from "./limit.ts";
 import { normMerge } from "./work.ts";
 import { isPortError } from "./port.ts";
 
@@ -58,17 +60,18 @@ export function useWorking(enabled: boolean) {
     queryKey: keys.working,
     // issues がない答えは空の並びとして読む
     queryFn: async ({ signal }) => {
-      const issues = (await port.call<{ issues?: WorkingItem[] }>("list_working_issues", {}, { signal })).payload?.issues;
+      const issues = (await readHome<{ issues?: WorkingItem[] }>(port, "list_working_issues", {}, signal))?.issues;
       return Array.isArray(issues) ? issues : [];
     },
     enabled,
     staleTime: Infinity,
+    ...HOME_RETRY,
   });
 }
 
 /** 「完了」を 1 回に読む件数と、下の端からこの距離（px）以内に入ったら読み足す距離。 */
 export const CLOSED_PAGE = 30;
-/** 探している間に 1 回に読む件数。`list_closed_issues` の `limit` の上限（src/manager.ts の CLOSED_MAX）。 */
+/** 探している間に 1 回に読む件数。`list_closed_issues` の `limit` の上限（src/desk/issue-desk.ts の CLOSED_MAX）。 */
 export const CLOSED_MAX = 50;
 export const CLOSED_NEAR = 600;
 type Cursor = { before: number; before_number: number } | null;
@@ -209,7 +212,9 @@ export function useMergeStep(onFailed: (text: string) => void) {
   // 送っている人格の id は、mutate の前に掛けて onSettled で外す（mergeLocks。担当の画面の切り替えと共有する）
   const mutation = useMutation({
     mutationKey: MERGE_STEP,
-    mutationFn: async ({ id, n, add }: MergeStep) => (await port.call<Merge>("set_merge", { id, [add ? "add_issue" : "remove_issue"]: n })).payload,
+    // offline の合図では待たずに送り、den が返さなくても時間を限って止める（onSettled が来ないと、錠が外れない）
+    networkMode: "always",
+    mutationFn: ({ id, n, add }: MergeStep) => limited(async (signal) => (await port.call<Merge>("set_merge", { id, [add ? "add_issue" : "remove_issue"]: n }, { signal })).payload),
     onSuccess: (got, { id, next }) => putMerge(client, id, got, next),
     onError: (error) => onFailed(failedText(error, "マージ権の変更")),
     onSettled: (_d, _e, { id }) => mergeLocks.free(id),
@@ -233,14 +238,19 @@ export function stepMerge(m: Merge, n: number, add: boolean): Merge {
   return rest.length ? { mode: "issues", issues: rest, rev: m.rev } : { mode: "none", issues: [], rev: m.rev };
 }
 
-/** 「要検討」「受け入れる」「キュー」の den の返事（set_later・accept_issue・advance_issue）。work_rev はその後の list_work のリビジョン。 */
-type ActResult = { later?: boolean; work_rev?: number };
+/** 「要検討」「受け入れる」「キュー」「停止」の den の返事（set_later・accept_issue・advance_issue・stop_issue）。work_rev はその後の list_work のリビジョン、persona は知らせた人格。 */
+type ActResult = { later?: boolean; work_rev?: number; persona?: { name?: string } };
+/** 返事の人格の名前。なければ「人格」。 */
+const toldName = (r: ActResult) => (typeof r.persona?.name === "string" && r.persona.name ? r.persona.name : "人格");
+
+/** 「停止」が通った後、どのボタンも効かないままにする時間（ミリ秒）。素早い 2 度押しの 2 度目が、替わった「キュー」に当たって戻さないように。ホームの帯の「再開」（StopBand.tsx）も使う。 */
+export const STOP_HOLD_MS = 600;
 
 /**
- * イシューの列のヘッダーの、まとまりごとのボタン。
- * 押している間（busy）は、どのボタンも押せない。「要検討」「受け入れる」「キュー」は、呼んでいる間から押した値を出し（一覧では別のまとまりへ移る）、
+ * イシューの列のヘッダーの、まとまりごとのボタンと、PR の列のヘッダーの「停止」「キュー」。
+ * 押している間（busy）は、どのボタンも押せない。「要検討」「受け入れる」「キュー」「停止」は、呼んでいる間から押した値を出し（一覧では別のまとまりへ移る）、
  * den が返した list_work のリビジョンに、届いた list_work（SSE の work）が追いつくまで当てる（issue-model.ts の overOf。古い返事で新しい値を上書きしない）。
- * 失敗したら押した値を外し（押す前の値があれば戻し）、知らせに出す。「検討する」は issue の状態を変えず、頼んだ人格か失敗の理由を知らせに出す。
+ * 失敗したら押した値を外し（押す前の値があれば戻し）、知らせに出す。「停止」は、できたときも知らせた人格を知らせに出す。「検討する」は issue の状態を変えず、頼んだ人格か失敗の理由を知らせに出す。
  * main は表示中のリポジトリのメイン。リポジトリを替えたら、押した値と押している間を捨てる。
  */
 export function useIssueActs(repo: string | null, main: { id: string; repo: string; display_name: string; role: string | null } | null, onToast: (text: string) => void) {
@@ -261,27 +271,31 @@ export function useIssueActs(repo: string | null, main: { id: string; repo: stri
     return main && locked.current!.take(at) ? at : null;
   };
   const free = (at: string) => locked.current!.free(at);
-  async function act(n: number, over: Over, tool: string, input: object, what: string) {
+  async function act(n: number, over: Over, tool: string, input: object, what: string, done?: (r: ActResult) => string) {
     const held = take();
     if (held === null) return;
     const at = repo;
     const prev = now.over[n];
     setState((s) => ({ ...s, busy: n, over: { ...s.over, [n]: over } }));
-    let error = "";
+    let text = "";
+    let hold = 0;
     try {
       const r = (await port.call<ActResult>(tool, input)).payload ?? {};
+      text = done?.(r) ?? "";
+      if (tool === "stop_issue") hold = STOP_HOLD_MS;
       write(at, (s) => ({ ...s, over: { ...s.over, [n]: { ...over, later: typeof r.later === "boolean" ? r.later : over.later, rev: Number.isSafeInteger(r.work_rev) ? (r.work_rev as number) : 0 } } }));
     } catch (e) {
       write(at, (s) => {
         const { [n]: _, ...rest } = s.over;
         return { ...s, over: prev ? { ...rest, [n]: prev } : rest };
       });
-      error = failedText(e, what);
+      text = failedText(e, what);
     } finally {
-      free(held);
+      if (hold) setTimeout(() => free(held), hold);
+      else free(held);
       write(at, (s) => ({ ...s, busy: null }));
     }
-    if (error) onToast(error);
+    if (text) onToast(text);
   }
   return {
     /** 押せるか。メインのいないリポジトリと、人格の一覧を読む前は押せないので、ボタンを出さない。 */
@@ -295,6 +309,9 @@ export function useIssueActs(repo: string | null, main: { id: string; repo: stri
     /** 「キュー」。表示中のリポジトリのメインのキューの末尾に入れる。 */
     advance: (n: number, accepted: boolean) =>
       main && act(n, { later: false, rev: null, owner: { id: main.id, name: main.role ? `${main.display_name}/${main.role}` : main.display_name }, ...(accepted ? { accepted } : {}) }, "advance_issue", { repo: main.repo, issue: n, persona: main.id }, "キューに入れるの"),
+    /** 「停止」。キューと対応中から外し、受け持っていた人格に手を止めるよう知らせる。label は知らせの文での呼び方（PR なら「PR #n」）。 */
+    stop: (n: number, accepted: boolean, label = `#${n}`) =>
+      act(n, { later: false, rev: null, owner: null, ...(accepted ? { accepted } : {}) }, "stop_issue", { repo: main?.repo, issue: n }, "停止", (r) => `${label} の停止を ${toldName(r)} に知らせました`),
     /** 「検討する」。 */
     review: async (n: number) => {
       const held = take();
@@ -303,9 +320,8 @@ export function useIssueActs(repo: string | null, main: { id: string; repo: stri
       setState((s) => ({ ...s, busy: n }));
       let text: string;
       try {
-        const r = (await port.call<{ persona?: { name?: string } }>("request_review", { repo: main.repo, issue: n })).payload ?? {};
-        const name = typeof r.persona?.name === "string" && r.persona.name ? r.persona.name : "人格";
-        text = `#${n} の検討を ${name} に頼みました`;
+        const r = (await port.call<ActResult>("request_review", { repo: main.repo, issue: n })).payload ?? {};
+        text = `#${n} の検討を ${toldName(r)} に頼みました`;
       } catch (e) {
         text = failedText(e, "検討の依頼");
       } finally {

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { appendFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseTurnEnded } from "../src/logs.ts";
+import { parseTurnEnded } from "../src/transcript/logs.ts";
 import {
   buildDaily,
   buildFlash,
@@ -31,7 +31,7 @@ import {
   reportPrompt,
   reportSettings,
   stripFrontMatter,
-} from "../src/report.ts";
+} from "../src/report/report.ts";
 
 test("レポートのセッションが書けるのは作業ディレクトリの下書きの md だけで、ほかは確かめずに断る。Bash・den の MCP・プラグイン・利用者の許可は持たない", () => {
   const user = {

@@ -20,6 +20,7 @@ import { PANEL2_REPORT_SIZES, panel2ReportShots } from "./shots-panel2-report.mj
 import { PANEL2_MEETING_SIZES, PANEL2_STORE_SIZES, panel2MeetingShots, panel2SettingsReload, panel2StoreShots } from "./shots-panel2-settings.mjs";
 import { PANEL2_SUPPORT_SIZES, panel2SupportShots } from "./shots-panel2-support.mjs";
 import { PANEL2_NAP_ALL_SIZES, PANEL2_REPO_SIZES, panel2NapAllShots, panel2ReposShots } from "./shots-panel2-repos.mjs";
+import { PANEL2_STOP_SIZES, panel2StopShots } from "./shots-panel2-stop.mjs";
 import { PANEL2_INBOX_SIZES, panel2InboxShots } from "./shots-panel2-inbox.mjs";
 import { PANEL2_SIGNIN_SIZES, panel2SigninShots } from "./shots-panel2-signin.mjs";
 import { panel2AccountShots } from "./shots-panel2-account.mjs";
@@ -78,6 +79,8 @@ export function shotJobs({ mocks = false, write = false } = {}) {
   for (const size of PANEL2_SUPPORT_SIZES) job("support", `support-${sized(size)}`, (ctx) => panel2SupportShots({ ...ctx, scene: supportScene, size }));
   // リポジトリの画面（#1354）。repos（360px・444px・883px・1440px を明暗で）と nap-all（444px・1440px を明暗で）
   for (const size of PANEL2_REPO_SIZES) job("repos", `repos-${sized(size)}`, (ctx) => panel2ReposShots({ ...ctx, scene: reposScene, size }));
+  // 緊急停止（#1337）。確かめと、停止中のリポジトリ・イシュー・担当の画面（444px・883px・1440px を明暗で）
+  for (const size of PANEL2_STOP_SIZES) job("stop", `stop-${sized(size)}`, (ctx) => panel2StopShots({ ...ctx, scenes: { repos: reposScene, issues: repoIssuesScene, members: membersScene }, size }));
   for (const size of PANEL2_NAP_ALL_SIZES) job("nap-all", `nap-all-${sized(size)}`, (ctx) => panel2NapAllShots({ ...ctx, scene: supportScene, size }));
   // 通知の画面と「通知の設定」（#1356）。444px・883px・1440px を明暗で
   for (const size of PANEL2_INBOX_SIZES) job("notify", `notify-${sized(size)}`, (ctx) => panel2InboxShots({ ...ctx, scene: inboxScenes[0], size }));

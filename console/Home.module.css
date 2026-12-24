@@ -33,7 +33,7 @@
 .live { flex: none; display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 
-/* 新しい記録のバッジの置き場。バーのすぐ下、列の中央に重ねる。高さ 0 の箱で、列の並びを動かさない */
+/* 新しい記録のバッジの置き場。バー（緊急停止中の帯があれば帯）のすぐ下、列の中央に重ねる。高さ 0 の箱で、列の並びを動かさない */
 .fresh { position: relative; z-index: 3; flex: none; height: 0; }
 .pill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 13; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--float); color: var(--fg); font: inherit; font-size: 15.5px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow); cursor: pointer; }
 .pill svg { width: 16px; height: 16px; flex: none; }

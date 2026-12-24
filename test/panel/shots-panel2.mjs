@@ -179,7 +179,7 @@ export async function panel2OfflineShots({ browser, scene, origin, addStub, serv
     await context.close();
   }
 
-  // den に届かないときは、service worker が「つながりません」のページを出す（src/site-page.ts の OFFLINE_PAGE）。den を立て直して「読み直す」を押すと、コンソールに戻る
+  // den に届かないときは、service worker が「つながりません」のページを出す（src/web/site-page.ts の OFFLINE_PAGE）。den を立て直して「読み直す」を押すと、コンソールに戻る
   {
     const web = await serve();
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, ...options });

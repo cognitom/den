@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildInfo, versionText } from "../src/build-info.ts";
+import { buildInfo, versionText } from "../src/maintenance/build-info.ts";
 
 test("番号を渡したときは、その番号とビルドした時刻をバージョンにする", () => {
   expect(buildInfo({ DEN_COMMIT: "41c65f0" }, 1794020505017)).toEqual({ commit: "41c65f0", built_at: 1794020505017 });

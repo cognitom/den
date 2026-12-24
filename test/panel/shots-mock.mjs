@@ -23,8 +23,8 @@ import { MEETINGS, RULES, fakeMeeting } from "./shots-meeting.mjs";
 import { homeStub } from "./shots-home.mjs";
 import { guideHomeData } from "./shots-guide.mjs";
 import { LARGE_SCREEN, MOCK_CLOCK, MOCK_NOW, SCENES_NOW, STANDALONE_PAGES, diffLines, mockDiffs, mockScenes } from "./scenes.mjs";
-import { OFFLINE_PAGE, haltPage } from "../../src/site-page.ts";
-import { MIGRATIONS_URL, haltRequest, haltUrl } from "../../src/migrations.ts";
+import { OFFLINE_PAGE, haltPage } from "../../src/web/site-page.ts";
+import { MIGRATIONS_URL, haltRequest, haltUrl } from "../../src/maintenance/migrations.ts";
 
 /** 書き出し先。 */
 export const MOCK_DIR = resolve("docs/spec/mocks");
@@ -660,8 +660,8 @@ export function mockIndex() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>den のモックアップ</title>
 <style>
-:root{color-scheme:light dark;--bg:#f9f9f9;--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--accent:#c96442}
-@media (prefers-color-scheme:dark){:root{--bg:#151515;--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--accent:#d97757}}
+:root{color-scheme:light dark;--bg:#efefef;--fg:#131313;--muted:#6b6b6b;--line:#e1e1e1;--accent:#c96442}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--fg:#f9f9f9;--muted:#a3a3a3;--line:#454545;--accent:#d97757}}
 body{margin:0 auto;max-width:720px;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.6 system-ui,sans-serif}
 h1{font-size:18px;margin:0 0 4px}
 p{color:var(--muted);margin:0 0 16px}

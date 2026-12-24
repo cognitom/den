@@ -333,8 +333,8 @@ function StdPage({ f, query, setQuery, openKey, setOpenKey, onBack }: { f: Filte
   return (
     <div className={styles.view} id="stdFilter" data-testid="filter-std">
       <Head title="標準フィルター" lead={<Back id="sfBack" onPress={onBack} />} edge testId="filter-head" />
-      <Find id="sfQuery" countId="sfCount" value={query} onChange={(v) => { setQuery(v); setOpenKey(null); }} count={list && re ? list.count : null} />
       <div className={styles.list} id="sfBody" data-testid="filter-list">
+        <Find id="sfQuery" countId="sfCount" value={query} onChange={(v) => { setQuery(v); setOpenKey(null); }} count={list && re ? list.count : null} />
         {f.std.error ? <Failed text={f.std.error} onRetry={f.retryStd} /> : null}
         {d?.offError ? <p className={styles.offErr} id="sfOffErr" role="alert">command.switch を読めないので、どれが OFF か分からず、切り替えられません（{d.offError}）</p> : null}
         {!list ? (
@@ -353,11 +353,14 @@ function StdPage({ f, query, setQuery, openKey, setOpenKey, onBack }: { f: Filte
         ) : (
           <p className={styles.none}>当たるフィルターはありません</p>
         )}
+        {/* 一覧を読めるまでは出さない（一覧が届くと、一番下へ飛ぶので）。ログフィルターも同じ */}
+        {list ? (
+          <p className={styles.note} id="sfRo">
+            <LockIcon />
+            den に入っているルール。書き換えはできず、:id ごとに ON・OFF だけ
+          </p>
+        ) : null}
       </div>
-      <p className={styles.note} id="sfRo">
-        <LockIcon />
-        den に入っているルール。書き換えはできず、:id ごとに ON・OFF だけ
-      </p>
     </div>
   );
 }
@@ -423,14 +426,14 @@ function LogPage({ f, query, setQuery, onBack, onScroll, listRef }: { f: FilterD
   return (
     <div className={styles.view} id="lgFilter" data-testid="filter-log">
       <Head title="ログフィルター" lead={<Back id="lgBack" onPress={onBack} />} edge testId="filter-head" />
-      <Find id="lgQuery" countId="lgCount" value={query} onChange={setQuery} count={list && re ? list.count : null} />
-      {d?.learning ? (
-        <p className={styles.learn} id="lgLearn" role="status">
-          <ClockIcon />
-          <span>ツールとスキルの学習中…{n === null ? "" : `（あと ${n} 時間）`}</span>
-        </p>
-      ) : null}
       <div className={styles.list} id="lgBody" data-testid="filter-list" ref={listRef} onScroll={(e) => onScroll(e.currentTarget.scrollTop)}>
+        <Find id="lgQuery" countId="lgCount" value={query} onChange={setQuery} count={list && re ? list.count : null} />
+        {d?.learning ? (
+          <p className={styles.learn} id="lgLearn" role="status">
+            <ClockIcon />
+            <span>ツールとスキルの学習中…{n === null ? "" : `（あと ${n} 時間）`}</span>
+          </p>
+        ) : null}
         {f.log.error ? <Failed text={f.log.error} onRetry={f.retryLog} /> : null}
         {!list ? (
           f.log.error ? null : <p className={styles.none}>読み込んでいます…</p>
@@ -453,8 +456,8 @@ function LogPage({ f, query, setQuery, onBack, onScroll, listRef }: { f: FilterD
         ) : (
           <p className={styles.none}>{re ? "当たるツール・スキルはありません" : "まだツール・スキルを使っていません"}</p>
         )}
+        {list ? <p className={styles.note} id="lgRo">OFF にしたツール・スキルは、記録に出さない</p> : null}
       </div>
-      <p className={styles.note} id="lgRo">OFF にしたツール・スキルは、記録に出さない</p>
     </div>
   );
 }

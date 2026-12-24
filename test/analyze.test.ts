@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
-import { Analyzer, PARSE_LIMIT_MS } from "../src/analyze.ts";
-import { renderMatch } from "../src/rules.ts";
-import type { TalkItem } from "../src/talk.ts";
+import { Analyzer, PARSE_LIMIT_MS } from "../src/transcript/analyze.ts";
+import { renderMatch } from "../src/filter/rules.ts";
+import type { TalkItem } from "../src/transcript/talk.ts";
 
 /** コマンドのルールで検出した記録の文。ルールの当たりでなければ null。 */
 const ruled = (item: TalkItem | undefined) => (item?.kind === "rules" ? item.matches.map((match) => renderMatch(match, { own: "o/a", repos: [] })?.text) : null);

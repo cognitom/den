@@ -7,7 +7,7 @@
 // - den のアプリ（Android）の中では、画面を開いたら始めておき、「承認の画面を開く」で承認の後に localhost へ戻るアドレス（local_url）を
 //   アプリに渡す（openInApp）。アプリがそのポートで待って承認の画面を開き、戻ってきたら den の受け口へ渡すので、コードの貼り付けの段は出さない。
 //   アプリへのリンクは押したその場で開かないとブラウザが止めるので、始めておいてアドレスを先に受け取っておく。
-// - 貼り付けたコードは、コードの形（src/signin.ts の CODE_SHAPE）のものだけを send_signin_code で送り、ほかはその場ではじく。
+// - 貼り付けたコードは、コードの形（src/claude/signin.ts の CODE_SHAPE）のものだけを send_signin_code で送り、ほかはその場ではじく。
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { inApp, openInApp } from "./app.ts";
@@ -26,7 +26,7 @@ export type Signin = {
   stage_expires_at: number | null;
 };
 
-/** コードの形（src/signin.ts の CODE_SHAPE と同じ）。 */
+/** コードの形（src/claude/signin.ts の CODE_SHAPE と同じ）。 */
 export const CODE_SHAPE = /^[A-Za-z0-9_-]{8,512}#[A-Za-z0-9_-]{8,512}$/;
 /** 走っている間に読み直す間（ms）。 */
 const POLL_MS = 1000;

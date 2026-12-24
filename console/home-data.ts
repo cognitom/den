@@ -1,13 +1,14 @@
 // ホームが den から読むもの。タイムライン（list_timeline）、対応中と直近に閉じた issue（list_working_issues）、全リポジトリの質問（list_questions）と、
 // 質問への答えと取り下げ（answer_question・dismiss_question）。
 // タイムラインと issue は、SSE の home の通知で読み直す（stream.ts が keys.home をまとめて読み直させる）。質問は、質問のリビジョン（daemon.questions_rev）が変わったら読み直す。
-import { keepPreviousData, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { applyTeamOlder } from "./apply.js";
 import { homeEvent } from "./timeline.js";
-import { isQuestion, questionsRev, usePort } from "./data.ts";
+import { isQuestion, questionsRev, useLast, usePort } from "./data.ts";
 import { type FullQuestion, type PersonaList, type Rec, type WorkingIssue, keys } from "./den.ts";
 import { type Timeline, joinPages, mergeTop } from "./home-model.ts";
+import { HOME_RETRY, homeFailure, readHome } from "./home-read.ts";
 import { limited } from "./limit.ts";
 import type { PortError } from "./port.ts";
 import { lockSet, useWorking } from "./work-data.ts";
@@ -48,7 +49,7 @@ export function useTimeline(): TimelineRead {
   const port = usePort();
   return useNewestFirst(keys.timeline, true, async (before, signal) => {
     const input = before === null ? { limit: page() } : { before, limit: page() };
-    const { payload } = await port.call<{ events?: Rec[]; more?: boolean }>("list_timeline", input, { signal });
+    const payload = await readHome<{ events?: Rec[]; more?: boolean }>(port, "list_timeline", input, signal);
     return { events: (Array.isArray(payload?.events) ? payload.events : []).map((e) => homeEvent(e) as Rec), more: !!payload?.more };
   });
 }
@@ -62,8 +63,10 @@ export function useNewestFirst(
   queryKey: readonly unknown[],
   enabled: boolean,
   read: (before: number | null, signal?: AbortSignal) => Promise<Timeline>,
-  /** 古い側を読み足す間、届いた変化の通知（差分）をためる。返した関数で止めて、ためた差分を返す（stream.ts の holdRepoChanges）。 */
-  hold?: () => () => unknown[],
+  { hold }: {
+    /** 古い側を読み足す間、届いた変化の通知（差分）をためる。返した関数で止めて、ためた差分を返す（stream.ts の holdRepoChanges）。 */
+    hold?: () => () => unknown[];
+  } = {},
 ): TimelineRead {
   const client = useQueryClient();
   // 読み足しているキー（JSON の文字）。守りは ref で持つ（同じ描画の中で 2 回呼ばれても、同じページを 2 回読まない）。state は表示だけに使う。
@@ -93,6 +96,7 @@ export function useNewestFirst(
     },
     enabled,
     staleTime: Infinity,
+    ...HOME_RETRY,
   });
   /** 古い側を今読み始めるか。読み足している途中、記録がまだない（空のタイムライン）、前に進まなかった所からは読まない。 */
   const canOlder = () => {
@@ -130,7 +134,7 @@ export function useNewestFirst(
       setBusyKey((k) => (k === key ? null : k));
     }
   };
-  return { data: query.data, isError: query.isError, error: query.error, isFetching: query.isFetching, olderBusy, older, canOlder };
+  return { data: query.data, ...homeFailure(query), isFetching: query.isFetching, olderBusy, older, canOlder };
 }
 
 /**
@@ -143,23 +147,27 @@ export function useHomeIssues(): { data: WorkingIssue[] | undefined; isError: bo
     () => (Array.isArray(raw) ? raw.map((i) => (i && Array.isArray(i.events) ? { ...i, events: i.events.map((e) => homeEvent(e) as Rec) } : i)) : undefined),
     [raw],
   );
-  return { data, isError: working.isError, error: working.error };
+  return { data, ...homeFailure(working) };
 }
 
-/** 全リポジトリの質問（答え済み・取り下げも）。質問を持たない den（questions_rev がない）なら読まない。リビジョンが変わって読み直す間も、前の並びを出しておく。 */
-export function useQuestions(list: PersonaList | undefined) {
+/** 最後に読めた質問の並びを預ける鍵（useLast）。keys.questions と同じ頭なので、答えと取り下げの結果はここにも当たる。 */
+const QUESTIONS_LAST = ["questions", "*last"] as const;
+
+/** 全リポジトリの質問（答え済み・取り下げも）。質問を持たない den（questions_rev がない）なら読まない。リビジョンが変わって読み直す間と読めない間は、画面を移って戻っても、前の並びを出しておく。 */
+export function useQuestions(list: PersonaList | undefined): { data: FullQuestion[] | undefined } {
   const port = usePort();
   const rev = questionsRev(list);
-  return useQuery({
+  const query = useQuery({
     queryKey: keys.questions(rev ?? ""),
     queryFn: async ({ signal }) => {
-      const { payload } = await port.call<{ personas?: { questions?: FullQuestion[] }[] }>("list_questions", {}, { signal });
+      const payload = await readHome<{ personas?: { questions?: FullQuestion[] }[] }>(port, "list_questions", {}, signal);
       return (Array.isArray(payload?.personas) ? payload.personas : []).flatMap((p) => (Array.isArray(p?.questions) ? p.questions : [])).filter(isQuestion);
     },
     enabled: rev !== null,
     staleTime: Infinity,
-    placeholderData: keepPreviousData,
+    ...HOME_RETRY,
   });
+  return { data: useLast(QUESTIONS_LAST, query.data) };
 }
 
 /** 送るもの。answer は選択肢か「承認」（n は 1 始まり）、dismiss は取り下げと連絡の片付け。what は失敗の知らせに出す名前。 */

@@ -10,7 +10,7 @@ import { LARGE_SCREEN, breakpoints, layoutOf } from "../console/layout.ts";
 import type { Port } from "../console/port.ts";
 import { createReload } from "../console/reload.ts";
 import { DOWN_AFTER, follow } from "../console/stream.ts";
-import { LARGE_SCREEN as SITE_LARGE_SCREEN } from "../src/site-page.ts";
+import { LARGE_SCREEN as SITE_LARGE_SCREEN } from "../src/web/site-page.ts";
 
 /** console/tokens.css の :root の px の値。 */
 async function tokens(): Promise<Record<string, number>> {
@@ -106,7 +106,9 @@ test("リポジトリの一覧は、動いている人格のいるものを先�
 });
 
 test("通知の数を読み直す鍵は、質問のリビジョンを名前の順につないだもの。質問を持たない den では null", () => {
-  expect(questionsRev({ daemon: { questions_rev: { web: 2, den: 1 } }, personas: [] })).toBe("den:1,web:2");
+  expect(questionsRev({ daemon: { questions_rev: { web: 2, den: 1 } }, personas: [] })).toBe("|den:1,web:2");
+  // den を起動し直したら 0 から数え直すので、起動した時刻が違えば別の鍵にする
+  expect(questionsRev({ daemon: { started_at: 5, questions_rev: { den: 0 } }, personas: [] })).toBe("5|den:0");
   expect(questionsRev({ daemon: {}, personas: [] })).toBe(null);
   expect(questionsRev(undefined)).toBe(null);
 });

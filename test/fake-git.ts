@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { type GhRun, type GitRun, subcommand } from "../src/canon.ts";
-import { githubRepoOf } from "../src/repos.ts";
+import { type GhRun, type GitRun, subcommand } from "../src/config/canon.ts";
+import { githubRepoOf } from "../src/config/repos.ts";
 
 /**
  * 正本のテストに使う git の代わり。den が呼ぶ形（`init`・`rm -r --cached`・`add -- <ファイル>`・`diff --cached --quiet`・`commit`・`remote`（`add`・`get-url`・`remove` も）・`push`・`rev-parse --verify HEAD`・

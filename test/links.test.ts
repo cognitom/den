@@ -1,11 +1,11 @@
-// 記録を issue に結ぶ（src/links.ts）。手がかりは URL・ブランチ名の末尾の番号・本文と要約と質問の文の #番号
+// 記録を issue に結ぶ（src/transcript/links.ts）。手がかりは URL・ブランチ名の末尾の番号・本文と要約と質問の文の #番号
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Events } from "../src/events.ts";
-import { branchRef, eventRefs, type LinkContext, linkIssues, textRefs } from "../src/links.ts";
+import { Events } from "../src/state/events.ts";
+import { branchRef, eventRefs, type LinkContext, linkIssues, textRefs } from "../src/transcript/links.ts";
 
 /** o/den の人格。PR #85 は #7 を、PR #90 は #7 と #8 を、PR #91 は何も閉じない。 */
 const context: LinkContext = {

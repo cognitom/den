@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Peers } from "../src/peers.ts";
+import { Peers } from "../src/state/peers.ts";
 
 test("アドレスの書き方の揺れ（cse_、[ref]）を揃えて引く。名前は覚えない", () => {
   const peers = new Peers();

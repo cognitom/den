@@ -4,7 +4,7 @@
 // - レールだけを並べる幅（レールは --rail-slim-w）+ --rail-body-w から、いつもレールを並べる（docked）。
 // - 一覧も並べられるのは、ドロワーを除いた本文が 2 列の幅を保てる幅（ドロワーの幅 + --two-w）から（dockable）。並べられる幅では、人がピンで固定している間だけ並べる。
 
-/** 大きな画面の、画面の長い辺の下限（CSS の px）。src/site-page.ts の LARGE_SCREEN と同じ数（bun test で確かめる）。 */
+/** 大きな画面の、画面の長い辺の下限（CSS の px）。src/web/site-page.ts の LARGE_SCREEN と同じ数（bun test で確かめる）。 */
 export const LARGE_SCREEN = 1200;
 
 /** 幅の形。wide は列を並べる幅、docked はレールを並べる幅、dockable は一覧も並べられる幅、cols は本文の列の数。 */
